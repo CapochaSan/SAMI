@@ -20,6 +20,8 @@ export { PromoverAMiembroUseCase } from "./use-cases/pastoral/promover-a-miembro
 export { AsignarAMinisterioUseCase } from "./use-cases/pastoral/asignar-a-ministerio.use-case";
 export { ListarBandejaSeguimientoUseCase } from "./use-cases/pastoral/listar-bandeja-seguimiento.use-case";
 export { RegistrarContactoOperativoUseCase } from "./use-cases/pastoral/registrar-contacto-operativo.use-case";
+export { ObtenerResumenDashboardUseCase } from "./use-cases/pastoral/obtener-resumen-dashboard.use-case";
+export type { ObtenerResumenDashboardInput } from "./use-cases/pastoral/obtener-resumen-dashboard.use-case";
 
 // Use cases - Confidencialidad y Secreto Pastoral (RN-06 - ACL individual revocable)
 export { CrearNotaPastoralConfidencialUseCase } from "./use-cases/confidencialidad/crear-nota-pastoral-confidencial.use-case";

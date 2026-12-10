@@ -7,6 +7,7 @@ import {
   ICipherService,
   IUnitOfWork,
   ListarBandejaSeguimientoUseCase,
+  ObtenerResumenDashboardUseCase,
   PromoverAMiembroUseCase,
   RegistrarContactoOperativoUseCase,
   RegistrarVisitanteUseCase,
@@ -25,6 +26,7 @@ import { PrismaNotaPastoralRepository } from "../infrastructure/persistence/repo
 import { PrismaSeguimientoRepository } from "../infrastructure/persistence/repositories/prisma-seguimiento.repository";
 import { PrismaUnitOfWork } from "../infrastructure/persistence/repositories/prisma-unit-of-work";
 import { Aes256GcmCipherService } from "../infrastructure/security/aes-256-gcm-cipher.service";
+import { DashboardController } from "./dashboard.controller";
 import { MinisteriosController } from "./ministerios.controller";
 import { NotasConfidencialesController } from "./notas-confidenciales.controller";
 import { PersonasController } from "./personas.controller";
@@ -33,6 +35,7 @@ import { SeguimientosController } from "./seguimientos.controller";
 @Module({
   imports: [AuthModule],
   controllers: [
+    DashboardController,
     PersonasController,
     MinisteriosController,
     SeguimientosController,
@@ -58,6 +61,12 @@ import { SeguimientosController } from "./seguimientos.controller";
     {
       provide: NOTA_PASTORAL_REPOSITORY,
       useClass: PrismaNotaPastoralRepository
+    },
+    {
+      provide: ObtenerResumenDashboardUseCase,
+      useFactory: (uow: IUnitOfWork) =>
+        new ObtenerResumenDashboardUseCase(uow),
+      inject: [UNIT_OF_WORK]
     },
     {
       provide: RegistrarVisitanteUseCase,

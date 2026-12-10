@@ -34,6 +34,7 @@ import {
 import {
   DomainError,
   EstadoPersona,
+  IMinisterioRepository,
   IPersonaRepository,
   ISeguimientoRepository,
   Persona
@@ -45,7 +46,10 @@ import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
-import { SEGUIMIENTO_REPOSITORY } from "../infrastructure/persistence/persistence.tokens";
+import {
+  MINISTERIO_REPOSITORY,
+  SEGUIMIENTO_REPOSITORY
+} from "../infrastructure/persistence/persistence.tokens";
 import {
   PromoverAMiembroSwaggerDto,
   RegistrarVisitanteSwaggerDto
@@ -86,7 +90,9 @@ export class PersonasController {
     @Inject(PERSONA_REPOSITORY)
     private readonly personaRepository: IPersonaRepository,
     @Inject(SEGUIMIENTO_REPOSITORY)
-    private readonly seguimientoRepository: ISeguimientoRepository
+    private readonly seguimientoRepository: ISeguimientoRepository,
+    @Inject(MINISTERIO_REPOSITORY)
+    private readonly ministerioRepository: IMinisterioRepository
   ) {}
 
   @Post("visitantes")
@@ -181,12 +187,27 @@ export class PersonasController {
       );
     }
 
-    const seguimientos = await this.seguimientoRepository.listarPorPersona(
-      persona.id
+    const [seguimientos, ministeriosActivos] = await Promise.all([
+      this.seguimientoRepository.listarPorPersona(persona.id),
+      this.ministerioRepository.listarActivos()
+    ]);
+
+    const asignacionesMinisterio = ministeriosActivos.flatMap((ministerio) =>
+      ministerio.integrantes
+        .filter((i) => i.activa && i.personaId === persona.id)
+        .map((i) => ({
+          ministerioId: ministerio.id,
+          ministerioNombre: ministerio.nombre,
+          esSensible: ministerio.esSensible,
+          rolEnMinisterio: i.rolEnMinisterio,
+          esExcepcionAutorizada: i.esExcepcionAutorizada,
+          fechaAsignacion: i.fechaAsignacion.toISOString()
+        }))
     );
 
     return {
       ...serializarPersona(persona),
+      asignacionesMinisterio,
       seguimientosOperativos: seguimientos.map((s) => ({
         id: s.id,
         tipo: s.tipo,

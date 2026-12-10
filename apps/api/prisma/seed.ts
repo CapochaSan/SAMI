@@ -93,6 +93,10 @@ async function main(): Promise<void> {
   });
 
   // 5. Tres visitantes de ejemplo (idempotentes por telefonoNormalizado)
+  const hoy = new Date();
+  const mesActual = String(hoy.getUTCMonth() + 1).padStart(2, "0");
+  const diaHoy = String(hoy.getUTCDate()).padStart(2, "0");
+
   const visitantesEjemplo = [
     {
       nombre: "Lucía",
@@ -100,6 +104,7 @@ async function main(): Promise<void> {
       telefonoNormalizado: "+5491155001001",
       email: "lucia.peralta@ejemplo.com",
       fechaVisita: new Date("2026-03-01T10:30:00.000Z"),
+      fechaNacimiento: new Date(`1988-${mesActual}-${diaHoy}T00:00:00.000Z`),
       nota: "Primera visita dominical, interesada en conocer grupos de jóvenes."
     },
     {
@@ -108,6 +113,7 @@ async function main(): Promise<void> {
       telefonoNormalizado: "+5491155001002",
       email: null,
       fechaVisita: new Date("2026-03-08T10:30:00.000Z"),
+      fechaNacimiento: new Date(`1982-${mesActual}-22T00:00:00.000Z`),
       nota: "Vino invitado por vecinos del barrio. Prefiere contacto por WhatsApp."
     },
     {
@@ -116,6 +122,7 @@ async function main(): Promise<void> {
       telefonoNormalizado: "+5491155001003",
       email: "carolina.mendez@ejemplo.com",
       fechaVisita: new Date("2026-03-15T10:30:00.000Z"),
+      fechaNacimiento: new Date("1991-07-14T00:00:00.000Z"),
       nota: "Consultó por actividades para matrimonios y niños."
     }
   ];
@@ -135,6 +142,7 @@ async function main(): Promise<void> {
           telefonoNormalizado: v.telefonoNormalizado,
           email: v.email,
           fechaVisita: v.fechaVisita,
+          fechaNacimiento: v.fechaNacimiento,
           estado: EstadoPersonaDb.VISITANTE_NUEVO,
           seguimientosOperativos: {
             create: {
@@ -150,6 +158,11 @@ async function main(): Promise<void> {
         }
       });
       visitantesCreados += 1;
+    } else if (!existente.fechaNacimiento) {
+      await prisma.personaRecord.update({
+        where: { id: existente.id },
+        data: { fechaNacimiento: v.fechaNacimiento }
+      });
     }
   }
 

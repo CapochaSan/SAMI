@@ -6,6 +6,10 @@ import { DomainExceptionFilter } from "./infrastructure/http/domain-exception.fi
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
+  app.enableCors({
+    origin: process.env["CORS_ORIGIN"] ?? true,
+    credentials: true
+  });
   app.setGlobalPrefix("api/v1");
   app.useGlobalFilters(new DomainExceptionFilter());
 
