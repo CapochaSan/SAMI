@@ -1,0 +1,19 @@
+import { RolSistema } from "@sami/domain";
+
+export interface TokenPayload {
+  sub: string;
+  email: string;
+  rol: RolSistema;
+  personaId: string | null;
+}
+
+export interface ParTokens {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+}
+
+export interface ITokenService {
+  generarTokens(payload: TokenPayload): Promise<ParTokens>;
+  verificarAccessToken(token: string): Promise<TokenPayload>;
+}

@@ -1,0 +1,36 @@
+{
+  "name": "@sami/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aplicación móvil React Native + Expo para SAMI",
+  "main": "expo/AppEntry.js",
+  "scripts": {
+    "dev": "expo start",
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "build": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src tests App.tsx --ext .ts,.tsx",
+    "test": "jest",
+    "clean": "node -e \"require('fs').rmSync('.expo', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@sami/contracts": "workspace:*",
+    "expo": "~51.0.28",
+    "expo-secure-store": "~13.0.2",
+    "expo-status-bar": "~1.12.1",
+    "react": "18.3.1",
+    "react-native": "0.74.5"
+  },
+  "devDependencies": {
+    "@testing-library/react-native": "^12.7.2",
+    "@types/jest": "^29.5.14",
+    "@types/react": "^18.3.12",
+    "@types/react-test-renderer": "^18.3.0",
+    "jest": "^29.7.0",
+    "react-test-renderer": "18.3.1",
+    "ts-jest": "^29.2.5",
+    "typescript": "^5.6.3"
+  }
+}

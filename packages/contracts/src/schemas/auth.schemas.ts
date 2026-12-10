@@ -1,0 +1,101 @@
+import { z } from "zod";
+
+export const RolSistema = {
+  ADMIN_PASTOR: "ADMIN_PASTOR",
+  LIDER_MINISTERIO: "LIDER_MINISTERIO",
+  SERVIDOR: "SERVIDOR",
+  MIEMBRO: "MIEMBRO"
+} as const;
+
+export type RolSistema = (typeof RolSistema)[keyof typeof RolSistema];
+
+export const RolSistemaSchema = z.enum(
+  [
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR,
+    RolSistema.MIEMBRO
+  ],
+  {
+    errorMap: () => ({
+      message:
+        "El rol seleccionado no es válido. Debe ser Pastor/Administrador, Líder de Ministerio, Servidor o Miembro."
+    })
+  }
+);
+
+export const LoginRequestSchema = z.object({
+  email: z
+    .string({
+      required_error: "Por favor, ingresá tu correo electrónico."
+    })
+    .trim()
+    .toLowerCase()
+    .email(
+      "El correo electrónico ingresado no tiene un formato válido. Ejemplo: nombre@iglesia.org."
+    ),
+  password: z
+    .string({
+      required_error: "Por favor, ingresá tu contraseña."
+    })
+    .min(1, "Por favor, ingresá tu contraseña.")
+});
+
+export type LoginRequestDto = z.infer<typeof LoginRequestSchema>;
+
+export const CreateUsuarioSchema = z.object({
+  email: z
+    .string({
+      required_error: "Por favor, ingresá el correo electrónico del usuario."
+    })
+    .trim()
+    .toLowerCase()
+    .email(
+      "El correo electrónico ingresado no tiene un formato válido. Ejemplo: nombre@iglesia.org."
+    ),
+  password: z
+    .string({
+      required_error: "Por favor, ingresá una contraseña."
+    })
+    .min(8, "La contraseña debe tener al menos 8 caracteres.")
+    .max(128, "La contraseña no puede superar los 128 caracteres."),
+  rol: RolSistemaSchema,
+  personaId: z
+    .string()
+    .trim()
+    .min(1, "El identificador de persona no puede estar vacío.")
+    .optional()
+    .nullable(),
+  activo: z.boolean().optional().default(true)
+});
+
+export type CreateUsuarioDto = z.infer<typeof CreateUsuarioSchema>;
+
+export const UsuarioPerfilSchema = z.object({
+  id: z.string(),
+  email: z.string().email(),
+  rol: RolSistemaSchema,
+  activo: z.boolean(),
+  personaId: z.string().nullable()
+});
+
+export type UsuarioPerfilDto = z.infer<typeof UsuarioPerfilSchema>;
+
+export const AuthResponseSchema = z.object({
+  accessToken: z.string().min(1),
+  refreshToken: z.string().min(1),
+  expiresIn: z.number().int().positive(),
+  usuario: UsuarioPerfilSchema
+});
+
+export type AuthResponseDto = z.infer<typeof AuthResponseSchema>;
+
+export interface JwtPayload {
+  sub: string;
+  email: string;
+  rol: RolSistema;
+  personaId: string | null;
+  tipo?: "access" | "refresh";
+  iat?: number;
+  exp?: number;
+}

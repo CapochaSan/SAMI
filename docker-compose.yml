@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sami-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sami_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sami_password}
+      POSTGRES_DB: ${POSTGRES_DB:-sami_db}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - sami_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sami_user} -d ${POSTGRES_DB:-sami_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sami_postgres_data:
+    name: sami_postgres_data

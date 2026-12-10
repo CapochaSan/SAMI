@@ -1,0 +1,61 @@
+import {
+  AsignacionMinisterioRecord,
+  MinisterioRecord
+} from "@prisma/client";
+import {
+  AsignacionMinisterio,
+  Ministerio,
+  MinisterioFactory,
+  RolEnMinisterio
+} from "@sami/domain";
+
+export type MinisterioConAsignacionesRecord = MinisterioRecord & {
+  asignaciones: AsignacionMinisterioRecord[];
+};
+
+export class MinisterioMapper {
+  public static aDominio(
+    registro: MinisterioConAsignacionesRecord
+  ): Ministerio {
+    const integrantes: AsignacionMinisterio[] = registro.asignaciones.map(
+      (a) => ({
+        personaId: a.personaId,
+        ministerioId: a.ministerioId,
+        rolEnMinisterio: a.rolEnMinisterio as RolEnMinisterio,
+        fechaAsignacion: a.fechaAsignacion,
+        asignadoPorId: a.asignadoPorId,
+        esExcepcionAutorizada: a.esExcepcionAutorizada,
+        autorizadoPorAdminId: a.autorizadoPorAdminId,
+        justificacionExcepcion: a.justificacionExcepcion,
+        activa: a.activa
+      })
+    );
+
+    return MinisterioFactory.reconstruir({
+      id: registro.id,
+      nombre: registro.nombre,
+      descripcion: registro.descripcion,
+      activo: registro.activo,
+      esSensible: registro.esSensible,
+      titularId: registro.titularId,
+      titularEsExcepcionAdmin: registro.titularEsExcepcionAdmin,
+      excepcionAprobadaPorAdminId: registro.excepcionAprobadaPorAdminId,
+      excepcionMotivo: registro.excepcionMotivo,
+      integrantes
+    });
+  }
+
+  public static aPersistencia(ministerio: Ministerio) {
+    return {
+      id: ministerio.id,
+      nombre: ministerio.nombre,
+      descripcion: ministerio.descripcion,
+      activo: ministerio.activo,
+      esSensible: ministerio.esSensible,
+      titularId: ministerio.titularId,
+      titularEsExcepcionAdmin: ministerio.titularEsExcepcionAdmin,
+      excepcionAprobadaPorAdminId: ministerio.excepcionAprobadaPorAdminId,
+      excepcionMotivo: ministerio.excepcionMotivo
+    };
+  }
+}

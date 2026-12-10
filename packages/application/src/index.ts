@@ -1,0 +1,50 @@
+export type { UseCase } from "./use-case.interface";
+
+// Ports
+export type { IUsuarioRepository } from "./ports/usuario.repository";
+export type { IPasswordHasher } from "./ports/password-hasher.port";
+export type {
+  ITokenService,
+  ParTokens,
+  TokenPayload
+} from "./ports/token-service.port";
+export type {
+  IUnitOfWork,
+  TransactionalRepositories
+} from "./ports/unit-of-work.port";
+export type { ICipherService } from "./ports/cipher-service.port";
+
+// Use cases - Núcleo Pastoral (RN-01, RN-02, RN-03, RN-04)
+export { RegistrarVisitanteUseCase } from "./use-cases/pastoral/registrar-visitante.use-case";
+export { PromoverAMiembroUseCase } from "./use-cases/pastoral/promover-a-miembro.use-case";
+export { AsignarAMinisterioUseCase } from "./use-cases/pastoral/asignar-a-ministerio.use-case";
+export { ListarBandejaSeguimientoUseCase } from "./use-cases/pastoral/listar-bandeja-seguimiento.use-case";
+export { RegistrarContactoOperativoUseCase } from "./use-cases/pastoral/registrar-contacto-operativo.use-case";
+
+// Use cases - Confidencialidad y Secreto Pastoral (RN-06 - ACL individual revocable)
+export { CrearNotaPastoralConfidencialUseCase } from "./use-cases/confidencialidad/crear-nota-pastoral-confidencial.use-case";
+export { CompartirNotaPastoralUseCase } from "./use-cases/confidencialidad/compartir-nota-pastoral.use-case";
+export { RevocarAccesoNotaPastoralUseCase } from "./use-cases/confidencialidad/revocar-acceso-nota-pastoral.use-case";
+export { ConsultarNotasConfidencialesPersonaUseCase } from "./use-cases/confidencialidad/consultar-notas-confidenciales-persona.use-case";
+
+// Use cases - Base Fase 1
+export { RegistrarVisitanteNuevoUseCase } from "./use-cases/registrar-visitante-nuevo.use-case";
+export { TransicionarEstadoPersonaUseCase } from "./use-cases/transicionar-estado-persona.use-case";
+export type {
+  TransicionarEstadoPersonaInput,
+  TransicionarEstadoPersonaOutput
+} from "./use-cases/transicionar-estado-persona.use-case";
+export { AsignarTitularMinisterioUseCase } from "./use-cases/asignar-titular-ministerio.use-case";
+export type { AsignarTitularMinisterioInput } from "./use-cases/asignar-titular-ministerio.use-case";
+
+// Use cases - Autenticación y Usuarios (RBAC)
+export { LoginUseCase } from "./use-cases/auth/login.use-case";
+export type {
+  LoginInput,
+  LoginOutput,
+  UsuarioAutenticadoResumen
+} from "./use-cases/auth/login.use-case";
+export { RegistrarUsuarioUseCase } from "./use-cases/auth/registrar-usuario.use-case";
+export type { RegistrarUsuarioInput } from "./use-cases/auth/registrar-usuario.use-case";
+export { ObtenerPerfilUsuarioUseCase } from "./use-cases/auth/obtener-perfil-usuario.use-case";
+export type { ObtenerPerfilUsuarioInput } from "./use-cases/auth/obtener-perfil-usuario.use-case";

@@ -1,0 +1,352 @@
+import {
+  BusinessRuleViolationError,
+  DomainError
+} from "../errors/domain-errors";
+import { generarIdDominio } from "../shared/id-generator";
+import { EstadoPersona } from "../states/estado-persona.enum";
+import { Persona } from "./persona.entity";
+
+export const RolEnMinisterio = {
+  TITULAR_LIDER: "TITULAR_LIDER",
+  SERVIDOR_EQUIPO: "SERVIDOR_EQUIPO"
+} as const;
+
+export type RolEnMinisterio =
+  (typeof RolEnMinisterio)[keyof typeof RolEnMinisterio];
+
+export interface AsignacionMinisterio {
+  readonly personaId: string;
+  readonly ministerioId: string;
+  readonly rolEnMinisterio: RolEnMinisterio;
+  readonly fechaAsignacion: Date;
+  readonly asignadoPorId: string;
+  readonly esExcepcionAutorizada: boolean;
+  readonly autorizadoPorAdminId: string | null;
+  readonly justificacionExcepcion: string | null;
+  readonly activa: boolean;
+}
+
+export interface SolicitudIncorporarMiembro {
+  rolEnMinisterio: RolEnMinisterio;
+  asignadoPorId: string;
+  esExcepcionAutorizada?: boolean;
+  autorizadoPorAdminId?: string | null;
+  justificacionExcepcion?: string | null;
+  fechaAsignacion?: Date;
+}
+
+export interface MinisterioProps {
+  id?: string;
+  nombre: string;
+  descripcion?: string;
+  activo?: boolean;
+  esSensible?: boolean;
+  titularId?: string | null;
+  titularEsExcepcionAdmin?: boolean;
+  excepcionAprobadaPorAdminId?: string | null;
+  excepcionMotivo?: string | null;
+  integrantes?: AsignacionMinisterio[];
+}
+
+export interface OpcionesAsignarTitular {
+  excepcionAprobadaPorAdmin?: boolean;
+  adminId?: string;
+  motivoExcepcion?: string;
+}
+
+export class Ministerio {
+  public readonly id: string;
+  private _nombre: string;
+  private _descripcion: string;
+  private _activo: boolean;
+  private _esSensible: boolean;
+  private _titularId: string | null;
+  private _titularEsExcepcionAdmin: boolean;
+  private _excepcionAprobadaPorAdminId: string | null;
+  private _excepcionMotivo: string | null;
+  private readonly _integrantes: AsignacionMinisterio[];
+
+  constructor(props: MinisterioProps) {
+    if (!props.nombre || props.nombre.trim().length === 0) {
+      throw new DomainError(
+        "MINISTERIO_INVALIDO",
+        "Por favor, ingresá el nombre del ministerio."
+      );
+    }
+
+    this.id = props.id?.trim() || generarIdDominio();
+    this._nombre = props.nombre.trim();
+    this._descripcion = props.descripcion?.trim() ?? "";
+    this._activo = props.activo ?? true;
+    this._esSensible = props.esSensible ?? false;
+    this._titularId = props.titularId?.trim() || null;
+    this._titularEsExcepcionAdmin = props.titularEsExcepcionAdmin ?? false;
+    this._excepcionAprobadaPorAdminId =
+      props.excepcionAprobadaPorAdminId?.trim() || null;
+    this._excepcionMotivo = props.excepcionMotivo?.trim() || null;
+    this._integrantes = props.integrantes ? [...props.integrantes] : [];
+  }
+
+  public get nombre(): string {
+    return this._nombre;
+  }
+
+  public get descripcion(): string {
+    return this._descripcion;
+  }
+
+  public get activo(): boolean {
+    return this._activo;
+  }
+
+  public get esSensible(): boolean {
+    return this._esSensible;
+  }
+
+  public get titularId(): string | null {
+    return this._titularId;
+  }
+
+  public get titularEsExcepcionAdmin(): boolean {
+    return this._titularEsExcepcionAdmin;
+  }
+
+  public get excepcionAprobadaPorAdminId(): string | null {
+    return this._excepcionAprobadaPorAdminId;
+  }
+
+  public get excepcionMotivo(): string | null {
+    return this._excepcionMotivo;
+  }
+
+  public get integrantes(): readonly AsignacionMinisterio[] {
+    return [...this._integrantes];
+  }
+
+  public tieneIntegranteActivo(personaId: string): boolean {
+    return this._integrantes.some(
+      (asignacion) => asignacion.personaId === personaId && asignacion.activa
+    );
+  }
+
+  /**
+   * Política de dominio RN-03 para incorporación de miembros a equipos ministeriales:
+   * - Bloquea siempre VISITANTE_NUEVO e INACTIVO, y asignaciones duplicadas activas.
+   * - Para TITULAR_LIDER o ministerios sensibles (esSensible === true): exige MIEMBRO_BAUTIZADO
+   *   o LIDER_ACTIVO sin excepciones.
+   * - Para SERVIDOR_EQUIPO en ministerios no sensibles: permite ASISTENTE_RECURRENTE o
+   *   EN_DISCIPULADO únicamente con excepción autorizada por un ADMIN_PASTOR y justificación.
+   */
+  public incorporarMiembro(
+    persona: Persona,
+    solicitud: SolicitudIncorporarMiembro
+  ): AsignacionMinisterio {
+    if (!this._activo) {
+      throw new DomainError(
+        "MINISTERIO_INVALIDO",
+        `El ministerio "${this._nombre}" está inactivo y no admite nuevas asignaciones.`
+      );
+    }
+
+    if (this.tieneIntegranteActivo(persona.id)) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "MIEMBRO_MINISTERIO_DUPLICADO",
+        `${persona.nombreCompleto} ya tiene una asignación activa en el ministerio "${this._nombre}".`
+      );
+    }
+
+    if (persona.estado === EstadoPersona.INACTIVO) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "TITULAR_MINISTERIO_NO_ELEGIBLE",
+        `No se puede asignar a ${persona.nombreCompleto} al ministerio "${this._nombre}" porque su estado actual es Inactivo.`
+      );
+    }
+
+    if (persona.estado === EstadoPersona.VISITANTE_NUEVO) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "TITULAR_MINISTERIO_NO_ELEGIBLE",
+        `Una persona en estado Visitante Nuevo no puede ser asignada todavía al ministerio "${this._nombre}". Primero debe integrarse como Asistente Recurrente.`
+      );
+    }
+
+    const requiereMembresiaSinExcepcion =
+      solicitud.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER ||
+      this._esSensible;
+
+    if (requiereMembresiaSinExcepcion) {
+      if (!persona.puedeSerTitularDeMinisterio()) {
+        const motivo = this._esSensible
+          ? `El ministerio "${this._nombre}" es un ministerio sensible y requiere que la persona sea Miembro Bautizado o Líder Activo, sin excepciones.`
+          : `Para ser titular o líder del ministerio "${this._nombre}" es obligatorio tener estado Miembro Bautizado o Líder Activo, sin excepciones.`;
+
+        throw new BusinessRuleViolationError(
+          "RN-03",
+          "TITULAR_MINISTERIO_NO_ELEGIBLE",
+          motivo,
+          {
+            personaId: persona.id,
+            estadoPersona: persona.estado,
+            rolEnMinisterio: solicitud.rolEnMinisterio,
+            esSensible: this._esSensible
+          }
+        );
+      }
+
+      const asignacion: AsignacionMinisterio = {
+        personaId: persona.id,
+        ministerioId: this.id,
+        rolEnMinisterio: solicitud.rolEnMinisterio,
+        fechaAsignacion: solicitud.fechaAsignacion
+          ? new Date(solicitud.fechaAsignacion.getTime())
+          : new Date(),
+        asignadoPorId: solicitud.asignadoPorId.trim(),
+        esExcepcionAutorizada: false,
+        autorizadoPorAdminId: null,
+        justificacionExcepcion: null,
+        activa: true
+      };
+
+      if (solicitud.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER) {
+        this._titularId = persona.id;
+        this._titularEsExcepcionAdmin = false;
+        this._excepcionAprobadaPorAdminId = null;
+        this._excepcionMotivo = null;
+      }
+
+      this._integrantes.push(asignacion);
+      return asignacion;
+    }
+
+    // SERVIDOR_EQUIPO en ministerio NO sensible
+    const esMiembroOLider = persona.puedeSerTitularDeMinisterio();
+    const usaExcepcion = Boolean(solicitud.esExcepcionAutorizada);
+
+    if (!esMiembroOLider && !usaExcepcion) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "TITULAR_MINISTERIO_NO_ELEGIBLE",
+        `Para sumar a ${persona.nombreCompleto} al equipo de "${this._nombre}" sin ser aún Miembro Bautizado se requiere una excepción autorizada por un Pastor o Administrador.`,
+        {
+          personaId: persona.id,
+          estadoPersona: persona.estado
+        }
+      );
+    }
+
+    let adminIdNormalizado: string | null = null;
+    let justificacionNormalizada: string | null = null;
+
+    if (!esMiembroOLider && usaExcepcion) {
+      adminIdNormalizado = solicitud.autorizadoPorAdminId?.trim() || null;
+      justificacionNormalizada = solicitud.justificacionExcepcion?.trim() || null;
+
+      if (!adminIdNormalizado || !justificacionNormalizada) {
+        throw new BusinessRuleViolationError(
+          "RN-03",
+          "EXCEPCION_ADMIN_INCOMPLETA",
+          "Para autorizar una excepción de ingreso al equipo de servicio debés indicar el Pastor/Administrador que aprueba y la justificación."
+        );
+      }
+    }
+
+    const asignacion: AsignacionMinisterio = {
+      personaId: persona.id,
+      ministerioId: this.id,
+      rolEnMinisterio: solicitud.rolEnMinisterio,
+      fechaAsignacion: solicitud.fechaAsignacion
+        ? new Date(solicitud.fechaAsignacion.getTime())
+        : new Date(),
+      asignadoPorId: solicitud.asignadoPorId.trim(),
+      esExcepcionAutorizada: !esMiembroOLider && usaExcepcion,
+      autorizadoPorAdminId: adminIdNormalizado,
+      justificacionExcepcion: justificacionNormalizada,
+      activa: true
+    };
+
+    this._integrantes.push(asignacion);
+    return asignacion;
+  }
+
+  /**
+   * RN-03: Solo personas en estado MIEMBRO_BAUTIZADO o LIDER_ACTIVO pueden ser
+   * asignadas como titulares de un Ministerio, salvo bandera explícita de excepción
+   * aprobada por un Administrador (con ID de administrador y motivo).
+   */
+  public asignarTitular(
+    persona: Persona,
+    opciones?: OpcionesAsignarTitular
+  ): void {
+    if (!this._activo) {
+      throw new DomainError(
+        "MINISTERIO_INVALIDO",
+        `El ministerio "${this._nombre}" está inactivo y no admite asignación de titular.`
+      );
+    }
+
+    if (persona.estado === EstadoPersona.INACTIVO) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "TITULAR_MINISTERIO_NO_ELEGIBLE",
+        `No se puede asignar a ${persona.nombreCompleto} como titular del ministerio porque su estado actual es Inactivo.`
+      );
+    }
+
+    if (persona.puedeSerTitularDeMinisterio()) {
+      this._titularId = persona.id;
+      this._titularEsExcepcionAdmin = false;
+      this._excepcionAprobadaPorAdminId = null;
+      this._excepcionMotivo = null;
+      return;
+    }
+
+    if (!opciones?.excepcionAprobadaPorAdmin) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "TITULAR_MINISTERIO_NO_ELEGIBLE",
+        `Solo una persona en estado Miembro Bautizado o Líder Activo puede ser titular del ministerio "${this._nombre}", salvo que un Administrador apruebe una excepción explícita.`,
+        {
+          personaId: persona.id,
+          estadoPersona: persona.estado
+        }
+      );
+    }
+
+    const tieneAdmin =
+      typeof opciones.adminId === "string" &&
+      opciones.adminId.trim().length > 0;
+    const tieneMotivo =
+      typeof opciones.motivoExcepcion === "string" &&
+      opciones.motivoExcepcion.trim().length > 0;
+
+    if (!tieneAdmin || !tieneMotivo) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "EXCEPCION_ADMIN_INCOMPLETA",
+        "Para asignar un titular mediante excepción administrativa es obligatorio indicar el Administrador que aprueba y el motivo de la excepción."
+      );
+    }
+
+    this._titularId = persona.id;
+    this._titularEsExcepcionAdmin = true;
+    this._excepcionAprobadaPorAdminId = opciones.adminId!.trim();
+    this._excepcionMotivo = opciones.motivoExcepcion!.trim();
+  }
+
+  public removerTitular(): void {
+    this._titularId = null;
+    this._titularEsExcepcionAdmin = false;
+    this._excepcionAprobadaPorAdminId = null;
+    this._excepcionMotivo = null;
+  }
+
+  public desactivar(): void {
+    this._activo = false;
+  }
+
+  public activar(): void {
+    this._activo = true;
+  }
+}

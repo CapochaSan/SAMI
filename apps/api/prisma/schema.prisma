@@ -1,0 +1,244 @@
+// Esquema de persistencia Prisma ORM para SAMI (Fases 1 y 2).
+// Los modelos aquí definidos están estrictamente desacoplados de las entidades
+// puras de @sami/domain y se traducen mediante mappers en la capa de infraestructura.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EstadoPersonaDb {
+  VISITANTE_NUEVO
+  ASISTENTE_RECURRENTE
+  EN_DISCIPULADO
+  MIEMBRO_BAUTIZADO
+  LIDER_ACTIVO
+  INACTIVO
+}
+
+enum TipoIncorporacionDb {
+  BAUTISMO_LOCAL
+  TRASLADO_CERTIFICADO
+}
+
+enum RolEnMinisterioDb {
+  TITULAR_LIDER
+  SERVIDOR_EQUIPO
+}
+
+enum TipoSeguimientoDb {
+  SEGUIMIENTO_INICIAL
+  REINGRESO_VISITA
+  CAMBIO_ESTADO
+  ASIGNACION_MINISTERIO
+  CONTACTO_PASTORAL
+  REACTIVACION
+}
+
+enum EstadoTareaSeguimientoDb {
+  PENDIENTE
+  COMPLETADA
+  CANCELADA
+}
+
+enum RolSistemaDb {
+  ADMIN_PASTOR
+  LIDER_MINISTERIO
+  SERVIDOR
+  MIEMBRO
+}
+
+enum CategoriaNotaConfidencialDb {
+  CONSEJERIA_PASTORAL
+  FAMILIAR
+  SALUD_EMOCIONAL
+  DISCIPLINA_RESTAURACION
+  OTRA
+}
+
+enum TipoEventoAuditoriaConfidencialDb {
+  CREACION
+  ACCESO_OTORGADO
+  ACCESO_REVOCADO
+  LECTURA_CONSULTADA
+}
+
+model PersonaRecord {
+  id                    String               @id @default(uuid())
+  nombre                String               @db.VarChar(100)
+  apellido              String               @db.VarChar(100)
+  telefonoNormalizado   String               @map("telefono_normalizado") @db.VarChar(20)
+  email                 String?              @unique @db.VarChar(254)
+  fechaVisita           DateTime             @map("fecha_visita")
+  fechaNacimiento       DateTime?            @map("fecha_nacimiento") @db.Date
+  estado                EstadoPersonaDb      @default(VISITANTE_NUEVO)
+  estadoPrevio          EstadoPersonaDb?     @map("estado_previo")
+  fechaBautismo         DateTime?            @map("fecha_bautismo") @db.Date
+  bautismoAprobadoPorId String?              @map("bautismo_aprobado_por_id") @db.VarChar(64)
+  tipoIncorporacion     TipoIncorporacionDb? @map("tipo_incorporacion")
+  iglesiaOrigen         String?              @map("iglesia_origen") @db.VarChar(150)
+  creadoEn              DateTime             @default(now()) @map("creado_en")
+  actualizadoEn         DateTime             @updatedAt @map("actualizado_en")
+
+  seguimientosOperativos SeguimientoOperativo[]
+  ministeriosTitular     MinisterioRecord[]           @relation("MinisterioTitular")
+  asignacionesMinisterio AsignacionMinisterioRecord[]
+  notasConfidenciales    NotaPastoralConfidencial[]
+  usuario                UsuarioRecord?
+
+  @@index([estado])
+  @@index([telefonoNormalizado])
+  @@map("personas")
+}
+
+model UsuarioRecord {
+  id               String         @id @default(uuid())
+  email            String         @unique @db.VarChar(254)
+  passwordHash     String         @map("password_hash") @db.VarChar(255)
+  rol              RolSistemaDb
+  activo           Boolean        @default(true)
+  esAncianoOPastor Boolean        @default(false) @map("es_anciano_o_pastor")
+  personaId        String?        @unique @map("persona_id")
+  creadoEn         DateTime       @default(now()) @map("creado_en")
+  actualizadoEn    DateTime       @updatedAt @map("actualizado_en")
+
+  persona                      PersonaRecord?                @relation(fields: [personaId], references: [id], onDelete: SetNull)
+  notasConfidencialesAutor     NotaPastoralConfidencial[]    @relation("NotaConfidencialAutor")
+  accesosRecibidosNota         AccesoCompartidoNota[]        @relation("AccesoNotaDestinatario")
+  accesosOtorgadosNota         AccesoCompartidoNota[]        @relation("AccesoNotaOtorgante")
+  auditoriasComoActor          AuditoriaAccesoConfidencial[] @relation("AuditoriaConfidencialActor")
+  auditoriasComoDestinatario   AuditoriaAccesoConfidencial[] @relation("AuditoriaConfidencialDestinatario")
+
+  @@index([rol])
+  @@index([activo])
+  @@index([esAncianoOPastor])
+  @@map("usuarios")
+}
+
+model MinisterioRecord {
+  id                          String                       @id @default(uuid())
+  nombre                      String                       @unique @db.VarChar(120)
+  descripcion                 String                       @default("") @db.Text
+  activo                      Boolean                      @default(true)
+  esSensible                  Boolean                      @default(false) @map("es_sensible")
+  titularId                   String?                      @map("titular_id")
+  titularEsExcepcionAdmin     Boolean                      @default(false) @map("titular_es_excepcion_admin")
+  excepcionAprobadaPorAdminId String?                      @map("excepcion_aprobada_por_admin_id") @db.VarChar(64)
+  excepcionMotivo             String?                      @map("excepcion_motivo") @db.Text
+  creadoEn                    DateTime                     @default(now()) @map("creado_en")
+  actualizadoEn               DateTime                     @updatedAt @map("actualizado_en")
+
+  titular                     PersonaRecord?               @relation("MinisterioTitular", fields: [titularId], references: [id], onDelete: SetNull)
+  asignaciones                AsignacionMinisterioRecord[]
+
+  @@index([activo])
+  @@index([titularId])
+  @@map("ministerios")
+}
+
+model AsignacionMinisterioRecord {
+  id                     String            @id @default(uuid())
+  personaId              String            @map("persona_id")
+  ministerioId           String            @map("ministerio_id")
+  rolEnMinisterio        RolEnMinisterioDb @map("rol_en_ministerio")
+  activa                 Boolean           @default(true)
+  fechaAsignacion        DateTime          @default(now()) @map("fecha_asignacion")
+  asignadoPorId          String            @map("asignado_por_id") @db.VarChar(64)
+  esExcepcionAutorizada  Boolean           @default(false) @map("es_excepcion_autorizada")
+  autorizadoPorAdminId   String?           @map("autorizado_por_admin_id") @db.VarChar(64)
+  justificacionExcepcion String?           @map("justificacion_excepcion") @db.Text
+  fechaBaja              DateTime?         @map("fecha_baja")
+
+  persona                PersonaRecord     @relation(fields: [personaId], references: [id], onDelete: Restrict)
+  ministerio             MinisterioRecord  @relation(fields: [ministerioId], references: [id], onDelete: Restrict)
+
+  @@index([personaId, ministerioId, activa])
+  @@index([ministerioId, activa])
+  @@map("asignaciones_ministerio")
+}
+
+/// Seguimiento y auditoría operativa pública (RN-04), aislada físicamente de RN-06.
+model SeguimientoOperativo {
+  id              String                   @id @default(uuid())
+  personaId       String                   @map("persona_id")
+  tipo            TipoSeguimientoDb
+  estadoTarea     EstadoTareaSeguimientoDb @default(PENDIENTE) @map("estado_tarea")
+  fecha           DateTime
+  autorId         String                   @map("autor_id") @db.VarChar(64)
+  nota            String                   @db.Text
+  estadoAnterior  EstadoPersonaDb?         @map("estado_anterior")
+  estadoNuevo     EstadoPersonaDb?         @map("estado_nuevo")
+  fechaCompletado DateTime?                @map("fecha_completado")
+  creadoEn        DateTime                 @default(now()) @map("creado_en")
+
+  persona         PersonaRecord            @relation(fields: [personaId], references: [id], onDelete: Restrict)
+
+  @@index([personaId])
+  @@index([estadoTarea])
+  @@index([fecha])
+  @@map("seguimientos_operativos")
+}
+
+/// Bóveda de notas pastorales confidenciales cifradas (RN-06).
+model NotaPastoralConfidencial {
+  id               String                        @id @default(uuid())
+  personaId        String                        @map("persona_id")
+  autorUsuarioId   String                        @map("autor_usuario_id")
+  categoria        CategoriaNotaConfidencialDb   @default(CONSEJERIA_PASTORAL)
+  contenidoCifrado String                        @map("contenido_cifrado") @db.Text
+  fechaCreacion    DateTime                      @default(now()) @map("fecha_creacion")
+  actualizadoEn    DateTime                      @updatedAt @map("actualizado_en")
+
+  persona            PersonaRecord                 @relation(fields: [personaId], references: [id], onDelete: Restrict)
+  autor              UsuarioRecord                 @relation("NotaConfidencialAutor", fields: [autorUsuarioId], references: [id], onDelete: Restrict)
+  accesosCompartidos AccesoCompartidoNota[]
+  auditorias         AuditoriaAccesoConfidencial[]
+
+  @@index([personaId])
+  @@index([autorUsuarioId])
+  @@map("notas_pastorales_confidenciales")
+}
+
+/// ACL individual revocable con historial inmutable (borrado lógico vía activo=false y fechaRevocacion).
+model AccesoCompartidoNota {
+  id                    String                   @id @default(uuid())
+  notaId                String                   @map("nota_id")
+  usuarioDestinatarioId String                   @map("usuario_destinatario_id")
+  otorgadoPorUsuarioId  String                   @map("otorgado_por_usuario_id")
+  motivo                String                   @db.Text
+  activo                Boolean                  @default(true)
+  fechaOtorgamiento     DateTime                 @default(now()) @map("fecha_otorgamiento")
+  fechaRevocacion       DateTime?                @map("fecha_revocacion")
+  motivoRevocacion      String?                  @map("motivo_revocacion") @db.Text
+
+  nota                  NotaPastoralConfidencial @relation(fields: [notaId], references: [id], onDelete: Restrict)
+  destinatario          UsuarioRecord            @relation("AccesoNotaDestinatario", fields: [usuarioDestinatarioId], references: [id], onDelete: Restrict)
+  otorgante             UsuarioRecord            @relation("AccesoNotaOtorgante", fields: [otorgadoPorUsuarioId], references: [id], onDelete: Restrict)
+
+  @@index([notaId, usuarioDestinatarioId, activo])
+  @@map("accesos_compartidos_nota")
+}
+
+/// Auditoría ciega e inmutable de accesos confidenciales (RN-06). Nunca almacena texto plano ni permite DELETE físico.
+model AuditoriaAccesoConfidencial {
+  id                    String                            @id @default(uuid())
+  notaId                String                            @map("nota_id")
+  personaId             String                            @map("persona_id")
+  actorUsuarioId        String                            @map("actor_usuario_id")
+  destinatarioUsuarioId String?                           @map("destinatario_usuario_id")
+  tipoEvento            TipoEventoAuditoriaConfidencialDb @map("tipo_evento")
+  fechaEvento           DateTime                          @default(now()) @map("fecha_evento")
+  motivoOperacion       String?                           @map("motivo_operacion") @db.Text
+
+  nota                  NotaPastoralConfidencial          @relation(fields: [notaId], references: [id], onDelete: Restrict)
+  actor                 UsuarioRecord                     @relation("AuditoriaConfidencialActor", fields: [actorUsuarioId], references: [id], onDelete: Restrict)
+  destinatario          UsuarioRecord?                    @relation("AuditoriaConfidencialDestinatario", fields: [destinatarioUsuarioId], references: [id], onDelete: Restrict)
+
+  @@index([notaId])
+  @@index([fechaEvento])
+  @@map("auditoria_accesos_confidenciales")
+}

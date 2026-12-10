@@ -1,0 +1,30 @@
+{
+  "name": "@sami/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aplicación web Next.js (App Router + Tailwind CSS) para SAMI",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src --ext .ts,.tsx",
+    "test": "node -e \"console.log('@sami/web: sin pruebas configuradas en Fase 1')\"",
+    "clean": "node -e \"require('fs').rmSync('.next', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@sami/contracts": "workspace:*",
+    "next": "14.2.23",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.10",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.6.3"
+  }
+}

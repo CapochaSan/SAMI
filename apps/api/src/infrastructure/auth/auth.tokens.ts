@@ -1,0 +1,4 @@
+export const USUARIO_REPOSITORY = Symbol("USUARIO_REPOSITORY");
+export const PERSONA_REPOSITORY = Symbol("PERSONA_REPOSITORY");
+export const PASSWORD_HASHER = Symbol("PASSWORD_HASHER");
+export const TOKEN_SERVICE = Symbol("TOKEN_SERVICE");

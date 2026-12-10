@@ -1,0 +1,91 @@
+export type CodigoErrorDominio =
+  | "VALOR_INVALIDO"
+  | "TELEFONO_INVALIDO"
+  | "EMAIL_INVALIDO"
+  | "RANGO_ETARIO_INVALIDO"
+  | "TRANSICION_ESTADO_INVALIDA"
+  | "BAUTISMO_REQUERIDO"
+  | "AUDITORIA_TRANSICION_REQUERIDA"
+  | "TITULAR_MINISTERIO_NO_ELEGIBLE"
+  | "EXCEPCION_ADMIN_INCOMPLETA"
+  | "PERSONA_INVALIDA"
+  | "PERSONA_NO_ENCONTRADA"
+  | "MINISTERIO_INVALIDO"
+  | "MINISTERIO_NO_ENCONTRADO"
+  | "MIEMBRO_MINISTERIO_DUPLICADO"
+  | "BAUTISMO_TRASLADO_INVALIDO"
+  | "MEMBRESIA_YA_ACTIVA"
+  | "SEGUIMIENTO_INVALIDO"
+  | "REACTIVACION_INVALIDA"
+  | "USUARIO_INVALIDO"
+  | "EMAIL_DUPLICADO"
+  | "CREDENCIALES_INVALIDAS"
+  | "USUARIO_INACTIVO"
+  | "PERMISO_DENEGADO"
+  | "ACCESO_CONFIDENCIAL_DENEGADO"
+  | "COMPARTICION_INVALIDA"
+  | "NOTA_CONFIDENCIAL_INVALIDA"
+  | "NOTA_CONFIDENCIAL_NO_ENCONTRADA";
+
+export type ReglaNegocio = "RN-01" | "RN-02" | "RN-03" | "RN-04";
+
+export class DomainError extends Error {
+  public readonly codigo: CodigoErrorDominio;
+  public readonly detalles?: Record<string, unknown>;
+
+  constructor(
+    codigo: CodigoErrorDominio,
+    mensaje: string,
+    detalles?: Record<string, unknown>
+  ) {
+    super(mensaje);
+    this.name = new.target.name;
+    this.codigo = codigo;
+    this.detalles = detalles;
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+export class InvalidValueObjectError extends DomainError {
+  constructor(
+    codigo: CodigoErrorDominio,
+    mensaje: string,
+    detalles?: Record<string, unknown>
+  ) {
+    super(codigo, mensaje, detalles);
+  }
+}
+
+export class InvalidStateTransitionError extends DomainError {
+  public readonly estadoActual: string;
+  public readonly estadoDestino: string;
+
+  constructor(
+    estadoActual: string,
+    estadoDestino: string,
+    mensaje: string,
+    detalles?: Record<string, unknown>
+  ) {
+    super("TRANSICION_ESTADO_INVALIDA", mensaje, {
+      estadoActual,
+      estadoDestino,
+      ...detalles
+    });
+    this.estadoActual = estadoActual;
+    this.estadoDestino = estadoDestino;
+  }
+}
+
+export class BusinessRuleViolationError extends DomainError {
+  public readonly regla: ReglaNegocio;
+
+  constructor(
+    regla: ReglaNegocio,
+    codigo: CodigoErrorDominio,
+    mensaje: string,
+    detalles?: Record<string, unknown>
+  ) {
+    super(codigo, mensaje, { regla, ...detalles });
+    this.regla = regla;
+  }
+}

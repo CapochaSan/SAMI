@@ -1,0 +1,22 @@
+{
+  "name": "@sami/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Esquemas de validación Zod y DTOs de frontera compartidos en SAMI",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node -e \"console.log('@sami/contracts: sin pruebas configuradas en Fase 1')\"",
+    "lint": "eslint src --ext .ts",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

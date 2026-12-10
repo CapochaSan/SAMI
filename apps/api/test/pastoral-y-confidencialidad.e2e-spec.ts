@@ -1,0 +1,552 @@
+import "reflect-metadata";
+import { INestApplication } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import {
+  IPersonaRepository,
+  IUnitOfWork,
+  IUsuarioRepository,
+  TransactionalRepositories
+} from "@sami/application";
+import {
+  AuditoriaAccesoConfidencial,
+  Email,
+  EstadoPersona,
+  IMinisterioRepository,
+  INotaPastoralRepository,
+  ISeguimientoRepository,
+  Ministerio,
+  NotaPastoralConfidencial,
+  Persona,
+  RolSistema,
+  Seguimiento,
+  Telefono,
+  Usuario
+} from "@sami/domain";
+import * as bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AppModule } from "../src/app.module";
+import {
+  PERSONA_REPOSITORY,
+  USUARIO_REPOSITORY
+} from "../src/infrastructure/auth/auth.tokens";
+import { DomainExceptionFilter } from "../src/infrastructure/http/domain-exception.filter";
+import {
+  MINISTERIO_REPOSITORY,
+  NOTA_PASTORAL_REPOSITORY,
+  SEGUIMIENTO_REPOSITORY,
+  UNIT_OF_WORK
+} from "../src/infrastructure/persistence/persistence.tokens";
+import { PrismaService } from "../src/infrastructure/prisma/prisma.service";
+
+// Repositorios en memoria usados SOLO cuando PostgreSQL no es alcanzable (ej. sandbox sin red)
+class InMemoryStore implements TransactionalRepositories {
+  public readonly usuarios = new Map<string, Usuario>();
+  public readonly personas = new Map<string, Persona>();
+  public readonly ministerios = new Map<string, Ministerio>();
+  public readonly seguimientos = new Map<string, Seguimiento>();
+  public readonly notas = new Map<string, NotaPastoralConfidencial>();
+  public readonly auditorias: AuditoriaAccesoConfidencial[] = [];
+
+  public readonly usuarioRepository: IUsuarioRepository = {
+    guardar: async (u) => {
+      this.usuarios.set(u.id, u);
+    },
+    buscarPorId: async (id) => this.usuarios.get(id) ?? null,
+    buscarPorEmail: async (email) =>
+      [...this.usuarios.values()].find((u) => u.email.equals(email)) ?? null,
+    buscarPorPersonaId: async (personaId) =>
+      [...this.usuarios.values()].find((u) => u.personaId === personaId) ?? null
+  };
+
+  public readonly personaRepository: IPersonaRepository = {
+    guardar: async (p) => {
+      this.personas.set(p.id, p);
+    },
+    buscarPorId: async (id) => this.personas.get(id) ?? null,
+    buscarPorTelefono: async (tel: Telefono) =>
+      [...this.personas.values()].find((p) => p.telefono.equals(tel)) ?? null,
+    buscarPorEmail: async (email) =>
+      [...this.personas.values()].find((p) => p.email?.equals(email)) ?? null,
+    listarPorEstado: async (estado: EstadoPersona) =>
+      [...this.personas.values()].filter((p) => p.estado === estado),
+    listarTodas: async () => [...this.personas.values()]
+  };
+
+  public readonly ministerioRepository: IMinisterioRepository = {
+    guardar: async (m) => {
+      this.ministerios.set(m.id, m);
+    },
+    buscarPorId: async (id) => this.ministerios.get(id) ?? null,
+    buscarPorNombre: async (nombre) =>
+      [...this.ministerios.values()].find(
+        (m) => m.nombre.toLowerCase() === nombre.trim().toLowerCase()
+      ) ?? null,
+    listarActivos: async () =>
+      [...this.ministerios.values()].filter((m) => m.activo),
+    listarPorTitular: async (titularId) =>
+      [...this.ministerios.values()].filter((m) => m.titularId === titularId)
+  };
+
+  public readonly seguimientoRepository: ISeguimientoRepository = {
+    guardar: async (s) => {
+      this.seguimientos.set(s.id, s);
+    },
+    buscarPorId: async (id) => this.seguimientos.get(id) ?? null,
+    listarPorPersona: async (personaId) =>
+      [...this.seguimientos.values()].filter((s) => s.personaId === personaId),
+    listarPendientes: async () =>
+      [...this.seguimientos.values()].filter((s) => !s.completado)
+  };
+
+  public readonly notasPastorales: INotaPastoralRepository = {
+    guardar: async (n) => {
+      this.notas.set(n.id, n);
+    },
+    buscarPorId: async (id) => this.notas.get(id) ?? null,
+    listarPorPersona: async (personaId) =>
+      [...this.notas.values()].filter((n) => n.personaId === personaId),
+    buscarPorPersonaParaUsuario: async (personaId, solicitanteId) =>
+      [...this.notas.values()].filter(
+        (n) => n.personaId === personaId && n.puedeLeer(solicitanteId)
+      ),
+    registrarAuditoria: async (ev) => {
+      this.auditorias.push(ev);
+    },
+    listarAuditoriaPorNota: async (notaId) =>
+      this.auditorias.filter((e) => e.notaId === notaId)
+  };
+}
+
+class InMemoryUnitOfWork implements IUnitOfWork {
+  constructor(private readonly store: InMemoryStore) {}
+  public async runInTransaction<T>(
+    work: (repos: TransactionalRepositories) => Promise<T>
+  ): Promise<T> {
+    return work(this.store);
+  }
+}
+
+async function verificarPostgresDisponible(): Promise<boolean> {
+  if (!process.env["DATABASE_URL"]) {
+    return false;
+  }
+  const probe = new PrismaService();
+  try {
+    await probe.$connect();
+    await probe.$queryRaw`SELECT 1`;
+    await probe.$disconnect();
+    return true;
+  } catch {
+    try {
+      await probe.$disconnect();
+    } catch {
+      // ignorar
+    }
+    return false;
+  }
+}
+
+describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06)", () => {
+  let app: INestApplication;
+  let prisma: PrismaService | null = null;
+  let usandoPostgresReal = false;
+
+  const sufijo = randomUUID().slice(0, 8);
+  const passwordTest = "ClaveTest2026!";
+
+  const pastorAEmail = `pastor.a.${sufijo}@e2e.sami.local`;
+  const pastorBEmail = `pastor.b.${sufijo}@e2e.sami.local`;
+  const adminTecEmail = `admin.tec.${sufijo}@e2e.sami.local`;
+  const liderEmail = `lider.${sufijo}@e2e.sami.local`;
+  const servidorEmail = `servidor.${sufijo}@e2e.sami.local`;
+
+  const createdUserIds: string[] = [];
+  const createdPersonaIds: string[] = [];
+  const createdNotaIds: string[] = [];
+
+  let pastorBId = "";
+  let adminTecId = "";
+
+  async function loginComo(email: string): Promise<string> {
+    const res = await request(app.getHttpServer())
+      .post("/api/v1/auth/login")
+      .send({ email, password: passwordTest })
+      .expect(200);
+    return (res.body as { accessToken: string }).accessToken;
+  }
+
+  beforeAll(async () => {
+    const envPath = resolve(__dirname, "..", ".env");
+    if (existsSync(envPath)) {
+      const lineas = readFileSync(envPath, "utf8").split(/\r?\n/);
+      for (const linea of lineas) {
+        const match = /^\s*([A-Z0-9_]+)\s*=\s*"?(.*?)"?\s*$/.exec(linea);
+        if (match && match[1] && process.env[match[1]] === undefined) {
+          process.env[match[1]] = match[2] ?? "";
+        }
+      }
+    }
+
+    process.env["ENCRYPTION_MASTER_KEY"] =
+      process.env["ENCRYPTION_MASTER_KEY"] ??
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    process.env["JWT_SECRET"] =
+      process.env["JWT_SECRET"] ?? "sami-e2e-jwt-secret-test";
+
+    usandoPostgresReal = await verificarPostgresDisponible();
+
+    const builder = Test.createTestingModule({
+      imports: [AppModule]
+    });
+
+    const memoryStore = new InMemoryStore();
+
+    if (!usandoPostgresReal) {
+      builder
+        .overrideProvider(PrismaService)
+        .useValue({
+          onModuleInit: async () => undefined,
+          onModuleDestroy: async () => undefined
+        })
+        .overrideProvider(UNIT_OF_WORK)
+        .useValue(new InMemoryUnitOfWork(memoryStore))
+        .overrideProvider(USUARIO_REPOSITORY)
+        .useValue(memoryStore.usuarioRepository)
+        .overrideProvider(PERSONA_REPOSITORY)
+        .useValue(memoryStore.personaRepository)
+        .overrideProvider(MINISTERIO_REPOSITORY)
+        .useValue(memoryStore.ministerioRepository)
+        .overrideProvider(SEGUIMIENTO_REPOSITORY)
+        .useValue(memoryStore.seguimientoRepository)
+        .overrideProvider(NOTA_PASTORAL_REPOSITORY)
+        .useValue(memoryStore.notasPastorales);
+    }
+
+    const moduleRef = await builder.compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix("api/v1");
+    app.useGlobalFilters(new DomainExceptionFilter());
+    await app.init();
+
+    const usuarioRepo = moduleRef.get<IUsuarioRepository>(USUARIO_REPOSITORY);
+    if (usandoPostgresReal) {
+      prisma = moduleRef.get<PrismaService>(PrismaService);
+    }
+
+    const hash = await bcrypt.hash(passwordTest, 8);
+
+    const usuariosPrueba = [
+      new Usuario({
+        email: Email.crear(pastorAEmail),
+        passwordHash: hash,
+        rol: RolSistema.ADMIN_PASTOR,
+        activo: true,
+        esAncianoOPastor: true
+      }),
+      new Usuario({
+        email: Email.crear(pastorBEmail),
+        passwordHash: hash,
+        rol: RolSistema.ADMIN_PASTOR,
+        activo: true,
+        esAncianoOPastor: true
+      }),
+      new Usuario({
+        email: Email.crear(adminTecEmail),
+        passwordHash: hash,
+        rol: RolSistema.ADMIN_PASTOR,
+        activo: true,
+        esAncianoOPastor: false
+      }),
+      new Usuario({
+        email: Email.crear(liderEmail),
+        passwordHash: hash,
+        rol: RolSistema.LIDER_MINISTERIO,
+        activo: true,
+        esAncianoOPastor: false
+      }),
+      new Usuario({
+        email: Email.crear(servidorEmail),
+        passwordHash: hash,
+        rol: RolSistema.SERVIDOR,
+        activo: true,
+        esAncianoOPastor: false
+      })
+    ];
+
+    for (const u of usuariosPrueba) {
+      await usuarioRepo.guardar(u);
+      createdUserIds.push(u.id);
+    }
+
+    pastorBId = usuariosPrueba[1]!.id;
+    adminTecId = usuariosPrueba[2]!.id;
+  }, 30000);
+
+  afterAll(async () => {
+    if (usandoPostgresReal && prisma) {
+      if (createdNotaIds.length > 0) {
+        await prisma.auditoriaAccesoConfidencial.deleteMany({
+          where: { notaId: { in: createdNotaIds } }
+        });
+        await prisma.accesoCompartidoNota.deleteMany({
+          where: { notaId: { in: createdNotaIds } }
+        });
+        await prisma.notaPastoralConfidencial.deleteMany({
+          where: { id: { in: createdNotaIds } }
+        });
+      }
+      if (createdPersonaIds.length > 0) {
+        await prisma.seguimientoOperativo.deleteMany({
+          where: { personaId: { in: createdPersonaIds } }
+        });
+        await prisma.personaRecord.deleteMany({
+          where: { id: { in: createdPersonaIds } }
+        });
+      }
+      if (createdUserIds.length > 0) {
+        await prisma.usuarioRecord.deleteMany({
+          where: { id: { in: createdUserIds } }
+        });
+      }
+    }
+    if (app) {
+      await app.close();
+    }
+  });
+
+  it("Flujo 1 E2E: alta rápida de visitante -> aparece en bandeja -> contacto operativo -> pasa a ASISTENTE_RECURRENTE", async () => {
+    const tokenServidor = await loginComo(servidorEmail);
+    const tokenLider = await loginComo(liderEmail);
+
+    const telefonoUnico = `+54911${Math.floor(10000000 + Math.random() * 89999999)}`;
+
+    // 1. Alta rápida de visitante por SERVIDOR (RN-01)
+    const resAlta = await request(app.getHttpServer())
+      .post("/api/v1/personas/visitantes")
+      .set("Authorization", `Bearer ${tokenServidor}`)
+      .send({
+        nombre: "Valeria",
+        apellido: `E2E_${sufijo}`,
+        telefono: telefonoUnico,
+        fechaVisita: "2026-04-01T10:00:00.000Z",
+        notaVisita: "Primera visita registrada en puerta."
+      })
+      .expect(201);
+
+    const visitante = resAlta.body as {
+      personaId: string;
+      estado: string;
+      esReingresoOExistente: boolean;
+      seguimientoId: string;
+    };
+    createdPersonaIds.push(visitante.personaId);
+
+    expect(visitante.estado).toBe("VISITANTE_NUEVO");
+    expect(visitante.esReingresoOExistente).toBe(false);
+
+    // 2. El SERVIDOR no puede ver la bandeja pastoral -> 403 en español
+    const resForbidden = await request(app.getHttpServer())
+      .get("/api/v1/seguimientos/bandeja")
+      .set("Authorization", `Bearer ${tokenServidor}`)
+      .expect(403);
+
+    expect(resForbidden.body).toEqual(
+      expect.objectContaining({
+        statusCode: 403,
+        message: "Tu usuario no tiene permisos para realizar esta acción."
+      })
+    );
+
+    // 3. El LIDER_MINISTERIO ve al visitante en su bandeja de seguimientos pendientes
+    const resBandeja = await request(app.getHttpServer())
+      .get("/api/v1/seguimientos/bandeja")
+      .set("Authorization", `Bearer ${tokenLider}`)
+      .expect(200);
+
+    const items = (
+      resBandeja.body as { items: Array<{ personaId: string; seguimientoId: string }> }
+    ).items;
+    const itemVisitante = items.find((i) => i.personaId === visitante.personaId);
+    expect(itemVisitante).toBeDefined();
+    expect(itemVisitante?.seguimientoId).toBe(visitante.seguimientoId);
+
+    // 4. El LIDER_MINISTERIO registra contacto operativo y confirma ASISTENTE_RECURRENTE
+    const resContacto = await request(app.getHttpServer())
+      .post("/api/v1/seguimientos/contacto")
+      .set("Authorization", `Bearer ${tokenLider}`)
+      .send({
+        personaId: visitante.personaId,
+        seguimientoPendienteId: visitante.seguimientoId,
+        canalContacto: "LLAMADA",
+        nota: "Conversamos 15 minutos, muy agradecida por la bienvenida y ya asistió varios domingos.",
+        confirmarAsistenteRecurrente: true
+      })
+      .expect(201);
+
+    expect(resContacto.body).toEqual(
+      expect.objectContaining({
+        estadoAnterior: "VISITANTE_NUEVO",
+        estadoActual: "ASISTENTE_RECURRENTE",
+        transicionoAAsistenteRecurrente: true,
+        tareaCerradaId: visitante.seguimientoId
+      })
+    );
+
+    // 5. Verificar en GET /api/v1/personas/:id que el estado se actualizó y la tarea quedó completada
+    const resFicha = await request(app.getHttpServer())
+      .get(`/api/v1/personas/${visitante.personaId}`)
+      .set("Authorization", `Bearer ${tokenLider}`)
+      .expect(200);
+
+    const ficha = resFicha.body as {
+      estado: string;
+      seguimientosOperativos: Array<{ id: string; completado: boolean }>;
+    };
+    expect(ficha.estado).toBe("ASISTENTE_RECURRENTE");
+    const tareaInicial = ficha.seguimientosOperativos.find(
+      (s) => s.id === visitante.seguimientoId
+    );
+    expect(tareaInicial?.completado).toBe(true);
+  });
+
+  it("Flujo 2 E2E (RN-06): creación cifrada por Pastor A, bloqueo a Admin Técnico y Pastor B, compartición, lectura, bloqueo de re-compartición y revocación inmediata", async () => {
+    const tokenPastorA = await loginComo(pastorAEmail);
+    const tokenPastorB = await loginComo(pastorBEmail);
+    const tokenAdminTec = await loginComo(adminTecEmail);
+
+    const telefonoPersona = `+54911${Math.floor(10000000 + Math.random() * 89999999)}`;
+    const resPersona = await request(app.getHttpServer())
+      .post("/api/v1/personas/visitantes")
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .send({
+        nombre: "Mateo",
+        apellido: `Confidencial_${sufijo}`,
+        telefono: telefonoPersona,
+        fechaVisita: "2026-04-02T10:00:00.000Z"
+      })
+      .expect(201);
+
+    const personaId = (resPersona.body as { personaId: string }).personaId;
+    createdPersonaIds.push(personaId);
+
+    const secretoPastoral =
+      "Situación reservada de consejería familiar acompañada por el pastor principal.";
+
+    // 1. Admin Técnico (esAncianoOPastor=false) NO puede crear notas confidenciales -> 403
+    const resCrearAdminTec = await request(app.getHttpServer())
+      .post("/api/v1/notas-confidenciales")
+      .set("Authorization", `Bearer ${tokenAdminTec}`)
+      .send({
+        personaId,
+        contenido: secretoPastoral,
+        categoria: "CONSEJERIA_PASTORAL"
+      })
+      .expect(403);
+
+    expect(resCrearAdminTec.body).toEqual(
+      expect.objectContaining({
+        statusCode: 403
+      })
+    );
+
+    // 2. Pastor A crea nota confidencial cifrada con AES-256-GCM
+    const resNota = await request(app.getHttpServer())
+      .post("/api/v1/notas-confidenciales")
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .send({
+        personaId,
+        contenido: secretoPastoral,
+        categoria: "CONSEJERIA_PASTORAL"
+      })
+      .expect(201);
+
+    const notaId = (resNota.body as { notaId: string }).notaId;
+    createdNotaIds.push(notaId);
+
+    // Verificar en PostgreSQL real (cuando corre con DB) que el contenido persistido está cifrado
+    if (usandoPostgresReal && prisma) {
+      const registroDb = await prisma.notaPastoralConfidencial.findUnique({
+        where: { id: notaId }
+      });
+      expect(registroDb).not.toBeNull();
+      expect(registroDb?.contenidoCifrado.startsWith("v1:")).toBe(true);
+      expect(registroDb?.contenidoCifrado).not.toContain("consejería familiar");
+    }
+
+    // 3. Admin Técnico y Pastor B reciben lista vacía (filtrado silencioso)
+    const resConsultaAdmin = await request(app.getHttpServer())
+      .get(`/api/v1/notas-confidenciales/persona/${personaId}`)
+      .set("Authorization", `Bearer ${tokenAdminTec}`)
+      .expect(200);
+    expect((resConsultaAdmin.body as { notas: unknown[] }).notas).toEqual([]);
+
+    const resConsultaPastorBPre = await request(app.getHttpServer())
+      .get(`/api/v1/notas-confidenciales/persona/${personaId}`)
+      .set("Authorization", `Bearer ${tokenPastorB}`)
+      .expect(200);
+    expect((resConsultaPastorBPre.body as { notas: unknown[] }).notas).toEqual(
+      []
+    );
+
+    // 4. Pastor A comparte la nota con Pastor B
+    await request(app.getHttpServer())
+      .post(`/api/v1/notas-confidenciales/${notaId}/compartir`)
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .send({
+        destinatarioUsuarioId: pastorBId,
+        motivo: "Acompañamiento pastoral conjunto durante este mes."
+      })
+      .expect(201);
+
+    // 5. Pastor B ahora puede leer la nota descifrada
+    const resConsultaPastorBPost = await request(app.getHttpServer())
+      .get(`/api/v1/notas-confidenciales/persona/${personaId}`)
+      .set("Authorization", `Bearer ${tokenPastorB}`)
+      .expect(200);
+
+    const notasPastorB = (
+      resConsultaPastorBPost.body as {
+        notas: Array<{ notaId: string; contenido: string; esAutor: boolean }>;
+      }
+    ).notas;
+    expect(notasPastorB).toHaveLength(1);
+    expect(notasPastorB[0]?.notaId).toBe(notaId);
+    expect(notasPastorB[0]?.contenido).toBe(secretoPastoral);
+    expect(notasPastorB[0]?.esAutor).toBe(false);
+
+    // 6. Pastor B NO puede re-compartir la nota con Admin Técnico -> 403
+    await request(app.getHttpServer())
+      .post(`/api/v1/notas-confidenciales/${notaId}/compartir`)
+      .set("Authorization", `Bearer ${tokenPastorB}`)
+      .send({
+        destinatarioUsuarioId: adminTecId,
+        motivo: "Intento de re-compartición transitiva."
+      })
+      .expect(403);
+
+    // 7. Pastor A revoca el acceso a Pastor B -> revocación inmediata
+    const resRevocar = await request(app.getHttpServer())
+      .post(`/api/v1/notas-confidenciales/${notaId}/revocar`)
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .send({
+        destinatarioUsuarioId: pastorBId,
+        motivo: "Finalizó el acompañamiento conjunto."
+      })
+      .expect(200);
+
+    expect((resRevocar.body as { activo: boolean }).activo).toBe(false);
+
+    // 8. Pastor B vuelve a recibir lista vacía tras la revocación
+    const resConsultaPastorBRevocado = await request(app.getHttpServer())
+      .get(`/api/v1/notas-confidenciales/persona/${personaId}`)
+      .set("Authorization", `Bearer ${tokenPastorB}`)
+      .expect(200);
+    expect(
+      (resConsultaPastorBRevocado.body as { notas: unknown[] }).notas
+    ).toEqual([]);
+  });
+});

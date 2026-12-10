@@ -1,0 +1,461 @@
+import {
+  BusinessRuleViolationError,
+  DomainError,
+  InvalidStateTransitionError
+} from "../errors/domain-errors";
+import { generarIdDominio } from "../shared/id-generator";
+import { EstadoPersona } from "../states/estado-persona.enum";
+import {
+  IEstadoPersonaState,
+  obtenerEstadoPersonaState
+} from "../states/estado-persona.state";
+import { Email } from "../value-objects/email.vo";
+import { RangoEtario } from "../value-objects/rango-etario.vo";
+import { Telefono } from "../value-objects/telefono.vo";
+import { Seguimiento, TipoSeguimiento } from "./seguimiento.entity";
+
+export const TipoIncorporacion = {
+  BAUTISMO_LOCAL: "BAUTISMO_LOCAL",
+  TRASLADO_CERTIFICADO: "TRASLADO_CERTIFICADO"
+} as const;
+
+export type TipoIncorporacion =
+  (typeof TipoIncorporacion)[keyof typeof TipoIncorporacion];
+
+export interface PersonaProps {
+  id?: string;
+  nombre: string;
+  apellido: string;
+  telefono: Telefono;
+  email?: Email | null;
+  fechaVisita: Date;
+  fechaNacimiento?: Date | null;
+  estado?: EstadoPersona;
+  estadoPrevio?: EstadoPersona | null;
+  fechaBautismo?: Date | null;
+  bautismoAprobadoPorId?: string | null;
+  tipoIncorporacion?: TipoIncorporacion | null;
+  iglesiaOrigen?: string | null;
+  historialSeguimientos?: Seguimiento[];
+}
+
+export interface SolicitudTransicionEstado {
+  destino: EstadoPersona;
+  autorId: string;
+  nota: string;
+  fecha?: Date;
+  fechaBautismo?: Date;
+  bautismoAprobadoPorId?: string;
+}
+
+export interface SolicitudPromocionMiembro {
+  tipoIncorporacion: TipoIncorporacion;
+  fechaBautismo: Date;
+  aprobadorId: string;
+  notaPastoral: string;
+  iglesiaOrigen?: string | null;
+  fecha?: Date;
+}
+
+export interface SolicitudVisitaExistente {
+  autorId: string;
+  fechaVisita: Date;
+  nota?: string;
+}
+
+export interface SolicitudReactivacion {
+  autorId: string;
+  nota: string;
+  fecha?: Date;
+}
+
+export class Persona {
+  public readonly id: string;
+  private _nombre: string;
+  private _apellido: string;
+  private _telefono: Telefono;
+  private _email: Email | null;
+  public readonly fechaVisita: Date;
+  private _fechaNacimiento: Date | null;
+  private _estadoState: IEstadoPersonaState;
+  private _estadoPrevio: EstadoPersona | null;
+  private _fechaBautismo: Date | null;
+  private _bautismoAprobadoPorId: string | null;
+  private _tipoIncorporacion: TipoIncorporacion | null;
+  private _iglesiaOrigen: string | null;
+  private readonly _historialSeguimientos: Seguimiento[];
+
+  constructor(props: PersonaProps) {
+    if (!props.nombre || props.nombre.trim().length === 0) {
+      throw new BusinessRuleViolationError(
+        "RN-01",
+        "PERSONA_INVALIDA",
+        "Por favor, ingresá el nombre de la persona."
+      );
+    }
+
+    if (!props.apellido || props.apellido.trim().length === 0) {
+      throw new BusinessRuleViolationError(
+        "RN-01",
+        "PERSONA_INVALIDA",
+        "Por favor, ingresá el apellido de la persona."
+      );
+    }
+
+    if (
+      !(props.fechaVisita instanceof Date) ||
+      Number.isNaN(props.fechaVisita.getTime())
+    ) {
+      throw new BusinessRuleViolationError(
+        "RN-01",
+        "PERSONA_INVALIDA",
+        "Por favor, indicá una fecha de visita válida."
+      );
+    }
+
+    if (props.fechaNacimiento) {
+      // Valida coherencia de fecha de nacimiento usando el Value Object RangoEtario
+      RangoEtario.desdeFechaNacimiento(props.fechaNacimiento);
+    }
+
+    this.id = props.id?.trim() || generarIdDominio();
+    this._nombre = props.nombre.trim();
+    this._apellido = props.apellido.trim();
+    this._telefono = props.telefono;
+    this._email = props.email ?? null;
+    this.fechaVisita = new Date(props.fechaVisita.getTime());
+    this._fechaNacimiento = props.fechaNacimiento
+      ? new Date(props.fechaNacimiento.getTime())
+      : null;
+
+    const estadoInicial = props.estado ?? EstadoPersona.VISITANTE_NUEVO;
+    this._estadoState = obtenerEstadoPersonaState(estadoInicial);
+    this._estadoPrevio = props.estadoPrevio ?? null;
+    this._fechaBautismo = props.fechaBautismo
+      ? new Date(props.fechaBautismo.getTime())
+      : null;
+    this._bautismoAprobadoPorId = props.bautismoAprobadoPorId?.trim() || null;
+    this._tipoIncorporacion = props.tipoIncorporacion ?? null;
+    this._iglesiaOrigen = props.iglesiaOrigen?.trim() || null;
+    this._historialSeguimientos = props.historialSeguimientos
+      ? [...props.historialSeguimientos]
+      : [];
+  }
+
+  public get nombre(): string {
+    return this._nombre;
+  }
+
+  public get apellido(): string {
+    return this._apellido;
+  }
+
+  public get nombreCompleto(): string {
+    return `${this._nombre} ${this._apellido}`;
+  }
+
+  public get telefono(): Telefono {
+    return this._telefono;
+  }
+
+  public get email(): Email | null {
+    return this._email;
+  }
+
+  public get fechaNacimiento(): Date | null {
+    return this._fechaNacimiento
+      ? new Date(this._fechaNacimiento.getTime())
+      : null;
+  }
+
+  public get rangoEtario(): RangoEtario | null {
+    return this.calcularRangoEtario();
+  }
+
+  public get estado(): EstadoPersona {
+    return this._estadoState.codigo;
+  }
+
+  public get estadoNombreLegible(): string {
+    return this._estadoState.nombreLegible;
+  }
+
+  public get estadoPrevio(): EstadoPersona | null {
+    return this._estadoPrevio;
+  }
+
+  public get fechaBautismo(): Date | null {
+    return this._fechaBautismo ? new Date(this._fechaBautismo.getTime()) : null;
+  }
+
+  public get bautismoAprobadoPorId(): string | null {
+    return this._bautismoAprobadoPorId;
+  }
+
+  public get tipoIncorporacion(): TipoIncorporacion | null {
+    return this._tipoIncorporacion;
+  }
+
+  public get iglesiaOrigen(): string | null {
+    return this._iglesiaOrigen;
+  }
+
+  public get historialSeguimientos(): readonly Seguimiento[] {
+    return [...this._historialSeguimientos];
+  }
+
+  public calcularRangoEtario(fechaReferencia?: Date): RangoEtario | null {
+    if (!this._fechaNacimiento) {
+      return null;
+    }
+    return RangoEtario.desdeFechaNacimiento(
+      this._fechaNacimiento,
+      fechaReferencia
+    );
+  }
+
+  public obtenerTransicionesDisponibles(): EstadoPersona[] {
+    return this._estadoState.obtenerTransicionesDisponibles(this._estadoPrevio);
+  }
+
+  public puedeSerTitularDeMinisterio(): boolean {
+    return this._estadoState.puedeSerTitularMinisterio();
+  }
+
+  public esMiembroOficial(): boolean {
+    return (
+      this.estado === EstadoPersona.MIEMBRO_BAUTIZADO ||
+      this.estado === EstadoPersona.LIDER_ACTIVO
+    );
+  }
+
+  public actualizarEmail(nuevoEmail: Email | null): void {
+    this._email = nuevoEmail;
+  }
+
+  public actualizarTelefono(nuevoTelefono: Telefono): void {
+    this._telefono = nuevoTelefono;
+  }
+
+  public actualizarFechaNacimiento(
+    nuevaFechaNacimiento: Date | null,
+    fechaReferencia?: Date
+  ): void {
+    if (nuevaFechaNacimiento === null) {
+      this._fechaNacimiento = null;
+      return;
+    }
+    RangoEtario.desdeFechaNacimiento(nuevaFechaNacimiento, fechaReferencia);
+    this._fechaNacimiento = new Date(nuevaFechaNacimiento.getTime());
+  }
+
+  public adjuntarSeguimiento(seguimiento: Seguimiento): void {
+    if (seguimiento.personaId !== this.id) {
+      throw new DomainError(
+        "SEGUIMIENTO_INVALIDO",
+        "El seguimiento no corresponde a esta persona."
+      );
+    }
+    this._historialSeguimientos.push(seguimiento);
+  }
+
+  /**
+   * Registra una nueva visita/reingreso en recepción para una persona que ya existía
+   * en la base de datos, evitando duplicados y dejando traza auditada (RN-04).
+   */
+  public registrarVisitaExistente(
+    solicitud: SolicitudVisitaExistente
+  ): Seguimiento {
+    const notaFinal =
+      solicitud.nota?.trim() ||
+      "Nueva visita registrada en recepción para una persona que ya figuraba en el sistema.";
+
+    const seguimiento = new Seguimiento({
+      personaId: this.id,
+      tipo: TipoSeguimiento.REINGRESO_VISITA,
+      fecha: solicitud.fechaVisita,
+      autorId: solicitud.autorId,
+      nota: notaFinal,
+      estadoAnterior: this.estado,
+      estadoNuevo: this.estado,
+      completado: true,
+      fechaCompletado: solicitud.fechaVisita
+    });
+
+    this._historialSeguimientos.push(seguimiento);
+    return seguimiento;
+  }
+
+  /**
+   * Promueve oficialmente a la persona al estado MIEMBRO_BAUTIZADO aplicando RN-02 y RN-04:
+   * - Bloquea si ya es miembro oficial o si está INACTIVO.
+   * - Exige tipoIncorporacion válido ('BAUTISMO_LOCAL' o 'TRASLADO_CERTIFICADO').
+   * - Si es traslado certificado, exige iglesiaOrigen no vacía.
+   * - Delega la validación de estado y fecha de bautismo al Patrón State.
+   */
+  public promoverAMiembro(solicitud: SolicitudPromocionMiembro): Seguimiento {
+    if (this.esMiembroOficial()) {
+      throw new BusinessRuleViolationError(
+        "RN-02",
+        "MEMBRESIA_YA_ACTIVA",
+        `${this.nombreCompleto} ya cuenta con membresía oficial activa (${this.estadoNombreLegible}).`
+      );
+    }
+
+    if (this.estado === EstadoPersona.INACTIVO) {
+      throw new InvalidStateTransitionError(
+        EstadoPersona.INACTIVO,
+        EstadoPersona.MIEMBRO_BAUTIZADO,
+        `No se puede promover a miembro a ${this.nombreCompleto} porque su estado actual es Inactivo. Primero debe ser reactivada pastoralmente.`
+      );
+    }
+
+    if (
+      solicitud.tipoIncorporacion !== TipoIncorporacion.BAUTISMO_LOCAL &&
+      solicitud.tipoIncorporacion !== TipoIncorporacion.TRASLADO_CERTIFICADO
+    ) {
+      throw new BusinessRuleViolationError(
+        "RN-02",
+        "BAUTISMO_TRASLADO_INVALIDO",
+        "El tipo de incorporación debe ser Bautismo Local o Traslado Certificado."
+      );
+    }
+
+    const iglesiaOrigenLimpia = solicitud.iglesiaOrigen?.trim() || null;
+    if (
+      solicitud.tipoIncorporacion === TipoIncorporacion.TRASLADO_CERTIFICADO &&
+      !iglesiaOrigenLimpia
+    ) {
+      throw new BusinessRuleViolationError(
+        "RN-02",
+        "BAUTISMO_TRASLADO_INVALIDO",
+        "Cuando la incorporación es por traslado certificado, debés indicar el nombre de la iglesia de origen."
+      );
+    }
+
+    const seguimientoAuditado = this.transicionarEstado({
+      destino: EstadoPersona.MIEMBRO_BAUTIZADO,
+      autorId: solicitud.aprobadorId,
+      nota: solicitud.notaPastoral,
+      fecha: solicitud.fecha,
+      fechaBautismo: solicitud.fechaBautismo,
+      bautismoAprobadoPorId: solicitud.aprobadorId
+    });
+
+    this._tipoIncorporacion = solicitud.tipoIncorporacion;
+    this._iglesiaOrigen =
+      solicitud.tipoIncorporacion === TipoIncorporacion.TRASLADO_CERTIFICADO
+        ? iglesiaOrigenLimpia
+        : null;
+
+    return seguimientoAuditado;
+  }
+
+  /**
+   * Ejecuta una transición de estado gobernada por el Patrón State y las reglas:
+   * - RN-02: Exige fecha de bautismo e ID del Líder/Pastor aprobador hacia MIEMBRO_BAUTIZADO.
+   * - RN-04: Exige autorId y nota obligatoria, generando un seguimiento auditado adjunto.
+   * - INACTIVO: Permite pasar desde cualquier estado activo guardando estadoPrevio.
+   */
+  public transicionarEstado(solicitud: SolicitudTransicionEstado): Seguimiento {
+    const fechaTransicion = solicitud.fecha ?? new Date();
+
+    if (
+      !(fechaTransicion instanceof Date) ||
+      Number.isNaN(fechaTransicion.getTime())
+    ) {
+      throw new BusinessRuleViolationError(
+        "RN-04",
+        "AUDITORIA_TRANSICION_REQUERIDA",
+        "La fecha indicada para el cambio de estado no es válida."
+      );
+    }
+
+    if (!solicitud.autorId || solicitud.autorId.trim().length === 0) {
+      throw new BusinessRuleViolationError(
+        "RN-04",
+        "AUDITORIA_TRANSICION_REQUERIDA",
+        "Todo cambio de estado debe registrar quién lo realiza."
+      );
+    }
+
+    if (!solicitud.nota || solicitud.nota.trim().length === 0) {
+      throw new BusinessRuleViolationError(
+        "RN-04",
+        "AUDITORIA_TRANSICION_REQUERIDA",
+        "Por favor, agregá una nota explicando el motivo del cambio de estado."
+      );
+    }
+
+    const estadoAnterior = this._estadoState.codigo;
+    const fechaBautismoEfectiva = solicitud.fechaBautismo ?? this._fechaBautismo;
+    const bautismoAprobadoPorEfectivo =
+      solicitud.bautismoAprobadoPorId ?? this._bautismoAprobadoPorId;
+
+    this._estadoState.validarTransicion(solicitud.destino, {
+      estadoPrevio: this._estadoPrevio,
+      fechaBautismo: fechaBautismoEfectiva,
+      bautismoAprobadoPorId: bautismoAprobadoPorEfectivo,
+      fechaTransicion
+    });
+
+    if (solicitud.destino === EstadoPersona.MIEMBRO_BAUTIZADO) {
+      this._fechaBautismo = fechaBautismoEfectiva
+        ? new Date(fechaBautismoEfectiva.getTime())
+        : null;
+      this._bautismoAprobadoPorId =
+        bautismoAprobadoPorEfectivo?.trim() || null;
+    }
+
+    const esReactivacion = estadoAnterior === EstadoPersona.INACTIVO;
+
+    if (solicitud.destino === EstadoPersona.INACTIVO) {
+      this._estadoPrevio = estadoAnterior;
+    } else if (esReactivacion) {
+      this._estadoPrevio = null;
+    }
+
+    this._estadoState = obtenerEstadoPersonaState(solicitud.destino);
+
+    const registroAuditado = new Seguimiento({
+      personaId: this.id,
+      tipo: esReactivacion
+        ? TipoSeguimiento.REACTIVACION
+        : TipoSeguimiento.CAMBIO_ESTADO,
+      fecha: fechaTransicion,
+      autorId: solicitud.autorId.trim(),
+      nota: solicitud.nota.trim(),
+      estadoAnterior,
+      estadoNuevo: solicitud.destino,
+      completado: true,
+      fechaCompletado: fechaTransicion
+    });
+
+    this._historialSeguimientos.push(registroAuditado);
+    return registroAuditado;
+  }
+
+  /**
+   * Reactiva pastoralmente a una persona en estado INACTIVO hacia su estadoPrevio guardado.
+   */
+  public reactivar(solicitud: SolicitudReactivacion): Seguimiento {
+    if (this.estado !== EstadoPersona.INACTIVO) {
+      throw new DomainError(
+        "REACTIVACION_INVALIDA",
+        "Solo se puede reactivar a una persona que actualmente se encuentre en estado Inactivo."
+      );
+    }
+
+    const destino =
+      this._estadoPrevio && this._estadoPrevio !== EstadoPersona.INACTIVO
+        ? this._estadoPrevio
+        : EstadoPersona.ASISTENTE_RECURRENTE;
+
+    return this.transicionarEstado({
+      destino,
+      autorId: solicitud.autorId,
+      nota: solicitud.nota,
+      fecha: solicitud.fecha
+    });
+  }
+}

@@ -1,0 +1,50 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { IUsuarioRepository } from "@sami/application";
+import { Email, Usuario } from "@sami/domain";
+import { PrismaService } from "../../prisma/prisma.service";
+import { UsuarioMapper } from "../mappers/usuario.mapper";
+import { PrismaExecutor } from "./prisma-client.type";
+
+@Injectable()
+export class PrismaUsuarioRepository implements IUsuarioRepository {
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaExecutor
+  ) {}
+
+  public async guardar(usuario: Usuario): Promise<void> {
+    const data = UsuarioMapper.aPersistencia(usuario);
+    await this.prisma.usuarioRecord.upsert({
+      where: { id: data.id },
+      create: data,
+      update: {
+        email: data.email,
+        passwordHash: data.passwordHash,
+        rol: data.rol,
+        activo: data.activo,
+        esAncianoOPastor: data.esAncianoOPastor,
+        personaId: data.personaId
+      }
+    });
+  }
+
+  public async buscarPorId(id: string): Promise<Usuario | null> {
+    const registro = await this.prisma.usuarioRecord.findUnique({
+      where: { id }
+    });
+    return registro ? UsuarioMapper.aDominio(registro) : null;
+  }
+
+  public async buscarPorEmail(email: Email): Promise<Usuario | null> {
+    const registro = await this.prisma.usuarioRecord.findUnique({
+      where: { email: email.valor }
+    });
+    return registro ? UsuarioMapper.aDominio(registro) : null;
+  }
+
+  public async buscarPorPersonaId(personaId: string): Promise<Usuario | null> {
+    const registro = await this.prisma.usuarioRecord.findUnique({
+      where: { personaId }
+    });
+    return registro ? UsuarioMapper.aDominio(registro) : null;
+  }
+}

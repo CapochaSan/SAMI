@@ -1,0 +1,102 @@
+// Errors
+export {
+  BusinessRuleViolationError,
+  DomainError,
+  InvalidStateTransitionError,
+  InvalidValueObjectError
+} from "./errors/domain-errors";
+export type {
+  CodigoErrorDominio,
+  ReglaNegocio
+} from "./errors/domain-errors";
+export {
+  CredencialesInvalidasError,
+  PermisoDenegadoError,
+  UsuarioInactivoError
+} from "./errors/auth-errors";
+export {
+  AccesoConfidencialDenegadoError,
+  ComparticionInvalidaError
+} from "./errors/confidencialidad-errors";
+
+// Value Objects
+export { Telefono } from "./value-objects/telefono.vo";
+export { Email } from "./value-objects/email.vo";
+export { CategoriaEtaria, RangoEtario } from "./value-objects/rango-etario.vo";
+
+// States (Patrón State)
+export {
+  ESTADOS_ACTIVOS,
+  EstadoPersona,
+  NOMBRES_ESTADO_PERSONA,
+  esEstadoActivo
+} from "./states/estado-persona.enum";
+export {
+  AsistenteRecurrenteState,
+  EnDiscipuladoState,
+  InactivoState,
+  LiderActivoState,
+  MiembroBautizadoState,
+  VisitanteNuevoState,
+  obtenerEstadoPersonaState
+} from "./states/estado-persona.state";
+export type {
+  ContextoValidacionTransicion,
+  IEstadoPersonaState
+} from "./states/estado-persona.state";
+
+// Entities
+export { Persona, TipoIncorporacion } from "./entities/persona.entity";
+export type {
+  PersonaProps,
+  SolicitudPromocionMiembro,
+  SolicitudReactivacion,
+  SolicitudTransicionEstado,
+  SolicitudVisitaExistente
+} from "./entities/persona.entity";
+export { Ministerio, RolEnMinisterio } from "./entities/ministerio.entity";
+export type {
+  AsignacionMinisterio,
+  MinisterioProps,
+  OpcionesAsignarTitular,
+  SolicitudIncorporarMiembro
+} from "./entities/ministerio.entity";
+export { Seguimiento, TipoSeguimiento } from "./entities/seguimiento.entity";
+export type { CrearSeguimientoProps } from "./entities/seguimiento.entity";
+export {
+  NOMBRES_ROL_SISTEMA,
+  ROLES_CON_ACCESO_MVP,
+  RolSistema
+} from "./entities/rol-sistema.enum";
+export { Usuario } from "./entities/usuario.entity";
+export type { UsuarioProps } from "./entities/usuario.entity";
+export { AccesoCompartido } from "./entities/acceso-compartido.entity";
+export type { AccesoCompartidoProps } from "./entities/acceso-compartido.entity";
+export {
+  AuditoriaAccesoConfidencial,
+  TipoEventoAuditoriaConfidencial
+} from "./entities/auditoria-acceso-confidencial.entity";
+export type { AuditoriaAccesoConfidencialProps } from "./entities/auditoria-acceso-confidencial.entity";
+export {
+  CategoriaNotaConfidencial,
+  NotaPastoralConfidencial
+} from "./entities/nota-pastoral-confidencial.entity";
+export type { NotaPastoralConfidencialProps } from "./entities/nota-pastoral-confidencial.entity";
+
+// Factories (Patrón Factory)
+export { PersonaFactory } from "./factories/persona.factory";
+export type {
+  AltaVisitanteNuevoParams,
+  ResultadoAltaVisitanteNuevo
+} from "./factories/persona.factory";
+export { MinisterioFactory } from "./factories/ministerio.factory";
+export type { CrearMinisterioParams } from "./factories/ministerio.factory";
+
+// Repository Ports (Patrón Repository)
+export type { IPersonaRepository } from "./ports/persona.repository";
+export type { IMinisterioRepository } from "./ports/ministerio.repository";
+export type { ISeguimientoRepository } from "./ports/seguimiento.repository";
+export type { INotaPastoralRepository } from "./ports/nota-pastoral.repository";
+
+// Shared utilities
+export { generarIdDominio } from "./shared/id-generator";
