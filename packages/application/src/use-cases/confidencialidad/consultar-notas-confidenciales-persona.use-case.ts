@@ -1,4 +1,5 @@
 import {
+  AccesoActivoNotaDto,
   ConsultarNotasConfidencialesPersonaInput,
   ConsultarNotasConfidencialesPersonaOutput,
   NotaConfidencialVisibleDto
@@ -12,11 +13,11 @@ import {
 import { ICipherService } from "../../ports/cipher-service.port";
 import { IUnitOfWork } from "../../ports/unit-of-work.port";
 import { UseCase } from "../../use-case.interface";
+import { desempaquetarContenidoConfidencial } from "./payload-nota-confidencial";
 
 /**
  * RN-06: Consulta de notas confidenciales de una persona aplicando Principio de Menor Privilegio.
- * - Filtra silenciosamente las notas donde `puedeLeer(solicitanteId)` es `false`
- *   (jamás revela la existencia de notas ocultas, incluso para administradores técnicos).
+ * - Doble filtrado silencioso (SQL + dominio) sin revelar existencia de notas ocultas.
  * - Descifra únicamente las notas autorizadas mediante `ICipherService`.
  * - Registra el evento `LECTURA_CONSULTADA` en auditoría ciega por cada nota entregada.
  */
@@ -52,7 +53,6 @@ export class ConsultarNotasConfidencialesPersonaUseCase
         );
       }
 
-      // Filtrado doble: a nivel de repositorio (SQL) y validación en dominio (defensa en profundidad)
       const notasCandidatas =
         await repos.notasPastorales.buscarPorPersonaParaUsuario(
           entrada.personaId,
@@ -65,11 +65,23 @@ export class ConsultarNotasConfidencialesPersonaUseCase
 
       const fechaConsulta = entrada.fechaConsulta ?? new Date();
       const resultadoNotas: NotaConfidencialVisibleDto[] = [];
+      const emailPorUsuario = new Map<string, string>();
+
+      async function obtenerEmailUsuario(id: string): Promise<string> {
+        const cached = emailPorUsuario.get(id);
+        if (cached) return cached;
+        const u = await repos.usuarioRepository.buscarPorId(id);
+        const email = u ? u.email.valor : id;
+        emailPorUsuario.set(id, email);
+        return email;
+      }
 
       for (const nota of notasAutorizadas) {
-        const contenidoPlano = await this.cipherService.decrypt(
+        const textoDescifrado = await this.cipherService.decrypt(
           nota.contenidoCifrado
         );
+        const { tituloResumen, contenido } =
+          desempaquetarContenidoConfidencial(textoDescifrado);
 
         const auditoriaLectura = new AuditoriaAccesoConfidencial({
           notaId: nota.id,
@@ -84,16 +96,36 @@ export class ConsultarNotasConfidencialesPersonaUseCase
         await repos.notasPastorales.registrarAuditoria(auditoriaLectura);
 
         const esAutor = nota.autorUsuarioId === solicitante.id;
+        const autorEmail = await obtenerEmailUsuario(nota.autorUsuarioId);
+
+        let accesosActivos: AccesoActivoNotaDto[] | undefined;
+        if (esAutor) {
+          accesosActivos = [];
+          for (const acc of nota.accesosActivos) {
+            accesosActivos.push({
+              accesoId: acc.id,
+              destinatarioUsuarioId: acc.destinatarioUsuarioId,
+              destinatarioEmail: await obtenerEmailUsuario(
+                acc.destinatarioUsuarioId
+              ),
+              motivo: acc.motivo,
+              fechaOtorgamiento: acc.fechaOtorgamiento.toISOString()
+            });
+          }
+        }
 
         resultadoNotas.push({
           notaId: nota.id,
           personaId: nota.personaId,
           autorUsuarioId: nota.autorUsuarioId,
+          autorEmail,
           categoria: nota.categoria,
-          contenido: contenidoPlano,
+          tituloResumen,
+          contenido,
           fechaCreacion: nota.fechaCreacion.toISOString(),
           esAutor,
-          accesosActivosCount: esAutor ? nota.accesosActivos.length : 0
+          accesosActivosCount: esAutor ? nota.accesosActivos.length : 0,
+          ...(accesosActivos ? { accesosActivos } : {})
         });
       }
 

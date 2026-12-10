@@ -33,7 +33,7 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
 
 ---
 
-## Fase 3: Portal Web Administrativo y Consejería Confidencial
+## Fase 3: Portal Web Administrativo, Automatización y Consejería Confidencial — **COMPLETADA (MVP FUNCIONAL CERRADO)**
 
 ### Bloque 3A: Identidad Iglesia Río de Vida, Tablero Pastoral y Directorio (`apps/web` + `apps/api`) — **COMPLETADO**
 - [x] **Endpoint de Tablero (`GET /api/v1/dashboard/resumen`):** Contrato `DashboardResumenOutput`, caso de uso `ObtenerResumenDashboardUseCase` y `DashboardController` (KPIs del embudo espiritual, seguimientos pendientes y cumpleaños del mes).
@@ -43,6 +43,35 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
 - [x] **Directorio (`/personas`) y Ficha Individual (`/personas/[id]`):** Buscador + filtros por estado con botones grandes, línea de tiempo operativa (RN-04), asignaciones a ministerios y modal guiado **"Promover a Miembro Bautizado"** (RN-02) exclusivo para `ADMIN_PASTOR` y `LIDER_MINISTERIO`.
 - [x] **Documentación raíz (`README.md`):** Guía completa de arquitectura, instalación, seed, ejecución y roadmap.
 
-### Bloque 3B: Gestión de Ministerios y Bóveda Confidencial Web — **PENDIENTE**
-- [ ] **F3-W2:** Interfaz web completa de `/ministerios` (alta de ministerios sensibles/apoyo y asignación de equipos con control de excepciones RN-03).
-- [ ] **F3-W3:** Interfaz web de `/consejeria` (Bóveda Pastoral Confidencial RN-06: creación cifrada, compartición individual con motivo, revocación inmediata y consulta silenciosa).
+### Bloque 3B: Automatización de Cumpleaños, Ministerios y Consejería Confidencial — **COMPLETADO**
+- [x] **Automatización diaria de cumpleaños (Patrón Strategy + `@nestjs/schedule`):**
+  - Puerto `INotificationStrategy` y caso de uso `ProcesarRecordatoriosCumpleanosUseCase` (finaliza silenciosamente si no hay cumpleaños hoy).
+  - `SmtpEmailNotificationStrategy` (Nodemailer con modo consola/preview automático cuando `SMTP_HOST` no está definido), `CumpleanosDailyCron` (`@Cron('0 8 * * *')`) y endpoint manual `POST /api/v1/dashboard/cumpleanos/notificar-ahora` (`ADMIN_PASTOR`).
+- [x] **Gestión Web de Ministerios (`/ministerios` - RN-03):**
+  - Listado con badges **Ministerio Sensible** vs **Área de Apoyo**, integrantes actuales, creación de ministerios (`ADMIN_PASTOR`) y flujo guiado **Asignar Integrante** con panel de excepción autorizada exclusivo para `ADMIN_PASTOR` y explicaciones claras en español ante bloqueos RN-03.
+- [x] **Consejería Confidencial Web (`/consejeria` y pestaña en `/personas/[id]` - RN-06):**
+  - Enlace "Consejería" visible solo si `esAncianoOPastor === true` o si posee notas compartidas habilitadas; contenido desencriptado únicamente en memoria React (nunca en `localStorage`).
+  - Indicador permanente *"Cifrado de extremo a reposo activo (Solo vos y tus autorizados pueden leer esto)"*, vista dividida **Mis Notas Cifradas** vs **Compartidas Conmigo** (solo lectura), Panel ACL con buscador de usuarios activos, motivo obligatorio, revocación inmediata y visor desplegable de **Auditoría Ciega**.
+
+---
+
+## Fase 4: Refinamiento Estético, Identidad Visual Río de Vida, PWA y Pulido UX/UI — **EN PROGRESO**
+
+### Bloque 4A: Sistema Visual Editorial "Río de Vida", PWA e Interacciones Modernas (`apps/web`) — **COMPLETADO**
+- [x] **Tokens de Diseño "Río de Vida" (Tema Claro Marfil `#F9F7F3` + Tema Oscuro Carbón `#141615` sin FOUC):** Tarjetas sólidas `#FFFFFF` / `#1E2120` con bordes sutiles `#E7E5E0` / `#2E3331`, acentos `#005A70`, `#33A1A6` y `#F28C1B`, y regla estricta de glassmorphism (`backdrop-blur-md`) reservada únicamente para capas flotantes (Bottom Tab Bar, barra superior fija y backdrop de modales/BottomSheet).
+- [x] **Biblioteca UI reutilizable (`apps/web/src/shared/ui`):** `BentoCard`, `BottomSheet` (hoja deslizable en móvil / modal centrado en desktop), `UndoSnackbar` (5s con progreso temporal y botón "Deshacer"), `CelebrationFeedback` (confeti sutil no bloqueante con soporte `prefers-reduced-motion`) e `InstallPwaBanner`.
+- [x] **PWA Instalable (PC / Android / iOS):** `manifest.webmanifest`, íconos `192x192` y `512x512`, Service Worker ligero `sw.js` con exclusión explícita de rutas confidenciales (`/consejeria`, `/api/v1/notas-confidenciales`, `/api/v1/auth` — RN-06) y botón discreto de instalación (`beforeinstallprompt`).
+- [x] **Navegación Adaptativa y Acciones Rápidas:** Sidebar editorial en desktop (`>= 1024px`), `BottomTabBar` flotante móvil (máx. 4 ítems según rol con ícono + etiqueta visible) y botón **FAB** (`Nuevo`) con `BottomSheet` de acciones rápidas por rol (alta rápida RN-01, contactos, consejería).
+- [x] **Tablero Pastoral Bento Grid (`/dashboard`) y Configuración (`/configuracion`):** Grilla Bento asimétrica (Embudo Congregacional con barra proporcional, Seguimientos Pendientes con `BottomSheet` + `UndoSnackbar` de 5s, Cumpleaños del Mes con badge `#F28C1B` y Resumen Ministerial) más página `/configuracion` con selector visual de tema, guía de instalación PWA y perfil activo.
+
+### Bloque 4B: Pulido Estético Integral en Ministerios, Consejería y Estados Vacíos (`apps/web`) — **PENDIENTE**
+- [ ] **F4-B1:** Homologación completa de tema oscuro AAA, `BottomSheet` y `UndoSnackbar` en `/ministerios` y `/consejeria` + estados vacíos ilustrados con identidad Río de Vida.
+- [ ] **F4-B2:** Integración de activos gráficos definitivos (logos PNG oficiales de Iglesia Río de Vida, favicon y tipografía editorial optimizada).
+
+### Bloque 4C: Paridad Estética y Pulido UX/UI en App Móvil (`apps/mobile`) — **PENDIENTE**
+- [ ] **F4-C1:** Adopción de la paleta editorial cálida Río de Vida (`#F9F7F3`, `#005A70`, `#33A1A6`, `#F28C1B`) y modo oscuro opcional en `apps/mobile`.
+- [ ] **F4-C2:** Micro-interacciones accesibles (+30 años) y retroalimentación háptica/celebratoria en recepción rápida y bandeja de seguimiento.
+
+### Bloque 4D: Validación con Usuarios, Auditoría WCAG AAA y Preparación Productiva — **PENDIENTE**
+- [ ] **F4-D1:** Pruebas de usabilidad con pastores, líderes y servidores de recepción + verificación de contraste WCAG AAA en claro y oscuro.
+- [ ] **F4-D2:** Optimización de rendimiento, Docker productivo y checklist final de despliegue.

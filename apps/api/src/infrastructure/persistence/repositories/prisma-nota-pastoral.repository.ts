@@ -92,6 +92,30 @@ export class PrismaNotaPastoralRepository implements INotaPastoralRepository {
     return registros.map((r) => NotaPastoralMapper.aDominio(r));
   }
 
+  public async buscarAutorizadasParaUsuario(
+    solicitanteId: string
+  ): Promise<NotaPastoralConfidencial[]> {
+    const registros = await this.prisma.notaPastoralConfidencial.findMany({
+      where: {
+        OR: [
+          { autorUsuarioId: solicitanteId },
+          {
+            accesosCompartidos: {
+              some: {
+                usuarioDestinatarioId: solicitanteId,
+                activo: true
+              }
+            }
+          }
+        ]
+      },
+      include: { accesosCompartidos: true },
+      orderBy: { fechaCreacion: "desc" }
+    });
+
+    return registros.map((r) => NotaPastoralMapper.aDominio(r));
+  }
+
   public async registrarAuditoria(
     evento: AuditoriaAccesoConfidencial
   ): Promise<void> {

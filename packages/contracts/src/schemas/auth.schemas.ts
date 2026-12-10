@@ -76,6 +76,7 @@ export const UsuarioPerfilSchema = z.object({
   email: z.string().email(),
   rol: RolSistemaSchema,
   activo: z.boolean(),
+  esAncianoOPastor: z.boolean().optional().default(false),
   personaId: z.string().nullable()
 });
 

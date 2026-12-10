@@ -1,0 +1,26 @@
+import { RolSistema } from "@sami/domain";
+
+export interface DestinatarioNotificacion {
+  usuarioId: string;
+  email: string;
+  rol: RolSistema;
+}
+
+export interface CumpleaneroNotificacion {
+  personaId: string;
+  nombreCompleto: string;
+  telefono: string;
+  edadQueCumple: number;
+}
+
+/**
+ * Patrón Strategy: abstrae el canal de envío de notificaciones pastorales
+ * (SMTP email, modo preview en consola, WhatsApp futuro, etc.) sin acoplar
+ * los casos de uso a Nodemailer ni infraestructura.
+ */
+export interface INotificationStrategy {
+  enviarRecordatorioCumpleanos(
+    destinatario: DestinatarioNotificacion,
+    cumpleanerosDelDia: CumpleaneroNotificacion[]
+  ): Promise<void>;
+}

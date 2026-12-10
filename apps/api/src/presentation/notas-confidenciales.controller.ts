@@ -18,17 +18,21 @@ import {
 } from "@nestjs/swagger";
 import {
   CompartirNotaPastoralUseCase,
+  ConsultarAuditoriaNotaConfidencialUseCase,
   ConsultarNotasConfidencialesPersonaUseCase,
   CrearNotaPastoralConfidencialUseCase,
+  ListarNotasConfidencialesUsuarioUseCase,
   RevocarAccesoNotaPastoralUseCase
 } from "@sami/application";
 import {
+  AuditoriaConfidencialItemDto,
   CompartirNotaPastoralOutput,
   CompartirNotaPastoralSchema,
   ConsultarNotasConfidencialesPersonaOutput,
   ConsultarNotasConfidencialesPersonaSchema,
   CrearNotaConfidencialOutput,
   CrearNotaConfidencialSchema,
+  ListarNotasConfidencialesUsuarioOutput,
   RevocarAccesoNotaPastoralOutput,
   RevocarAccesoNotaPastoralSchema
 } from "@sami/contracts";
@@ -52,11 +56,45 @@ export class NotasConfidencialesController {
     private readonly crearNotaUseCase: CrearNotaPastoralConfidencialUseCase,
     @Inject(ConsultarNotasConfidencialesPersonaUseCase)
     private readonly consultarNotasUseCase: ConsultarNotasConfidencialesPersonaUseCase,
+    @Inject(ListarNotasConfidencialesUsuarioUseCase)
+    private readonly listarNotasUsuarioUseCase: ListarNotasConfidencialesUsuarioUseCase,
+    @Inject(ConsultarAuditoriaNotaConfidencialUseCase)
+    private readonly consultarAuditoriaUseCase: ConsultarAuditoriaNotaConfidencialUseCase,
     @Inject(CompartirNotaPastoralUseCase)
     private readonly compartirNotaUseCase: CompartirNotaPastoralUseCase,
     @Inject(RevocarAccesoNotaPastoralUseCase)
     private readonly revocarAccesoUseCase: RevocarAccesoNotaPastoralUseCase
   ) {}
+
+  @Get("mias")
+  @ApiOperation({
+    summary: "Listar mis notas confidenciales y las compartidas conmigo",
+    description:
+      "Devuelve separadas en misNotas y compartidasConmigo únicamente las notas autorizadas por propiedad o ACL activa."
+  })
+  public async listarMias(
+    @CurrentUser() usuario: AuthenticatedUser
+  ): Promise<ListarNotasConfidencialesUsuarioOutput> {
+    return this.listarNotasUsuarioUseCase.ejecutar({
+      solicitanteUsuarioId: usuario.userId
+    });
+  }
+
+  @Get(":id/auditoria")
+  @ApiOperation({
+    summary: "Consultar auditoría ciega de una nota propia (solo autor)",
+    description:
+      "Muestra quién y cuándo creó, compartió, revocó o leyó la nota sin exponer jamás contenido."
+  })
+  public async auditoria(
+    @Param("id") notaId: string,
+    @CurrentUser() usuario: AuthenticatedUser
+  ): Promise<AuditoriaConfidencialItemDto[]> {
+    return this.consultarAuditoriaUseCase.ejecutar({
+      notaId,
+      solicitanteUsuarioId: usuario.userId
+    });
+  }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)

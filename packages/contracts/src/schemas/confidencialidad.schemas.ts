@@ -37,6 +37,11 @@ export const CrearNotaConfidencialSchema = z.object({
     })
     .trim()
     .min(1, "Se requiere identificar al pastor o anciano autor de la nota."),
+  tituloResumen: z
+    .string()
+    .trim()
+    .max(120, "El título resumen no puede superar los 120 caracteres.")
+    .optional(),
   contenido: z
     .string({
       required_error: "Por favor, escribí el contenido de la nota pastoral."
@@ -196,15 +201,29 @@ export type ConsultarNotasConfidencialesPersonaInput = z.infer<
   typeof ConsultarNotasConfidencialesPersonaSchema
 >;
 
+export const AccesoActivoNotaDtoSchema = z.object({
+  accesoId: z.string(),
+  destinatarioUsuarioId: z.string(),
+  destinatarioEmail: z.string(),
+  motivo: z.string(),
+  fechaOtorgamiento: z.string()
+});
+
+export type AccesoActivoNotaDto = z.infer<typeof AccesoActivoNotaDtoSchema>;
+
 export const NotaConfidencialVisibleSchema = z.object({
   notaId: z.string(),
   personaId: z.string(),
+  personaNombreCompleto: z.string().optional(),
   autorUsuarioId: z.string(),
+  autorEmail: z.string().optional(),
   categoria: CategoriaNotaConfidencialSchema,
+  tituloResumen: z.string().nullable().optional(),
   contenido: z.string(),
   fechaCreacion: z.string(),
   esAutor: z.boolean(),
-  accesosActivosCount: z.number().int().nonnegative()
+  accesosActivosCount: z.number().int().nonnegative(),
+  accesosActivos: z.array(AccesoActivoNotaDtoSchema).optional()
 });
 
 export type NotaConfidencialVisibleDto = z.infer<
@@ -218,4 +237,34 @@ export const ConsultarNotasConfidencialesPersonaOutputSchema = z.object({
 
 export type ConsultarNotasConfidencialesPersonaOutput = z.infer<
   typeof ConsultarNotasConfidencialesPersonaOutputSchema
+>;
+
+export const ListarNotasConfidencialesUsuarioOutputSchema = z.object({
+  misNotas: z.array(NotaConfidencialVisibleSchema),
+  compartidasConmigo: z.array(NotaConfidencialVisibleSchema)
+});
+
+export type ListarNotasConfidencialesUsuarioOutput = z.infer<
+  typeof ListarNotasConfidencialesUsuarioOutputSchema
+>;
+
+export const AuditoriaConfidencialItemSchema = z.object({
+  id: z.string(),
+  notaId: z.string(),
+  tipoEvento: z.enum([
+    "CREACION",
+    "ACCESO_OTORGADO",
+    "ACCESO_REVOCADO",
+    "LECTURA_CONSULTADA"
+  ]),
+  actorUsuarioId: z.string(),
+  actorEmail: z.string(),
+  destinatarioUsuarioId: z.string().nullable(),
+  destinatarioEmail: z.string().nullable(),
+  fecha: z.string(),
+  motivoOperacion: z.string().nullable()
+});
+
+export type AuditoriaConfidencialItemDto = z.infer<
+  typeof AuditoriaConfidencialItemSchema
 >;

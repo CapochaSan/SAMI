@@ -4,12 +4,12 @@ import { useState } from "react";
 
 export interface BrandLogoProps {
   variant?: "circular" | "horizontal";
-  theme?: "light" | "dark";
+  theme?: "light" | "dark" | "auto";
 }
 
 export function BrandLogo({
   variant = "horizontal",
-  theme = "dark"
+  theme = "auto"
 }: BrandLogoProps) {
   const [imageError, setImageError] = useState(false);
 
@@ -18,9 +18,19 @@ export function BrandLogo({
       ? "/images/logo-riodevida-circular.png"
       : "/images/logo-riodevida-horizontal.png";
 
-  const titleColor = theme === "dark" ? "text-white" : "text-[#005A70]";
+  const titleColor =
+    theme === "dark"
+      ? "text-white"
+      : theme === "light"
+        ? "text-[#005A70]"
+        : "text-[#005A70] dark:text-[#F4F4F5]";
+
   const subtitleColor =
-    theme === "dark" ? "text-white/85" : "text-slate-600";
+    theme === "dark"
+      ? "text-white/85"
+      : theme === "light"
+        ? "text-[#57534E]"
+        : "text-[#57534E] dark:text-stone-300";
 
   if (!imageError) {
     return (
@@ -31,13 +41,15 @@ export function BrandLogo({
           onError={() => setImageError(true)}
           className={
             variant === "circular"
-              ? "h-12 w-12 rounded-full object-cover ring-2 ring-brand-teal"
+              ? "h-11 w-11 rounded-full object-cover ring-2 ring-brand-teal/60"
               : "h-12 w-auto max-w-[220px] object-contain"
           }
         />
         {variant === "circular" ? (
           <div className="leading-tight">
-            <p className={`text-lg font-bold ${titleColor}`}>Río de Vida</p>
+            <p className={`text-lg font-bold tracking-tight ${titleColor}`}>
+              Río de Vida
+            </p>
             <p className={`text-sm font-medium ${subtitleColor}`}>
               SAMI · Río II
             </p>
@@ -51,7 +63,7 @@ export function BrandLogo({
     <div className="flex items-center gap-3">
       <div
         aria-hidden="true"
-        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-teal text-lg font-extrabold text-white shadow-sm ring-2 ring-brand-amber/70"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-petrol text-base font-extrabold text-white ring-2 ring-brand-teal/70"
       >
         RV
       </div>

@@ -70,11 +70,11 @@ export function LoginView() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8FAFC] px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-8 shadow-sm">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F9F7F3] px-4 py-12 dark:bg-[#141615]">
+      <div className="w-full max-w-md rounded-2xl border border-[#E7E5E0] bg-white p-8 dark:border-[#2E3331] dark:bg-[#1E2120]">
         <div className="mb-8 flex flex-col items-center text-center">
-          <BrandLogo variant="horizontal" theme="light" />
-          <p className="mt-4 text-base text-slate-600">
+          <BrandLogo variant="horizontal" theme="auto" />
+          <p className="mt-4 text-base text-[#57534E] dark:text-stone-300">
             Portal Pastoral y Administrativo · Iglesia Río de Vida (Río II)
           </p>
         </div>
@@ -82,7 +82,7 @@ export function LoginView() {
         {avisoSesion ? (
           <div
             role="alert"
-            className="mb-6 rounded-xl border border-brand-amber bg-amber-50 p-4 text-base font-semibold text-amber-900"
+            className="mb-6 rounded-xl border border-brand-amber bg-amber-50 p-4 text-base font-semibold text-amber-950 dark:bg-amber-950/40 dark:text-amber-200"
           >
             {avisoSesion}
           </div>
@@ -91,11 +91,13 @@ export function LoginView() {
         {errorGeneral ? (
           <div
             role="alert"
-            className="mb-6 rounded-xl border border-red-300 bg-red-50 p-4 text-base text-red-900"
+            className="mb-6 rounded-xl border border-red-300 bg-red-50 p-4 text-base text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
           >
             <p className="font-bold">{errorGeneral.message}</p>
             {errorGeneral.detail ? (
-              <p className="mt-1 text-base font-normal">{errorGeneral.detail}</p>
+              <p className="mt-1 text-base font-normal">
+                {errorGeneral.detail}
+              </p>
             ) : null}
           </div>
         ) : null}
@@ -104,7 +106,7 @@ export function LoginView() {
           <div>
             <label
               htmlFor="login-email"
-              className="mb-2 block text-lg font-semibold text-[#0F172A]"
+              className="mb-2 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
             >
               Correo electrónico
             </label>
@@ -115,10 +117,10 @@ export function LoginView() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="pastor@riodevida.org"
-              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-slate-400 bg-white px-4 text-lg text-[#0F172A] placeholder:text-slate-400 focus:border-brand-petrol focus:outline-none focus:ring-2 focus:ring-brand-petrol/20"
+              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] placeholder:text-stone-400 focus:border-brand-petrol focus:outline-none focus:ring-2 focus:ring-brand-petrol/20 dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5] dark:placeholder:text-stone-500"
             />
             {erroresCampo.email ? (
-              <p className="mt-1.5 text-base font-semibold text-red-700">
+              <p className="mt-1.5 text-base font-semibold text-red-700 dark:text-red-400">
                 {erroresCampo.email}
               </p>
             ) : null}
@@ -127,7 +129,7 @@ export function LoginView() {
           <div>
             <label
               htmlFor="login-password"
-              className="mb-2 block text-lg font-semibold text-[#0F172A]"
+              className="mb-2 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
             >
               Contraseña
             </label>
@@ -138,10 +140,10 @@ export function LoginView() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Ingresá tu contraseña"
-              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-slate-400 bg-white px-4 text-lg text-[#0F172A] placeholder:text-slate-400 focus:border-brand-petrol focus:outline-none focus:ring-2 focus:ring-brand-petrol/20"
+              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] placeholder:text-stone-400 focus:border-brand-petrol focus:outline-none focus:ring-2 focus:ring-brand-petrol/20 dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5] dark:placeholder:text-stone-500"
             />
             {erroresCampo.password ? (
-              <p className="mt-1.5 text-base font-semibold text-red-700">
+              <p className="mt-1.5 text-base font-semibold text-red-700 dark:text-red-400">
                 {erroresCampo.password}
               </p>
             ) : null}

@@ -37,3 +37,22 @@ export const DashboardResumenOutputSchema = z.object({
 export type DashboardResumenOutput = z.infer<
   typeof DashboardResumenOutputSchema
 >;
+
+export const ProcesarRecordatoriosCumpleanosOutputSchema = z.object({
+  fechaProcesada: z.string(),
+  totalCumpleaneros: z.number().int().nonnegative(),
+  notificacionesEnviadas: z.number().int().nonnegative(),
+  cumpleaneros: z.array(
+    z.object({
+      personaId: z.string(),
+      nombreCompleto: z.string(),
+      telefono: z.string(),
+      edadQueCumple: z.number().int().nonnegative()
+    })
+  ),
+  mensaje: z.string()
+});
+
+export type ProcesarRecordatoriosCumpleanosOutput = z.infer<
+  typeof ProcesarRecordatoriosCumpleanosOutputSchema
+>;

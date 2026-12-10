@@ -1,13 +1,48 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AuthProvider } from "../features/auth/AuthContext";
+import { PwaProvider } from "../shared/pwa/PwaProvider";
+import { ThemeProvider } from "../shared/theme/ThemeProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "SAMI · Iglesia Río de Vida (Río II)",
   description:
-    "Software de Administración de Miembros para Iglesias — Portal Pastoral de Iglesia Río de Vida (Río II)"
+    "Software de Administración de Miembros para Iglesias — Portal Pastoral de Iglesia Río de Vida (Río II)",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "SAMI"
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" }
+    ],
+    apple: [{ url: "/icons/icon-192x192.png", sizes: "192x192" }]
+  }
 };
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#005A70" },
+    { media: "(prefers-color-scheme: dark)", color: "#141615" }
+  ]
+};
+
+const ANTI_FOUC_THEME_SCRIPT = `
+(function() {
+  try {
+    var stored = window.localStorage.getItem('sami_theme_v1');
+    if (stored === 'dark') {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({
   children
@@ -15,9 +50,18 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="es">
-      <body className="min-h-screen bg-[#F8FAFC] text-base text-[#0F172A] antialiased">
-        <AuthProvider>{children}</AuthProvider>
+    <html lang="es" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{ __html: ANTI_FOUC_THEME_SCRIPT }}
+        />
+      </head>
+      <body className="min-h-screen bg-[#F9F7F3] text-base text-[#18181B] antialiased dark:bg-[#141615] dark:text-[#F4F4F5]">
+        <ThemeProvider>
+          <PwaProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </PwaProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

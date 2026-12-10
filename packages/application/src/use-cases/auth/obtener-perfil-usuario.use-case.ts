@@ -30,6 +30,7 @@ export class ObtenerPerfilUsuarioUseCase
       email: usuario.email.valor,
       rol: usuario.rol,
       activo: usuario.activo,
+      esAncianoOPastor: usuario.esAncianoOPastor,
       personaId: usuario.personaId
     };
   }

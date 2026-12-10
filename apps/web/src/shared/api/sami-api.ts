@@ -1,13 +1,28 @@
 import {
+  AsignarAMinisterioOutput,
+  AuditoriaConfidencialItemDto,
   AuthResponseDto,
+  CanalContactoOperativoDto,
+  CategoriaNotaConfidencialDto,
+  CompartirNotaPastoralOutput,
+  ConsultarNotasConfidencialesPersonaOutput,
+  CrearNotaConfidencialOutput,
   DashboardResumenOutput,
   EstadoPersonaDto,
   ListarBandejaSeguimientoOutput,
+  ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
+  MinisterioWebItemDto,
   PersonaDetalleDto,
   PersonaListaItemDto,
+  ProcesarRecordatoriosCumpleanosOutput,
   PromoverAMiembroOutput,
+  RegistrarContactoOperativoOutput,
+  RegistrarVisitanteOutput,
+  RevocarAccesoNotaPastoralOutput,
+  RolEnMinisterioDto,
   TipoIncorporacionDto,
+  UsuarioActivoItemDto,
   UsuarioPerfilDto
 } from "../contracts";
 import { webApiRequest } from "./http-client";
@@ -35,11 +50,28 @@ export const samiWebApi = {
     });
   },
 
+  listarUsuariosActivos(): Promise<UsuarioActivoItemDto[]> {
+    return webApiRequest<UsuarioActivoItemDto[]>("/auth/usuarios-activos", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
   obtenerResumenDashboard(): Promise<DashboardResumenOutput> {
     return webApiRequest<DashboardResumenOutput>("/dashboard/resumen", {
       method: "GET",
       requireAuth: true
     });
+  },
+
+  notificarCumpleanosAhora(): Promise<ProcesarRecordatoriosCumpleanosOutput> {
+    return webApiRequest<ProcesarRecordatoriosCumpleanosOutput>(
+      "/dashboard/cumpleanos/notificar-ahora",
+      {
+        method: "POST",
+        requireAuth: true
+      }
+    );
   },
 
   listarPersonas(filtros?: {
@@ -86,6 +118,145 @@ export const samiWebApi = {
         method: "GET",
         requireAuth: true
       }
+    );
+  },
+
+  registrarVisitante(payload: {
+    nombre: string;
+    apellido: string;
+    telefono: string;
+    fechaVisita: string;
+    email?: string | null;
+    notaVisita?: string;
+  }): Promise<RegistrarVisitanteOutput> {
+    return webApiRequest<RegistrarVisitanteOutput>("/personas/visitantes", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  registrarContactoOperativo(payload: {
+    personaId: string;
+    seguimientoPendienteId?: string | null;
+    canalContacto: CanalContactoOperativoDto;
+    nota: string;
+    confirmarAsistenteRecurrente: boolean;
+  }): Promise<RegistrarContactoOperativoOutput> {
+    return webApiRequest<RegistrarContactoOperativoOutput>(
+      "/seguimientos/contacto",
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  // --- Ministerios (RN-03) ---
+  listarMinisterios(): Promise<{ total: number; items: MinisterioWebItemDto[] }> {
+    return webApiRequest<{ total: number; items: MinisterioWebItemDto[] }>(
+      "/ministerios",
+      { method: "GET", requireAuth: true }
+    );
+  },
+
+  crearMinisterio(payload: {
+    nombre: string;
+    descripcion: string;
+    esSensible: boolean;
+  }): Promise<MinisterioWebItemDto> {
+    return webApiRequest<MinisterioWebItemDto>("/ministerios", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  asignarAMinisterio(
+    ministerioId: string,
+    payload: {
+      personaId: string;
+      rolEnMinisterio: RolEnMinisterioDto;
+      esExcepcionAutorizada: boolean;
+      justificacionExcepcion?: string | null;
+      notaAuditoria?: string;
+    }
+  ): Promise<AsignarAMinisterioOutput> {
+    return webApiRequest<AsignarAMinisterioOutput>(
+      `/ministerios/${ministerioId}/asignaciones`,
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  // --- Consejería Confidencial (RN-06) ---
+  listarMisNotasConfidenciales(): Promise<ListarNotasConfidencialesUsuarioOutput> {
+    return webApiRequest<ListarNotasConfidencialesUsuarioOutput>(
+      "/notas-confidenciales/mias",
+      { method: "GET", requireAuth: true }
+    );
+  },
+
+  consultarNotasConfidencialesPersona(
+    personaId: string
+  ): Promise<ConsultarNotasConfidencialesPersonaOutput> {
+    return webApiRequest<ConsultarNotasConfidencialesPersonaOutput>(
+      `/notas-confidenciales/persona/${personaId}`,
+      { method: "GET", requireAuth: true }
+    );
+  },
+
+  crearNotaConfidencial(payload: {
+    personaId: string;
+    categoria: CategoriaNotaConfidencialDto;
+    tituloResumen?: string;
+    contenido: string;
+  }): Promise<CrearNotaConfidencialOutput> {
+    return webApiRequest<CrearNotaConfidencialOutput>("/notas-confidenciales", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  compartirNotaConfidencial(
+    notaId: string,
+    payload: { destinatarioUsuarioId: string; motivo: string }
+  ): Promise<CompartirNotaPastoralOutput> {
+    return webApiRequest<CompartirNotaPastoralOutput>(
+      `/notas-confidenciales/${notaId}/compartir`,
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  revocarAccesoNotaConfidencial(
+    notaId: string,
+    payload: { destinatarioUsuarioId: string; motivo?: string | null }
+  ): Promise<RevocarAccesoNotaPastoralOutput> {
+    return webApiRequest<RevocarAccesoNotaPastoralOutput>(
+      `/notas-confidenciales/${notaId}/revocar`,
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  consultarAuditoriaNotaConfidencial(
+    notaId: string
+  ): Promise<AuditoriaConfidencialItemDto[]> {
+    return webApiRequest<AuditoriaConfidencialItemDto[]>(
+      `/notas-confidenciales/${notaId}/auditoria`,
+      { method: "GET", requireAuth: true }
     );
   }
 };

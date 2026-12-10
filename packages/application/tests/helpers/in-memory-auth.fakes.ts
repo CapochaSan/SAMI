@@ -42,6 +42,10 @@ export class InMemoryUsuarioRepository implements IUsuarioRepository {
     }
     return null;
   }
+
+  public async listarActivos(): Promise<Usuario[]> {
+    return [...this.usuarios.values()].filter((u) => u.activo);
+  }
 }
 
 export class InMemoryPersonaRepository implements IPersonaRepository {

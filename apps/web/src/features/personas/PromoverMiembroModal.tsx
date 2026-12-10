@@ -9,6 +9,8 @@ import {
   TipoIncorporacionDto
 } from "../../shared/contracts";
 
+import { BottomSheet } from "../../shared/ui/BottomSheet";
+
 export interface PromoverMiembroModalProps {
   abierto: boolean;
   personaId: string;
@@ -98,160 +100,144 @@ export function PromoverMiembroModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="promover-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+    <BottomSheet
+      open={abierto}
+      title="Promover a Miembro Bautizado"
+      subtitle={`Confirmación oficial de membresía para ${personaNombre} (RN-02 y RN-04).`}
+      onClose={onCerrar}
     >
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl sm:p-8">
-        <div className="mb-6">
-          <h2
-            id="promover-modal-title"
-            className="text-2xl font-bold text-[#0F172A]"
-          >
-            Promover a Miembro Bautizado
-          </h2>
-          <p className="mt-1 text-base text-slate-600">
-            Confirmación oficial de membresía para{" "}
-            <strong className="text-[#0F172A]">{personaNombre}</strong> (RN-02 y
-            RN-04).
+      {errorApi ? (
+        <div
+          role="alert"
+          className="mb-5 rounded-xl border border-red-300 bg-red-50 p-4 text-base text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <p className="font-bold">{errorApi.message}</p>
+          {errorApi.detail ? <p className="mt-1">{errorApi.detail}</p> : null}
+        </div>
+      ) : null}
+
+      <form onSubmit={(e) => void manejarSubmit(e)} className="space-y-5">
+        {/* Tipo de incorporación */}
+        <div>
+          <p className="mb-2 text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+            Tipo de incorporación *
           </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setTipoIncorporacion("BAUTISMO_LOCAL")}
+              className={`min-h-[52px] rounded-xl border-[1.5px] px-4 text-base font-bold transition ${
+                tipoIncorporacion === "BAUTISMO_LOCAL"
+                  ? "border-brand-petrol bg-brand-petrol text-white"
+                  : "border-[#E7E5E0] bg-[#F9F7F3] text-[#18181B] hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
+              }`}
+            >
+              Bautismo Local
+            </button>
+            <button
+              type="button"
+              onClick={() => setTipoIncorporacion("TRASLADO_CERTIFICADO")}
+              className={`min-h-[52px] rounded-xl border-[1.5px] px-4 text-base font-bold transition ${
+                tipoIncorporacion === "TRASLADO_CERTIFICADO"
+                  ? "border-brand-petrol bg-brand-petrol text-white"
+                  : "border-[#E7E5E0] bg-[#F9F7F3] text-[#18181B] hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
+              }`}
+            >
+              Traslado Certificado
+            </button>
+          </div>
         </div>
 
-        {errorApi ? (
-          <div
-            role="alert"
-            className="mb-5 rounded-xl border border-red-300 bg-red-50 p-4 text-base text-red-900"
+        {/* Fecha de bautismo */}
+        <div>
+          <label
+            htmlFor="promover-fecha-bautismo"
+            className="mb-2 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
           >
-            <p className="font-bold">{errorApi.message}</p>
-            {errorApi.detail ? <p className="mt-1">{errorApi.detail}</p> : null}
+            Fecha de bautismo *
+          </label>
+          <input
+            id="promover-fecha-bautismo"
+            type="date"
+            value={fechaBautismo}
+            onChange={(e) => setFechaBautismo(e.target.value)}
+            className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+          />
+          {errores["fechaBautismo"] ? (
+            <p className="mt-1.5 text-base font-semibold text-red-700 dark:text-red-400">
+              {errores["fechaBautismo"]}
+            </p>
+          ) : null}
+        </div>
+
+        {/* Iglesia de origen (condicional) */}
+        {tipoIncorporacion === "TRASLADO_CERTIFICADO" ? (
+          <div>
+            <label
+              htmlFor="promover-iglesia-origen"
+              className="mb-2 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+            >
+              Iglesia de origen *
+            </label>
+            <input
+              id="promover-iglesia-origen"
+              type="text"
+              value={iglesiaOrigen}
+              onChange={(e) => setIglesiaOrigen(e.target.value)}
+              placeholder="Ej. Iglesia Bautista Central de Córdoba"
+              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+            />
+            {errores["iglesiaOrigen"] ? (
+              <p className="mt-1.5 text-base font-semibold text-red-700 dark:text-red-400">
+                {errores["iglesiaOrigen"]}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
-        <form onSubmit={(e) => void manejarSubmit(e)} className="space-y-5">
-          {/* Tipo de incorporación */}
-          <div>
-            <p className="mb-2 text-lg font-semibold text-[#0F172A]">
-              Tipo de incorporación *
+        {/* Nota pastoral obligatoria (RN-04) */}
+        <div>
+          <label
+            htmlFor="promover-nota-pastoral"
+            className="mb-2 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+          >
+            Nota pastoral de aprobación *
+          </label>
+          <textarea
+            id="promover-nota-pastoral"
+            rows={3}
+            value={notaPastoral}
+            onChange={(e) => setNotaPastoral(e.target.value)}
+            placeholder="Ej. Completó el discipulado inicial y dio testimonio público en el culto dominical."
+            className="w-full rounded-xl border-[1.5px] border-stone-400 bg-white p-4 text-lg text-[#18181B] focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+          />
+          {errores["notaPastoral"] ? (
+            <p className="mt-1.5 text-base font-semibold text-red-700 dark:text-red-400">
+              {errores["notaPastoral"]}
             </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setTipoIncorporacion("BAUTISMO_LOCAL")}
-                className={`min-h-[52px] rounded-xl border-[1.5px] px-4 text-base font-bold transition ${
-                  tipoIncorporacion === "BAUTISMO_LOCAL"
-                    ? "border-brand-petrol bg-brand-petrol text-white"
-                    : "border-slate-300 bg-white text-slate-800 hover:border-brand-petrol"
-                }`}
-              >
-                Bautismo Local
-              </button>
-              <button
-                type="button"
-                onClick={() => setTipoIncorporacion("TRASLADO_CERTIFICADO")}
-                className={`min-h-[52px] rounded-xl border-[1.5px] px-4 text-base font-bold transition ${
-                  tipoIncorporacion === "TRASLADO_CERTIFICADO"
-                    ? "border-brand-petrol bg-brand-petrol text-white"
-                    : "border-slate-300 bg-white text-slate-800 hover:border-brand-petrol"
-                }`}
-              >
-                Traslado Certificado
-              </button>
-            </div>
-          </div>
-
-          {/* Fecha de bautismo */}
-          <div>
-            <label
-              htmlFor="promover-fecha-bautismo"
-              className="mb-2 block text-lg font-semibold text-[#0F172A]"
-            >
-              Fecha de bautismo *
-            </label>
-            <input
-              id="promover-fecha-bautismo"
-              type="date"
-              value={fechaBautismo}
-              onChange={(e) => setFechaBautismo(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-slate-400 bg-white px-4 text-lg text-[#0F172A] focus:border-brand-petrol focus:outline-none focus:ring-2 focus:ring-brand-petrol/20"
-            />
-            {errores["fechaBautismo"] ? (
-              <p className="mt-1.5 text-base font-semibold text-red-700">
-                {errores["fechaBautismo"]}
-              </p>
-            ) : null}
-          </div>
-
-          {/* Iglesia de origen (condicional) */}
-          {tipoIncorporacion === "TRASLADO_CERTIFICADO" ? (
-            <div>
-              <label
-                htmlFor="promover-iglesia-origen"
-                className="mb-2 block text-lg font-semibold text-[#0F172A]"
-              >
-                Iglesia de origen *
-              </label>
-              <input
-                id="promover-iglesia-origen"
-                type="text"
-                value={iglesiaOrigen}
-                onChange={(e) => setIglesiaOrigen(e.target.value)}
-                placeholder="Ej. Iglesia Bautista Central de Córdoba"
-                className="min-h-[48px] w-full rounded-xl border-[1.5px] border-slate-400 bg-white px-4 text-lg text-[#0F172A] focus:border-brand-petrol focus:outline-none focus:ring-2 focus:ring-brand-petrol/20"
-              />
-              {errores["iglesiaOrigen"] ? (
-                <p className="mt-1.5 text-base font-semibold text-red-700">
-                  {errores["iglesiaOrigen"]}
-                </p>
-              ) : null}
-            </div>
           ) : null}
+        </div>
 
-          {/* Nota pastoral obligatoria (RN-04) */}
-          <div>
-            <label
-              htmlFor="promover-nota-pastoral"
-              className="mb-2 block text-lg font-semibold text-[#0F172A]"
-            >
-              Nota pastoral de aprobación *
-            </label>
-            <textarea
-              id="promover-nota-pastoral"
-              rows={3}
-              value={notaPastoral}
-              onChange={(e) => setNotaPastoral(e.target.value)}
-              placeholder="Ej. Completó el discipulado inicial y dio testimonio público en el culto dominical."
-              className="w-full rounded-xl border-[1.5px] border-slate-400 bg-white p-4 text-lg text-[#0F172A] focus:border-brand-petrol focus:outline-none focus:ring-2 focus:ring-brand-petrol/20"
-            />
-            {errores["notaPastoral"] ? (
-              <p className="mt-1.5 text-base font-semibold text-red-700">
-                {errores["notaPastoral"]}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={onCerrar}
-              disabled={enviando}
-              className="min-h-[48px] rounded-xl border-[1.5px] border-slate-400 bg-white px-6 text-lg font-semibold text-slate-800 transition hover:bg-slate-50"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={enviando}
-              className="min-h-[48px] rounded-xl bg-brand-petrol px-6 text-lg font-bold text-white transition hover:bg-brand-petrol-dark disabled:opacity-60"
-            >
-              {enviando
-                ? "Guardando membresía..."
-                : "Confirmar Miembro Bautizado"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={onCerrar}
+            disabled={enviando}
+            className="min-h-[48px] rounded-xl border-[1.5px] border-[#E7E5E0] bg-white px-6 text-lg font-semibold text-[#57534E] transition hover:bg-stone-100 dark:border-[#2E3331] dark:bg-[#141615] dark:text-stone-300"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={enviando}
+            className="min-h-[48px] rounded-xl bg-brand-petrol px-6 text-lg font-bold text-white transition hover:bg-brand-petrol-dark disabled:opacity-60"
+          >
+            {enviando
+              ? "Guardando membresía..."
+              : "Confirmar Miembro Bautizado"}
+          </button>
+        </div>
+      </form>
+    </BottomSheet>
   );
 }

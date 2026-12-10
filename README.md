@@ -106,4 +106,5 @@ pnpm test        # Vitest (domain, application, api + E2E Supertest) y Jest/RNTL
 - [x] **Fase 1 — Fundaciones, Dominio Puro, Prisma/PostgreSQL y Autenticación JWT + RBAC**
 - [x] **Fase 2 — Casos de Uso Pastorales, Secreto Pastoral RN-06 (AES-256-GCM + ACL), API REST completa, Diagramas C4/DER y App Móvil Operativa (Recepción Rápida y Bandeja)**
 - [x] **Fase 3 · Bloque 3A — Portal Web Iglesia Río de Vida (Login, Tablero Pastoral con Embudo y Cumpleaños del Mes, Directorio de Personas, Ficha con Línea de Tiempo RN-04 y Promoción a Miembro Bautizado RN-02)**
-- [ ] **Fase 3 · Bloque 3B — Gestión Web de Ministerios (RN-03) y Bóveda Web de Consejería Confidencial (RN-06)**
+- [x] **Fase 3 · Bloque 3B — Automatización Diaria de Cumpleaños (Strategy + `@Cron('0 8 * * *')` + disparo manual), Gestión Web de Ministerios (RN-03) y Consejería Confidencial con ACL revocable y Auditoría Ciega (RN-06)** — *Alcance funcional del MVP completado.*
+- [ ] **Fase 4 — Refinamiento Estético, Identidad Visual Río de Vida y Pulido UX/UI** (logotipos oficiales definitivos, micro-interacciones accesibles, pruebas de usabilidad con usuarios +30 y optimización visual Web/Mobile).

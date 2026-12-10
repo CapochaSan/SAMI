@@ -47,4 +47,12 @@ export class PrismaUsuarioRepository implements IUsuarioRepository {
     });
     return registro ? UsuarioMapper.aDominio(registro) : null;
   }
+
+  public async listarActivos(): Promise<Usuario[]> {
+    const registros = await this.prisma.usuarioRecord.findMany({
+      where: { activo: true },
+      orderBy: { email: "asc" }
+    });
+    return registros.map((r) => UsuarioMapper.aDominio(r));
+  }
 }

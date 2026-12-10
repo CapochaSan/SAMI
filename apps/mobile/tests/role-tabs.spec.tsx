@@ -9,6 +9,7 @@ function crearUsuario(rol: RolSistema): UsuarioPerfilDto {
     email: `${rol.toLowerCase()}@sami.local`,
     rol,
     activo: true,
+    esAncianoOPastor: rol === RolSistema.ADMIN_PASTOR,
     personaId: null
   };
 }

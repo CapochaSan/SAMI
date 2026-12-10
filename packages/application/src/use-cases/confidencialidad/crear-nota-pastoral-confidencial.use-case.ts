@@ -14,6 +14,7 @@ import {
 import { ICipherService } from "../../ports/cipher-service.port";
 import { IUnitOfWork } from "../../ports/unit-of-work.port";
 import { UseCase } from "../../use-case.interface";
+import { empaquetarContenidoConfidencial } from "./payload-nota-confidencial";
 
 /**
  * RN-06: Creación de nota pastoral confidencial aislada del seguimiento público (RN-04).
@@ -75,8 +76,12 @@ export class CrearNotaPastoralConfidencialUseCase
         );
       }
 
+      const textoParaCifrar = empaquetarContenidoConfidencial(
+        contenidoLimpio,
+        entrada.tituloResumen
+      );
       const contenidoCifrado =
-        await this.cipherService.encrypt(contenidoLimpio);
+        await this.cipherService.encrypt(textoParaCifrar);
       const fechaCreacion = entrada.fechaCreacion ?? new Date();
       const categoria = (entrada.categoria ??
         CategoriaNotaConfidencial.CONSEJERIA_PASTORAL) as CategoriaNotaConfidencial;

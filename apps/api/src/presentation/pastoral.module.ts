@@ -2,22 +2,29 @@ import { Module } from "@nestjs/common";
 import {
   AsignarAMinisterioUseCase,
   CompartirNotaPastoralUseCase,
+  ConsultarAuditoriaNotaConfidencialUseCase,
   ConsultarNotasConfidencialesPersonaUseCase,
   CrearNotaPastoralConfidencialUseCase,
   ICipherService,
+  INotificationStrategy,
   IUnitOfWork,
   ListarBandejaSeguimientoUseCase,
+  ListarNotasConfidencialesUsuarioUseCase,
   ObtenerResumenDashboardUseCase,
+  ProcesarRecordatoriosCumpleanosUseCase,
   PromoverAMiembroUseCase,
   RegistrarContactoOperativoUseCase,
   RegistrarVisitanteUseCase,
   RevocarAccesoNotaPastoralUseCase
 } from "@sami/application";
 import { AuthModule } from "../infrastructure/auth/auth.module";
+import { CumpleanosDailyCron } from "../infrastructure/notifications/cumpleanos-daily.cron";
+import { SmtpEmailNotificationStrategy } from "../infrastructure/notifications/smtp-email-notification.strategy";
 import {
   CIPHER_SERVICE,
   MINISTERIO_REPOSITORY,
   NOTA_PASTORAL_REPOSITORY,
+  NOTIFICATION_STRATEGY,
   SEGUIMIENTO_REPOSITORY,
   UNIT_OF_WORK
 } from "../infrastructure/persistence/persistence.tokens";
@@ -51,6 +58,11 @@ import { SeguimientosController } from "./seguimientos.controller";
       useClass: Aes256GcmCipherService
     },
     {
+      provide: NOTIFICATION_STRATEGY,
+      useClass: SmtpEmailNotificationStrategy
+    },
+    CumpleanosDailyCron,
+    {
       provide: MINISTERIO_REPOSITORY,
       useClass: PrismaMinisterioRepository
     },
@@ -67,6 +79,14 @@ import { SeguimientosController } from "./seguimientos.controller";
       useFactory: (uow: IUnitOfWork) =>
         new ObtenerResumenDashboardUseCase(uow),
       inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: ProcesarRecordatoriosCumpleanosUseCase,
+      useFactory: (
+        uow: IUnitOfWork,
+        notificationStrategy: INotificationStrategy
+      ) => new ProcesarRecordatoriosCumpleanosUseCase(uow, notificationStrategy),
+      inject: [UNIT_OF_WORK, NOTIFICATION_STRATEGY]
     },
     {
       provide: RegistrarVisitanteUseCase,
@@ -117,6 +137,18 @@ import { SeguimientosController } from "./seguimientos.controller";
       useFactory: (uow: IUnitOfWork, cipher: ICipherService) =>
         new ConsultarNotasConfidencialesPersonaUseCase(uow, cipher),
       inject: [UNIT_OF_WORK, CIPHER_SERVICE]
+    },
+    {
+      provide: ListarNotasConfidencialesUsuarioUseCase,
+      useFactory: (uow: IUnitOfWork, cipher: ICipherService) =>
+        new ListarNotasConfidencialesUsuarioUseCase(uow, cipher),
+      inject: [UNIT_OF_WORK, CIPHER_SERVICE]
+    },
+    {
+      provide: ConsultarAuditoriaNotaConfidencialUseCase,
+      useFactory: (uow: IUnitOfWork) =>
+        new ConsultarAuditoriaNotaConfidencialUseCase(uow),
+      inject: [UNIT_OF_WORK]
     }
   ]
 })

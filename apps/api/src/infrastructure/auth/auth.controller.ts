@@ -16,6 +16,7 @@ import {
   ApiTags
 } from "@nestjs/swagger";
 import {
+  IUsuarioRepository,
   LoginUseCase,
   ObtenerPerfilUsuarioUseCase,
   RegistrarUsuarioUseCase
@@ -30,6 +31,7 @@ import {
   UsuarioPerfilDto
 } from "@sami/contracts";
 import { ZodValidationPipe } from "../http/zod-validation.pipe";
+import { USUARIO_REPOSITORY } from "./auth.tokens";
 import {
   AuthResponseSwaggerDto,
   CreateUsuarioSwaggerDto,
@@ -51,7 +53,9 @@ export class AuthController {
     @Inject(RegistrarUsuarioUseCase)
     private readonly registrarUsuarioUseCase: RegistrarUsuarioUseCase,
     @Inject(ObtenerPerfilUsuarioUseCase)
-    private readonly obtenerPerfilUsuarioUseCase: ObtenerPerfilUsuarioUseCase
+    private readonly obtenerPerfilUsuarioUseCase: ObtenerPerfilUsuarioUseCase,
+    @Inject(USUARIO_REPOSITORY)
+    private readonly usuarioRepository: IUsuarioRepository
   ) {}
 
   @Post("login")
@@ -150,5 +154,30 @@ export class AuthController {
     return this.obtenerPerfilUsuarioUseCase.ejecutar({
       usuarioId: usuarioActual.userId
     });
+  }
+
+  @Get("usuarios-activos")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Listar usuarios activos del sistema (para selector de ACL RN-06)",
+    description:
+      "Devuelve únicamente identificador, correo y rol de usuarios activos para otorgar accesos compartidos."
+  })
+  public async listarUsuariosActivos(): Promise<
+    Array<{
+      id: string;
+      email: string;
+      rol: RolSistema;
+      esAncianoOPastor: boolean;
+    }>
+  > {
+    const usuarios = await this.usuarioRepository.listarActivos();
+    return usuarios.map((u) => ({
+      id: u.id,
+      email: u.email.valor,
+      rol: u.rol,
+      esAncianoOPastor: u.esAncianoOPastor
+    }));
   }
 }

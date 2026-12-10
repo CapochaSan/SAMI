@@ -1,7 +1,22 @@
-import { Controller, Get, Inject, UseGuards } from "@nestjs/common";
+import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Post,
+  UseGuards
+} from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { ObtenerResumenDashboardUseCase } from "@sami/application";
-import { DashboardResumenOutput, RolSistema } from "@sami/contracts";
+import {
+  ObtenerResumenDashboardUseCase,
+  ProcesarRecordatoriosCumpleanosUseCase
+} from "@sami/application";
+import {
+  DashboardResumenOutput,
+  ProcesarRecordatoriosCumpleanosOutput,
+  RolSistema
+} from "@sami/contracts";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
@@ -15,7 +30,9 @@ import { RolesGuard } from "../infrastructure/auth/roles.guard";
 export class DashboardController {
   constructor(
     @Inject(ObtenerResumenDashboardUseCase)
-    private readonly obtenerResumenUseCase: ObtenerResumenDashboardUseCase
+    private readonly obtenerResumenUseCase: ObtenerResumenDashboardUseCase,
+    @Inject(ProcesarRecordatoriosCumpleanosUseCase)
+    private readonly procesarCumpleanosUseCase: ProcesarRecordatoriosCumpleanosUseCase
   ) {}
 
   @Get("resumen")
@@ -35,5 +52,17 @@ export class DashboardController {
     return this.obtenerResumenUseCase.ejecutar({
       actorUsuarioId: usuario.userId
     });
+  }
+
+  @Post("cumpleanos/notificar-ahora")
+  @HttpCode(HttpStatus.OK)
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary: "Disparar manualmente el envío de recordatorios de cumpleaños de hoy",
+    description:
+      "Ejecuta el mismo proceso que el cron diario de las 08:00 AM usando INotificationStrategy (SMTP o modo preview en consola si SMTP_HOST no está configurado)."
+  })
+  public async notificarCumpleanosAhora(): Promise<ProcesarRecordatoriosCumpleanosOutput> {
+    return this.procesarCumpleanosUseCase.ejecutar();
   }
 }

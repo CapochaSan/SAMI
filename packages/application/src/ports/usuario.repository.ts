@@ -5,4 +5,5 @@ export interface IUsuarioRepository {
   buscarPorId(id: string): Promise<Usuario | null>;
   buscarPorEmail(email: Email): Promise<Usuario | null>;
   buscarPorPersonaId(personaId: string): Promise<Usuario | null>;
+  listarActivos(): Promise<Usuario[]>;
 }

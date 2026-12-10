@@ -52,6 +52,7 @@ describe("LoginUseCase", () => {
       email: "lider@iglesia.org",
       rol: RolSistema.LIDER_MINISTERIO,
       activo: true,
+      esAncianoOPastor: false,
       personaId: "persona-42"
     });
     expect(tokenService.ultimoPayloadEmitido).toEqual({

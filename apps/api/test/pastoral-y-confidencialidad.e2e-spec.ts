@@ -59,7 +59,9 @@ class InMemoryStore implements TransactionalRepositories {
     buscarPorEmail: async (email) =>
       [...this.usuarios.values()].find((u) => u.email.equals(email)) ?? null,
     buscarPorPersonaId: async (personaId) =>
-      [...this.usuarios.values()].find((u) => u.personaId === personaId) ?? null
+      [...this.usuarios.values()].find((u) => u.personaId === personaId) ?? null,
+    listarActivos: async () =>
+      [...this.usuarios.values()].filter((u) => u.activo)
   };
 
   public readonly personaRepository: IPersonaRepository = {
@@ -113,6 +115,8 @@ class InMemoryStore implements TransactionalRepositories {
       [...this.notas.values()].filter(
         (n) => n.personaId === personaId && n.puedeLeer(solicitanteId)
       ),
+    buscarAutorizadasParaUsuario: async (solicitanteId) =>
+      [...this.notas.values()].filter((n) => n.puedeLeer(solicitanteId)),
     registrarAuditoria: async (ev) => {
       this.auditorias.push(ev);
     },

@@ -19,6 +19,7 @@ export interface UsuarioAutenticadoResumen {
   email: string;
   rol: RolSistema;
   activo: boolean;
+  esAncianoOPastor: boolean;
   personaId: string | null;
 }
 
@@ -83,6 +84,7 @@ export class LoginUseCase implements UseCase<LoginInput, LoginOutput> {
         email: usuario.email.valor,
         rol: usuario.rol,
         activo: usuario.activo,
+        esAncianoOPastor: usuario.esAncianoOPastor,
         personaId: usuario.personaId
       }
     };

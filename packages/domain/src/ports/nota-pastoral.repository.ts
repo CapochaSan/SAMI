@@ -9,6 +9,9 @@ export interface INotaPastoralRepository {
     personaId: string,
     solicitanteId: string
   ): Promise<NotaPastoralConfidencial[]>;
+  buscarAutorizadasParaUsuario(
+    solicitanteId: string
+  ): Promise<NotaPastoralConfidencial[]>;
   registrarAuditoria(evento: AuditoriaAccesoConfidencial): Promise<void>;
   listarAuditoriaPorNota(
     notaId: string

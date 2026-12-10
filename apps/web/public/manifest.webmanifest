@@ -1,0 +1,27 @@
+{
+  "name": "SAMI · Iglesia Río de Vida",
+  "short_name": "SAMI",
+  "description": "Software de Administración de Miembros y Cuidado Pastoral — Iglesia Río de Vida (Río II)",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#005A70",
+  "background_color": "#F9F7F3",
+  "lang": "es-AR",
+  "categories": ["productivity", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

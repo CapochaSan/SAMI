@@ -34,6 +34,12 @@ export class InMemoryNotaPastoralRepository implements INotaPastoralRepository {
     );
   }
 
+  public async buscarAutorizadasParaUsuario(
+    solicitanteId: string
+  ): Promise<NotaPastoralConfidencial[]> {
+    return [...this.notas.values()].filter((n) => n.puedeLeer(solicitanteId));
+  }
+
   public async registrarAuditoria(
     evento: AuditoriaAccesoConfidencial
   ): Promise<void> {

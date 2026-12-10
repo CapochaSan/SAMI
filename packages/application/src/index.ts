@@ -13,6 +13,15 @@ export type {
   TransactionalRepositories
 } from "./ports/unit-of-work.port";
 export type { ICipherService } from "./ports/cipher-service.port";
+export type {
+  CumpleaneroNotificacion,
+  DestinatarioNotificacion,
+  INotificationStrategy
+} from "./ports/notification-strategy.port";
+
+// Use cases - Notificaciones y Automatización
+export { ProcesarRecordatoriosCumpleanosUseCase } from "./use-cases/notifications/procesar-recordatorios-cumpleanos.use-case";
+export type { ProcesarRecordatoriosCumpleanosInput } from "./use-cases/notifications/procesar-recordatorios-cumpleanos.use-case";
 
 // Use cases - Núcleo Pastoral (RN-01, RN-02, RN-03, RN-04)
 export { RegistrarVisitanteUseCase } from "./use-cases/pastoral/registrar-visitante.use-case";
@@ -28,6 +37,10 @@ export { CrearNotaPastoralConfidencialUseCase } from "./use-cases/confidencialid
 export { CompartirNotaPastoralUseCase } from "./use-cases/confidencialidad/compartir-nota-pastoral.use-case";
 export { RevocarAccesoNotaPastoralUseCase } from "./use-cases/confidencialidad/revocar-acceso-nota-pastoral.use-case";
 export { ConsultarNotasConfidencialesPersonaUseCase } from "./use-cases/confidencialidad/consultar-notas-confidenciales-persona.use-case";
+export { ListarNotasConfidencialesUsuarioUseCase } from "./use-cases/confidencialidad/listar-notas-confidenciales-usuario.use-case";
+export type { ListarNotasConfidencialesUsuarioInput } from "./use-cases/confidencialidad/listar-notas-confidenciales-usuario.use-case";
+export { ConsultarAuditoriaNotaConfidencialUseCase } from "./use-cases/confidencialidad/consultar-auditoria-nota-confidencial.use-case";
+export type { ConsultarAuditoriaNotaInput } from "./use-cases/confidencialidad/consultar-auditoria-nota-confidencial.use-case";
 
 // Use cases - Base Fase 1
 export { RegistrarVisitanteNuevoUseCase } from "./use-cases/registrar-visitante-nuevo.use-case";

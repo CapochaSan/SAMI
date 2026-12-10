@@ -1,34 +1,76 @@
 import {
+  AccesoActivoNotaDto,
+  AsignarAMinisterioOutput,
+  AsignarAMinisterioSchema,
+  AuditoriaConfidencialItemDto,
   AuthResponseDto,
+  BandejaSeguimientoItemDto,
+  CanalContactoOperativoDto,
+  CategoriaNotaConfidencialDto,
+  CompartirNotaPastoralOutput,
+  CompartirNotaPastoralSchema,
+  ConsultarNotasConfidencialesPersonaOutput,
+  CrearMinisterioSchema,
+  CrearNotaConfidencialOutput,
+  CrearNotaConfidencialSchema,
   CumpleaneroDelMesDto,
   DashboardResumenOutput,
   EstadoPersonaDto,
   EstadoPersonaSchema,
   ListarBandejaSeguimientoOutput,
+  ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
   LoginRequestSchema,
+  NotaConfidencialVisibleDto,
+  ProcesarRecordatoriosCumpleanosOutput,
   PromoverAMiembroOutput,
   PromoverAMiembroSchema,
+  RegistrarContactoOperativoOutput,
+  RegistrarVisitanteOutput,
+  RegistrarVisitanteSchema,
+  RevocarAccesoNotaPastoralOutput,
+  RolEnMinisterioDto,
   RolSistema,
   TipoIncorporacionDto,
   UsuarioPerfilDto
 } from "@sami/contracts";
 
 export {
+  AsignarAMinisterioSchema,
+  CompartirNotaPastoralSchema,
+  CrearMinisterioSchema,
+  CrearNotaConfidencialSchema,
   EstadoPersonaSchema,
   LoginRequestSchema,
   PromoverAMiembroSchema,
+  RegistrarVisitanteSchema,
   RolSistema
 };
 
 export type {
+  AccesoActivoNotaDto,
+  AsignarAMinisterioOutput,
+  AuditoriaConfidencialItemDto,
   AuthResponseDto,
+  BandejaSeguimientoItemDto,
+  CanalContactoOperativoDto,
+  CategoriaNotaConfidencialDto,
+  CompartirNotaPastoralOutput,
+  ConsultarNotasConfidencialesPersonaOutput,
+  CrearNotaConfidencialOutput,
   CumpleaneroDelMesDto,
   DashboardResumenOutput,
   EstadoPersonaDto,
   ListarBandejaSeguimientoOutput,
+  ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
+  NotaConfidencialVisibleDto,
+  ProcesarRecordatoriosCumpleanosOutput,
   PromoverAMiembroOutput,
+  RegistrarContactoOperativoOutput,
+  RegistrarVisitanteOutput,
+  RevocarAccesoNotaPastoralOutput,
+  RolEnMinisterioDto,
   TipoIncorporacionDto,
   UsuarioPerfilDto
 };
@@ -95,4 +137,26 @@ export interface SeguimientoOperativoItemDto {
 export interface PersonaDetalleDto extends PersonaListaItemDto {
   asignacionesMinisterio: AsignacionMinisterioPersonaDto[];
   seguimientosOperativos: SeguimientoOperativoItemDto[];
+}
+
+export interface MinisterioWebItemDto {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  activo: boolean;
+  esSensible: boolean;
+  titularId: string | null;
+  integrantesActivos: Array<{
+    personaId: string;
+    rolEnMinisterio: RolEnMinisterioDto;
+    esExcepcionAutorizada: boolean;
+    fechaAsignacion: string;
+  }>;
+}
+
+export interface UsuarioActivoItemDto {
+  id: string;
+  email: string;
+  rol: RolSistema;
+  esAncianoOPastor: boolean;
 }

@@ -8,6 +8,72 @@
   }
 
   body {
-    @apply bg-[#F8FAFC] text-[#0F172A] text-base antialiased;
+    background-color: #F9F7F3;
+    color: #18181B;
+    font-size: 1rem;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark body {
+    background-color: #141615;
+    color: #F4F4F5;
+  }
+}
+
+@keyframes sami-progress-shrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes sami-confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(-16px) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(120px) rotate(220deg);
+  }
+}
+
+@keyframes sami-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sami-animate-progress {
+  transform-origin: left center;
+  animation-name: sami-progress-shrink;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.sami-animate-confetti {
+  animation: sami-confetti-fall 1.8s ease-out forwards;
+}
+
+.sami-animate-sheet {
+  animation: sami-sheet-up 0.22s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sami-animate-progress,
+  .sami-animate-confetti,
+  .sami-animate-sheet {
+    animation: none !important;
   }
 }
