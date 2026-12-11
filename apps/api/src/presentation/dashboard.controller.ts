@@ -17,12 +17,15 @@ import {
   ProcesarRecordatoriosCumpleanosOutput,
   RolSistema
 } from "@sami/contracts";
+import { IMinisterioRepository } from "@sami/domain";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
+import { MINISTERIO_REPOSITORY } from "../infrastructure/persistence/persistence.tokens";
 
 @ApiTags("Tablero Pastoral")
 @ApiBearerAuth()
@@ -33,7 +36,11 @@ export class DashboardController {
     @Inject(ObtenerResumenDashboardUseCase)
     private readonly obtenerResumenUseCase: ObtenerResumenDashboardUseCase,
     @Inject(ProcesarRecordatoriosCumpleanosUseCase)
-    private readonly procesarCumpleanosUseCase: ProcesarRecordatoriosCumpleanosUseCase
+    private readonly procesarCumpleanosUseCase: ProcesarRecordatoriosCumpleanosUseCase,
+    @Inject(MINISTERIO_REPOSITORY)
+    private readonly ministerioRepository: IMinisterioRepository,
+    @Inject(PermisosMinisterioService)
+    private readonly permisosMinisterioService: PermisosMinisterioService
   ) {}
 
   @Get("resumen")
@@ -43,16 +50,70 @@ export class DashboardController {
     RolSistema.SERVIDOR
   )
   @ApiOperation({
-    summary: "Resumen del tablero pastoral (KPIs del embudo y cumpleaños del mes)",
+    summary: "Resumen del tablero pastoral acotado al alcance del usuario",
     description:
-      "Devuelve contadores por estado espiritual, total de seguimientos operativos pendientes y los cumpleaños del mes actual."
+      "ADMIN_PASTOR recibe vista global de la congregación; los líderes reciben únicamente datos, cumpleaños y seguimientos habilitados de sus ministerios."
   })
   public async resumen(
     @CurrentUser() usuario: AuthenticatedUser
-  ): Promise<DashboardResumenOutput> {
-    return this.obtenerResumenUseCase.ejecutar({
-      actorUsuarioId: usuario.userId
-    });
+  ): Promise<
+    DashboardResumenOutput & {
+      alcance: "GLOBAL" | "MINISTERIOS_ASIGNADOS";
+      mostrarSeguimientos: boolean;
+    }
+  > {
+    const [base, alcance, mapaSeg] = await Promise.all([
+      this.obtenerResumenUseCase.ejecutar({
+        actorUsuarioId: usuario.userId
+      }),
+      this.permisosMinisterioService.resolverAlcanceUsuario(usuario),
+      this.permisosMinisterioService.obtenerMapaRequiereSeguimiento()
+    ]);
+
+    if (alcance.esAdminGlobal) {
+      return {
+        ...base,
+        alcance: "GLOBAL",
+        // Para Pastores/Admins los seguimientos internos de cada ministerio no son invasivos
+        mostrarSeguimientos: false
+      };
+    }
+
+    // Líder / usuario con acceso a ministerios específicos: filtrar cumpleaños a personas de sus ministerios
+    const todosMinisterios = await this.ministerioRepository.listarActivos();
+    const misMinisterios = todosMinisterios.filter((m) =>
+      alcance.puedeVer(m.id)
+    );
+    const idsPersonasEnMisMinisterios = new Set<string>();
+    let algunoRequiereSeguimiento = false;
+
+    for (const m of misMinisterios) {
+      if (mapaSeg.get(m.id) !== false) {
+        algunoRequiereSeguimiento = true;
+      }
+      if (m.titularId) idsPersonasEnMisMinisterios.add(m.titularId);
+      for (const i of m.integrantes) {
+        if (i.activa) idsPersonasEnMisMinisterios.add(i.personaId);
+      }
+    }
+
+    const cumpleanosFiltrados = base.cumpleanosDelMes.filter((c) =>
+      idsPersonasEnMisMinisterios.has(c.personaId)
+    );
+
+    return {
+      ...base,
+      embudo: {
+        ...base.embudo,
+        totalActivos: idsPersonasEnMisMinisterios.size
+      },
+      totalSeguimientosPendientes: algunoRequiereSeguimiento
+        ? base.totalSeguimientosPendientes
+        : 0,
+      cumpleanosDelMes: cumpleanosFiltrados,
+      alcance: "MINISTERIOS_ASIGNADOS",
+      mostrarSeguimientos: algunoRequiereSeguimiento
+    };
   }
 
   @Post("cumpleanos/notificar-ahora")

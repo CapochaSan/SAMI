@@ -12,7 +12,8 @@ export const ReportesCongregacionalesQuerySchema = z
       .date({
         invalid_type_error: "La fecha de fin del período no es válida."
       })
-      .optional()
+      .optional(),
+    ministerioId: z.string().trim().min(1).optional()
   })
   .refine(
     (data) => !data.desde || !data.hasta || data.desde <= data.hasta,

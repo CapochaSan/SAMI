@@ -13,6 +13,7 @@ export const CrearMinisterioSchema = z.object({
     .optional()
     .default(""),
   esSensible: z.boolean().optional().default(false),
+  requiereSeguimiento: z.boolean().optional().default(true),
   colorAcento: z
     .string()
     .trim()
@@ -55,6 +56,7 @@ export const ActualizarMinisterioSchema = z.object({
     .max(500, "La descripción no puede superar los 500 caracteres.")
     .optional(),
   esSensible: z.boolean().optional(),
+  requiereSeguimiento: z.boolean().optional(),
   colorAcento: z
     .string()
     .trim()

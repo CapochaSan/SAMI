@@ -32,6 +32,7 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
@@ -45,18 +46,25 @@ export class ReportesController {
     @Inject(ObtenerReportesCongregacionalesUseCase)
     private readonly obtenerReportesUseCase: ObtenerReportesCongregacionalesUseCase,
     @Inject(ExportarReporteUseCase)
-    private readonly exportarReporteUseCase: ExportarReporteUseCase
+    private readonly exportarReporteUseCase: ExportarReporteUseCase,
+    @Inject(PermisosMinisterioService)
+    private readonly permisosMinisterioService: PermisosMinisterioService
   ) {}
 
   @Get("resumen")
-  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
   @ApiOperation({
-    summary: "Resumen estadístico congregacional",
+    summary: "Resumen estadístico congregacional o por ministerio",
     description:
-      "Devuelve KPIs, embudo espiritual, evolución de los últimos 6 meses, distribución etaria y capacidad ministerial. Filtra automáticamente según el rol y excluye estrictamente notas confidenciales (RN-06)."
+      "Devuelve KPIs, etapas de la congregación, evolución de los últimos 6 meses, distribución etaria y capacidad ministerial. Filtra automáticamente según el rol/permisos y permite acotar por ministerioId."
   })
   @ApiQuery({ name: "desde", required: false, type: String })
   @ApiQuery({ name: "hasta", required: false, type: String })
+  @ApiQuery({ name: "ministerioId", required: false, type: String })
   @ApiResponse({
     status: 200,
     description: "Métricas agregadas generadas correctamente."
@@ -64,17 +72,30 @@ export class ReportesController {
   public async obtenerResumen(
     @CurrentUser() usuario: AuthenticatedUser,
     @Query("desde") desde?: string,
-    @Query("hasta") hasta?: string
+    @Query("hasta") hasta?: string,
+    @Query("ministerioId") ministerioId?: string
   ): Promise<ReportesCongregacionalesResponseDto> {
     const query = validarConZod(ReportesCongregacionalesQuerySchema, {
       desde: desde && desde.trim().length > 0 ? desde.trim() : undefined,
-      hasta: hasta && hasta.trim().length > 0 ? hasta.trim() : undefined
+      hasta: hasta && hasta.trim().length > 0 ? hasta.trim() : undefined,
+      ministerioId:
+        ministerioId && ministerioId.trim().length > 0
+          ? ministerioId.trim()
+          : undefined
     });
+
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
 
     return this.obtenerReportesUseCase.ejecutar({
       actorUsuarioId: usuario.userId,
       desde: query.desde,
-      hasta: query.hasta
+      hasta: query.hasta,
+      ministerioId: query.ministerioId,
+      ministeriosAutorizadosIds: alcance.esAdminGlobal
+        ? undefined
+        : alcance.idsPermitidos,
+      verTodosMinisterios: alcance.verTodosMinisterios
     });
   }
 

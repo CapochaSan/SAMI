@@ -45,7 +45,7 @@ export interface PersonaProps {
   apellido: string;
   telefono: Telefono;
   email?: Email | null;
-  fechaVisita: Date;
+  fechaVisita?: Date | null;
   fechaNacimiento?: Date | null;
   sexo?: Sexo | null;
   estadoCivil?: EstadoCivil | null;
@@ -73,9 +73,12 @@ export interface SolicitudActualizarDatosPersonales {
   apellido?: string;
   telefono?: Telefono;
   email?: Email | null;
+  fechaVisita?: Date | null;
   fechaNacimiento?: Date | null;
   sexo?: Sexo | null;
   estadoCivil?: EstadoCivil | null;
+  iglesiaOrigen?: string | null;
+  fechaBautismo?: Date | null;
   autorId: string;
   nota?: string;
   fecha?: Date;
@@ -124,7 +127,7 @@ export class Persona {
   private _apellido: string;
   private _telefono: Telefono;
   private _email: Email | null;
-  public readonly fechaVisita: Date;
+  private _fechaVisita: Date | null;
   private _fechaNacimiento: Date | null;
   private _sexo: Sexo | null;
   private _estadoCivil: EstadoCivil | null;
@@ -158,8 +161,10 @@ export class Persona {
     }
 
     if (
-      !(props.fechaVisita instanceof Date) ||
-      Number.isNaN(props.fechaVisita.getTime())
+      props.fechaVisita !== undefined &&
+      props.fechaVisita !== null &&
+      (!(props.fechaVisita instanceof Date) ||
+        Number.isNaN(props.fechaVisita.getTime()))
     ) {
       throw new BusinessRuleViolationError(
         "RN-01",
@@ -178,7 +183,9 @@ export class Persona {
     this._apellido = props.apellido.trim();
     this._telefono = props.telefono;
     this._email = props.email ?? null;
-    this.fechaVisita = new Date(props.fechaVisita.getTime());
+    this._fechaVisita = props.fechaVisita
+      ? new Date(props.fechaVisita.getTime())
+      : null;
     this._fechaNacimiento = props.fechaNacimiento
       ? new Date(props.fechaNacimiento.getTime())
       : null;
@@ -223,6 +230,10 @@ export class Persona {
 
   public get email(): Email | null {
     return this._email;
+  }
+
+  public get fechaVisita(): Date | null {
+    return this._fechaVisita ? new Date(this._fechaVisita.getTime()) : null;
   }
 
   public get fechaNacimiento(): Date | null {
@@ -464,6 +475,45 @@ export class Persona {
       cambios.push("estado civil");
     }
 
+    if (solicitud.fechaVisita !== undefined) {
+      if (
+        solicitud.fechaVisita !== null &&
+        (!(solicitud.fechaVisita instanceof Date) ||
+          Number.isNaN(solicitud.fechaVisita.getTime()))
+      ) {
+        throw new DomainError(
+          "PERSONA_INVALIDA",
+          "La fecha de primera visita indicada no es válida."
+        );
+      }
+      this._fechaVisita = solicitud.fechaVisita
+        ? new Date(solicitud.fechaVisita.getTime())
+        : null;
+      cambios.push("fecha de primera visita");
+    }
+
+    if (solicitud.iglesiaOrigen !== undefined) {
+      this._iglesiaOrigen = solicitud.iglesiaOrigen?.trim() || null;
+      cambios.push("iglesia de bautismo / origen");
+    }
+
+    if (solicitud.fechaBautismo !== undefined) {
+      if (
+        solicitud.fechaBautismo !== null &&
+        (!(solicitud.fechaBautismo instanceof Date) ||
+          Number.isNaN(solicitud.fechaBautismo.getTime()))
+      ) {
+        throw new DomainError(
+          "PERSONA_INVALIDA",
+          "La fecha de bautismo indicada no es válida."
+        );
+      }
+      this._fechaBautismo = solicitud.fechaBautismo
+        ? new Date(solicitud.fechaBautismo.getTime())
+        : null;
+      cambios.push("fecha de bautismo");
+    }
+
     const notaFinal =
       solicitud.nota?.trim() ||
       (cambios.length > 0
@@ -586,16 +636,6 @@ export class Persona {
     }
 
     const iglesiaOrigenLimpia = solicitud.iglesiaOrigen?.trim() || null;
-    if (
-      solicitud.tipoIncorporacion === TipoIncorporacion.TRASLADO_CERTIFICADO &&
-      !iglesiaOrigenLimpia
-    ) {
-      throw new BusinessRuleViolationError(
-        "RN-02",
-        "BAUTISMO_TRASLADO_INVALIDO",
-        "Cuando la incorporación es por traslado certificado, debés indicar el nombre de la iglesia de origen."
-      );
-    }
 
     const seguimientoAuditado = this.transicionarEstado({
       destino: EstadoPersona.MIEMBRO_BAUTIZADO,
@@ -607,10 +647,7 @@ export class Persona {
     });
 
     this._tipoIncorporacion = solicitud.tipoIncorporacion;
-    this._iglesiaOrigen =
-      solicitud.tipoIncorporacion === TipoIncorporacion.TRASLADO_CERTIFICADO
-        ? iglesiaOrigenLimpia
-        : null;
+    this._iglesiaOrigen = iglesiaOrigenLimpia;
 
     return seguimientoAuditado;
   }

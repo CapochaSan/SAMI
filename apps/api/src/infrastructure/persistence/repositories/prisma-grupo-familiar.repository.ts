@@ -1,5 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { GrupoFamiliar, IGrupoFamiliarRepository } from "@sami/domain";
+import { randomUUID } from "crypto";
 import { PrismaService } from "../../prisma/prisma.service";
 import { GrupoFamiliarMapper } from "../mappers/grupo-familiar.mapper";
 import { PrismaExecutor } from "./prisma-client.type";
@@ -43,25 +45,33 @@ export class PrismaGrupoFamiliarRepository
       }
     }
 
-    // Crear o actualizar integrantes
+    // Crear o actualizar integrantes (usando SQL parametrizado con CAST para soportar ESPOSO/ESPOSA)
     for (const integrante of grupo.integrantes) {
-      await this.prisma.integranteFamiliaRecord.upsert({
-        where: {
-          grupoFamiliarId_personaId: {
-            grupoFamiliarId: grupo.id,
-            personaId: integrante.personaId
-          }
-        },
-        create: {
-          grupoFamiliarId: grupo.id,
-          personaId: integrante.personaId,
-          rolFamiliar: GrupoFamiliarMapper.rolADb(integrante.rolFamiliar),
-          fechaVinculacion: integrante.fechaVinculacion
-        },
-        update: {
-          rolFamiliar: GrupoFamiliarMapper.rolADb(integrante.rolFamiliar)
-        }
-      });
+      const rol = integrante.rolFamiliar;
+      const existente = actualesDb.find(
+        (r) => r.personaId === integrante.personaId
+      );
+      if (existente) {
+        await this.prisma.$executeRaw(Prisma.sql`
+          UPDATE public.integrantes_familia
+          SET rol_familiar = ${rol}::"RolFamiliarDb"
+          WHERE id = ${existente.id}
+        `);
+      } else {
+        const nuevoId = randomUUID();
+        await this.prisma.$executeRaw(Prisma.sql`
+          INSERT INTO public.integrantes_familia (
+            id, grupo_familiar_id, persona_id, rol_familiar, fecha_vinculacion
+          )
+          VALUES (
+            ${nuevoId},
+            ${grupo.id},
+            ${integrante.personaId},
+            ${rol}::"RolFamiliarDb",
+            ${integrante.fechaVinculacion}
+          )
+        `);
+      }
     }
   }
 

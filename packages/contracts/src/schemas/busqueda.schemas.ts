@@ -33,7 +33,7 @@ export const ResultadoBusquedaPersonaSchema = z.object({
   telefono: z.string(),
   email: z.string().nullable(),
   estado: EstadoPersonaSchema,
-  fechaVisita: z.string(),
+  fechaVisita: z.string().nullable(),
   relevancia: z.number().min(0).max(1)
 });
 

@@ -27,6 +27,8 @@ import {
 import {
   AceptarInvitacionDto,
   AceptarInvitacionSchema,
+  ActualizarPermisosUsuarioDto,
+  ActualizarPermisosUsuarioSchema,
   ActualizarRolUsuarioDto,
   ActualizarRolUsuarioSchema,
   AuthResponseDto,
@@ -55,6 +57,7 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
@@ -79,8 +82,41 @@ export class IglesiasController {
     @Inject(IGLESIA_REPOSITORY)
     private readonly iglesiaRepository: IIglesiaRepository,
     @Inject(USUARIO_REPOSITORY)
-    private readonly usuarioRepository: IUsuarioRepository
+    private readonly usuarioRepository: IUsuarioRepository,
+    @Inject(PermisosMinisterioService)
+    private readonly permisosMinisterioService: PermisosMinisterioService
   ) {}
+
+  @Get("mi-alcance")
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard)
+  @ApiOperation({
+    summary:
+      "Obtener el alcance efectivo y permisos de ministerios del usuario autenticado"
+  })
+  public async obtenerMiAlcance(@CurrentUser() usuario: AuthenticatedUser) {
+    const [alcance, mapaSeg] = await Promise.all([
+      this.permisosMinisterioService.resolverAlcanceUsuario(usuario),
+      this.permisosMinisterioService.obtenerMapaRequiereSeguimiento()
+    ]);
+
+    const permisosMinisterios = Array.from(
+      alcance.nivelesPorMinisterio.entries()
+    ).map(([ministerioId, nivelAcceso]) => ({
+      ministerioId,
+      nivelAcceso
+    }));
+
+    const tieneSeguimientoHabilitado = alcance.esAdminGlobal
+      ? false
+      : alcance.idsPermitidos.some((id) => mapaSeg.get(id) !== false);
+
+    return {
+      esAdminGlobal: alcance.esAdminGlobal,
+      verTodosMinisterios: alcance.verTodosMinisterios,
+      permisosMinisterios,
+      tieneSeguimientoHabilitado
+    };
+  }
 
   @Post("inicializar")
   @HttpCode(HttpStatus.CREATED)
@@ -164,26 +200,33 @@ export class IglesiasController {
     @CurrentUser() usuario: AuthenticatedUser
   ) {
     const iglesiaId = usuario.iglesiaId!;
-    const [invitaciones, usuariosIglesiaLista, iglesia] = await Promise.all([
-      this.invitacionRepository.listarPorIglesia(iglesiaId),
-      this.usuarioRepository.listarPorIglesia
-        ? this.usuarioRepository.listarPorIglesia(iglesiaId)
-        : this.usuarioRepository.listarActivos(),
-      this.iglesiaRepository.buscarPorId(iglesiaId)
-    ]);
+    const [invitaciones, usuariosIglesiaLista, iglesia, mapaPermisos] =
+      await Promise.all([
+        this.invitacionRepository.listarPorIglesia(iglesiaId),
+        this.usuarioRepository.listarPorIglesia
+          ? this.usuarioRepository.listarPorIglesia(iglesiaId)
+          : this.usuarioRepository.listarActivos(),
+        this.iglesiaRepository.buscarPorId(iglesiaId),
+        this.permisosMinisterioService.listarMapaPermisosPorIglesia(iglesiaId)
+      ]);
 
     const usuariosDeIglesia = usuariosIglesiaLista
       .filter((u) => u.iglesiaId === iglesiaId)
-      .map((u) => ({
-        id: u.id,
-        email: u.email.valor,
-        rol: u.rol,
-        activo: u.activo,
-        esAncianoOPastor: u.esAncianoOPastor,
-        proveedorAuth: u.proveedorAuth,
-        personaId: u.personaId,
-        creadoEn: u.creadoEn.toISOString()
-      }));
+      .map((u) => {
+        const perm = mapaPermisos.get(u.id);
+        return {
+          id: u.id,
+          email: u.email.valor,
+          rol: u.rol,
+          activo: u.activo,
+          esAncianoOPastor: u.esAncianoOPastor,
+          verTodosMinisterios: perm?.verTodosMinisterios ?? false,
+          permisosMinisterios: perm?.permisosMinisterios ?? [],
+          proveedorAuth: u.proveedorAuth,
+          personaId: u.personaId,
+          creadoEn: u.creadoEn.toISOString()
+        };
+      });
 
     const baseWeb = (
       process.env["WEB_APP_URL"]?.trim() || "http://localhost:3000"
@@ -309,5 +352,29 @@ export class IglesiasController {
       rol: body.rol,
       esAncianoOPastor: body.esAncianoOPastor
     });
+  }
+
+  @Patch("usuarios/:id/permisos")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary:
+      "Configurar ministerios asociados y vistas personalizadas (Gestión o Solo Lectura) para un usuario"
+  })
+  public async actualizarPermisosUsuario(
+    @Param("id") objetivoUsuarioId: string,
+    @Body(new ZodValidationPipe(ActualizarPermisosUsuarioSchema))
+    body: ActualizarPermisosUsuarioDto
+  ) {
+    await this.permisosMinisterioService.actualizarPermisosUsuario({
+      usuarioId: objetivoUsuarioId,
+      verTodosMinisterios: body.verTodosMinisterios,
+      permisosMinisterios: body.permisosMinisterios
+    });
+    return {
+      usuarioId: objetivoUsuarioId,
+      mensaje: "Permisos y ministerios del usuario actualizados correctamente."
+    };
   }
 }

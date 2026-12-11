@@ -2,11 +2,14 @@
 
 import {
   ArrowRight,
+  Bell,
+  BellOff,
   Cake,
   Check,
   Mail,
   MessageCircle,
   PhoneCall,
+  Plus,
   Users,
   UsersRound
 } from "lucide-react";
@@ -15,10 +18,10 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
-  BandejaSeguimientoItemDto,
+  BandejaSeguimientoWebItemDto,
   CanalContactoOperativoDto,
   CumpleaneroDelMesDto,
-  DashboardResumenOutput,
+  DashboardResumenWebDto,
   EstadoPersonaDto,
   MinisterioWebItemDto,
   RolSistema
@@ -42,7 +45,7 @@ const KPIS_EMBUDO: KpiEstadoConfig[] = [
 ];
 
 interface ContactoEnEspera {
-  item: BandejaSeguimientoItemDto;
+  item: BandejaSeguimientoWebItemDto;
   canalContacto: CanalContactoOperativoDto;
   nota: string;
   confirmarAsistenteRecurrente: boolean;
@@ -67,7 +70,7 @@ function construirEnlaceSaludoWhatsApp(
 }
 
 function construirEnlaceBienvenidaWhatsApp(
-  item: BandejaSeguimientoItemDto
+  item: BandejaSeguimientoWebItemDto
 ): string {
   const digitos = item.personaTelefono.replace(/\D/g, "");
   const primerNombre = item.personaNombreCompleto.split(" ")[0] ?? "";
@@ -79,8 +82,17 @@ function construirEnlaceBienvenidaWhatsApp(
 
 export function DashboardView() {
   const { usuario } = useAuth();
-  const [resumen, setResumen] = useState<DashboardResumenOutput | null>(null);
-  const [bandeja, setBandeja] = useState<BandejaSeguimientoItemDto[]>([]);
+  const [resumen, setResumen] = useState<DashboardResumenWebDto | null>(null);
+  const [bandeja, setBandeja] = useState<BandejaSeguimientoWebItemDto[]>([]);
+  const [totalDisponiblesSeg, setTotalDisponiblesSeg] = useState(0);
+  const [modalSuscripcionAbierto, setModalSuscripcionAbierto] = useState(false);
+  const [disponiblesSeg, setDisponiblesSeg] = useState<
+    BandejaSeguimientoWebItemDto[]
+  >([]);
+  const [cargandoDisponiblesSeg, setCargandoDisponiblesSeg] = useState(false);
+  const [procesandoSuscripcionId, setProcesandoSuscripcionId] = useState<
+    string | null
+  >(null);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +103,7 @@ export function DashboardView() {
   );
 
   const [itemActivo, setItemActivo] =
-    useState<BandejaSeguimientoItemDto | null>(null);
+    useState<BandejaSeguimientoWebItemDto | null>(null);
   const [canalContacto, setCanalContacto] =
     useState<CanalContactoOperativoDto>("MENSAJE");
   const [notaContacto, setNotaContacto] = useState("");
@@ -105,9 +117,11 @@ export function DashboardView() {
     null
   );
 
-  const puedeVerBandeja =
+  const puedeVerBandeja = usuario?.rol === RolSistema.LIDER_MINISTERIO;
+  const puedeVerMinisterios =
     usuario?.rol === RolSistema.ADMIN_PASTOR ||
-    usuario?.rol === RolSistema.LIDER_MINISTERIO;
+    usuario?.rol === RolSistema.LIDER_MINISTERIO ||
+    ministerios.length > 0;
 
   const cargarTablero = useCallback(async () => {
     try {
@@ -116,14 +130,23 @@ export function DashboardView() {
         samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] })),
         puedeVerBandeja
           ? samiWebApi
-              .listarBandejaSeguimiento()
-              .catch(() => ({ totalPendientes: 0, items: [] }))
-          : Promise.resolve({ totalPendientes: 0, items: [] })
+              .listarBandejaSeguimiento({ alcance: "MIS_SUSCRIPCIONES" })
+              .catch(() => ({
+                totalPendientes: 0,
+                totalDisponiblesParaTomar: 0,
+                items: []
+              }))
+          : Promise.resolve({
+              totalPendientes: 0,
+              totalDisponiblesParaTomar: 0,
+              items: []
+            })
       ]);
 
       setResumen(resResumen);
       setMinisterios(resMinisterios.items);
       setBandeja(resBandeja.items);
+      setTotalDisponiblesSeg(resBandeja.totalDisponiblesParaTomar ?? 0);
       setError(null);
     } catch (err) {
       setError(
@@ -175,12 +198,63 @@ export function DashboardView() {
     setBandeja((prev) => [pendiente.item, ...prev]);
   }, []);
 
-  function abrirSheetContacto(item: BandejaSeguimientoItemDto) {
+  function abrirSheetContacto(item: BandejaSeguimientoWebItemDto) {
     setItemActivo(item);
     setCanalContacto("MENSAJE");
     setNotaContacto("");
     setConfirmarRecurrente(false);
     setErrorContacto(null);
+  }
+
+  async function abrirModalSuscripcionSeguimientos() {
+    setModalSuscripcionAbierto(true);
+    setCargandoDisponiblesSeg(true);
+    try {
+      const res = await samiWebApi.listarBandejaSeguimiento({
+        alcance: "DISPONIBLES"
+      });
+      setDisponiblesSeg(res.items);
+    } catch {
+      setDisponiblesSeg([]);
+    } finally {
+      setCargandoDisponiblesSeg(false);
+    }
+  }
+
+  async function manejarSuscribirse(item: BandejaSeguimientoWebItemDto) {
+    setProcesandoSuscripcionId(item.personaId);
+    try {
+      await samiWebApi.suscribirseSeguimiento(item.personaId);
+      setDisponiblesSeg((prev) =>
+        prev.filter((i) => i.personaId !== item.personaId)
+      );
+      await cargarTablero();
+    } catch (err) {
+      setErrorSyncContacto(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos suscribirte a este seguimiento."
+      );
+    } finally {
+      setProcesandoSuscripcionId(null);
+    }
+  }
+
+  async function manejarDesuscribirse(item: BandejaSeguimientoWebItemDto) {
+    setProcesandoSuscripcionId(item.personaId);
+    try {
+      await samiWebApi.desuscribirseSeguimiento(item.personaId);
+      setBandeja((prev) => prev.filter((i) => i.personaId !== item.personaId));
+      await cargarTablero();
+    } catch (err) {
+      setErrorSyncContacto(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos quitar este seguimiento de tu lista."
+      );
+    } finally {
+      setProcesandoSuscripcionId(null);
+    }
   }
 
   function manejarConfirmacionSheet(event: FormEvent) {
@@ -255,6 +329,11 @@ export function DashboardView() {
     resumen.embudo.MIEMBRO_BAUTIZADO + resumen.embudo.LIDER_ACTIVO;
   const porcentajeMembresia =
     totalActivos > 0 ? Math.round((totalMembresia / totalActivos) * 100) : 0;
+  const esVistaGlobal = resumen.alcance !== "MINISTERIOS_ASIGNADOS";
+  const mostrarSeguimientos =
+    resumen.mostrarSeguimientos !== undefined
+      ? resumen.mostrarSeguimientos
+      : puedeVerBandeja;
 
   return (
     <div className="space-y-6">
@@ -262,201 +341,242 @@ export function DashboardView() {
       <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-            Tablero Pastoral
+            {esVistaGlobal ? "Tablero Pastoral" : "Panel de Ministerio"}
           </h1>
           <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            Resumen general de la congregación en tiempo real
+            {esVistaGlobal
+              ? "Resumen general de la congregación en tiempo real"
+              : "Tus ministerios, cumpleaños de integrantes y seguimiento asignado"}
           </p>
         </div>
 
         <Link
-          href="/personas"
+          href={esVistaGlobal ? "/personas" : "/ministerios"}
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
         >
           <Users className="h-4 w-4" aria-hidden="true" />
-          <span>Directorio de Personas</span>
+          <span>
+            {esVistaGlobal ? "Directorio de Personas" : "Ir a Mis Ministerios"}
+          </span>
         </Link>
       </header>
 
-      {/* Bento Grid limpio 2x2 estilo SAAC */}
+      {/* Bento Grid limpio estilo SAAC */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* 1. Embudo Congregacional (estilo Balance Financiero SAAC) */}
-        <BentoCard
-          className="lg:col-span-7"
-          icon={<Users className="h-4 w-4" />}
-          title="Embudo Congregacional"
-          subtitle="Distribución actual de personas activas por etapa espiritual"
-          action={
-            <Link
-              href="/personas"
-              className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
-            >
-              <span>Ver directorio</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          }
-        >
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
-                Personas activas acompañadas
-              </p>
-              <p className="mt-0.5 text-[32px] font-bold leading-tight tracking-tight text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
-                {totalActivos}
-              </p>
-            </div>
-            <span className="rounded-full bg-[#E6F2F4] px-3 py-1 text-[12.5px] font-semibold text-[#005A70] tabular-nums dark:bg-[#005A70]/30 dark:text-[#67C6D4]">
-              {porcentajeMembresia}% membresía oficial
-            </span>
-          </div>
-
-          {/* Barra de progreso en acento único #005A70 sobre pista #EAE6DE */}
-          <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#EAE6DE] dark:bg-[#242725]">
-            <div
-              className="h-full rounded-full bg-[#005A70] transition-all"
-              style={{ width: `${Math.max(porcentajeMembresia, 6)}%` }}
-            />
-          </div>
-
-          {/* Sub-tarjetas arena suaves (calco SAAC) */}
-          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-            {KPIS_EMBUDO.map((kpi) => {
-              const cantidad = resumen.embudo[kpi.estado];
-              return (
-                <Link
-                  key={kpi.estado}
-                  href={`/personas?estado=${kpi.estado}`}
-                  className="rounded-xl bg-[#F5F3EE] p-3 transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:hover:bg-[#2E312F]"
-                >
-                  <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                    {kpi.titulo}
-                  </p>
-                  <p className="mt-1.5 text-[20px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
-                    {cantidad}
-                  </p>
-                </Link>
-              );
-            })}
-          </div>
-        </BentoCard>
-
-        {/* 2. Seguimientos Pendientes */}
-        <BentoCard
-          className="lg:col-span-5"
-          icon={<PhoneCall className="h-4 w-4" />}
-          title="Seguimientos Pendientes"
-          subtitle="Visitantes esperando contacto de bienvenida"
-          action={
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold tabular-nums ${
-                (puedeVerBandeja
-                  ? bandeja.length
-                  : resumen.totalSeguimientosPendientes) > 0
-                  ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
-                  : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]"
-              }`}
-            >
-              {puedeVerBandeja
-                ? bandeja.length
-                : resumen.totalSeguimientosPendientes}{" "}
-              pendiente(s)
-            </span>
-          }
-        >
-          <div id="seguimientos">
-            {errorSyncContacto ? (
-              <div
-                role="alert"
-                className="mb-3 rounded-xl bg-[#FDECEC] p-3 text-sm font-medium text-[#B91C1C]"
+        {/* 1. Recorrido Congregacional (exclusivo para Pastores/Ancianos/Administradores) */}
+        {esVistaGlobal ? (
+          <BentoCard
+            className="lg:col-span-12"
+            icon={<Users className="h-4 w-4" />}
+            title="Recorrido Congregacional"
+            subtitle="Distribución actual de personas activas por etapa espiritual"
+            action={
+              <Link
+                href="/personas"
+                className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
               >
-                {errorSyncContacto}
-              </div>
-            ) : null}
-
-            {!puedeVerBandeja ? (
-              <div className="space-y-4">
-                <p className="text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-                  {resumen.totalSeguimientosPendientes > 0
-                    ? `Hay ${resumen.totalSeguimientosPendientes} visitante(s) en seguimiento activo con el equipo pastoral.`
-                    : "Todos los seguimientos operativos están al día."}
+                <span>Ver directorio</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            }
+          >
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                  Personas activas acompañadas
                 </p>
-                <Link
-                  href="/personas?estado=VISITANTE_NUEVO"
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                <p className="mt-0.5 text-[32px] font-bold leading-tight tracking-tight text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                  {totalActivos}
+                </p>
+              </div>
+              <span className="rounded-full bg-[#E6F2F4] px-3 py-1 text-[12.5px] font-semibold text-[#005A70] tabular-nums dark:bg-[#005A70]/30 dark:text-[#67C6D4]">
+                {porcentajeMembresia}% membresía oficial
+              </span>
+            </div>
+
+            {/* Barra de progreso en acento único #005A70 sobre pista #EAE6DE */}
+            <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#EAE6DE] dark:bg-[#242725]">
+              <div
+                className="h-full rounded-full bg-[#005A70] transition-all"
+                style={{ width: `${Math.max(porcentajeMembresia, 6)}%` }}
+              />
+            </div>
+
+            {/* Sub-tarjetas arena suaves (calco SAAC) */}
+            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+              {KPIS_EMBUDO.map((kpi) => {
+                const cantidad = resumen.embudo[kpi.estado];
+                return (
+                  <Link
+                    key={kpi.estado}
+                    href={`/personas?estado=${kpi.estado}`}
+                    className="rounded-xl bg-[#F5F3EE] p-3 transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:hover:bg-[#2E312F]"
+                  >
+                    <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                      {kpi.titulo}
+                    </p>
+                    <p className="mt-1.5 text-[20px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                      {cantidad}
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+          </BentoCard>
+        ) : null}
+
+        {/* 2. Mis Seguimientos Suscriptos (solo para líderes cuyo ministerio habilita seguimiento) */}
+        {mostrarSeguimientos ? (
+          <BentoCard
+            className="lg:col-span-5"
+            icon={<PhoneCall className="h-4 w-4" />}
+            title="Mis Seguimientos"
+            subtitle="Personas a cuyo seguimiento te suscribiste"
+            action={
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold tabular-nums ${
+                    bandeja.length > 0
+                      ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
+                      : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]"
+                  }`}
                 >
-                  <Users className="h-4 w-4" aria-hidden="true" />
-                  <span>Ver Visitantes Nuevos</span>
-                </Link>
+                  {bandeja.length} activo(s)
+                </span>
+                {puedeVerBandeja ? (
+                  <button
+                    type="button"
+                    onClick={() => void abrirModalSuscripcionSeguimientos()}
+                    className="inline-flex h-8 items-center gap-1 rounded-xl bg-[#005A70] px-2.5 text-[12px] font-semibold text-white transition hover:bg-[#004657]"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      Suscribirme
+                      {totalDisponiblesSeg > 0
+                        ? ` (${totalDisponiblesSeg})`
+                        : ""}
+                    </span>
+                  </button>
+                ) : null}
               </div>
-            ) : bandeja.length === 0 ? (
-              <div className="rounded-xl bg-[#F5F3EE] p-6 text-center dark:bg-[#242725]">
-                <p className="text-[15px] font-semibold text-[#005A70] dark:text-[#67C6D4]">
-                  Al día
-                </p>
-                <p className="mt-1 text-[14px] text-[#6E6B63] dark:text-[#9E9B93]">
-                  No hay visitantes pendientes de contactar en este momento.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-                {bandeja.slice(0, 4).map((item) => {
-                  const diasDesdeVisita = calcularDiasDesdeVisita(
-                    item.fechaVisita
-                  );
-                  return (
-                    <div key={item.seguimientoId} className="py-3 first:pt-0 last:pb-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <Link
-                            href={`/personas/${item.personaId}`}
-                            className="block truncate text-[15px] font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
-                          >
-                            {item.personaNombreCompleto}
-                          </Link>
-                          <p className="text-[13px] text-[#78746C] tabular-nums dark:text-[#9E9B93]">
-                            {item.personaTelefono}
-                          </p>
-                        </div>
-                        <span className="shrink-0 rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B45309] tabular-nums dark:bg-amber-950/60 dark:text-amber-300">
-                          {diasDesdeVisita === 0
-                            ? "Hoy"
-                            : `Hace ${diasDesdeVisita} d`}
-                        </span>
-                      </div>
+            }
+          >
+            <div id="seguimientos">
+              {errorSyncContacto ? (
+                <div
+                  role="alert"
+                  className="mb-3 rounded-xl bg-[#FDECEC] p-3 text-sm font-medium text-[#B91C1C]"
+                >
+                  {errorSyncContacto}
+                </div>
+              ) : null}
 
-                      <div className="mt-2.5 flex gap-2">
-                        <a
-                          href={construirEnlaceBienvenidaWhatsApp(item)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3 text-[13.5px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                        >
-                          <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                          <span>WhatsApp</span>
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => abrirSheetContacto(item)}
-                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-[13.5px] font-semibold text-white transition hover:bg-[#004657]"
-                        >
-                          <Check className="h-4 w-4" aria-hidden="true" />
-                          <span>Contactado</span>
-                        </button>
+              {!puedeVerBandeja ? (
+                <div className="space-y-4">
+                  <p className="text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+                    No tenés seguimientos asignados en este momento.
+                  </p>
+                </div>
+              ) : bandeja.length === 0 ? (
+                <div className="space-y-3 rounded-xl bg-[#F5F3EE] p-6 text-center dark:bg-[#242725]">
+                  <p className="text-[15px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Sin seguimientos suscriptos
+                  </p>
+                  <p className="text-[13.5px] text-[#6E6B63] dark:text-[#9E9B93]">
+                    Elegí a quiénes vas a acompañar para ver solo tus
+                    seguimientos aquí.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void abrirModalSuscripcionSeguimientos()}
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+                  >
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      Ver disponibles
+                      {totalDisponiblesSeg > 0
+                        ? ` (${totalDisponiblesSeg})`
+                        : ""}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                  {bandeja.slice(0, 6).map((item) => {
+                    const diasDesdeVisita = calcularDiasDesdeVisita(
+                      item.fechaVisita
+                    );
+                    return (
+                      <div key={item.seguimientoId} className="py-3 first:pt-0 last:pb-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <Link
+                              href={`/personas/${item.personaId}`}
+                              className="block truncate text-[15px] font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
+                            >
+                              {item.personaNombreCompleto}
+                            </Link>
+                            <p className="text-[13px] text-[#78746C] tabular-nums dark:text-[#9E9B93]">
+                              {item.personaTelefono}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B45309] tabular-nums dark:bg-amber-950/60 dark:text-amber-300">
+                              {diasDesdeVisita === 0
+                                ? "Hoy"
+                                : `Hace ${diasDesdeVisita} d`}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={procesandoSuscripcionId === item.personaId}
+                              onClick={() => void manejarDesuscribirse(item)}
+                              title="Dejar de hacer seguimiento"
+                              aria-label={`Dejar seguimiento de ${item.personaNombreCompleto}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#78746C] transition hover:bg-[#F5F3EE] hover:text-[#B91C1C] dark:hover:bg-[#242725]"
+                            >
+                              <BellOff className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mt-2.5 flex gap-2">
+                          <a
+                            href={construirEnlaceBienvenidaWhatsApp(item)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3 text-[13.5px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          >
+                            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                            <span>WhatsApp</span>
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => abrirSheetContacto(item)}
+                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-[13.5px] font-semibold text-white transition hover:bg-[#004657]"
+                          >
+                            <Check className="h-4 w-4" aria-hidden="true" />
+                            <span>Contactado</span>
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </BentoCard>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </BentoCard>
+        ) : null}
 
         {/* 3. Cumpleaños del Mes */}
         <BentoCard
           className="lg:col-span-7"
           icon={<Cake className="h-4 w-4" />}
           title={`Cumpleaños de ${resumen.mesActualNombre}`}
-          subtitle="Personas activas ordenadas por día del mes"
+          subtitle={
+            esVistaGlobal
+              ? "Personas activas ordenadas por día del mes"
+              : "Cumpleaños de integrantes de tus ministerios"
+          }
           action={
             <div id="cumpleanos" className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-[#F2EFE9] px-2.5 py-1 text-[12px] font-semibold text-[#6E6B63] tabular-nums dark:bg-[#242725] dark:text-[#9E9B93]">
@@ -552,17 +672,21 @@ export function DashboardView() {
 
         {/* 4. Resumen Ministerial */}
         <BentoCard
-          className="lg:col-span-5"
+          className={!esVistaGlobal && mostrarSeguimientos ? "lg:col-span-12" : "lg:col-span-5"}
           icon={<UsersRound className="h-4 w-4" />}
-          title="Ministerios y Equipos"
-          subtitle="Ocupación actual de áreas activas"
+          title={esVistaGlobal ? "Ministerios y Equipos" : "Tus Ministerios"}
+          subtitle={
+            esVistaGlobal
+              ? "Ocupación actual de áreas activas"
+              : "Portales ministeriales habilitados para tu usuario"
+          }
           action={
-            puedeVerBandeja ? (
+            puedeVerMinisterios ? (
               <Link
                 href="/ministerios"
                 className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
               >
-                <span>Organizar</span>
+                <span>{esVistaGlobal ? "Organizar" : "Abrir portales"}</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             ) : null
@@ -570,15 +694,21 @@ export function DashboardView() {
         >
           {ministerios.length === 0 ? (
             <div className="rounded-xl bg-[#F5F3EE] p-6 text-center text-[14.5px] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
-              Aún no hay ministerios registrados.
+              {esVistaGlobal
+                ? "Aún no hay ministerios registrados."
+                : "Todavía no tenés ministerios asignados. Un pastor o administrador puede habilitarte acceso desde Usuarios."}
             </div>
           ) : (
             <div className="space-y-4">
-              {ministerios.slice(0, 5).map((min) => {
+              {ministerios.slice(0, 6).map((min) => {
                 const integrantes = min.integrantesActivos.length;
                 const barraPct = Math.min(100, Math.max(10, integrantes * 20));
                 return (
-                  <div key={min.id}>
+                  <Link
+                    key={min.id}
+                    href={`/ministerios/${min.id}`}
+                    className="block rounded-xl p-1.5 -m-1.5 transition hover:bg-[#F7F5F0] dark:hover:bg-[#242725]"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -602,10 +732,13 @@ export function DashboardView() {
                     <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EAE6DE] dark:bg-[#242725]">
                       <div
                         className="h-full rounded-full bg-[#005A70]"
-                        style={{ width: `${barraPct}%` }}
+                        style={{
+                          width: `${barraPct}%`,
+                          backgroundColor: min.colorAcento || "#005A70"
+                        }}
                       />
                     </div>
-                  </div>
+                  </Link>
                 );
               })}
             </div>
@@ -613,9 +746,79 @@ export function DashboardView() {
         </BentoCard>
       </div>
 
+      {/* BottomSheet para Suscribirse a Seguimientos Pendientes */}
+      <BottomSheet
+        open={modalSuscripcionAbierto}
+        title="Suscribirme a Seguimientos"
+        subtitle="Elegí a qué personas querés acompañar personalmente. Solo las que elijas aparecerán en tu panel."
+        onClose={() => setModalSuscripcionAbierto(false)}
+      >
+        {cargandoDisponiblesSeg ? (
+          <p className="py-6 text-center text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+            Buscando seguimientos pendientes...
+          </p>
+        ) : disponiblesSeg.length === 0 ? (
+          <div className="rounded-xl bg-[#F5F3EE] p-6 text-center dark:bg-[#242725]">
+            <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              No hay más seguimientos pendientes disponibles
+            </p>
+            <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+              También podés suscribirte desde la ficha individual de cualquier
+              persona.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+            {disponiblesSeg.map((item) => {
+              const dias = calcularDiasDesdeVisita(item.fechaVisita);
+              const acompanantes = item.acompanantes ?? [];
+              return (
+                <div
+                  key={item.seguimientoId}
+                  className="flex flex-col justify-between gap-2.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={`/personas/${item.personaId}`}
+                      className="block truncate text-[15px] font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE]"
+                    >
+                      {item.personaNombreCompleto}
+                    </Link>
+                    <p className="text-xs text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                      {item.personaTelefono} ·{" "}
+                      {dias === 0 ? "Visitó hoy" : `Hace ${dias} día(s)`}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#78746C] dark:text-[#9E9B93]">
+                      {acompanantes.length > 0
+                        ? `Acompañado por: ${acompanantes.map((a) => a.nombre).join(", ")}`
+                        : "Sin acompañante asignado todavía"}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={procesandoSuscripcionId === item.personaId}
+                    onClick={() => void manejarSuscribirse(item)}
+                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+                  >
+                    <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {procesandoSuscripcionId === item.personaId
+                        ? "Suscribiendo..."
+                        : "Suscribirme"}
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </BottomSheet>
+
       {/* BottomSheet para Registrar Contacto Operativo (RN-04) */}
       <BottomSheet
         open={Boolean(itemActivo)}
+        closeOnBackdropClick={false}
         title={
           itemActivo
             ? `Registrar contacto con ${itemActivo.personaNombreCompleto}`

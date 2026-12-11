@@ -3,6 +3,7 @@
 import {
   BarChart3,
   CalendarDays,
+  Home,
   LayoutGrid,
   Lock,
   LogOut,
@@ -62,10 +63,20 @@ const NAV_ITEMS: NavItem[] = [
     ]
   },
   {
+    href: "/familias",
+    label: "Familias",
+    Icon: Home,
+    roles: [RolSistema.ADMIN_PASTOR]
+  },
+  {
     href: "/ministerios",
     label: "Ministerios",
     Icon: UsersRound,
-    roles: [RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO]
+    roles: [
+      RolSistema.ADMIN_PASTOR,
+      RolSistema.LIDER_MINISTERIO,
+      RolSistema.SERVIDOR
+    ]
   },
   {
     href: "/agenda",
@@ -270,14 +281,17 @@ export function ProtectedShell({
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F5F0] text-[#1C1B18] dark:bg-[#141514] dark:text-[#F3F2EE] lg:flex-row">
       <ChristmasLightsBar />
-      {/* Sidebar Izquierdo SAAC (240px, #F7F5F0 con borde #E6E3DC) */}
-      <aside className="hidden w-[240px] shrink-0 flex-col justify-between border-r border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-4 print:hidden dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex">
-        <div>
-          <div className="px-2 pb-5 pt-1">
+      {/* Sidebar Izquierdo SAAC con altura fija de pantalla (sticky top-0 h-screen) */}
+      <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col justify-between overflow-hidden border-r border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-4 print:hidden dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="shrink-0 px-2 pb-5 pt-1">
             <BrandLogo variant="sidebar" />
           </div>
 
-          <nav aria-label="Navegación principal" className="space-y-1">
+          <nav
+            aria-label="Navegación principal"
+            className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5"
+          >
             {itemsVisibles.map((item) => {
               const activo =
                 pathname === item.href || pathname.startsWith(`${item.href}/`);

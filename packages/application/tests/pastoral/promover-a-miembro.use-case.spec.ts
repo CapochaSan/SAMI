@@ -149,23 +149,22 @@ describe("PromoverAMiembroUseCase (RN-02 + RN-04)", () => {
     expect(resultado.iglesiaOrigen).toBe("Iglesia Bautista Central de Córdoba");
   });
 
-  it("bloquea TRASLADO_CERTIFICADO si falta iglesiaOrigen", async () => {
+  it("permite TRASLADO_CERTIFICADO omitiendo iglesiaOrigen (editable luego)", async () => {
     const persona = crearPersonaEnEstado(EstadoPersona.EN_DISCIPULADO);
     await uow.repos.personaRepository.guardar(persona);
 
-    await expect(
-      useCase.ejecutar({
-        personaId: persona.id,
-        aprobadorUsuarioId: "pastor-1",
-        tipoIncorporacion: "TRASLADO_CERTIFICADO",
-        fechaBautismo: new Date("2022-01-10T00:00:00.000Z"),
-        iglesiaOrigen: "   ",
-        notaPastoral: "Traslado sin iglesia.",
-        fechaRegistro: new Date("2026-05-15T10:00:00.000Z")
-      })
-    ).rejects.toThrowError(/iglesia de origen/i);
+    const resultado = await useCase.ejecutar({
+      personaId: persona.id,
+      aprobadorUsuarioId: "pastor-1",
+      tipoIncorporacion: "TRASLADO_CERTIFICADO",
+      fechaBautismo: new Date("2022-01-10T00:00:00.000Z"),
+      iglesiaOrigen: "   ",
+      notaPastoral: "Traslado ágil sin especificar iglesia aún.",
+      fechaRegistro: new Date("2026-05-15T10:00:00.000Z")
+    });
 
-    expect(uow.transaccionesRevertidas).toBe(1);
+    expect(resultado.estadoNuevo).toBe(EstadoPersona.MIEMBRO_BAUTIZADO);
+    expect(resultado.iglesiaOrigen).toBeNull();
   });
 
   it("bloquea si la fecha de bautismo es futura", async () => {

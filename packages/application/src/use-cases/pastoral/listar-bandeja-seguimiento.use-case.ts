@@ -115,15 +115,16 @@ export class ListarBandejaSeguimientoUseCase
           continue;
         }
 
+        const fechaRef = persona.fechaVisita ?? seguimiento.fecha;
         itemsConOrden.push({
-          fechaVisitaMs: persona.fechaVisita.getTime(),
+          fechaVisitaMs: fechaRef.getTime(),
           item: {
             seguimientoId: seguimiento.id,
             personaId: persona.id,
             personaNombreCompleto: persona.nombreCompleto,
             personaTelefono: persona.telefono.valor,
             personaEstado: persona.estado,
-            fechaVisita: persona.fechaVisita.toISOString(),
+            fechaVisita: fechaRef.toISOString(),
             tipo: seguimiento.tipo,
             notaPendiente: seguimiento.nota,
             fechaSeguimiento: seguimiento.fecha.toISOString()

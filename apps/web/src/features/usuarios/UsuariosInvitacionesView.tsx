@@ -2,6 +2,7 @@
 
 import {
   CheckCircle2,
+  Eye,
   KeyRound,
   Mail,
   Power,
@@ -9,6 +10,7 @@ import {
   Shield,
   ShieldCheck,
   UserPlus,
+  UsersRound,
   X
 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -17,6 +19,9 @@ import { samiWebApi } from "../../shared/api/sami-api";
 import {
   CrearInvitacionSchema,
   InvitacionResumenDto,
+  MinisterioWebItemDto,
+  NivelAccesoMinisterioDto,
+  PermisoMinisterioUsuarioDto,
   PersonaListaItemDto,
   ResetearPasswordUsuarioSchema,
   RolSistema
@@ -36,6 +41,8 @@ interface UsuarioTablaItem {
   rol: string;
   activo: boolean;
   esAncianoOPastor: boolean;
+  verTodosMinisterios: boolean;
+  permisosMinisterios: PermisoMinisterioUsuarioDto[];
   proveedorAuth: string;
   personaId: string | null;
   creadoEn: string;
@@ -83,6 +90,7 @@ export function UsuariosInvitacionesView() {
   const [usuarios, setUsuarios] = useState<UsuarioTablaItem[]>([]);
   const [invitaciones, setInvitaciones] = useState<InvitacionResumenDto[]>([]);
   const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
+  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
 
   const [cargando, setCargando] = useState(true);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
@@ -136,13 +144,23 @@ export function UsuariosInvitacionesView() {
     null
   );
 
+  // Modal Permisos / Ministerios por usuario
+  const [usuarioPermisos, setUsuarioPermisos] =
+    useState<UsuarioTablaItem | null>(null);
+  const [permVerTodos, setPermVerTodos] = useState(false);
+  const [permMapa, setPermMapa] = useState<
+    Record<string, "" | NivelAccesoMinisterioDto>
+  >({});
+  const [guardandoPermisos, setGuardandoPermisos] = useState(false);
+
   const cargarPanel = useCallback(async () => {
     setCargando(true);
     setErrorGeneral(null);
     try {
-      const [panel, resPersonas] = await Promise.all([
+      const [panel, resPersonas, resMinisterios] = await Promise.all([
         samiWebApi.obtenerPanelUsuariosEInvitaciones(),
-        samiWebApi.listarPersonas().catch(() => ({ total: 0, items: [] }))
+        samiWebApi.listarPersonas().catch(() => ({ total: 0, items: [] })),
+        samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] }))
       ]);
       if (panel.iglesia?.nombre) {
         setIglesiaNombre(panel.iglesia.nombre);
@@ -150,6 +168,7 @@ export function UsuariosInvitacionesView() {
       setUsuarios(panel.usuarios);
       setInvitaciones(panel.invitaciones);
       setPersonas(resPersonas.items);
+      setMinisterios(resMinisterios.items);
     } catch (err) {
       setErrorGeneral(
         err instanceof ApiClientError
@@ -160,6 +179,49 @@ export function UsuariosInvitacionesView() {
       setCargando(false);
     }
   }, []);
+
+  function abrirModalPermisos(u: UsuarioTablaItem) {
+    setUsuarioPermisos(u);
+    setPermVerTodos(u.verTodosMinisterios);
+    const mapa: Record<string, "" | NivelAccesoMinisterioDto> = {};
+    for (const p of u.permisosMinisterios) {
+      mapa[p.ministerioId] = p.nivelAcceso;
+    }
+    setPermMapa(mapa);
+  }
+
+  async function manejarGuardarPermisos(e: FormEvent) {
+    e.preventDefault();
+    if (!usuarioPermisos) return;
+    setGuardandoPermisos(true);
+    setErrorGeneral(null);
+    try {
+      const permisosMinisterios = Object.entries(permMapa)
+        .filter(([, nivel]) => nivel === "GESTION" || nivel === "SOLO_LECTURA")
+        .map(([ministerioId, nivelAcceso]) => ({
+          ministerioId,
+          nivelAcceso: nivelAcceso as NivelAccesoMinisterioDto
+        }));
+      const res = await samiWebApi.actualizarPermisosUsuario(
+        usuarioPermisos.id,
+        {
+          verTodosMinisterios: permVerTodos,
+          permisosMinisterios
+        }
+      );
+      setUsuarioPermisos(null);
+      setConfirmacion({ mensaje: res.mensaje });
+      await cargarPanel();
+    } catch (err) {
+      setErrorGeneral(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar los permisos del usuario."
+      );
+    } finally {
+      setGuardandoPermisos(false);
+    }
+  }
 
   useEffect(() => {
     void cargarPanel();
@@ -607,6 +669,25 @@ export function UsuariosInvitacionesView() {
                               <span>Consejería RN-06</span>
                             </span>
                           ) : null}
+                          {u.rol !== "ADMIN_PASTOR" && u.verTodosMinisterios ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+                              <Eye aria-hidden="true" className="h-3 w-3" />
+                              <span>Vista: Todos los ministerios</span>
+                            </span>
+                          ) : null}
+                          {u.rol !== "ADMIN_PASTOR"
+                            ? u.permisosMinisterios.map((pm) => (
+                                <span
+                                  key={pm.ministerioId}
+                                  className="inline-flex items-center gap-1 rounded-full bg-[#F5F3EE] px-2 py-0.5 text-[11px] font-semibold text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                                >
+                                  <span>{pm.ministerioNombre ?? "Ministerio"}</span>
+                                  <span className="opacity-70">
+                                    · {pm.nivelAcceso === "GESTION" ? "Gestión" : "Vista"}
+                                  </span>
+                                </span>
+                              ))
+                            : null}
                         </div>
                       </td>
                       <td className="px-4 py-3.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
@@ -650,6 +731,20 @@ export function UsuariosInvitacionesView() {
                             />
                             <span>Rol</span>
                           </button>
+
+                          {u.rol !== "ADMIN_PASTOR" ? (
+                            <button
+                              type="button"
+                              onClick={() => abrirModalPermisos(u)}
+                              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                            >
+                              <UsersRound
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]"
+                              />
+                              <span>Ministerios</span>
+                            </button>
+                          ) : null}
 
                           <button
                             type="button"
@@ -1076,6 +1171,112 @@ export function UsuariosInvitacionesView() {
               <span>
                 {guardandoClave ? "Actualizando..." : "Confirmar Nueva Clave"}
               </span>
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* BottomSheet Permisos y Ministerios Asociados por Usuario */}
+      <BottomSheet
+        open={Boolean(usuarioPermisos)}
+        title="Ministerios y Vistas Personalizadas"
+        subtitle={
+          usuarioPermisos
+            ? `Configurá qué ministerios puede gestionar o supervisar ${usuarioPermisos.email}.`
+            : undefined
+        }
+        onClose={() => setUsuarioPermisos(null)}
+      >
+        <form
+          onSubmit={(e) => void manejarGuardarPermisos(e)}
+          className="space-y-4"
+        >
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+            <input
+              type="checkbox"
+              checked={permVerTodos}
+              onChange={(e) => setPermVerTodos(e.target.checked)}
+              className="mt-1 h-5 w-5 accent-[#005A70]"
+            />
+            <span className="text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
+              <strong>Permitir vista de todos los ministerios</strong>{" "}
+              (ideal para diáconos o supervisores que necesitan consultar todos
+              los portales sin modificar integrantes).
+            </span>
+          </label>
+
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+              Permisos por ministerio específico
+            </p>
+            {ministerios.length === 0 ? (
+              <p className="rounded-xl bg-[#F7F5F0] p-4 text-sm text-[#6E6B63]">
+                Todavía no hay ministerios creados.
+              </p>
+            ) : (
+              <div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
+                {ministerios.map((m) => {
+                  const nivel = permMapa[m.id] ?? "";
+                  return (
+                    <div
+                      key={m.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFECE6] bg-white px-3.5 py-2.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: m.colorAcento || "#005A70" }}
+                        />
+                        <span className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {m.nombre}
+                        </span>
+                      </div>
+
+                      <div className="inline-flex rounded-lg border border-[#E6E3DC] bg-[#F7F5F0] p-0.5 dark:border-[#2B2E2C] dark:bg-[#242725]">
+                        {(
+                          [
+                            { v: "", label: "Sin acceso" },
+                            { v: "SOLO_LECTURA", label: "Solo vista" },
+                            { v: "GESTION", label: "Gestión" }
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() =>
+                              setPermMapa((prev) => ({ ...prev, [m.id]: opt.v }))
+                            }
+                            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                              nivel === opt.v
+                                ? "bg-[#005A70] text-white"
+                                : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93]"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setUsuarioPermisos(null)}
+              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoPermisos}
+              className="min-h-[44px] rounded-xl bg-[#005A70] px-6 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoPermisos ? "Guardando..." : "Guardar Permisos"}
             </button>
           </div>
         </form>

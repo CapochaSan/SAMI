@@ -21,9 +21,13 @@ export class PrismaPersonaRepository implements IPersonaRepository {
 
   public async guardar(persona: Persona): Promise<void> {
     const data = PersonaMapper.aPersistencia(persona);
+    const fechaVisitaSafe = data.fechaVisita ?? new Date();
     await this.prisma.personaRecord.upsert({
       where: { id: data.id },
-      create: data,
+      create: {
+        ...data,
+        fechaVisita: fechaVisitaSafe
+      },
       update: {
         nombre: data.nombre,
         apellido: data.apellido,
@@ -44,6 +48,13 @@ export class PrismaPersonaRepository implements IPersonaRepository {
         fechaEliminacion: data.fechaEliminacion
       }
     });
+
+    // Sincronizar fecha_visita (incluyendo NULL explícito para miembros antiguos)
+    await this.prisma.$executeRaw(Prisma.sql`
+      UPDATE public.personas
+      SET fecha_visita = ${data.fechaVisita}
+      WHERE id = ${data.id}
+    `);
   }
 
   public async buscarPorId(id: string): Promise<Persona | null> {

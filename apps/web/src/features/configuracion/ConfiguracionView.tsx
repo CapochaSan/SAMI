@@ -78,11 +78,11 @@ export function ConfiguracionView() {
 
       <div className="space-y-5">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-          {/* Selector visual de apariencia (Temas de Iglesia Río de Vida + Navidad + Personalizable) */}
+          {/* Selector visual de apariencia (aislado por perfil de usuario) */}
           <BentoCard
             className="min-w-0 flex-1"
-            title="Apariencia y Temas de Iglesia Río de Vida"
-            subtitle="Elegí entre los temas institucionales, la edición navideña con detalles de Belén o armá tu tema personalizado."
+            title="Tu Apariencia y Tema Personal"
+            subtitle="Esta configuración se guarda únicamente para tu perfil de usuario y no modifica el aspecto de otros usuarios."
           >
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
               {SAMI_THEMES.map((item) => {
@@ -402,49 +402,57 @@ export function ConfiguracionView() {
               </div>
             </div>
 
-            {/* Logo de Pantalla de Login */}
-            <div>
-              <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                Logo en Pantalla de Inicio de Sesión (Login)
-              </p>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                {BRAND_LOGO_OPTIONS.map((opt) => {
-                  const activo = loginLogoId === opt.id;
-                  return (
-                    <button
-                      key={`lg-${opt.id}`}
-                      type="button"
-                      onClick={() => setLoginLogoId(opt.id)}
-                      aria-pressed={activo}
-                      className={`flex flex-col items-center rounded-xl border p-3 text-center transition ${
-                        activo
-                          ? "border-[#005A70] bg-[#F7F5F0] ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:bg-[#242725] dark:ring-[#67C6D4]"
-                          : "border-[#E6E3DC] bg-white hover:border-[#005A70]/50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
-                      }`}
-                    >
-                      <div
-                        className={`mb-2 flex h-12 w-12 items-center justify-center overflow-hidden ${
-                          opt.estilo === "isotipo_blanco"
-                            ? "rounded-xl bg-[#005A70] p-2"
-                            : opt.estilo === "circular"
-                              ? "rounded-full"
-                              : "w-20 rounded-xl border border-[#E6E3DC] bg-white p-1.5"
+            {/* Logo de Pantalla de Login (solo visible para ADMIN_PASTOR porque afecta a la pantalla de acceso) */}
+            {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
+              <div>
+                <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Logo en Pantalla de Inicio de Sesión (Login · Solo Admin)
+                </p>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  {BRAND_LOGO_OPTIONS.map((opt) => {
+                    const activo = loginLogoId === opt.id;
+                    return (
+                      <button
+                        key={`lg-${opt.id}`}
+                        type="button"
+                        onClick={() => setLoginLogoId(opt.id)}
+                        aria-pressed={activo}
+                        className={`flex flex-col items-center rounded-xl border p-3 text-center transition ${
+                          activo
+                            ? "border-[#005A70] bg-[#F7F5F0] ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:bg-[#242725] dark:ring-[#67C6D4]"
+                            : "border-[#E6E3DC] bg-white hover:border-[#005A70]/50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
                         }`}
                       >
-                        <img
-                          src={opt.src}
-                          alt={opt.nombre}
-                          className="h-full w-full object-contain"
-                        />
-                      </div>
-                      <span className="text-xs font-semibold leading-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {opt.nombre}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <div
+                          className={`mb-2 flex h-12 w-12 items-center justify-center overflow-hidden ${
+                            opt.estilo === "isotipo_blanco"
+                              ? "rounded-xl bg-[#005A70] p-2"
+                              : opt.estilo === "circular"
+                                ? "rounded-full"
+                                : "w-20 rounded-xl border border-[#E6E3DC] bg-white p-1.5"
+                          }`}
+                        >
+                          <img
+                            src={opt.src}
+                            alt={opt.nombre}
+                            className="h-full w-full object-contain"
+                          />
+                        </div>
+                        <span className="text-xs font-semibold leading-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {opt.nombre}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 text-sm text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]">
+                Tu elección de logo de barra lateral y tema se guarda únicamente
+                para tu sesión. El logo de la pantalla de Login lo define el
+                Pastor/Administrador.
+              </div>
+            )}
           </div>
         </BentoCard>
 

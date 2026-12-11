@@ -2,6 +2,7 @@ import {
   ActualizarCronogramaDto,
   ActualizarMinisterioDto,
   ActualizarNotaReunionDto,
+  ActualizarPermisosUsuarioDto,
   ActualizarPersonaDto,
   ActualizarReunionAgendaDto,
   AsignacionMasivaMinisterioOutput,
@@ -19,18 +20,20 @@ import {
   CrearNotaConfidencialOutput,
   CrearNotaReunionDto,
   CrearReunionAgendaDto,
-  DashboardResumenOutput,
-  DetalleMinisterioOutput,
+  DashboardResumenWebDto,
+  DetalleMinisterioWebDto,
   EstadoPersonaDto,
+  FamiliaConsultaItemDto,
   FormatoReporteExportableDto,
   GestionarFamiliaDto,
   GrupoFamiliarDetalleDto,
   InvitacionResumenDto,
-  ListarBandejaSeguimientoOutput,
+  ListarBandejaSeguimientoWebOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
   MinisterioWebItemDto,
   NotaReunionDto,
+  PermisoMinisterioUsuarioDto,
   PersonaDetalleDto,
   PersonaListaItemDto,
   ProcesarRecordatoriosCumpleanosOutput,
@@ -155,6 +158,8 @@ export const samiWebApi = {
       rol: string;
       activo: boolean;
       esAncianoOPastor: boolean;
+      verTodosMinisterios: boolean;
+      permisosMinisterios: PermisoMinisterioUsuarioDto[];
       proveedorAuth: string;
       personaId: string | null;
       creadoEn: string;
@@ -237,11 +242,15 @@ export const samiWebApi = {
     });
   },
 
-  obtenerResumenDashboard(): Promise<DashboardResumenOutput> {
+  obtenerResumenDashboard(): Promise<DashboardResumenWebDto> {
     if (esSesionDemo()) {
-      return Promise.resolve(DEMO_DASHBOARD);
+      return Promise.resolve({
+        ...DEMO_DASHBOARD,
+        alcance: "GLOBAL",
+        mostrarSeguimientos: false
+      });
     }
-    return webApiRequest<DashboardResumenOutput>("/dashboard/resumen", {
+    return webApiRequest<DashboardResumenWebDto>("/dashboard/resumen", {
       method: "GET",
       requireAuth: true
     });
@@ -434,6 +443,7 @@ export const samiWebApi = {
     apellido: string;
     telefono: string;
     email?: string | null;
+    fechaVisita?: string | null;
     fechaNacimiento?: string | null;
     sexo?: SexoDto | null;
     estadoCivil?: string | null;
@@ -472,20 +482,62 @@ export const samiWebApi = {
     });
   },
 
-  listarBandejaSeguimiento(): Promise<ListarBandejaSeguimientoOutput> {
+  listarBandejaSeguimiento(opciones?: {
+    alcance?: "MIS_SUSCRIPCIONES" | "DISPONIBLES" | "TODOS";
+  }): Promise<ListarBandejaSeguimientoWebOutput> {
     if (esSesionDemo()) {
       return Promise.resolve({
         totalPendientes: DEMO_BANDEJA.length,
-        items: DEMO_BANDEJA
+        totalDisponiblesParaTomar: 0,
+        items: DEMO_BANDEJA.map((i) => ({
+          ...i,
+          suscriptoPorMi: true,
+          acompanantes: []
+        }))
       });
     }
-    return webApiRequest<ListarBandejaSeguimientoOutput>(
-      "/seguimientos/bandeja",
+    const qs = opciones?.alcance
+      ? `?alcance=${encodeURIComponent(opciones.alcance)}`
+      : "";
+    return webApiRequest<ListarBandejaSeguimientoWebOutput>(
+      `/seguimientos/bandeja${qs}`,
       {
         method: "GET",
         requireAuth: true
       }
     );
+  },
+
+  listarMisSuscripcionesSeguimiento(): Promise<{ personaIds: string[] }> {
+    if (esSesionDemo()) {
+      return Promise.resolve({ personaIds: [] });
+    }
+    return webApiRequest<{ personaIds: string[] }>(
+      "/seguimientos/suscripciones/mias",
+      {
+        method: "GET",
+        requireAuth: true
+      }
+    );
+  },
+
+  suscribirseSeguimiento(
+    personaId: string
+  ): Promise<{ personaId: string; suscripto: boolean; mensaje: string }> {
+    return webApiRequest("/seguimientos/suscripciones", {
+      method: "POST",
+      body: { personaId },
+      requireAuth: true
+    });
+  },
+
+  desuscribirseSeguimiento(
+    personaId: string
+  ): Promise<{ personaId: string; suscripto: boolean; mensaje: string }> {
+    return webApiRequest(`/seguimientos/suscripciones/${personaId}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
   },
 
   registrarVisitante(payload: {
@@ -548,11 +600,15 @@ export const samiWebApi = {
 
   obtenerDetalleMinisterio(
     ministerioId: string
-  ): Promise<DetalleMinisterioOutput> {
+  ): Promise<DetalleMinisterioWebDto> {
     if (esSesionDemo()) {
-      return Promise.resolve(obtenerDemoMinisterioDetalle(ministerioId));
+      return Promise.resolve({
+        ...obtenerDemoMinisterioDetalle(ministerioId),
+        requiereSeguimiento: true,
+        nivelAccesoUsuario: "GESTION"
+      });
     }
-    return webApiRequest<DetalleMinisterioOutput>(
+    return webApiRequest<DetalleMinisterioWebDto>(
       `/ministerios/${ministerioId}`,
       { method: "GET", requireAuth: true }
     );
@@ -643,6 +699,7 @@ export const samiWebApi = {
   obtenerReportesResumen(filtros?: {
     desde?: string;
     hasta?: string;
+    ministerioId?: string;
   }): Promise<ReportesCongregacionalesResponseDto> {
     if (esSesionDemo()) {
       return Promise.resolve(DEMO_REPORTES);
@@ -650,6 +707,7 @@ export const samiWebApi = {
     const params = new URLSearchParams();
     if (filtros?.desde) params.set("desde", filtros.desde);
     if (filtros?.hasta) params.set("hasta", filtros.hasta);
+    if (filtros?.ministerioId) params.set("ministerioId", filtros.ministerioId);
     const qs = params.toString();
     return webApiRequest<ReportesCongregacionalesResponseDto>(
       `/reportes/resumen${qs ? `?${qs}` : ""}`,
@@ -869,6 +927,51 @@ export const samiWebApi = {
   eliminarNotaReunion(notaId: string): Promise<{ mensaje: string }> {
     return webApiRequest(`/agenda/notas/${notaId}`, {
       method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  actualizarPermisosUsuario(
+    usuarioId: string,
+    payload: ActualizarPermisosUsuarioDto
+  ): Promise<{ usuarioId: string; mensaje: string }> {
+    return webApiRequest(`/iglesias/usuarios/${usuarioId}/permisos`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  obtenerMiAlcance(): Promise<{
+    esAdminGlobal: boolean;
+    verTodosMinisterios: boolean;
+    permisosMinisterios: PermisoMinisterioUsuarioDto[];
+    tieneSeguimientoHabilitado: boolean;
+  }> {
+    if (esSesionDemo()) {
+      return Promise.resolve({
+        esAdminGlobal: true,
+        verTodosMinisterios: true,
+        permisosMinisterios: [],
+        tieneSeguimientoHabilitado: false
+      });
+    }
+    return webApiRequest("/iglesias/mi-alcance", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  listarFamilias(q?: string): Promise<{
+    total: number;
+    items: FamiliaConsultaItemDto[];
+  }> {
+    if (esSesionDemo()) {
+      return Promise.resolve({ total: 0, items: [] });
+    }
+    const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+    return webApiRequest(`/familias${qs}`, {
+      method: "GET",
       requireAuth: true
     });
   }

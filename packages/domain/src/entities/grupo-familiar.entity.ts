@@ -4,6 +4,8 @@ import { generarIdDominio } from "../shared/id-generator";
 export const RolFamiliar = {
   PADRE: "PADRE",
   MADRE: "MADRE",
+  ESPOSO: "ESPOSO",
+  ESPOSA: "ESPOSA",
   HIJO: "HIJO",
   INTEGRANTE: "INTEGRANTE"
 } as const;

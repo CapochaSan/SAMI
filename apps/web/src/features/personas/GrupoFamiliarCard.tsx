@@ -14,6 +14,8 @@ import { useDebounce } from "../../shared/hooks/useDebounce";
 import { EstadoBadge } from "./estado-badge";
 
 const ETIQUETA_ROL_FAMILIAR: Record<RolFamiliarDto, string> = {
+  ESPOSO: "Esposo",
+  ESPOSA: "Esposa",
   PADRE: "Padre",
   MADRE: "Madre",
   HIJO: "Hijo/a",
@@ -314,6 +316,8 @@ export function GrupoFamiliarCard({
                 }
                 className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
               >
+                <option value="ESPOSO">Esposo</option>
+                <option value="ESPOSA">Esposa</option>
                 <option value="PADRE">Padre</option>
                 <option value="MADRE">Madre</option>
                 <option value="HIJO">Hijo/a</option>
@@ -421,6 +425,8 @@ export function GrupoFamiliarCard({
                 }
                 className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
               >
+                <option value="ESPOSO">Esposo</option>
+                <option value="ESPOSA">Esposa</option>
                 <option value="PADRE">Padre</option>
                 <option value="MADRE">Madre</option>
                 <option value="HIJO">Hijo/a</option>
@@ -492,6 +498,8 @@ export function GrupoFamiliarCard({
                   }
                   className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                 >
+                  <option value="ESPOSO">Esposo</option>
+                  <option value="ESPOSA">Esposa</option>
                   <option value="PADRE">Padre</option>
                   <option value="MADRE">Madre</option>
                   <option value="HIJO">Hijo/a</option>

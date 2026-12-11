@@ -16,18 +16,24 @@ import { samiWebApi } from "../../shared/api/sami-api";
 import {
   AsignacionMasivaMinisterioOutput,
   CrearMinisterioSchema,
-  EstadoPersonaDto,
   MinisterioWebItemDto,
   PersonaListaItemDto,
   RolEnMinisterioDto,
-  RolSistema,
-  SexoDto
+  RolSistema
 } from "../../shared/contracts";
 import { useDebounce } from "../../shared/hooks/useDebounce";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { UndoSnackbar } from "../../shared/ui/UndoSnackbar";
 import { useAuth } from "../auth/AuthContext";
-import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
+import { EstadoBadge } from "../personas/estado-badge";
+import {
+  aplicarFiltrosAvanzadosPersona,
+  contarFiltrosAvanzadosActivos,
+  FILTROS_PERSONA_VACIOS,
+  FiltrosAvanzadosButton,
+  FiltrosAvanzadosModal,
+  FiltrosAvanzadosPersonaState
+} from "../personas/FiltrosAvanzadosPersona";
 import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
 import { DraggablePersonaCard } from "./DraggablePersonaCard";
 import { MinisterioBoardCard } from "./MinisterioBoardCard";
@@ -46,18 +52,6 @@ interface SolicitudExcepcionDrop {
   ministerio: MinisterioWebItemDto;
   rol: RolEnMinisterioDto;
 }
-
-const FILTROS_ESTADO: Array<{ value: EstadoPersonaDto | ""; label: string }> = [
-  { value: "", label: "Todos" },
-  { value: "MIEMBRO_BAUTIZADO", label: ETIQUETA_ESTADO_PERSONA.MIEMBRO_BAUTIZADO },
-  { value: "LIDER_ACTIVO", label: ETIQUETA_ESTADO_PERSONA.LIDER_ACTIVO },
-  { value: "EN_DISCIPULADO", label: ETIQUETA_ESTADO_PERSONA.EN_DISCIPULADO },
-  {
-    value: "ASISTENTE_RECURRENTE",
-    label: ETIQUETA_ESTADO_PERSONA.ASISTENTE_RECURRENTE
-  },
-  { value: "VISITANTE_NUEVO", label: ETIQUETA_ESTADO_PERSONA.VISITANTE_NUEVO }
-];
 
 export function MinisteriosView() {
   const { usuario } = useAuth();
@@ -87,13 +81,13 @@ export function MinisteriosView() {
   const [idsOrganizador, setIdsOrganizador] = useState<string[]>([]);
   const [verTodosCarrusel, setVerTodosCarrusel] = useState(false);
 
-  // Filtros de la columna "Personas Disponibles" (debounce 300ms)
+  // Filtros de la columna "Personas Disponibles" (debounce 300ms + modal filtros avanzados)
   const [busqueda, setBusqueda] = useState("");
   const busquedaDebounced = useDebounce(busqueda, 300);
-  const [filtroEstado, setFiltroEstado] = useState<EstadoPersonaDto | "">("");
-  const [filtroSexo, setFiltroSexo] = useState<SexoDto | "">("");
-  const [filtroEdadMin, setFiltroEdadMin] = useState("");
-  const [filtroEdadMax, setFiltroEdadMax] = useState("");
+  const [filtrosDisp, setFiltrosDisp] = useState<FiltrosAvanzadosPersonaState>(
+    FILTROS_PERSONA_VACIOS
+  );
+  const [modalFiltrosDispAbierto, setModalFiltrosDispAbierto] = useState(false);
 
   // Modal Asignación Masiva por Ministerio
   const [ministerioMasivoId, setMinisterioMasivoId] = useState<string | null>(
@@ -124,8 +118,17 @@ export function MinisteriosView() {
   const [nuevoNombre, setNuevoNombre] = useState("");
   const [nuevaDescripcion, setNuevaDescripcion] = useState("");
   const [nuevoEsSensible, setNuevoEsSensible] = useState(false);
+  const [nuevoRequiereSeguimiento, setNuevoRequiereSeguimiento] =
+    useState(true);
   const [errorCrear, setErrorCrear] = useState<string | null>(null);
   const [guardandoCrear, setGuardandoCrear] = useState(false);
+
+  const puedeGestionarAlguno = useMemo(
+    () =>
+      esAdmin ||
+      ministerios.some((m) => m.nivelAccesoUsuario !== "SOLO_LECTURA"),
+    [esAdmin, ministerios]
+  );
 
   // BottomSheet Asignar Integrante (alternativa 1 clic accesible)
   const [mostrarAsignar, setMostrarAsignar] = useState(false);
@@ -172,7 +175,16 @@ export function MinisteriosView() {
     [personas]
   );
 
-  // Lista filtrada de Personas Disponibles (con normalización sin tildes en memoria)
+  const ministeriosEnOrganizador = useMemo(() => {
+    if (verTodosCarrusel) return ministerios;
+    const seleccionados = ministerios.filter((m) =>
+      idsOrganizador.includes(m.id)
+    );
+    if (seleccionados.length > 0) return seleccionados;
+    return ministerios.slice(0, 2);
+  }, [ministerios, idsOrganizador, verTodosCarrusel]);
+
+  // Lista filtrada de Personas Disponibles (oculta quienes ya integran todos los ministerios en foco)
   const personasDisponibles = useMemo(() => {
     const norm = (s: string) =>
       s
@@ -181,35 +193,25 @@ export function MinisteriosView() {
         .toLowerCase();
     const q = norm(busquedaDebounced.trim());
     const qDigitos = busquedaDebounced.replace(/\D/g, "");
-    const minVal = filtroEdadMin.trim() !== "" ? Number(filtroEdadMin) : null;
-    const maxVal = filtroEdadMax.trim() !== "" ? Number(filtroEdadMax) : null;
 
     return personas.filter((p) => {
-      if (filtroEstado && p.estado !== filtroEstado) return false;
-      if (filtroSexo && p.sexo !== filtroSexo) return false;
-      if (minVal !== null || maxVal !== null) {
-        if (p.edad === null || p.edad === undefined) return false;
-        if (minVal !== null && !Number.isNaN(minVal) && p.edad < minVal) {
-          return false;
-        }
-        if (maxVal !== null && !Number.isNaN(maxVal) && p.edad > maxVal) {
-          return false;
-        }
+      // Si ya forma parte de todos los ministerios actualmente visibles en el tablero, no mostrar como "disponible"
+      if (
+        ministeriosEnOrganizador.length > 0 &&
+        ministeriosEnOrganizador.every((m) =>
+          m.integrantesActivos.some((a) => a.personaId === p.id)
+        )
+      ) {
+        return false;
       }
+      if (!aplicarFiltrosAvanzadosPersona(p, filtrosDisp)) return false;
       if (!q) return true;
       const coincideTexto = norm(p.nombreCompleto).includes(q);
       const coincideTel =
         qDigitos.length >= 3 && p.telefono.replace(/\D/g, "").includes(qDigitos);
       return coincideTexto || coincideTel;
     });
-  }, [
-    personas,
-    busquedaDebounced,
-    filtroEstado,
-    filtroSexo,
-    filtroEdadMin,
-    filtroEdadMax
-  ]);
+  }, [personas, ministeriosEnOrganizador, busquedaDebounced, filtrosDisp]);
 
   const ejecutarAsignacion = useCallback(
     async (params: {
@@ -392,7 +394,8 @@ export function MinisteriosView() {
     const validacion = CrearMinisterioSchema.safeParse({
       nombre: nuevoNombre,
       descripcion: nuevaDescripcion,
-      esSensible: nuevoEsSensible
+      esSensible: nuevoEsSensible,
+      requiereSeguimiento: nuevoRequiereSeguimiento
     });
 
     if (!validacion.success) {
@@ -410,6 +413,7 @@ export function MinisteriosView() {
       setNuevoNombre("");
       setNuevaDescripcion("");
       setNuevoEsSensible(false);
+      setNuevoRequiereSeguimiento(true);
       setConfirmacion(
         `¡Ministerio creado! "${creado.nombre}" ya está listo en el tablero.`
       );
@@ -507,15 +511,6 @@ export function MinisteriosView() {
     });
   }, [ministerios, busquedaMinisterio, filtroTipoMinisterio]);
 
-  const ministeriosEnOrganizador = useMemo(() => {
-    if (verTodosCarrusel) return ministerios;
-    const seleccionados = ministerios.filter((m) =>
-      idsOrganizador.includes(m.id)
-    );
-    if (seleccionados.length > 0) return seleccionados;
-    return ministerios.slice(0, 2);
-  }, [ministerios, idsOrganizador, verTodosCarrusel]);
-
   function alternarMinisterioEnOrganizador(id: string) {
     setVerTodosCarrusel(false);
     setIdsOrganizador((prev) => {
@@ -562,16 +557,18 @@ export function MinisteriosView() {
             </button>
           ) : null}
 
-          <button
-            type="button"
-            onClick={() => {
-              setErrorAsignar(null);
-              setMostrarAsignar(true);
-            }}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
-          >
-            <span>+ Asignar Integrante</span>
-          </button>
+          {puedeGestionarAlguno ? (
+            <button
+              type="button"
+              onClick={() => {
+                setErrorAsignar(null);
+                setMostrarAsignar(true);
+              }}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+            >
+              <span>+ Asignar Integrante</span>
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -591,18 +588,20 @@ export function MinisteriosView() {
             <span>Portales ({ministerios.length})</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setModoVista("organizar")}
-            className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${
-              modoVista === "organizar"
-                ? "bg-[#005A70] text-white"
-                : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
-            }`}
-          >
-            <Columns3 className="h-4 w-4" aria-hidden="true" />
-            <span>Organizar Equipos (Drag &amp; Drop)</span>
-          </button>
+          {puedeGestionarAlguno ? (
+            <button
+              type="button"
+              onClick={() => setModoVista("organizar")}
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${
+                modoVista === "organizar"
+                  ? "bg-[#005A70] text-white"
+                  : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
+              }`}
+            >
+              <Columns3 className="h-4 w-4" aria-hidden="true" />
+              <span>Organizar Equipos (Drag &amp; Drop)</span>
+            </button>
+          ) : null}
         </div>
 
         {modoVista === "portales" ? (
@@ -812,86 +811,41 @@ export function MinisteriosView() {
                     </div>
                   </div>
 
-                  {/* Buscador debounced 300ms + botón Limpiar */}
-                  <div className="mb-3 flex gap-2">
+                  {/* Buscador debounced 300ms + botón Filtros avanzados */}
+                  <div className="mb-3 flex items-center gap-2">
                     <input
                       type="text"
                       value={busqueda}
                       onChange={(e) => setBusqueda(e.target.value)}
-                      placeholder="Buscar persona por nombre o teléfono..."
+                      placeholder="Buscar persona..."
                       aria-label="Buscar persona disponible"
-                      className="min-h-[44px] flex-1 rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-[15px] text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-[14.5px] text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
                     />
-                    {busqueda.length > 0 ? (
+                    <FiltrosAvanzadosButton
+                      filtros={filtrosDisp}
+                      compacto
+                      onClick={() => setModalFiltrosDispAbierto(true)}
+                    />
+                  </div>
+
+                  {busqueda || contarFiltrosAvanzadosActivos(filtrosDisp) > 0 ? (
+                    <div className="mb-3 flex items-center justify-between text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      <span>Filtros aplicados</span>
                       <button
                         type="button"
-                        onClick={() => setBusqueda("")}
-                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                        onClick={() => {
+                          setBusqueda("");
+                          setFiltrosDisp(FILTROS_PERSONA_VACIOS);
+                        }}
+                        className="font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
                       >
-                        <span>Limpiar</span>
+                        Limpiar todo
                       </button>
-                    ) : null}
-                  </div>
+                    </div>
+                  ) : null}
 
-                  {/* Filtros de Edad y Sexo */}
-                  <div className="mb-3 grid grid-cols-3 gap-2">
-                    <input
-                      type="number"
-                      min={0}
-                      max={120}
-                      value={filtroEdadMin}
-                      onChange={(e) => setFiltroEdadMin(e.target.value)}
-                      placeholder="Edad min"
-                      aria-label="Edad desde"
-                      className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2.5 text-sm tabular-nums text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      max={120}
-                      value={filtroEdadMax}
-                      onChange={(e) => setFiltroEdadMax(e.target.value)}
-                      placeholder="Edad max"
-                      aria-label="Edad hasta"
-                      className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2.5 text-sm tabular-nums text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
-                    />
-                    <select
-                      aria-label="Filtrar por sexo"
-                      value={filtroSexo}
-                      onChange={(e) =>
-                        setFiltroSexo(e.target.value as SexoDto | "")
-                      }
-                      className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2 text-xs font-semibold text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
-                    >
-                      <option value="">Sexo: Todos</option>
-                      <option value="MASCULINO">Masculino</option>
-                      <option value="FEMENINO">Femenino</option>
-                    </select>
-                  </div>
-
-                  {/* Filtro de estado */}
-                  <div className="mb-4 flex flex-wrap gap-1.5">
-                    {FILTROS_ESTADO.map((f) => {
-                      const activo = filtroEstado === f.value;
-                      return (
-                        <button
-                          key={f.value || "TODOS"}
-                          type="button"
-                          onClick={() => setFiltroEstado(f.value)}
-                          className={`min-h-[34px] rounded-lg px-2.5 text-[12px] font-semibold transition ${
-                            activo
-                              ? "bg-[#005A70] text-white"
-                              : "bg-[#F5F3EE] text-[#6E6B63] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#9E9B93]"
-                          }`}
-                        >
-                          {f.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Lista scrolleable de tarjetas arrastrables */}
-                  <div className="max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
+                  {/* Lista scrolleable de tarjetas arrastrables (sin scroll horizontal) */}
+                  <div className="max-h-[60vh] space-y-2.5 overflow-x-hidden overflow-y-auto pr-1">
                     {personasDisponibles.length === 0 ? (
                       <p className="rounded-xl border border-dashed border-[#E7E5E0] p-5 text-center text-sm text-[#57534E] dark:border-[#2E3331] dark:text-stone-400">
                         No hay personas con ese filtro.
@@ -1115,6 +1069,19 @@ export function MinisteriosView() {
             </span>
           </label>
 
+          <label className="flex min-h-[56px] cursor-pointer items-start gap-3 rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] p-4 dark:border-[#2E3331] dark:bg-[#141615]">
+            <input
+              type="checkbox"
+              checked={nuevoRequiereSeguimiento}
+              onChange={(e) => setNuevoRequiereSeguimiento(e.target.checked)}
+              className="mt-1 h-5 w-5 accent-brand-petrol"
+            />
+            <span className="text-base font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+              Habilitar <strong>seguimiento pastoral de participantes</strong>{" "}
+              (desmarcalo para equipos como Música o Multimedia).
+            </span>
+          </label>
+
           <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
             <button
               type="button"
@@ -1329,6 +1296,16 @@ export function MinisteriosView() {
           />
         );
       })()}
+
+      <FiltrosAvanzadosModal
+        abierto={modalFiltrosDispAbierto}
+        filtros={filtrosDisp}
+        ministerios={ministerios}
+        incluirInactivo={false}
+        onChange={setFiltrosDisp}
+        onLimpiar={() => setFiltrosDisp(FILTROS_PERSONA_VACIOS)}
+        onCerrar={() => setModalFiltrosDispAbierto(false)}
+      />
 
       {/* UndoSnackbar (5 segundos) con baja lógica al deshacer */}
       <UndoSnackbar

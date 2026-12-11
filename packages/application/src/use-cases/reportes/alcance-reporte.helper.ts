@@ -24,9 +24,16 @@ export interface ContextoAlcanceReporte {
  *
  * Seguridad RN-06: nunca consulta ni accede a repos.notasPastorales.
  */
+export interface OpcionesAlcanceReporte {
+  ministerioId?: string;
+  ministeriosAutorizadosIds?: string[];
+  verTodosMinisterios?: boolean;
+}
+
 export async function resolverAlcanceReporte(
   repos: TransactionalRepositories,
-  actorUsuarioId: string
+  actorUsuarioId: string,
+  opciones: OpcionesAlcanceReporte = {}
 ): Promise<ContextoAlcanceReporte> {
   const actor = await repos.usuarioRepository.buscarPorId(actorUsuarioId);
   if (!actor || !actor.activo) {
@@ -35,9 +42,15 @@ export async function resolverAlcanceReporte(
     );
   }
 
+  const tienePermisoExplicitos =
+    Boolean(opciones.verTodosMinisterios) ||
+    (opciones.ministeriosAutorizadosIds &&
+      opciones.ministeriosAutorizadosIds.length > 0);
+
   if (
     actor.rol !== RolSistema.ADMIN_PASTOR &&
-    actor.rol !== RolSistema.LIDER_MINISTERIO
+    actor.rol !== RolSistema.LIDER_MINISTERIO &&
+    !tienePermisoExplicitos
   ) {
     throw new PermisoDenegadoError(
       "Tu rol no tiene permisos para acceder al módulo de reportes y exportaciones."
@@ -49,7 +62,38 @@ export async function resolverAlcanceReporte(
     repos.ministerioRepository.listarActivos()
   ]);
 
+  const filtrarPorMinisterioUnico = (
+    ministeriosBase: Ministerio[],
+    alcanceBase: "CONGREGACION_COMPLETA" | "MINISTERIOS_ASIGNADOS"
+  ): ContextoAlcanceReporte => {
+    const seleccionado = ministeriosBase.filter(
+      (m) => m.id === opciones.ministerioId
+    );
+    const idsPersonas = new Set<string>();
+    for (const min of seleccionado) {
+      if (min.titularId) idsPersonas.add(min.titularId);
+      for (const integrante of min.integrantes) {
+        if (integrante.activa) idsPersonas.add(integrante.personaId);
+      }
+    }
+    return {
+      actor,
+      alcance:
+        alcanceBase === "CONGREGACION_COMPLETA"
+          ? "MINISTERIOS_ASIGNADOS"
+          : alcanceBase,
+      personas: todasPersonas.filter((p) => idsPersonas.has(p.id)),
+      ministerios: seleccionado
+    };
+  };
+
   if (actor.rol === RolSistema.ADMIN_PASTOR) {
+    if (opciones.ministerioId) {
+      return filtrarPorMinisterioUnico(
+        todosMinisterios,
+        "CONGREGACION_COMPLETA"
+      );
+    }
     return {
       actor,
       alcance: "CONGREGACION_COMPLETA",
@@ -58,16 +102,39 @@ export async function resolverAlcanceReporte(
     };
   }
 
-  // LIDER_MINISTERIO: alcance limitado a sus ministerios asignados
-  const ministeriosAsignados = actor.personaId
-    ? todosMinisterios.filter(
-        (m) =>
-          m.titularId === actor.personaId ||
-          m.integrantes.some(
-            (i) => i.activa && i.personaId === actor.personaId
-          )
-      )
-    : todosMinisterios.filter((m) => !m.esSensible);
+  // Líderes o usuarios con permisos personalizados sobre ministerios
+  let ministeriosAsignados: Ministerio[];
+  if (opciones.verTodosMinisterios) {
+    ministeriosAsignados = todosMinisterios;
+  } else if (opciones.ministeriosAutorizadosIds !== undefined) {
+    const permitidos = new Set(opciones.ministeriosAutorizadosIds);
+    ministeriosAsignados = todosMinisterios.filter(
+      (m) =>
+        permitidos.has(m.id) ||
+        (actor.personaId !== null &&
+          (m.titularId === actor.personaId ||
+            m.integrantes.some(
+              (i) => i.activa && i.personaId === actor.personaId
+            )))
+    );
+  } else {
+    ministeriosAsignados = actor.personaId
+      ? todosMinisterios.filter(
+          (m) =>
+            m.titularId === actor.personaId ||
+            m.integrantes.some(
+              (i) => i.activa && i.personaId === actor.personaId
+            )
+        )
+      : [];
+  }
+
+  if (opciones.ministerioId) {
+    return filtrarPorMinisterioUnico(
+      ministeriosAsignados,
+      "MINISTERIOS_ASIGNADOS"
+    );
+  }
 
   const idsPersonasEnMinisterios = new Set<string>();
   for (const min of ministeriosAsignados) {

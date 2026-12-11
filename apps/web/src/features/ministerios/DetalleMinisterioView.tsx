@@ -31,7 +31,7 @@ import { samiWebApi } from "../../shared/api/sami-api";
 import {
   ActualizarMinisterioSchema,
   AsignacionMasivaMinisterioOutput,
-  DetalleMinisterioOutput,
+  DetalleMinisterioWebDto,
   IntegranteDetalleMinisterioDto,
   MinisterioWebItemDto,
   PersonaListaItemDto,
@@ -119,7 +119,11 @@ export function DetalleMinisterioView({
   const puedeGestionar =
     esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
 
-  const [detalle, setDetalle] = useState<DetalleMinisterioOutput | null>(null);
+  const [detalle, setDetalle] = useState<DetalleMinisterioWebDto | null>(null);
+  const esSoloLectura = detalle?.nivelAccesoUsuario === "SOLO_LECTURA";
+  const puedeGestionarEfectivo =
+    !esSoloLectura &&
+    (puedeGestionar || detalle?.nivelAccesoUsuario === "GESTION");
   const [otrosMinisterios, setOtrosMinisterios] = useState<
     MinisterioWebItemDto[]
   >([]);
@@ -146,6 +150,7 @@ export function DetalleMinisterioView({
   const [editNombre, setEditNombre] = useState("");
   const [editDescripcion, setEditDescripcion] = useState("");
   const [editEsSensible, setEditEsSensible] = useState(false);
+  const [editRequiereSeguimiento, setEditRequiereSeguimiento] = useState(true);
   const [editColorAcento, setEditColorAcento] = useState("#005A70");
   const [editLogoUrl, setEditLogoUrl] = useState("");
   const [procesandoLogo, setProcesandoLogo] = useState(false);
@@ -189,6 +194,7 @@ export function DetalleMinisterioView({
       setEditNombre(det.nombre);
       setEditDescripcion(det.descripcion);
       setEditEsSensible(det.esSensible);
+      setEditRequiereSeguimiento(det.requiereSeguimiento ?? true);
       setEditColorAcento(det.colorAcento || "#005A70");
       setEditLogoUrl(det.logoUrl ?? "");
     } catch (err) {
@@ -240,6 +246,7 @@ export function DetalleMinisterioView({
       nombre: editNombre,
       descripcion: editDescripcion,
       esSensible: editEsSensible,
+      requiereSeguimiento: editRequiereSeguimiento,
       colorAcento: editColorAcento,
       logoUrl: editLogoUrl.trim() ? editLogoUrl.trim() : null
     });
@@ -412,6 +419,16 @@ export function DetalleMinisterioView({
                     Área de Apoyo
                   </span>
                 )}
+                {detalle.requiereSeguimiento === false ? (
+                  <span className="rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
+                    Sin seguimiento operativo
+                  </span>
+                ) : null}
+                {esSoloLectura ? (
+                  <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] dark:bg-amber-950/50 dark:text-amber-200">
+                    Solo vista (Supervisión)
+                  </span>
+                ) : null}
               </div>
               <p className="mt-1.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
                 {detalle.descripcion ||
@@ -435,7 +452,7 @@ export function DetalleMinisterioView({
               </button>
             ) : null}
 
-            {puedeGestionar ? (
+            {puedeGestionarEfectivo ? (
               <button
                 type="button"
                 onClick={() => {
@@ -739,7 +756,7 @@ export function DetalleMinisterioView({
                           >
                             Ver ficha
                           </Link>
-                          {puedeGestionar ? (
+                          {puedeGestionarEfectivo ? (
                             <button
                               type="button"
                               disabled={quitandoId === item.personaId}
@@ -970,6 +987,20 @@ export function DetalleMinisterioView({
             <span className="text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
               <strong>Ministerio Sensible</strong> (exige Miembro Bautizado o
               Líder Activo sin excepciones para Líderes y Servidores).
+            </span>
+          </label>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+            <input
+              type="checkbox"
+              checked={editRequiereSeguimiento}
+              onChange={(e) => setEditRequiereSeguimiento(e.target.checked)}
+              className="mt-1 h-5 w-5 accent-[#005A70]"
+            />
+            <span className="text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+              <strong>Habilitar seguimiento pastoral de participantes</strong>{" "}
+              (desmarcalo en áreas técnicas o de servicio como Música o
+              Multimedia).
             </span>
           </label>
 

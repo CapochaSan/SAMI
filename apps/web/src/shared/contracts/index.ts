@@ -6,6 +6,8 @@ import {
   ActualizarMinisterioSchema,
   ActualizarNotaReunionDto,
   ActualizarNotaReunionSchema,
+  ActualizarPermisosUsuarioDto,
+  ActualizarPermisosUsuarioSchema,
   ActualizarPersonaDto,
   ActualizarPersonaSchema,
   ActualizarReunionAgendaDto,
@@ -63,9 +65,11 @@ import {
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
   LoginRequestSchema,
+  NivelAccesoMinisterioDto,
   NotaConfidencialVisibleDto,
   NotaReunionDto,
   OcurrenciaCalendarioDto,
+  PermisoMinisterioUsuarioDto,
   ProcesarRecordatoriosCumpleanosOutput,
   PromoverAMiembroOutput,
   PromoverAMiembroSchema,
@@ -99,6 +103,7 @@ export {
   ActualizarCronogramaSchema,
   ActualizarMinisterioSchema,
   ActualizarNotaReunionSchema,
+  ActualizarPermisosUsuarioSchema,
   ActualizarPersonaSchema,
   ActualizarReunionAgendaSchema,
   ActualizarRolUsuarioSchema,
@@ -133,6 +138,7 @@ export type {
   ActualizarCronogramaDto,
   ActualizarMinisterioDto,
   ActualizarNotaReunionDto,
+  ActualizarPermisosUsuarioDto,
   ActualizarPersonaDto,
   ActualizarReunionAgendaDto,
   AsignacionMasivaMinisterioOutput,
@@ -177,7 +183,9 @@ export type {
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
+  NivelAccesoMinisterioDto,
   NotaConfidencialVisibleDto,
+  PermisoMinisterioUsuarioDto,
   ProcesarRecordatoriosCumpleanosOutput,
   PromoverAMiembroOutput,
   RegistrarContactoOperativoOutput,
@@ -195,23 +203,11 @@ export type {
   UsuarioPerfilDto
 };
 
-export const PromoverFormWebSchema = PromoverAMiembroSchema._def.schema.pick({
+export const PromoverFormWebSchema = PromoverAMiembroSchema.pick({
   tipoIncorporacion: true,
   fechaBautismo: true,
   iglesiaOrigen: true,
   notaPastoral: true
-}).superRefine((datos, ctx) => {
-  if (
-    datos.tipoIncorporacion === "TRASLADO_CERTIFICADO" &&
-    (!datos.iglesiaOrigen || datos.iglesiaOrigen.trim().length === 0)
-  ) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["iglesiaOrigen"],
-      message:
-        "Cuando la incorporación es por traslado certificado, debés indicar el nombre de la iglesia de origen."
-    });
-  }
 });
 
 export interface PersonaListaItemDto {
@@ -221,7 +217,7 @@ export interface PersonaListaItemDto {
   nombreCompleto: string;
   telefono: string;
   email: string | null;
-  fechaVisita: string;
+  fechaVisita: string | null;
   fechaNacimiento: string | null;
   sexo?: SexoDto | null;
   estadoCivil?: EstadoCivilDto | null;
@@ -233,6 +229,11 @@ export interface PersonaListaItemDto {
   bautismoAprobadoPorId: string | null;
   tipoIncorporacion: TipoIncorporacionDto | null;
   iglesiaOrigen: string | null;
+  ministerios?: Array<{
+    ministerioId: string;
+    ministerioNombre: string;
+    rolEnMinisterio: RolEnMinisterioDto;
+  }>;
 }
 
 export interface AsignacionMinisterioPersonaDto {
@@ -268,6 +269,8 @@ export interface MinisterioWebItemDto {
   descripcion: string;
   activo: boolean;
   esSensible: boolean;
+  requiereSeguimiento?: boolean;
+  nivelAccesoUsuario?: NivelAccesoMinisterioDto;
   colorAcento?: string;
   logoUrl?: string | null;
   titularId: string | null;
@@ -283,5 +286,49 @@ export interface UsuarioActivoItemDto {
   id: string;
   email: string;
   rol: RolSistema;
+  activo?: boolean;
   esAncianoOPastor: boolean;
+  verTodosMinisterios?: boolean;
+  permisosMinisterios?: PermisoMinisterioUsuarioDto[];
+}
+
+export interface FamiliaConsultaItemDto {
+  id: string;
+  apellidoFamilia: string;
+  notas: string | null;
+  creadoEn: string;
+  integrantes: Array<{
+    personaId: string;
+    nombreCompleto: string;
+    rolFamiliar: RolFamiliarDto;
+    estado: EstadoPersonaDto;
+    edad: number | null;
+    telefono: string;
+  }>;
+}
+
+export interface DashboardResumenWebDto extends DashboardResumenOutput {
+  alcance?: "GLOBAL" | "MINISTERIOS_ASIGNADOS";
+  mostrarSeguimientos?: boolean;
+}
+
+export interface DetalleMinisterioWebDto extends DetalleMinisterioOutput {
+  nivelAccesoUsuario?: NivelAccesoMinisterioDto;
+}
+
+export interface AcompananteSeguimientoWebDto {
+  usuarioId: string;
+  nombre: string;
+}
+
+export interface BandejaSeguimientoWebItemDto
+  extends BandejaSeguimientoItemDto {
+  suscriptoPorMi?: boolean;
+  acompanantes?: AcompananteSeguimientoWebDto[];
+}
+
+export interface ListarBandejaSeguimientoWebOutput {
+  totalPendientes: number;
+  totalDisponiblesParaTomar?: number;
+  items: BandejaSeguimientoWebItemDto[];
 }

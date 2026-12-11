@@ -1,6 +1,13 @@
 "use client";
 
-import { CheckSquare, Search, Square, Users, X } from "lucide-react";
+import {
+  CheckSquare,
+  Search,
+  SlidersHorizontal,
+  Square,
+  Users,
+  X
+} from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -14,6 +21,14 @@ import {
 import { useDebounce } from "../../shared/hooks/useDebounce";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
+import {
+  aplicarFiltrosAvanzadosPersona,
+  contarFiltrosAvanzadosActivos,
+  FILTROS_PERSONA_VACIOS,
+  FiltroParticipacionMinisterio,
+  FiltroRolMinisterio,
+  FiltrosAvanzadosPersonaState
+} from "../personas/FiltrosAvanzadosPersona";
 
 function calcularEdadDinamica(persona: PersonaListaItemDto): number | null {
   if (persona.edad !== null && persona.edad !== undefined) {
@@ -56,10 +71,10 @@ export function AsignacionMasivaModal({
 }: AsignacionMasivaModalProps) {
   const [busqueda, setBusqueda] = useState("");
   const busquedaDebounced = useDebounce(busqueda, 300);
-  const [edadMin, setEdadMin] = useState("");
-  const [edadMax, setEdadMax] = useState("");
-  const [sexoFiltro, setSexoFiltro] = useState<SexoDto | "">("");
-  const [estadoFiltro, setEstadoFiltro] = useState<EstadoPersonaDto | "">("");
+  const [filtros, setFiltros] = useState<FiltrosAvanzadosPersonaState>(
+    FILTROS_PERSONA_VACIOS
+  );
+  const [mostrarFiltros, setMostrarFiltros] = useState(false);
 
   const [rol, setRol] = useState<RolEnMinisterioDto>("ASISTENTE_MINISTERIO");
   const [seleccionados, setSeleccionados] = useState<Set<string>>(new Set());
@@ -84,24 +99,13 @@ export function AsignacionMasivaModal({
         .replace(/[\u0300-\u036f]/g, "")
         .toLowerCase();
     const q = norm(busquedaDebounced.trim());
-    const minVal = edadMin.trim() !== "" ? Number(edadMin) : null;
-    const maxVal = edadMax.trim() !== "" ? Number(edadMax) : null;
 
     return personas.filter((p) => {
       if (idsYaActivos.has(p.id)) return false;
       if (p.estado === "INACTIVO") return false;
-      if (estadoFiltro && p.estado !== estadoFiltro) return false;
-      if (sexoFiltro && p.sexo !== sexoFiltro) return false;
-
-      if (minVal !== null || maxVal !== null) {
-        const edad = calcularEdadDinamica(p);
-        if (edad === null) return false;
-        if (minVal !== null && !Number.isNaN(minVal) && edad < minVal) {
-          return false;
-        }
-        if (maxVal !== null && !Number.isNaN(maxVal) && edad > maxVal) {
-          return false;
-        }
+      const personaConEdad = { ...p, edad: calcularEdadDinamica(p) };
+      if (!aplicarFiltrosAvanzadosPersona(personaConEdad, filtros)) {
+        return false;
       }
 
       if (!q) return true;
@@ -110,15 +114,7 @@ export function AsignacionMasivaModal({
         p.telefono.replace(/\D/g, "").includes(q.replace(/\D/g, "") || "___")
       );
     });
-  }, [
-    personas,
-    idsYaActivos,
-    busquedaDebounced,
-    edadMin,
-    edadMax,
-    sexoFiltro,
-    estadoFiltro
-  ]);
+  }, [personas, idsYaActivos, busquedaDebounced, filtros]);
 
   const todosFiltradosSeleccionados =
     filtrados.length > 0 && filtrados.every((p) => seleccionados.has(p.id));
@@ -199,8 +195,9 @@ export function AsignacionMasivaModal({
     <BottomSheet
       open={abierto}
       title={`Agregar integrantes · ${ministerioNombre}`}
-      subtitle="Filtrá por edad, sexo o etapa espiritual, seleccioná varios integrantes y asignalos en un paso."
+      subtitle="Filtrá por edad, sexo, etapa espiritual o participación en ministerios y asigná en un paso."
       onClose={onCerrar}
+      closeOnBackdropClick={false}
     >
       <form onSubmit={(e) => void manejarSubmit(e)} className="space-y-4">
         {error ? (
@@ -238,7 +235,7 @@ export function AsignacionMasivaModal({
           </select>
         </div>
 
-        {/* Filtros combinables */}
+        {/* Buscador + Botón Filtros plegable */}
         <div className="space-y-2.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]/60">
           <div className="flex gap-2">
             <div className="relative flex-1">
@@ -255,110 +252,201 @@ export function AsignacionMasivaModal({
                 className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white pl-9 pr-3 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
               />
             </div>
-            {busqueda ? (
+
+            <button
+              type="button"
+              onClick={() => setMostrarFiltros((v) => !v)}
+              className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                mostrarFiltros || contarFiltrosAvanzadosActivos(filtros) > 0
+                  ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                  : "border-[#E6E3DC] bg-white text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Filtros</span>
+              {contarFiltrosAvanzadosActivos(filtros) > 0 ? (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#005A70] px-1 text-[10px] font-bold text-white">
+                  {contarFiltrosAvanzadosActivos(filtros)}
+                </span>
+              ) : null}
+            </button>
+
+            {busqueda || contarFiltrosAvanzadosActivos(filtros) > 0 ? (
               <button
                 type="button"
-                onClick={() => setBusqueda("")}
-                className="inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                onClick={() => {
+                  setBusqueda("");
+                  setFiltros(FILTROS_PERSONA_VACIOS);
+                }}
+                className="inline-flex min-h-[42px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Limpiar</span>
               </button>
             ) : null}
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <div>
-              <label
-                htmlFor="filtro-edad-min"
-                className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
-              >
-                Edad desde
-              </label>
-              <input
-                id="filtro-edad-min"
-                type="number"
-                min={0}
-                max={120}
-                value={edadMin}
-                onChange={(e) => setEdadMin(e.target.value)}
-                placeholder="Ej. 12"
-                className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              />
-            </div>
+          {mostrarFiltros ? (
+            <div className="space-y-2.5 border-t border-[#E6E3DC] pt-2.5 dark:border-[#2B2E2C]">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div>
+                  <label
+                    htmlFor="filtro-edad-min"
+                    className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                  >
+                    Edad desde
+                  </label>
+                  <input
+                    id="filtro-edad-min"
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={filtros.edadMin}
+                    onChange={(e) =>
+                      setFiltros({ ...filtros, edadMin: e.target.value })
+                    }
+                    placeholder="Ej. 12"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  />
+                </div>
 
-            <div>
-              <label
-                htmlFor="filtro-edad-max"
-                className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
-              >
-                Edad hasta
-              </label>
-              <input
-                id="filtro-edad-max"
-                type="number"
-                min={0}
-                max={120}
-                value={edadMax}
-                onChange={(e) => setEdadMax(e.target.value)}
-                placeholder="Ej. 17"
-                className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              />
-            </div>
+                <div>
+                  <label
+                    htmlFor="filtro-edad-max"
+                    className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                  >
+                    Edad hasta
+                  </label>
+                  <input
+                    id="filtro-edad-max"
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={filtros.edadMax}
+                    onChange={(e) =>
+                      setFiltros({ ...filtros, edadMax: e.target.value })
+                    }
+                    placeholder="Ej. 17"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  />
+                </div>
 
-            <div>
-              <label
-                htmlFor="filtro-sexo"
-                className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
-              >
-                Sexo
-              </label>
-              <select
-                id="filtro-sexo"
-                value={sexoFiltro}
-                onChange={(e) => setSexoFiltro(e.target.value as SexoDto | "")}
-                className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              >
-                <option value="">Todos</option>
-                <option value="MASCULINO">Masculino</option>
-                <option value="FEMENINO">Femenino</option>
-              </select>
-            </div>
+                <div>
+                  <label
+                    htmlFor="filtro-sexo"
+                    className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                  >
+                    Sexo
+                  </label>
+                  <select
+                    id="filtro-sexo"
+                    value={filtros.sexo}
+                    onChange={(e) =>
+                      setFiltros({
+                        ...filtros,
+                        sexo: e.target.value as SexoDto | ""
+                      })
+                    }
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Todos</option>
+                    <option value="MASCULINO">Masculino</option>
+                    <option value="FEMENINO">Femenino</option>
+                  </select>
+                </div>
 
-            <div>
-              <label
-                htmlFor="filtro-estado"
-                className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
-              >
-                Estado
-              </label>
-              <select
-                id="filtro-estado"
-                value={estadoFiltro}
-                onChange={(e) =>
-                  setEstadoFiltro(e.target.value as EstadoPersonaDto | "")
-                }
-                className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              >
-                <option value="">Todos</option>
-                <option value="VISITANTE_NUEVO">
-                  {ETIQUETA_ESTADO_PERSONA.VISITANTE_NUEVO}
-                </option>
-                <option value="ASISTENTE_RECURRENTE">
-                  {ETIQUETA_ESTADO_PERSONA.ASISTENTE_RECURRENTE}
-                </option>
-                <option value="EN_DISCIPULADO">
-                  {ETIQUETA_ESTADO_PERSONA.EN_DISCIPULADO}
-                </option>
-                <option value="MIEMBRO_BAUTIZADO">
-                  {ETIQUETA_ESTADO_PERSONA.MIEMBRO_BAUTIZADO}
-                </option>
-                <option value="LIDER_ACTIVO">
-                  {ETIQUETA_ESTADO_PERSONA.LIDER_ACTIVO}
-                </option>
-              </select>
+                <div>
+                  <label
+                    htmlFor="filtro-estado"
+                    className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                  >
+                    Estado
+                  </label>
+                  <select
+                    id="filtro-estado"
+                    value={filtros.estado}
+                    onChange={(e) =>
+                      setFiltros({
+                        ...filtros,
+                        estado: e.target.value as EstadoPersonaDto | ""
+                      })
+                    }
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Todos</option>
+                    <option value="VISITANTE_NUEVO">
+                      {ETIQUETA_ESTADO_PERSONA.VISITANTE_NUEVO}
+                    </option>
+                    <option value="ASISTENTE_RECURRENTE">
+                      {ETIQUETA_ESTADO_PERSONA.ASISTENTE_RECURRENTE}
+                    </option>
+                    <option value="EN_DISCIPULADO">
+                      {ETIQUETA_ESTADO_PERSONA.EN_DISCIPULADO}
+                    </option>
+                    <option value="MIEMBRO_BAUTIZADO">
+                      {ETIQUETA_ESTADO_PERSONA.MIEMBRO_BAUTIZADO}
+                    </option>
+                    <option value="LIDER_ACTIVO">
+                      {ETIQUETA_ESTADO_PERSONA.LIDER_ACTIVO}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="filtro-masivo-part"
+                    className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                  >
+                    Participación en ministerios
+                  </label>
+                  <select
+                    id="filtro-masivo-part"
+                    value={filtros.participacionMinisterio}
+                    onChange={(e) =>
+                      setFiltros({
+                        ...filtros,
+                        participacionMinisterio: e.target
+                          .value as FiltroParticipacionMinisterio
+                      })
+                    }
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <option value="TODOS">Todos</option>
+                    <option value="EN_MINISTERIO">En algún ministerio</option>
+                    <option value="SIN_MINISTERIO">Sin ministerio</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="filtro-masivo-rol"
+                    className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                  >
+                    Rol en ministerios
+                  </label>
+                  <select
+                    id="filtro-masivo-rol"
+                    value={filtros.rolMinisterio}
+                    onChange={(e) =>
+                      setFiltros({
+                        ...filtros,
+                        rolMinisterio: e.target.value as FiltroRolMinisterio
+                      })
+                    }
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Cualquier rol</option>
+                    <option value="TITULAR_LIDER">Es Líder / Titular</option>
+                    <option value="NO_ES_LIDER">No es Líder</option>
+                    <option value="SERVIDOR_COLABORADOR">Es Colaborador</option>
+                    <option value="ASISTENTE_MINISTERIO">Es Asistente</option>
+                    <option value="NO_ES_ASISTENTE">No es Asistente</option>
+                  </select>
+                </div>
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
 
         {/* Barra Seleccionar todos los filtrados */}

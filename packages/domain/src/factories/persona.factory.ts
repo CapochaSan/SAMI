@@ -35,6 +35,7 @@ export interface AltaMiembroDirectoParams {
   apellido: string;
   telefono: string | Telefono;
   email?: string | Email | null;
+  fechaVisita?: Date | null;
   fechaNacimiento?: Date | null;
   sexo?: Sexo | null;
   estadoCivil?: EstadoCivil | null;
@@ -146,16 +147,6 @@ export class PersonaFactory {
     }
 
     const iglesiaOrigenLimpia = params.iglesiaOrigen?.trim() || null;
-    if (
-      params.tipoIncorporacion === TipoIncorporacion.TRASLADO_CERTIFICADO &&
-      !iglesiaOrigenLimpia
-    ) {
-      throw new BusinessRuleViolationError(
-        "RN-02",
-        "BAUTISMO_TRASLADO_INVALIDO",
-        "Cuando la incorporación es por traslado certificado, debés indicar el nombre de la iglesia de origen."
-      );
-    }
 
     const personaId = params.id?.trim() || generarIdDominio();
     const telefonoVo =
@@ -173,7 +164,7 @@ export class PersonaFactory {
       apellido: params.apellido,
       telefono: telefonoVo,
       email: emailVo,
-      fechaVisita: fechaRegistro,
+      fechaVisita: params.fechaVisita ?? null,
       fechaNacimiento: params.fechaNacimiento ?? null,
       sexo: params.sexo ?? null,
       estadoCivil: params.estadoCivil ?? null,
@@ -182,10 +173,7 @@ export class PersonaFactory {
       fechaBautismo: params.fechaBautismo ?? null,
       bautismoAprobadoPorId: params.aprobadorId.trim(),
       tipoIncorporacion: params.tipoIncorporacion,
-      iglesiaOrigen:
-        params.tipoIncorporacion === TipoIncorporacion.TRASLADO_CERTIFICADO
-          ? iglesiaOrigenLimpia
-          : null
+      iglesiaOrigen: iglesiaOrigenLimpia
     });
 
     const notaFinal =

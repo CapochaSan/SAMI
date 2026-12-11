@@ -82,13 +82,13 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-[#F7F5F0] font-sans text-base text-[#1C1B18] antialiased dark:bg-[#141514] dark:text-[#F3F2EE]">
-        <ThemeProvider>
-          <PwaProvider>
-            <AuthProvider>
+        <PwaProvider>
+          <AuthProvider>
+            <ThemeProvider>
               <DemoModeProvider>{children}</DemoModeProvider>
-            </AuthProvider>
-          </PwaProvider>
-        </ThemeProvider>
+            </ThemeProvider>
+          </AuthProvider>
+        </PwaProvider>
       </body>
     </html>
   );

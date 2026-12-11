@@ -18,6 +18,9 @@ export interface ObtenerReportesCongregacionalesInput {
   actorUsuarioId: string;
   desde?: Date;
   hasta?: Date;
+  ministerioId?: string;
+  ministeriosAutorizadosIds?: string[];
+  verTodosMinisterios?: boolean;
   fechaReferencia?: Date;
 }
 
@@ -79,7 +82,8 @@ export class ObtenerReportesCongregacionalesUseCase
   ): Promise<ReportesCongregacionalesResponseDto> {
     const validacion = ReportesCongregacionalesQuerySchema.safeParse({
       desde: input.desde,
-      hasta: input.hasta
+      hasta: input.hasta,
+      ministerioId: input.ministerioId
     });
 
     if (!validacion.success) {
@@ -90,13 +94,18 @@ export class ObtenerReportesCongregacionalesUseCase
       );
     }
 
-    const { desde, hasta } = validacion.data;
+    const { desde, hasta, ministerioId } = validacion.data;
     const ahora = input.fechaReferencia ?? new Date();
 
     return this.unitOfWork.runInTransaction(async (repos) => {
       const { alcance, personas, ministerios } = await resolverAlcanceReporte(
         repos,
-        input.actorUsuarioId
+        input.actorUsuarioId,
+        {
+          ministerioId,
+          ministeriosAutorizadosIds: input.ministeriosAutorizadosIds,
+          verTodosMinisterios: input.verTodosMinisterios
+        }
       );
 
       const enPeriodo = (fecha: Date): boolean => {
@@ -145,11 +154,15 @@ export class ObtenerReportesCongregacionalesUseCase
       );
 
       const visitantesNuevosPeriodo = personas.filter(
-        (p) => p.fechaVisita >= inicioVentana && p.fechaVisita <= finVentana
+        (p) =>
+          p.fechaVisita !== null &&
+          p.fechaVisita >= inicioVentana &&
+          p.fechaVisita <= finVentana
       ).length;
 
       const visitantesPeriodoAnterior = personas.filter(
         (p) =>
+          p.fechaVisita !== null &&
           p.fechaVisita >= inicioVentanaAnterior &&
           p.fechaVisita < inicioVentana
       ).length;
@@ -236,7 +249,7 @@ export class ObtenerReportesCongregacionalesUseCase
       const mapaMeses = new Map(bucketsMensuales.map((b) => [b.mesKey, b]));
 
       for (const persona of personas) {
-        if (enPeriodo(persona.fechaVisita)) {
+        if (persona.fechaVisita && enPeriodo(persona.fechaVisita)) {
           const bVisita = mapaMeses.get(claveMes(persona.fechaVisita));
           if (bVisita) bVisita.visitantesNuevos += 1;
         }

@@ -52,6 +52,7 @@ export interface MinisterioProps {
   descripcion?: string;
   activo?: boolean;
   esSensible?: boolean;
+  requiereSeguimiento?: boolean;
   colorAcento?: string | null;
   logoUrl?: string | null;
   titularId?: string | null;
@@ -73,6 +74,7 @@ export class Ministerio {
   private _descripcion: string;
   private _activo: boolean;
   private _esSensible: boolean;
+  private _requiereSeguimiento: boolean;
   private _colorAcento: string;
   private _logoUrl: string | null;
   private _titularId: string | null;
@@ -94,6 +96,7 @@ export class Ministerio {
     this._descripcion = props.descripcion?.trim() ?? "";
     this._activo = props.activo ?? true;
     this._esSensible = props.esSensible ?? false;
+    this._requiereSeguimiento = props.requiereSeguimiento ?? true;
     this._colorAcento = props.colorAcento?.trim() || "#005A70";
     this._logoUrl = props.logoUrl?.trim() || null;
     this._titularId = props.titularId?.trim() || null;
@@ -123,6 +126,10 @@ export class Ministerio {
 
   public get esSensible(): boolean {
     return this._esSensible;
+  }
+
+  public get requiereSeguimiento(): boolean {
+    return this._requiereSeguimiento;
   }
 
   public get colorAcento(): string {
@@ -175,6 +182,7 @@ export class Ministerio {
     nombre?: string;
     descripcion?: string;
     esSensible?: boolean;
+    requiereSeguimiento?: boolean;
     colorAcento?: string | null;
     logoUrl?: string | null;
   }): void {
@@ -195,6 +203,10 @@ export class Ministerio {
 
     if (datos.esSensible !== undefined) {
       this._esSensible = datos.esSensible;
+    }
+
+    if (datos.requiereSeguimiento !== undefined) {
+      this._requiereSeguimiento = datos.requiereSeguimiento;
     }
 
     if (datos.colorAcento !== undefined) {

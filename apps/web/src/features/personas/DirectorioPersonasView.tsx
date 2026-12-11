@@ -8,8 +8,8 @@ import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   EstadoPersonaDto,
-  PersonaListaItemDto,
-  SexoDto
+  MinisterioWebItemDto,
+  PersonaListaItemDto
 } from "../../shared/contracts";
 import { useDebounce } from "../../shared/hooks/useDebounce";
 import {
@@ -19,44 +19,26 @@ import {
   SortState
 } from "../../shared/ui/SortableHeader";
 import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "./estado-badge";
-
-const FILTROS_ESTADO: Array<{ value: EstadoPersonaDto | ""; label: string }> = [
-  { value: "", label: "Todos los estados" },
-  {
-    value: "VISITANTE_NUEVO",
-    label: ETIQUETA_ESTADO_PERSONA.VISITANTE_NUEVO
-  },
-  {
-    value: "ASISTENTE_RECURRENTE",
-    label: ETIQUETA_ESTADO_PERSONA.ASISTENTE_RECURRENTE
-  },
-  {
-    value: "EN_DISCIPULADO",
-    label: ETIQUETA_ESTADO_PERSONA.EN_DISCIPULADO
-  },
-  {
-    value: "MIEMBRO_BAUTIZADO",
-    label: ETIQUETA_ESTADO_PERSONA.MIEMBRO_BAUTIZADO
-  },
-  {
-    value: "LIDER_ACTIVO",
-    label: ETIQUETA_ESTADO_PERSONA.LIDER_ACTIVO
-  },
-  {
-    value: "INACTIVO",
-    label: ETIQUETA_ESTADO_PERSONA.INACTIVO
-  }
-];
+import {
+  aplicarFiltrosAvanzadosPersona,
+  contarFiltrosAvanzadosActivos,
+  FILTROS_PERSONA_VACIOS,
+  FiltrosAvanzadosButton,
+  FiltrosAvanzadosModal,
+  FiltrosAvanzadosPersonaState
+} from "./FiltrosAvanzadosPersona";
 
 type PersonaSortKey = "nombre" | "telefono" | "edad" | "estado" | "fechaVisita";
 
-function formatearFechaCorta(iso: string): string {
+function formatearFechaCorta(iso: string | null): string {
+  if (!iso) return "—";
   const fecha = new Date(iso);
-  if (Number.isNaN(fecha.getTime())) return "-";
+  if (Number.isNaN(fecha.getTime())) return "—";
   return fecha.toLocaleDateString("es-AR", {
     day: "2-digit",
     month: "short",
-    year: "numeric"
+    year: "numeric",
+    timeZone: "UTC"
   });
 }
 
@@ -73,12 +55,12 @@ export function DirectorioPersonasView() {
     | EstadoPersonaDto
     | "";
 
-  const [estadoFiltro, setEstadoFiltro] = useState<EstadoPersonaDto | "">(
-    estadoInicial
-  );
-  const [sexoFiltro, setSexoFiltro] = useState<SexoDto | "">("");
-  const [edadMin, setEdadMin] = useState("");
-  const [edadMax, setEdadMax] = useState("");
+  const [filtros, setFiltros] = useState<FiltrosAvanzadosPersonaState>({
+    ...FILTROS_PERSONA_VACIOS,
+    estado: estadoInicial
+  });
+  const [modalFiltrosAbierto, setModalFiltrosAbierto] = useState(false);
+  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
   const [busqueda, setBusqueda] = useState("");
   const busquedaDebounced = useDebounce(busqueda, 300);
 
@@ -92,33 +74,44 @@ export function DirectorioPersonasView() {
   const [error, setError] = useState<string | null>(null);
   const [usandoBusquedaDifusa, setUsandoBusquedaDifusa] = useState(false);
 
-  const tieneFiltrosDemograficos = Boolean(
-    sexoFiltro || edadMin.trim() !== "" || edadMax.trim() !== ""
+  useEffect(() => {
+    samiWebApi
+      .listarMinisterios()
+      .then((res) => setMinisterios(res.items))
+      .catch(() => setMinisterios([]));
+  }, []);
+
+  const tieneFiltrosExtra = Boolean(
+    filtros.sexo ||
+      filtros.edadMin.trim() !== "" ||
+      filtros.edadMax.trim() !== "" ||
+      filtros.participacionMinisterio !== "TODOS" ||
+      filtros.ministerioId ||
+      filtros.rolMinisterio
   );
 
   useEffect(() => {
     const controller = new AbortController();
     const termino = busquedaDebounced.trim();
     const minNum =
-      edadMin.trim() !== "" && !Number.isNaN(Number(edadMin))
-        ? Number(edadMin)
+      filtros.edadMin.trim() !== "" && !Number.isNaN(Number(filtros.edadMin))
+        ? Number(filtros.edadMin)
         : undefined;
     const maxNum =
-      edadMax.trim() !== "" && !Number.isNaN(Number(edadMax))
-        ? Number(edadMax)
+      filtros.edadMax.trim() !== "" && !Number.isNaN(Number(filtros.edadMax))
+        ? Number(filtros.edadMax)
         : undefined;
 
     async function cargarPersonas() {
       setCargando(true);
       setError(null);
       try {
-        // Si hay filtros de sexo o edad, consultamos /personas con filtros completos
-        if (termino.length >= 2 && !tieneFiltrosDemograficos) {
+        if (termino.length >= 2 && !tieneFiltrosExtra) {
           setUsandoBusquedaDifusa(true);
           const resDifuso = await samiWebApi.buscarGlobal({
             q: termino,
             limite: 20,
-            estado: estadoFiltro,
+            estado: filtros.estado,
             signal: controller.signal
           });
           setPersonas(
@@ -140,15 +133,16 @@ export function DirectorioPersonasView() {
               fechaBautismo: null,
               bautismoAprobadoPorId: null,
               tipoIncorporacion: null,
-              iglesiaOrigen: null
+              iglesiaOrigen: null,
+              ministerios: []
             }))
           );
         } else {
           setUsandoBusquedaDifusa(false);
           const res = await samiWebApi.listarPersonas({
-            estado: estadoFiltro,
+            estado: filtros.estado,
             q: termino,
-            sexo: sexoFiltro,
+            sexo: filtros.sexo,
             edadMin: minNum,
             edadMax: maxNum,
             signal: controller.signal
@@ -181,16 +175,18 @@ export function DirectorioPersonasView() {
       controller.abort();
     };
   }, [
-    estadoFiltro,
-    sexoFiltro,
-    edadMin,
-    edadMax,
+    filtros.estado,
+    filtros.sexo,
+    filtros.edadMin,
+    filtros.edadMax,
     busquedaDebounced,
-    tieneFiltrosDemograficos
+    tieneFiltrosExtra
   ]);
 
   const personasOrdenadas = useMemo(() => {
-    const copia = [...personas];
+    const copia = personas.filter((p) =>
+      aplicarFiltrosAvanzadosPersona(p, filtros)
+    );
     copia.sort((a, b) => {
       switch (sort.key) {
         case "nombre":
@@ -207,25 +203,21 @@ export function DirectorioPersonasView() {
           );
         case "fechaVisita":
           return compareSortable(
-            new Date(a.fechaVisita).getTime(),
-            new Date(b.fechaVisita).getTime(),
+            a.fechaVisita ? new Date(a.fechaVisita).getTime() : null,
+            b.fechaVisita ? new Date(b.fechaVisita).getTime() : null,
             sort.dir
           );
       }
     });
     return copia;
-  }, [personas, sort]);
+  }, [personas, filtros, sort]);
 
-  const hayAlgunFiltro = Boolean(
-    busqueda || estadoFiltro || sexoFiltro || edadMin || edadMax
-  );
+  const filtrosActivosCount = contarFiltrosAvanzadosActivos(filtros);
+  const hayAlgunFiltro = Boolean(busqueda || filtrosActivosCount > 0);
 
   function limpiarTodo() {
     setBusqueda("");
-    setEstadoFiltro("");
-    setSexoFiltro("");
-    setEdadMin("");
-    setEdadMax("");
+    setFiltros(FILTROS_PERSONA_VACIOS);
   }
 
   return (
@@ -248,9 +240,9 @@ export function DirectorioPersonasView() {
         </span>
       </header>
 
-      {/* Barra superior de filtros estilo SAAC */}
+      {/* Barra superior limpia con buscador + botón Filtros estilo SAAC */}
       <section className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <Search
               aria-hidden="true"
@@ -269,53 +261,10 @@ export function DirectorioPersonasView() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:flex lg:items-center">
-            <select
-              aria-label="Filtrar por estado espiritual"
-              value={estadoFiltro}
-              onChange={(e) =>
-                setEstadoFiltro(e.target.value as EstadoPersonaDto | "")
-              }
-              className="min-h-[46px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              {FILTROS_ESTADO.map((filtro) => (
-                <option key={filtro.value || "TODOS"} value={filtro.value}>
-                  {filtro.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filtrar por sexo"
-              value={sexoFiltro}
-              onChange={(e) => setSexoFiltro(e.target.value as SexoDto | "")}
-              className="min-h-[46px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              <option value="">Sexo: Todos</option>
-              <option value="MASCULINO">Masculino</option>
-              <option value="FEMENINO">Femenino</option>
-            </select>
-
-            <input
-              type="number"
-              min={0}
-              max={120}
-              value={edadMin}
-              onChange={(e) => setEdadMin(e.target.value)}
-              placeholder="Edad desde"
-              aria-label="Edad desde"
-              className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm tabular-nums text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none lg:w-28 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            />
-
-            <input
-              type="number"
-              min={0}
-              max={120}
-              value={edadMax}
-              onChange={(e) => setEdadMax(e.target.value)}
-              placeholder="Edad hasta"
-              aria-label="Edad hasta"
-              className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm tabular-nums text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none lg:w-28 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+          <div className="flex items-center gap-2">
+            <FiltrosAvanzadosButton
+              filtros={filtros}
+              onClick={() => setModalFiltrosAbierto(true)}
             />
 
             {hayAlgunFiltro ? (
@@ -341,6 +290,15 @@ export function DirectorioPersonasView() {
           </p>
         ) : null}
       </section>
+
+      <FiltrosAvanzadosModal
+        abierto={modalFiltrosAbierto}
+        filtros={filtros}
+        ministerios={ministerios}
+        onChange={setFiltros}
+        onLimpiar={() => setFiltros(FILTROS_PERSONA_VACIOS)}
+        onCerrar={() => setModalFiltrosAbierto(false)}
+      />
 
       {error ? (
         <div

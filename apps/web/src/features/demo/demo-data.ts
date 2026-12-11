@@ -237,10 +237,10 @@ export const DEMO_BANDEJA: BandejaSeguimientoItemDto[] = [
     personaNombreCompleto: "Diego Vagni",
     personaTelefono: "+5493572110008",
     personaEstado: "VISITANTE_NUEVO",
-    fechaVisita: DEMO_PERSONAS[7]!.fechaVisita,
+    fechaVisita: DEMO_PERSONAS[7]!.fechaVisita ?? HOY.toISOString(),
     tipo: "SEGUIMIENTO_INICIAL",
     notaPendiente: "Visitó el culto dominical, quiere conocer grupos familiares.",
-    fechaSeguimiento: DEMO_PERSONAS[7]!.fechaVisita
+    fechaSeguimiento: DEMO_PERSONAS[7]!.fechaVisita ?? HOY.toISOString()
   },
   {
     seguimientoId: "demo-seg-2",
@@ -248,10 +248,10 @@ export const DEMO_BANDEJA: BandejaSeguimientoItemDto[] = [
     personaNombreCompleto: "Sofía Benítez",
     personaTelefono: "+5493572110007",
     personaEstado: "VISITANTE_NUEVO",
-    fechaVisita: DEMO_PERSONAS[6]!.fechaVisita,
+    fechaVisita: DEMO_PERSONAS[6]!.fechaVisita ?? HOY.toISOString(),
     tipo: "SEGUIMIENTO_INICIAL",
     notaPendiente: "Vino con amigas al encuentro de jóvenes.",
-    fechaSeguimiento: DEMO_PERSONAS[6]!.fechaVisita
+    fechaSeguimiento: DEMO_PERSONAS[6]!.fechaVisita ?? HOY.toISOString()
   }
 ];
 
@@ -361,7 +361,7 @@ export function obtenerDemoPersonaDetalle(id: string): PersonaDetalleDto {
       {
         id: `demo-seg-hist-${base.id}`,
         tipo: "SEGUIMIENTO_INICIAL",
-        fecha: base.fechaVisita,
+        fecha: base.fechaVisita ?? HOY.toISOString(),
         autorId: "demo-pastor",
         nota: "Registro de demostración: bienvenida cordial en recepción dominical.",
         estadoAnterior: null,
@@ -431,6 +431,7 @@ export function obtenerDemoMinisterioDetalle(
     descripcion: min.descripcion,
     activo: min.activo,
     esSensible: min.esSensible,
+    requiereSeguimiento: min.requiereSeguimiento ?? true,
     colorAcento: min.colorAcento ?? "#005A70",
     logoUrl: min.logoUrl ?? null,
     kpis: {

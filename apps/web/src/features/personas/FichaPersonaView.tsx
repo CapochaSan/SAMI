@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
+  Bell,
+  BellOff,
   CheckCircle2,
   ClipboardList,
   Lock,
@@ -69,7 +71,8 @@ function formatearFecha(iso: string | null): string {
   return fecha.toLocaleDateString("es-AR", {
     day: "2-digit",
     month: "long",
-    year: "numeric"
+    year: "numeric",
+    timeZone: "UTC"
   });
 }
 
@@ -95,6 +98,8 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
   );
   const [tieneNotasConfidencialesPersona, setTieneNotasConfidencialesPersona] =
     useState(false);
+  const [suscriptoSeguimiento, setSuscriptoSeguimiento] = useState(false);
+  const [cambiandoSuscripcion, setCambiandoSuscripcion] = useState(false);
 
   const cargarDetalle = useCallback(async () => {
     setCargando(true);
@@ -122,6 +127,53 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
   useEffect(() => {
     void cargarDetalle();
   }, [cargarDetalle]);
+
+  useEffect(() => {
+    if (
+      !usuario ||
+      (usuario.rol !== RolSistema.ADMIN_PASTOR &&
+        usuario.rol !== RolSistema.LIDER_MINISTERIO)
+    ) {
+      return;
+    }
+    let activo = true;
+    samiWebApi
+      .listarMisSuscripcionesSeguimiento()
+      .then((res) => {
+        if (activo) {
+          setSuscriptoSeguimiento(res.personaIds.includes(personaId));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, [usuario, personaId]);
+
+  async function manejarToggleSuscripcionSeguimiento() {
+    if (!persona) return;
+    setCambiandoSuscripcion(true);
+    setError(null);
+    try {
+      if (suscriptoSeguimiento) {
+        const res = await samiWebApi.desuscribirseSeguimiento(persona.id);
+        setSuscriptoSeguimiento(false);
+        setMensajeConfirmacion(res.mensaje);
+      } else {
+        const res = await samiWebApi.suscribirseSeguimiento(persona.id);
+        setSuscriptoSeguimiento(true);
+        setMensajeConfirmacion(res.mensaje);
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar tu suscripción de seguimiento."
+      );
+    } finally {
+      setCambiandoSuscripcion(false);
+    }
+  }
 
   useEffect(() => {
     if (!usuario || usuario.esAncianoOPastor) return;
@@ -395,6 +447,31 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
               />
               <span>Contactar por WhatsApp</span>
             </a>
+
+            {rolPuedePromover ? (
+              <button
+                type="button"
+                disabled={cambiandoSuscripcion}
+                onClick={() => void manejarToggleSuscripcionSeguimiento()}
+                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-60 ${
+                  suscriptoSeguimiento
+                    ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] hover:bg-[#D4E8EC] dark:border-[#67C6D4] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                }`}
+              >
+                {suscriptoSeguimiento ? (
+                  <>
+                    <BellOff aria-hidden="true" className="h-4 w-4" />
+                    <span>Dejar seguimiento</span>
+                  </>
+                ) : (
+                  <>
+                    <Bell aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+                    <span>Suscribirme a seguimiento</span>
+                  </>
+                )}
+              </button>
+            ) : null}
 
             {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
               <button

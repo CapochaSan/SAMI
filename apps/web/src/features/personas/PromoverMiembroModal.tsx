@@ -49,8 +49,7 @@ export function PromoverMiembroModal({
       fechaBautismo: fechaBautismo
         ? new Date(`${fechaBautismo}T12:00:00.000Z`)
         : null,
-      iglesiaOrigen:
-        tipoIncorporacion === "TRASLADO_CERTIFICADO" ? iglesiaOrigen : null,
+      iglesiaOrigen: iglesiaOrigen.trim().length > 0 ? iglesiaOrigen.trim() : null,
       notaPastoral
     });
 
@@ -74,10 +73,7 @@ export function PromoverMiembroModal({
         fechaBautismo: validacion.data.fechaBautismo
           ? validacion.data.fechaBautismo.toISOString()
           : null,
-        iglesiaOrigen:
-          validacion.data.tipoIncorporacion === "TRASLADO_CERTIFICADO"
-            ? validacion.data.iglesiaOrigen ?? null
-            : null,
+        iglesiaOrigen: validacion.data.iglesiaOrigen ?? null,
         notaPastoral: validacion.data.notaPastoral
       });
 
@@ -108,6 +104,7 @@ export function PromoverMiembroModal({
       title="Promover a Miembro Bautizado"
       subtitle={`Confirmación oficial de membresía para ${personaNombre} (RN-02 y RN-04).`}
       onClose={onCerrar}
+      closeOnBackdropClick={false}
     >
       {errorApi ? (
         <div
@@ -177,30 +174,31 @@ export function PromoverMiembroModal({
           ) : null}
         </div>
 
-        {/* Iglesia de origen (condicional) */}
-        {tipoIncorporacion === "TRASLADO_CERTIFICADO" ? (
-          <div>
-            <label
-              htmlFor="promover-iglesia-origen"
-              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-            >
-              Iglesia de origen *
-            </label>
-            <input
-              id="promover-iglesia-origen"
-              type="text"
-              value={iglesiaOrigen}
-              onChange={(e) => setIglesiaOrigen(e.target.value)}
-              placeholder="Ej. Iglesia Bautista Central de Córdoba"
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
-            />
-            {errores["iglesiaOrigen"] ? (
-              <p className="mt-1 text-sm font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
-                {errores["iglesiaOrigen"]}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
+        {/* Iglesia de bautismo / origen (opcional) */}
+        <div>
+          <label
+            htmlFor="promover-iglesia-origen"
+            className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+          >
+            Iglesia donde fue bautizado / origen (opcional)
+          </label>
+          <input
+            id="promover-iglesia-origen"
+            type="text"
+            value={iglesiaOrigen}
+            onChange={(e) => setIglesiaOrigen(e.target.value)}
+            placeholder="Ej. Iglesia Bautista Central de Córdoba"
+            className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+          />
+          <p className="mt-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+            Podés obviarla por agilidad y agregarla más adelante desde la ficha.
+          </p>
+          {errores["iglesiaOrigen"] ? (
+            <p className="mt-1 text-sm font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
+              {errores["iglesiaOrigen"]}
+            </p>
+          ) : null}
+        </div>
 
         {/* Nota pastoral obligatoria (RN-04) */}
         <div>

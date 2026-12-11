@@ -146,3 +146,28 @@ export const ActualizarRolUsuarioSchema = z.object({
 export type ActualizarRolUsuarioDto = z.infer<
   typeof ActualizarRolUsuarioSchema
 >;
+
+export const NivelAccesoMinisterioSchema = z.enum(["GESTION", "SOLO_LECTURA"]);
+export type NivelAccesoMinisterioDto = z.infer<
+  typeof NivelAccesoMinisterioSchema
+>;
+
+export interface PermisoMinisterioUsuarioDto {
+  ministerioId: string;
+  ministerioNombre?: string;
+  nivelAcceso: NivelAccesoMinisterioDto;
+}
+
+export const ActualizarPermisosUsuarioSchema = z.object({
+  verTodosMinisterios: z.boolean().optional(),
+  permisosMinisterios: z.array(
+    z.object({
+      ministerioId: z.string().trim().min(1),
+      nivelAcceso: NivelAccesoMinisterioSchema
+    })
+  )
+});
+
+export type ActualizarPermisosUsuarioDto = z.infer<
+  typeof ActualizarPermisosUsuarioSchema
+>;

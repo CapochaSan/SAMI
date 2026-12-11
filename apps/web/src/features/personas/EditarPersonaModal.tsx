@@ -38,6 +38,15 @@ export function EditarPersonaModal({
   const [fechaNacimiento, setFechaNacimiento] = useState(
     isoAInputDate(persona.fechaNacimiento)
   );
+  const [fechaVisita, setFechaVisita] = useState(
+    isoAInputDate(persona.fechaVisita)
+  );
+  const [fechaBautismo, setFechaBautismo] = useState(
+    isoAInputDate(persona.fechaBautismo)
+  );
+  const [iglesiaOrigen, setIglesiaOrigen] = useState(
+    persona.iglesiaOrigen ?? ""
+  );
   const [sexo, setSexo] = useState<SexoDto | "">(persona.sexo ?? "");
   const [estadoCivil, setEstadoCivil] = useState<EstadoCivilDto | "">(
     persona.estadoCivil ?? ""
@@ -53,6 +62,9 @@ export function EditarPersonaModal({
       setTelefono(persona.telefono);
       setEmail(persona.email ?? "");
       setFechaNacimiento(isoAInputDate(persona.fechaNacimiento));
+      setFechaVisita(isoAInputDate(persona.fechaVisita));
+      setFechaBautismo(isoAInputDate(persona.fechaBautismo));
+      setIglesiaOrigen(persona.iglesiaOrigen ?? "");
       setSexo(persona.sexo ?? "");
       setEstadoCivil(persona.estadoCivil ?? "");
       setNota("");
@@ -72,6 +84,14 @@ export function EditarPersonaModal({
       fechaNacimiento: fechaNacimiento
         ? new Date(`${fechaNacimiento}T12:00:00.000Z`)
         : null,
+      fechaVisita: fechaVisita
+        ? new Date(`${fechaVisita}T12:00:00.000Z`)
+        : null,
+      fechaBautismo: fechaBautismo
+        ? new Date(`${fechaBautismo}T12:00:00.000Z`)
+        : null,
+      iglesiaOrigen:
+        iglesiaOrigen.trim().length > 0 ? iglesiaOrigen.trim() : null,
       sexo: sexo || null,
       estadoCivil: estadoCivil || null,
       nota: nota.trim().length > 0 ? nota.trim() : undefined
@@ -110,6 +130,7 @@ export function EditarPersonaModal({
       title="Editar datos personales"
       subtitle={`Actualizá la ficha de ${persona.nombreCompleto}. Los cambios quedan auditados (RN-04).`}
       onClose={onCerrar}
+      closeOnBackdropClick={false}
     >
       {error ? (
         <div
@@ -252,6 +273,82 @@ export function EditarPersonaModal({
               <option value="VIUDO">Viudo/a</option>
             </select>
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor="edit-fecha-visita"
+                className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Primera visita (opcional)
+              </label>
+              {fechaVisita ? (
+                <button
+                  type="button"
+                  onClick={() => setFechaVisita("")}
+                  className="text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                >
+                  Dejar vacía
+                </button>
+              ) : null}
+            </div>
+            <input
+              id="edit-fecha-visita"
+              type="date"
+              value={fechaVisita}
+              onChange={(e) => setFechaVisita(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+            />
+            <p className="mt-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+              Podés dejarla vacía para miembros antiguos sin fecha registrada.
+            </p>
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor="edit-fecha-bautismo"
+                className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Fecha de bautismo (opcional)
+              </label>
+              {fechaBautismo ? (
+                <button
+                  type="button"
+                  onClick={() => setFechaBautismo("")}
+                  className="text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                >
+                  Dejar vacía
+                </button>
+              ) : null}
+            </div>
+            <input
+              id="edit-fecha-bautismo"
+              type="date"
+              value={fechaBautismo}
+              onChange={(e) => setFechaBautismo(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="edit-iglesia-origen"
+            className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+          >
+            Iglesia de bautismo / origen (opcional)
+          </label>
+          <input
+            id="edit-iglesia-origen"
+            type="text"
+            value={iglesiaOrigen}
+            onChange={(e) => setIglesiaOrigen(e.target.value)}
+            placeholder="Ej. Iglesia Cristiana Evangélica Río de Vida"
+            className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+          />
         </div>
 
         <div>

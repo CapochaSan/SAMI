@@ -27,10 +27,13 @@ import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   FormatoReporteExportableDto,
+  MinisterioWebItemDto,
   ReportesCongregacionalesResponseDto,
+  RolSistema,
   TipoReporteExportableDto
 } from "../../shared/contracts";
 import { BentoCard } from "../../shared/ui/BentoCard";
+import { useAuth } from "../auth/AuthContext";
 
 // Paleta sobria SAAC derivada de #005A70 + neutros cálidos
 const COLORES_ETARIO = [
@@ -91,8 +94,14 @@ const BOTONES_EXPORTACION: BotonExportConfig[] = [
 ];
 
 export function ReportesView() {
+  const { usuario } = useAuth();
+  const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
   const [reporte, setReporte] =
     useState<ReportesCongregacionalesResponseDto | null>(null);
+  const [ministeriosDisponibles, setMinisteriosDisponibles] = useState<
+    MinisterioWebItemDto[]
+  >([]);
+  const [ministerioId, setMinisterioId] = useState("");
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,13 +115,18 @@ export function ReportesView() {
   const [errorExportacion, setErrorExportacion] = useState<string | null>(null);
 
   const cargarReportes = useCallback(
-    async (rango?: { desde?: string; hasta?: string }) => {
+    async (rango?: {
+      desde?: string;
+      hasta?: string;
+      ministerioId?: string;
+    }) => {
       setCargando(true);
       setError(null);
       try {
         const data = await samiWebApi.obtenerReportesResumen({
           desde: rango?.desde || undefined,
-          hasta: rango?.hasta || undefined
+          hasta: rango?.hasta || undefined,
+          ministerioId: rango?.ministerioId || undefined
         });
         setReporte(data);
       } catch (err) {
@@ -130,16 +144,26 @@ export function ReportesView() {
 
   useEffect(() => {
     void cargarReportes();
+    samiWebApi
+      .listarMinisterios()
+      .then((res) => setMinisteriosDisponibles(res.items))
+      .catch(() => setMinisteriosDisponibles([]));
   }, [cargarReportes]);
 
   function manejarAplicarPeriodo(e: FormEvent) {
     e.preventDefault();
-    void cargarReportes({ desde, hasta });
+    void cargarReportes({ desde, hasta, ministerioId });
+  }
+
+  function manejarCambioMinisterio(nuevoMinisterioId: string) {
+    setMinisterioId(nuevoMinisterioId);
+    void cargarReportes({ desde, hasta, ministerioId: nuevoMinisterioId });
   }
 
   function manejarLimpiarPeriodo() {
     setDesde("");
     setHasta("");
+    setMinisterioId("");
     void cargarReportes();
   }
 
@@ -236,6 +260,31 @@ export function ReportesView() {
           onSubmit={manejarAplicarPeriodo}
           className="flex flex-wrap items-end gap-2"
         >
+          {ministeriosDisponibles.length > 0 ? (
+            <div>
+              <label
+                htmlFor="rep-ministerio"
+                className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+              >
+                Ministerio
+              </label>
+              <select
+                id="rep-ministerio"
+                value={ministerioId}
+                onChange={(e) => manejarCambioMinisterio(e.target.value)}
+                className="h-10 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                <option value="">
+                  {esAdmin ? "Toda la congregación" : "Todos mis ministerios"}
+                </option>
+                {ministeriosDisponibles.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div>
             <label
               htmlFor="rep-desde"
@@ -272,7 +321,7 @@ export function ReportesView() {
           >
             Aplicar
           </button>
-          {desde || hasta ? (
+          {desde || hasta || ministerioId ? (
             <button
               type="button"
               onClick={manejarLimpiarPeriodo}
@@ -455,11 +504,11 @@ export function ReportesView() {
 
           {/* Grilla Bento 2x2 de Gráficos limpios estilo SAAC */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            {/* 1. Embudo Horizontal */}
+            {/* 1. Etapas de la Congregación */}
             <BentoCard
               className="sami-print-card lg:col-span-6"
-              title="Embudo Espiritual"
-              subtitle="Cantidad y proporción por etapa congregacional"
+              title="Etapas de la Congregación"
+              subtitle="Cantidad y proporción de personas por etapa espiritual"
             >
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">

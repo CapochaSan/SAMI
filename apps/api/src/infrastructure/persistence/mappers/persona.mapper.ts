@@ -49,7 +49,7 @@ export class PersonaMapper {
       apellido: persona.apellido,
       telefonoNormalizado: persona.telefono.valor,
       email: persona.eliminado ? null : (persona.email?.valor ?? null),
-      fechaVisita: persona.fechaVisita,
+      fechaVisita: persona.fechaVisita as unknown as Date,
       fechaNacimiento: persona.fechaNacimiento,
       sexo: (persona.sexo as SexoDb | null) ?? null,
       estadoCivil: (persona.estadoCivil as EstadoCivilDb | null) ?? null,

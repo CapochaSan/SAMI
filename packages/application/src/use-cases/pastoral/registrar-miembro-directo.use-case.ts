@@ -82,6 +82,7 @@ export class RegistrarMiembroDirectoUseCase
         apellido: entrada.apellido,
         telefono: telefonoVO,
         email: emailVO,
+        fechaVisita: entrada.fechaVisita ?? null,
         fechaNacimiento: entrada.fechaNacimiento ?? null,
         sexo: (entrada.sexo as Sexo | null) ?? null,
         estadoCivil: (entrada.estadoCivil as EstadoCivil | null) ?? null,

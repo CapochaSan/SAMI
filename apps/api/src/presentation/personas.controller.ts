@@ -81,7 +81,7 @@ function serializarPersona(persona: Persona) {
     nombreCompleto: persona.nombreCompleto,
     telefono: persona.telefono.valor,
     email: persona.email?.valor ?? null,
-    fechaVisita: persona.fechaVisita.toISOString(),
+    fechaVisita: persona.fechaVisita?.toISOString() ?? null,
     fechaNacimiento: persona.fechaNacimiento?.toISOString() ?? null,
     sexo: persona.sexo,
     estadoCivil: persona.estadoCivil,
@@ -246,9 +246,35 @@ export class PersonasController {
       });
     }
 
+    const ministeriosActivos = await this.ministerioRepository.listarActivos();
+    const mapaMinisteriosPorPersona = new Map<
+      string,
+      Array<{
+        ministerioId: string;
+        ministerioNombre: string;
+        rolEnMinisterio: string;
+      }>
+    >();
+
+    for (const min of ministeriosActivos) {
+      for (const asig of min.integrantes) {
+        if (!asig.activa) continue;
+        const lista = mapaMinisteriosPorPersona.get(asig.personaId) ?? [];
+        lista.push({
+          ministerioId: min.id,
+          ministerioNombre: min.nombre,
+          rolEnMinisterio: asig.rolEnMinisterio
+        });
+        mapaMinisteriosPorPersona.set(asig.personaId, lista);
+      }
+    }
+
     return {
       total: personas.length,
-      items: personas.map(serializarPersona)
+      items: personas.map((p) => ({
+        ...serializarPersona(p),
+        ministerios: mapaMinisteriosPorPersona.get(p.id) ?? []
+      }))
     };
   }
 

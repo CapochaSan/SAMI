@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -45,6 +46,7 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
@@ -54,13 +56,22 @@ import {
   CrearMinisterioSwaggerDto
 } from "./swagger.dtos";
 
-function serializarMinisterio(ministerio: Ministerio) {
+function serializarMinisterio(
+  ministerio: Ministerio,
+  extras?: {
+    requiereSeguimiento?: boolean;
+    nivelAccesoUsuario?: "GESTION" | "SOLO_LECTURA";
+  }
+) {
   return {
     id: ministerio.id,
     nombre: ministerio.nombre,
     descripcion: ministerio.descripcion,
     activo: ministerio.activo,
     esSensible: ministerio.esSensible,
+    requiereSeguimiento:
+      extras?.requiereSeguimiento ?? ministerio.requiereSeguimiento,
+    nivelAccesoUsuario: extras?.nivelAccesoUsuario ?? "GESTION",
     colorAcento: ministerio.colorAcento,
     logoUrl: ministerio.logoUrl,
     titularId: ministerio.titularId,
@@ -91,7 +102,9 @@ export class MinisteriosController {
     @Inject(ObtenerDetalleMinisterioUseCase)
     private readonly obtenerDetalleMinisterioUseCase: ObtenerDetalleMinisterioUseCase,
     @Inject(MINISTERIO_REPOSITORY)
-    private readonly ministerioRepository: IMinisterioRepository
+    private readonly ministerioRepository: IMinisterioRepository,
+    @Inject(PermisosMinisterioService)
+    private readonly permisosMinisterioService: PermisosMinisterioService
   ) {}
 
   @Get()
@@ -101,15 +114,28 @@ export class MinisteriosController {
     RolSistema.SERVIDOR
   )
   @ApiOperation({
-    summary: "Listar ministerios activos",
+    summary: "Listar ministerios activos autorizados para el usuario actual",
     description:
-      "Devuelve los ministerios activos con su indicador de sensibilidad y sus integrantes actuales en 3 niveles."
+      "ADMIN_PASTOR y usuarios con verTodosMinisterios ven todos los ministerios; los demás ven únicamente los ministerios asociados a su perfil."
   })
-  public async listar() {
-    const ministerios = await this.ministerioRepository.listarActivos();
+  public async listar(@CurrentUser() usuario: AuthenticatedUser) {
+    const [todos, alcance, mapaSeg] = await Promise.all([
+      this.ministerioRepository.listarActivos(),
+      this.permisosMinisterioService.resolverAlcanceUsuario(usuario),
+      this.permisosMinisterioService.obtenerMapaRequiereSeguimiento()
+    ]);
+
+    const filtrados = todos.filter((m) => alcance.puedeVer(m.id));
     return {
-      total: ministerios.length,
-      items: ministerios.map(serializarMinisterio)
+      total: filtrados.length,
+      items: filtrados.map((m) =>
+        serializarMinisterio(m, {
+          requiereSeguimiento: mapaSeg.get(m.id) ?? true,
+          nivelAccesoUsuario: alcance.puedeGestionar(m.id)
+            ? "GESTION"
+            : "SOLO_LECTURA"
+        })
+      )
     };
   }
 
@@ -125,9 +151,34 @@ export class MinisteriosController {
       "Devuelve KPIs, listado separado en Titulares/Líderes, Servidores/Colaboradores y Asistentes, y cumpleaños del mes."
   })
   public async obtenerDetalle(
-    @Param("id") ministerioId: string
-  ): Promise<DetalleMinisterioOutput> {
-    return this.obtenerDetalleMinisterioUseCase.ejecutar({ ministerioId });
+    @Param("id") ministerioId: string,
+    @CurrentUser() usuario: AuthenticatedUser
+  ): Promise<
+    DetalleMinisterioOutput & {
+      nivelAccesoUsuario: "GESTION" | "SOLO_LECTURA";
+    }
+  > {
+    const [alcance, mapaSeg] = await Promise.all([
+      this.permisosMinisterioService.resolverAlcanceUsuario(usuario),
+      this.permisosMinisterioService.obtenerMapaRequiereSeguimiento()
+    ]);
+    if (!alcance.puedeVer(ministerioId)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          "Tu usuario no tiene acceso al portal de este ministerio. Si necesitás permiso de vista o gestión, solicitáselo a un Pastor o Administrador."
+      });
+    }
+    const detalle = await this.obtenerDetalleMinisterioUseCase.ejecutar({
+      ministerioId
+    });
+    return {
+      ...detalle,
+      requiereSeguimiento: mapaSeg.get(ministerioId) ?? true,
+      nivelAccesoUsuario: alcance.puedeGestionar(ministerioId)
+        ? "GESTION"
+        : "SOLO_LECTURA"
+    };
   }
 
   @Post()
@@ -163,11 +214,21 @@ export class MinisteriosController {
     });
     ministerio.actualizarInformacion({
       colorAcento: datos.colorAcento,
-      logoUrl: datos.logoUrl
+      logoUrl: datos.logoUrl,
+      requiereSeguimiento: datos.requiereSeguimiento
     });
 
     await this.ministerioRepository.guardar(ministerio);
-    return serializarMinisterio(ministerio);
+    if (datos.requiereSeguimiento !== undefined) {
+      await this.permisosMinisterioService.actualizarRequiereSeguimiento(
+        ministerio.id,
+        datos.requiereSeguimiento
+      );
+    }
+    return serializarMinisterio(ministerio, {
+      requiereSeguimiento: datos.requiereSeguimiento ?? true,
+      nivelAccesoUsuario: "GESTION"
+    });
   }
 
   @Patch(":id")
@@ -208,7 +269,17 @@ export class MinisteriosController {
 
     ministerio.actualizarInformacion(datos);
     await this.ministerioRepository.guardar(ministerio);
-    return serializarMinisterio(ministerio);
+    if (datos.requiereSeguimiento !== undefined) {
+      await this.permisosMinisterioService.actualizarRequiereSeguimiento(
+        ministerio.id,
+        datos.requiereSeguimiento
+      );
+    }
+    return serializarMinisterio(ministerio, {
+      requiereSeguimiento:
+        datos.requiereSeguimiento ?? ministerio.requiereSeguimiento,
+      nivelAccesoUsuario: "GESTION"
+    });
   }
 
   @Post(":id/asignaciones")
@@ -225,6 +296,15 @@ export class MinisteriosController {
     @CurrentUser() usuario: AuthenticatedUser,
     @Body() body: Record<string, unknown>
   ): Promise<AsignarAMinisterioOutput> {
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    if (!alcance.puedeGestionar(ministerioId)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          "Solo tenés permiso de lectura sobre este ministerio y no podés modificar sus integrantes."
+      });
+    }
     const datos = validarConZod(AsignarAMinisterioSchema, {
       ...body,
       ministerioId,
@@ -246,6 +326,15 @@ export class MinisteriosController {
     @CurrentUser() usuario: AuthenticatedUser,
     @Body() body: Record<string, unknown>
   ): Promise<AsignacionMasivaMinisterioOutput> {
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    if (!alcance.puedeGestionar(ministerioId)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          "Solo tenés permiso de lectura sobre este ministerio y no podés modificar sus integrantes."
+      });
+    }
     const datos = validarConZod(AsignacionMasivaMinisterioSchema, {
       ...body,
       ministerioId,
@@ -267,6 +356,15 @@ export class MinisteriosController {
     @Param("personaId") personaId: string,
     @CurrentUser() usuario: AuthenticatedUser
   ): Promise<DesasignarDeMinisterioOutput> {
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    if (!alcance.puedeGestionar(ministerioId)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          "Solo tenés permiso de lectura sobre este ministerio y no podés retirar integrantes."
+      });
+    }
     return this.desasignarDeMinisterioUseCase.ejecutar({
       ministerioId,
       personaId,

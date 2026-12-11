@@ -52,6 +52,8 @@ import {
   TOKEN_SERVICE,
   USUARIO_REPOSITORY
 } from "../infrastructure/auth/auth.tokens";
+import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
+import { SuscripcionesSeguimientoService } from "../infrastructure/auth/suscripciones-seguimiento.service";
 import { AgendaService } from "../infrastructure/agenda/agenda.service";
 import { CumpleanosDailyCron } from "../infrastructure/notifications/cumpleanos-daily.cron";
 import { SmtpEmailNotificationStrategy } from "../infrastructure/notifications/smtp-email-notification.strategy";
@@ -75,6 +77,7 @@ import { Aes256GcmCipherService } from "../infrastructure/security/aes-256-gcm-c
 import { AgendaController } from "./agenda.controller";
 import { BusquedaController } from "./busqueda.controller";
 import { DashboardController } from "./dashboard.controller";
+import { FamiliasController } from "./familias.controller";
 import { IglesiasController } from "./iglesias.controller";
 import { MinisteriosController } from "./ministerios.controller";
 import { NotasConfidencialesController } from "./notas-confidenciales.controller";
@@ -88,6 +91,7 @@ import { SeguimientosController } from "./seguimientos.controller";
     AgendaController,
     BusquedaController,
     DashboardController,
+    FamiliasController,
     IglesiasController,
     PersonasController,
     ReportesController,
@@ -114,6 +118,8 @@ import { SeguimientosController } from "./seguimientos.controller";
     },
     CumpleanosDailyCron,
     AgendaService,
+    PermisosMinisterioService,
+    SuscripcionesSeguimientoService,
     {
       provide: MINISTERIO_REPOSITORY,
       useClass: PrismaMinisterioRepository

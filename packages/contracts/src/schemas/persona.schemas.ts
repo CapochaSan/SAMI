@@ -61,10 +61,11 @@ export const EstadoCivilSchema = z.enum(
 export type EstadoCivilDto = z.infer<typeof EstadoCivilSchema>;
 
 export const RolFamiliarSchema = z.enum(
-  ["PADRE", "MADRE", "HIJO", "INTEGRANTE"],
+  ["PADRE", "MADRE", "ESPOSO", "ESPOSA", "HIJO", "INTEGRANTE"],
   {
     errorMap: () => ({
-      message: "El rol familiar debe ser Padre, Madre, Hijo/a o Integrante."
+      message:
+        "El rol familiar debe ser Padre, Madre, Esposo, Esposa, Hijo/a o Integrante."
     })
   }
 );
@@ -232,22 +233,57 @@ export const ActualizarPersonaSchema = z.object({
   email: EmailOpcionalInputSchema,
   fechaNacimiento: z
     .union([
+      z.null(),
+      z.literal(""),
       z.coerce.date({
         errorMap: () => ({
           message: "La fecha de nacimiento ingresada no es válida."
         })
-      }),
-      z.literal(""),
-      z.null()
+      })
     ])
     .optional()
     .transform((v) => (v === "" ? null : v)),
   sexo: z
-    .union([SexoSchema, z.literal(""), z.null()])
+    .union([z.null(), z.literal(""), SexoSchema])
     .optional()
     .transform((v) => (v === "" ? null : v)),
   estadoCivil: z
-    .union([EstadoCivilSchema, z.literal(""), z.null()])
+    .union([z.null(), z.literal(""), EstadoCivilSchema])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  fechaVisita: z
+    .union([
+      z.null(),
+      z.literal(""),
+      z.coerce.date({
+        errorMap: () => ({
+          message: "La fecha de primera visita ingresada no es válida."
+        })
+      })
+    ])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  fechaBautismo: z
+    .union([
+      z.null(),
+      z.literal(""),
+      z.coerce.date({
+        errorMap: () => ({
+          message: "La fecha de bautismo ingresada no es válida."
+        })
+      })
+    ])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  iglesiaOrigen: z
+    .union([
+      z
+        .string()
+        .trim()
+        .max(150, "El nombre de la iglesia no puede superar los 150 caracteres."),
+      z.literal(""),
+      z.null()
+    ])
     .optional()
     .transform((v) => (v === "" ? null : v)),
   nota: z

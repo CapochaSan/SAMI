@@ -49,6 +49,7 @@ export function QuickActionsSheet({
   const [mostrarOpcional, setMostrarOpcional] = useState(false);
 
   // Campos extra para alta directa de Miembro Bautizado
+  const [fechaVisitaMiembro, setFechaVisitaMiembro] = useState("");
   const [fechaNacimiento, setFechaNacimiento] = useState("");
   const [sexo, setSexo] = useState<SexoDto | "">("");
   const [estadoCivil, setEstadoCivil] = useState<EstadoCivilDto | "">("");
@@ -79,6 +80,7 @@ export function QuickActionsSheet({
     setTelefono("");
     setEmail("");
     setMostrarOpcional(false);
+    setFechaVisitaMiembro("");
     setFechaNacimiento("");
     setSexo("");
     setEstadoCivil("");
@@ -156,6 +158,9 @@ export function QuickActionsSheet({
       apellido: apellido.trim(),
       telefono: telefono.trim(),
       email: email.trim().length > 0 ? email.trim() : null,
+      fechaVisita: fechaVisitaMiembro
+        ? new Date(`${fechaVisitaMiembro}T12:00:00.000Z`)
+        : null,
       fechaNacimiento: fechaNacimiento
         ? new Date(`${fechaNacimiento}T12:00:00.000Z`)
         : null,
@@ -166,9 +171,7 @@ export function QuickActionsSheet({
         ? new Date(`${fechaBautismo}T12:00:00.000Z`)
         : null,
       iglesiaOrigen:
-        tipoIncorporacion === "TRASLADO_CERTIFICADO"
-          ? iglesiaOrigen.trim()
-          : null,
+        iglesiaOrigen.trim().length > 0 ? iglesiaOrigen.trim() : null,
       notaPastoral:
         notaPastoral.trim() ||
         "Miembro bautizado cargado directamente en el sistema.",
@@ -191,6 +194,9 @@ export function QuickActionsSheet({
         apellido: validacion.data.apellido,
         telefono: validacion.data.telefono,
         email: validacion.data.email ?? null,
+        fechaVisita: validacion.data.fechaVisita
+          ? validacion.data.fechaVisita.toISOString()
+          : null,
         fechaNacimiento: validacion.data.fechaNacimiento
           ? validacion.data.fechaNacimiento.toISOString()
           : null,
@@ -247,6 +253,7 @@ export function QuickActionsSheet({
         title={tituloSheet}
         subtitle={subtituloSheet}
         onClose={cerrarYResetear}
+        closeOnBackdropClick={modo === "menu"}
       >
         {modo === "menu" ? (
           <div className="space-y-2.5">
@@ -719,25 +726,46 @@ export function QuickActionsSheet({
               </div>
             </div>
 
-            {tipoIncorporacion === "TRASLADO_CERTIFICADO" ? (
-              <div>
+            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+              <div className="flex flex-col">
+                <label
+                  htmlFor="miembro-primera-visita"
+                  className="mb-1 block truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Primera visita (opcional)
+                </label>
+                <input
+                  id="miembro-primera-visita"
+                  type="date"
+                  value={fechaVisitaMiembro}
+                  onChange={(e) => setFechaVisitaMiembro(e.target.value)}
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+                <p className="mt-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                  Dejalo vacío si es miembro antiguo y no se conoce la fecha.
+                </p>
+              </div>
+
+              <div className="flex flex-col">
                 <label
                   htmlFor="miembro-iglesia-origen"
-                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                  className="mb-1 block truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
                 >
-                  Iglesia de origen *
+                  Iglesia de bautismo (opcional)
                 </label>
                 <input
                   id="miembro-iglesia-origen"
                   type="text"
-                  required
                   value={iglesiaOrigen}
                   onChange={(e) => setIglesiaOrigen(e.target.value)}
                   placeholder="Ej. Iglesia Evangélica Central"
                   className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
                 />
+                <p className="mt-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                  Podés agregarla después desde la ficha.
+                </p>
               </div>
-            ) : null}
+            </div>
 
             <div>
               <label

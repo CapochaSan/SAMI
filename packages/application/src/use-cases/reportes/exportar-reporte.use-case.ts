@@ -103,8 +103,8 @@ export class ExportarReporteUseCase
 
         if (tipo === "directorio") {
           const filtradas = personas.filter((p) => {
-            if (desde && p.fechaVisita < desde) return false;
-            if (hasta && p.fechaVisita > hasta) return false;
+            if (desde && (!p.fechaVisita || p.fechaVisita < desde)) return false;
+            if (hasta && (!p.fechaVisita || p.fechaVisita > hasta)) return false;
             return true;
           });
 

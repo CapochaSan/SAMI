@@ -122,6 +122,7 @@ export class ActualizarDatosPersonaUseCase
         apellido: entrada.datos.apellido,
         telefono: telefonoVO,
         email: emailVO,
+        fechaVisita: entrada.datos.fechaVisita,
         fechaNacimiento: entrada.datos.fechaNacimiento,
         sexo:
           entrada.datos.sexo !== undefined
@@ -131,6 +132,8 @@ export class ActualizarDatosPersonaUseCase
           entrada.datos.estadoCivil !== undefined
             ? (entrada.datos.estadoCivil as EstadoCivil | null)
             : undefined,
+        fechaBautismo: entrada.datos.fechaBautismo,
+        iglesiaOrigen: entrada.datos.iglesiaOrigen,
         autorId: actor.id,
         nota: entrada.datos.nota
       });

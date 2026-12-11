@@ -47,8 +47,15 @@ enum EstadoCivilDb {
 enum RolFamiliarDb {
   PADRE
   MADRE
+  ESPOSO
+  ESPOSA
   HIJO
   INTEGRANTE
+}
+
+enum NivelAccesoMinisterioDb {
+  GESTION
+  SOLO_LECTURA
 }
 
 enum TipoSeguimientoDb {
@@ -149,7 +156,7 @@ model PersonaRecord {
   apellido              String               @db.VarChar(100)
   telefonoNormalizado   String               @map("telefono_normalizado") @db.VarChar(20)
   email                 String?              @unique @db.VarChar(254)
-  fechaVisita           DateTime             @map("fecha_visita")
+  fechaVisita           DateTime?            @map("fecha_visita")
   fechaNacimiento       DateTime?            @map("fecha_nacimiento") @db.Date
   sexo                  SexoDb?
   estadoCivil           EstadoCivilDb?       @map("estado_civil")
@@ -214,8 +221,9 @@ model UsuarioRecord {
   passwordHash      String              @map("password_hash") @db.VarChar(255)
   rol               RolSistemaDb
   activo            Boolean             @default(true)
-  esAncianoOPastor  Boolean             @default(false) @map("es_anciano_o_pastor")
-  personaId         String?             @unique @map("persona_id")
+  esAncianoOPastor    Boolean             @default(false) @map("es_anciano_o_pastor")
+  verTodosMinisterios Boolean             @default(false) @map("ver_todos_ministerios")
+  personaId           String?             @unique @map("persona_id")
   iglesiaId         String?             @map("iglesia_id")
   proveedorAuth     ProveedorAuthDb     @default(LOCAL) @map("proveedor_auth")
   googleSub         String?             @unique @map("google_sub") @db.VarChar(255)
@@ -280,6 +288,7 @@ model MinisterioRecord {
   descripcion                 String                       @default("") @db.Text
   activo                      Boolean                      @default(true)
   esSensible                  Boolean                      @default(false) @map("es_sensible")
+  requiereSeguimiento         Boolean                      @default(true) @map("requiere_seguimiento")
   colorAcento                 String                       @default("#005A70") @map("color_acento") @db.VarChar(16)
   logoUrl                     String?                      @map("logo_url") @db.Text
   titularId                   String?                      @map("titular_id")
@@ -493,4 +502,19 @@ model NotaReunionRecord {
 
   @@index([reunionId])
   @@map("notas_reunion")
+}
+
+/// Suscripción voluntaria de un usuario/líder para acompañar el seguimiento operativo de una persona específica.
+model SuscripcionSeguimientoRecord {
+  id        String   @id @default(uuid())
+  iglesiaId String   @map("iglesia_id")
+  usuarioId String   @map("usuario_id")
+  personaId String   @map("persona_id")
+  creadoEn  DateTime @default(now()) @map("creado_en")
+
+  @@unique([usuarioId, personaId])
+  @@index([usuarioId])
+  @@index([personaId])
+  @@index([iglesiaId])
+  @@map("suscripciones_seguimiento")
 }

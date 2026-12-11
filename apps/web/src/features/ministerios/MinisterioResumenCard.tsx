@@ -48,6 +48,7 @@ export function MinisterioResumenCard({
   const nombresTitulares = titulares
     .map((t) => mapaPersonas.get(t.personaId)?.nombreCompleto ?? "Titular")
     .slice(0, 2);
+  const esSoloLectura = ministerio.nivelAccesoUsuario === "SOLO_LECTURA";
   const equipoServidor = titulares.length + servidores.length;
   const ratio =
     equipoServidor > 0 && asistentes.length > 0
@@ -90,7 +91,7 @@ export function MinisterioResumenCard({
                     aria-hidden="true"
                   />
                 </Link>
-                <div className="mt-0.5">
+                <div className="mt-0.5 flex flex-wrap items-center gap-1">
                   {ministerio.esSensible ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#FDECEC] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C] dark:bg-red-950/60 dark:text-red-300">
                       <ShieldAlert className="h-3 w-3" aria-hidden="true" />
@@ -101,6 +102,11 @@ export function MinisterioResumenCard({
                       Área de Apoyo
                     </span>
                   )}
+                  {esSoloLectura ? (
+                    <span className="inline-block rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309] dark:bg-amber-950/50 dark:text-amber-200">
+                      Solo vista
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -183,28 +189,32 @@ export function MinisterioResumenCard({
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
 
-          <button
-            type="button"
-            onClick={() => onSumarClick(ministerio.id)}
-            title="Sumar varios integrantes filtrando por edad o sexo"
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3 text-[13px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E312F]"
-          >
-            <UserPlus
-              className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]"
-              aria-hidden="true"
-            />
-            <span>Sumar</span>
-          </button>
+          {!esSoloLectura ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onSumarClick(ministerio.id)}
+                title="Sumar varios integrantes filtrando por edad o sexo"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3 text-[13px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E312F]"
+              >
+                <UserPlus
+                  className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]"
+                  aria-hidden="true"
+                />
+                <span>Sumar</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => onOrganizarClick(ministerio.id)}
-            title="Abrir en el organizador Drag & Drop"
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-[13px] font-semibold text-[#57534E] transition hover:bg-[#F7F5F0] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
-          >
-            <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Organizar</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => onOrganizarClick(ministerio.id)}
+                title="Abrir en el organizador Drag & Drop"
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-[13px] font-semibold text-[#57534E] transition hover:bg-[#F7F5F0] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
+              >
+                <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Organizar</span>
+              </button>
+            </>
+          ) : null}
         </div>
       </div>
     </article>

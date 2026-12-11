@@ -9,6 +9,7 @@ import {
   useMemo,
   useState
 } from "react";
+import { useAuth } from "../../features/auth/AuthContext";
 
 export type AppTheme =
   | "clasico"
@@ -284,7 +285,15 @@ export const SAMI_THEMES: ThemeMeta[] = [
 const THEME_STORAGE_KEY = "sami_theme_v1";
 const LAST_LIGHT_THEME_KEY = "sami_last_light_theme_v1";
 const CUSTOM_THEME_KEY = "sami_custom_theme_v1";
-const LOGOS_STORAGE_KEY = "sami_brand_logos_v1";
+const LOGIN_LOGO_STORAGE_KEY = "sami_login_logo_v1";
+const USER_PREFS_PREFIX = "sami_user_prefs_v1:";
+
+interface StoredUserVisualPrefs {
+  theme?: AppTheme;
+  lastLightTheme?: AppTheme;
+  customTheme?: CustomThemeConfig;
+  sidebarLogoId?: BrandLogoOptionId;
+}
 
 const DEFAULT_CUSTOM_THEME: CustomThemeConfig = {
   accent: "#6D28D9",
@@ -402,6 +411,9 @@ export interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const { usuario } = useAuth();
+  const userId = usuario?.id ?? null;
+
   const [theme, setThemeState] = useState<AppTheme>("clasico");
   const [customTheme, setCustomThemeState] =
     useState<CustomThemeConfig>(DEFAULT_CUSTOM_THEME);
@@ -410,119 +422,156 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [sidebarLogoId, setSidebarLogoIdState] =
     useState<BrandLogoOptionId>("blanco_isotipo");
 
+  // Cargar logo de login (a nivel aplicación/dispositivo)
   useEffect(() => {
     if (typeof window === "undefined") return;
-    let customCargado = DEFAULT_CUSTOM_THEME;
-    try {
-      const rawCustom = window.localStorage.getItem(CUSTOM_THEME_KEY);
-      if (rawCustom) {
-        const parsed = JSON.parse(rawCustom) as Partial<CustomThemeConfig>;
-        customCargado = {
-          accent:
-            typeof parsed.accent === "string" &&
-            /^#[0-9A-Fa-f]{6}$/.test(parsed.accent)
-              ? parsed.accent
-              : DEFAULT_CUSTOM_THEME.accent,
-          basePreset:
-            parsed.basePreset &&
-            CUSTOM_BASE_PRESETS.some((p) => p.id === parsed.basePreset)
-              ? parsed.basePreset
-              : DEFAULT_CUSTOM_THEME.basePreset
-        };
-      }
-    } catch {
-      customCargado = DEFAULT_CUSTOM_THEME;
+    const savedLoginLogo = window.localStorage.getItem(LOGIN_LOGO_STORAGE_KEY);
+    if (savedLoginLogo) {
+      setLoginLogoIdState(normalizarLogoId(savedLoginLogo));
+    }
+  }, []);
+
+  // Cargar preferencias visuales EXCLUSIVAS del usuario activo (sin contaminar otros perfiles)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    if (!userId) {
+      // Sin sesión iniciada (pantalla Login): usar tema clásico limpio por defecto
+      setThemeState("clasico");
+      setCustomThemeState(DEFAULT_CUSTOM_THEME);
+      setSidebarLogoIdState("blanco_isotipo");
+      aplicarTemaEnDom("clasico", DEFAULT_CUSTOM_THEME);
+      return;
     }
 
+    let prefs: StoredUserVisualPrefs = {};
     try {
-      const rawLogos = window.localStorage.getItem(LOGOS_STORAGE_KEY);
-      if (rawLogos) {
-        const parsed = JSON.parse(rawLogos) as {
-          loginLogoId?: string;
-          sidebarLogoId?: string;
-        };
-        setLoginLogoIdState(normalizarLogoId(parsed.loginLogoId));
-        setSidebarLogoIdState(normalizarLogoId(parsed.sidebarLogoId));
+      const raw = window.localStorage.getItem(`${USER_PREFS_PREFIX}${userId}`);
+      if (raw) {
+        prefs = JSON.parse(raw) as StoredUserVisualPrefs;
       }
     } catch {
-      // mantener por defecto
+      prefs = {};
     }
 
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    const inicial = normalizarTema(saved);
+    const customCargado: CustomThemeConfig = {
+      accent:
+        typeof prefs.customTheme?.accent === "string" &&
+        /^#[0-9A-Fa-f]{6}$/.test(prefs.customTheme.accent)
+          ? prefs.customTheme.accent
+          : DEFAULT_CUSTOM_THEME.accent,
+      basePreset:
+        prefs.customTheme?.basePreset &&
+        CUSTOM_BASE_PRESETS.some((p) => p.id === prefs.customTheme?.basePreset)
+          ? prefs.customTheme.basePreset
+          : DEFAULT_CUSTOM_THEME.basePreset
+    };
+
+    const inicial = normalizarTema(prefs.theme ?? null);
+    const sbLogo = normalizarLogoId(prefs.sidebarLogoId);
+
     setCustomThemeState(customCargado);
     setThemeState(inicial);
+    setSidebarLogoIdState(sbLogo);
     aplicarTemaEnDom(inicial, customCargado);
-  }, []);
+
+    // Sincronizar claves anti-FOUC solo para el usuario actual en recargas
+    window.localStorage.setItem(THEME_STORAGE_KEY, inicial);
+    window.localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(customCargado));
+  }, [userId]);
+
+  const persistirPrefsUsuario = useCallback(
+    (patch: StoredUserVisualPrefs) => {
+      if (typeof window === "undefined" || !userId) return;
+      const key = `${USER_PREFS_PREFIX}${userId}`;
+      let actual: StoredUserVisualPrefs = {};
+      try {
+        const raw = window.localStorage.getItem(key);
+        if (raw) actual = JSON.parse(raw) as StoredUserVisualPrefs;
+      } catch {
+        actual = {};
+      }
+      const next: StoredUserVisualPrefs = { ...actual, ...patch };
+      window.localStorage.setItem(key, JSON.stringify(next));
+      if (next.theme) {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next.theme);
+      }
+      if (next.customTheme) {
+        window.localStorage.setItem(
+          CUSTOM_THEME_KEY,
+          JSON.stringify(next.customTheme)
+        );
+      }
+    },
+    [userId]
+  );
 
   const setTheme = useCallback(
     (next: AppTheme) => {
       setThemeState(next);
       aplicarTemaEnDom(next, customTheme);
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
-        if (!esTemaOscuro(next, customTheme)) {
-          window.localStorage.setItem(LAST_LIGHT_THEME_KEY, next);
-        }
+      persistirPrefsUsuario({
+        theme: next,
+        ...(!esTemaOscuro(next, customTheme) ? { lastLightTheme: next } : {})
+      });
+      if (typeof window !== "undefined" && !esTemaOscuro(next, customTheme)) {
+        window.localStorage.setItem(LAST_LIGHT_THEME_KEY, next);
       }
     },
-    [customTheme]
+    [customTheme, persistirPrefsUsuario]
   );
 
-  const setCustomTheme = useCallback((next: CustomThemeConfig) => {
-    setCustomThemeState(next);
-    setThemeState("personalizado");
-    aplicarTemaEnDom("personalizado", next);
+  const setCustomTheme = useCallback(
+    (next: CustomThemeConfig) => {
+      setCustomThemeState(next);
+      setThemeState("personalizado");
+      aplicarTemaEnDom("personalizado", next);
+      persistirPrefsUsuario({
+        theme: "personalizado",
+        customTheme: next
+      });
+    },
+    [persistirPrefsUsuario]
+  );
+
+  const setLoginLogoId = useCallback((next: BrandLogoOptionId) => {
+    setLoginLogoIdState(next);
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(next));
-      window.localStorage.setItem(THEME_STORAGE_KEY, "personalizado");
+      window.localStorage.setItem(LOGIN_LOGO_STORAGE_KEY, next);
     }
   }, []);
-
-  const guardarLogos = useCallback(
-    (nextLogin: BrandLogoOptionId, nextSidebar: BrandLogoOptionId) => {
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(
-          LOGOS_STORAGE_KEY,
-          JSON.stringify({
-            loginLogoId: nextLogin,
-            sidebarLogoId: nextSidebar
-          })
-        );
-      }
-    },
-    []
-  );
-
-  const setLoginLogoId = useCallback(
-    (next: BrandLogoOptionId) => {
-      setLoginLogoIdState(next);
-      guardarLogos(next, sidebarLogoId);
-    },
-    [guardarLogos, sidebarLogoId]
-  );
 
   const setSidebarLogoId = useCallback(
     (next: BrandLogoOptionId) => {
       setSidebarLogoIdState(next);
-      guardarLogos(loginLogoId, next);
+      persistirPrefsUsuario({ sidebarLogoId: next });
     },
-    [guardarLogos, loginLogoId]
+    [persistirPrefsUsuario]
   );
 
   const toggleTheme = useCallback(() => {
     if (esTemaOscuro(theme, customTheme)) {
-      const ultimoClaro =
-        typeof window !== "undefined"
-          ? normalizarTema(window.localStorage.getItem(LAST_LIGHT_THEME_KEY))
-          : "clasico";
-      setTheme(
-        esTemaOscuro(ultimoClaro, customTheme) ? "clasico" : ultimoClaro
-      );
+      let ultimoClaro: AppTheme = "clasico";
+      if (typeof window !== "undefined" && userId) {
+        try {
+          const raw = window.localStorage.getItem(
+            `${USER_PREFS_PREFIX}${userId}`
+          );
+          if (raw) {
+            const p = JSON.parse(raw) as StoredUserVisualPrefs;
+            if (p.lastLightTheme && !esTemaOscuro(p.lastLightTheme, customTheme)) {
+              ultimoClaro = p.lastLightTheme;
+            }
+          }
+        } catch {
+          ultimoClaro = "clasico";
+        }
+      }
+      setTheme(ultimoClaro);
     } else {
       setTheme("oscuro");
     }
-  }, [theme, customTheme, setTheme]);
+  }, [theme, customTheme, userId, setTheme]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({

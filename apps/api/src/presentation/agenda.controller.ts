@@ -6,6 +6,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   Patch,
   Post,
@@ -44,7 +45,9 @@ import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
 @Controller("agenda")
 @UseGuards(JwtAuthGuard, RolesGuard, IglesiaActivaGuard)
 export class AgendaController {
-  constructor(private readonly agendaService: AgendaService) {}
+  constructor(
+    @Inject(AgendaService) private readonly agendaService: AgendaService
+  ) {}
 
   private asegurarIglesia(user: AuthenticatedUser): string {
     if (!user.iglesiaId) {

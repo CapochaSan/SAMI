@@ -1,13 +1,14 @@
 "use client";
 
 import { X } from "lucide-react";
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 
 export interface BottomSheetProps {
   open: boolean;
   title: string;
   subtitle?: string;
   onClose: () => void;
+  closeOnBackdropClick?: boolean;
   children: ReactNode;
 }
 
@@ -16,8 +17,11 @@ export function BottomSheet({
   title,
   subtitle,
   onClose,
+  closeOnBackdropClick = true,
   children
 }: BottomSheetProps) {
+  const mouseDownEnBackdropRef = useRef(false);
+
   useEffect(() => {
     if (!open) return;
 
@@ -41,10 +45,18 @@ export function BottomSheet({
       aria-modal="true"
       aria-labelledby="bottom-sheet-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-[#1C1B18]/40 backdrop-blur-md lg:items-center lg:p-6"
+      onMouseDown={(e) => {
+        mouseDownEnBackdropRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (
+          closeOnBackdropClick &&
+          e.target === e.currentTarget &&
+          mouseDownEnBackdropRef.current
+        ) {
           onClose();
         }
+        mouseDownEnBackdropRef.current = false;
       }}
     >
       <div className="sami-animate-sheet max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-[#E6E3DC] bg-white p-6 shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D] lg:max-w-xl lg:rounded-2xl lg:p-7">

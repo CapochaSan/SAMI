@@ -101,7 +101,7 @@ export class BuscarGlobalUseCase
       telefono: persona.telefono.valor,
       email: esServidor ? null : (persona.email?.valor ?? null),
       estado: persona.estado as EstadoPersonaDto,
-      fechaVisita: persona.fechaVisita.toISOString(),
+      fechaVisita: persona.fechaVisita?.toISOString() ?? "",
       relevancia: acotarRelevancia(relevancia)
     }));
 
