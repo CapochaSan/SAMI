@@ -342,6 +342,35 @@ export class Ministerio {
     this._excepcionMotivo = null;
   }
 
+  /**
+   * Baja lógica de un integrante activo del ministerio (conserva historial).
+   * Si la persona era titular, libera la titularidad.
+   */
+  public desasignarMiembro(personaId: string): AsignacionMinisterio {
+    const idx = this._integrantes.findIndex(
+      (a) => a.personaId === personaId && a.activa
+    );
+    if (idx === -1) {
+      throw new DomainError(
+        "PERSONA_NO_ENCONTRADA",
+        `La persona indicada no tiene una asignación activa en el ministerio "${this._nombre}".`
+      );
+    }
+
+    const actual = this._integrantes[idx]!;
+    const actualizada: AsignacionMinisterio = {
+      ...actual,
+      activa: false
+    };
+    this._integrantes[idx] = actualizada;
+
+    if (this._titularId === personaId) {
+      this.removerTitular();
+    }
+
+    return actualizada;
+  }
+
   public desactivar(): void {
     this._activo = false;
   }

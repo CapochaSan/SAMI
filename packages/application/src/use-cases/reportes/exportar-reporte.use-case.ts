@@ -1,0 +1,289 @@
+import {
+  ExportarReporteQuerySchema,
+  FormatoReporteExportableDto,
+  TipoReporteExportableDto
+} from "@sami/contracts";
+import {
+  DomainError,
+  EstadoPersona,
+  NOMBRES_ESTADO_PERSONA,
+  RolEnMinisterio
+} from "@sami/domain";
+import {
+  ArchivoExportadoReporte,
+  DocumentoReporteExportable,
+  IReporteFormatter
+} from "../../ports/reporte-formatter.port";
+import { IUnitOfWork } from "../../ports/unit-of-work.port";
+import { UseCase } from "../../use-case.interface";
+import { resolverAlcanceReporte } from "./alcance-reporte.helper";
+
+export interface ExportarReporteInput {
+  actorUsuarioId: string;
+  tipo: TipoReporteExportableDto;
+  formato: FormatoReporteExportableDto;
+  desde?: Date;
+  hasta?: Date;
+  fechaReferencia?: Date;
+}
+
+const MESES_ES = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre"
+];
+
+function formatearFechaCorta(fecha: Date | null): string {
+  if (!fecha) return "-";
+  const d = String(fecha.getUTCDate()).padStart(2, "0");
+  const m = String(fecha.getUTCMonth() + 1).padStart(2, "0");
+  const y = fecha.getUTCFullYear();
+  return `${d}/${m}/${y}`;
+}
+
+function fechaIsoArchivo(fecha: Date): string {
+  const y = fecha.getUTCFullYear();
+  const m = String(fecha.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(fecha.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export class ExportarReporteUseCase
+  implements UseCase<ExportarReporteInput, ArchivoExportadoReporte>
+{
+  constructor(
+    private readonly unitOfWork: IUnitOfWork,
+    private readonly formatter: IReporteFormatter
+  ) {}
+
+  public async ejecutar(
+    input: ExportarReporteInput
+  ): Promise<ArchivoExportadoReporte> {
+    const validacion = ExportarReporteQuerySchema.safeParse({
+      tipo: input.tipo,
+      formato: input.formato,
+      desde: input.desde,
+      hasta: input.hasta
+    });
+
+    if (!validacion.success) {
+      throw new DomainError(
+        "VALOR_INVALIDO",
+        validacion.error.issues[0]?.message ??
+          "Los parámetros de exportación no son válidos."
+      );
+    }
+
+    const { tipo, formato, desde, hasta } = validacion.data;
+    const ahora = input.fechaReferencia ?? new Date();
+    const sufijoFecha = fechaIsoArchivo(ahora);
+
+    const documento = await this.unitOfWork.runInTransaction(
+      async (repos): Promise<DocumentoReporteExportable> => {
+        const { alcance, personas, ministerios } = await resolverAlcanceReporte(
+          repos,
+          input.actorUsuarioId
+        );
+
+        const etiquetaAlcance =
+          alcance === "CONGREGACION_COMPLETA"
+            ? "Congregación completa"
+            : "Ministerios asignados";
+
+        const mapaPersonas = new Map(personas.map((p) => [p.id, p]));
+
+        if (tipo === "directorio") {
+          const filtradas = personas.filter((p) => {
+            if (desde && p.fechaVisita < desde) return false;
+            if (hasta && p.fechaVisita > hasta) return false;
+            return true;
+          });
+
+          return {
+            titulo: "Directorio General de Personas",
+            subtitulo: `Iglesia Río de Vida (Río II) · Alcance: ${etiquetaAlcance}`,
+            nombreArchivoBase: `SAMI-Directorio-General-${sufijoFecha}`,
+            fechaGeneracion: ahora,
+            columnas: [
+              "Nombre Completo",
+              "Estado Espiritual",
+              "Teléfono",
+              "Correo Electrónico",
+              "Primera Visita",
+              "Fecha Bautismo"
+            ],
+            filas: filtradas.map((p) => [
+              p.nombreCompleto,
+              NOMBRES_ESTADO_PERSONA[p.estado],
+              p.telefono.valor,
+              p.email?.valor ?? "-",
+              formatearFechaCorta(p.fechaVisita),
+              formatearFechaCorta(p.fechaBautismo)
+            ]),
+            resumen: [
+              `Total de personas incluidas: ${filtradas.length}`,
+              "Documento operativo (RN-04). No incluye notas pastorales confidenciales (RN-06)."
+            ]
+          };
+        }
+
+        if (tipo === "ministerios") {
+          const filas: string[][] = [];
+          for (const min of ministerios) {
+            const activos = min.integrantes.filter((i) => i.activa);
+            if (activos.length === 0) {
+              filas.push([
+                min.nombre,
+                min.esSensible ? "Sensible" : "Apoyo",
+                "(Sin integrantes asignados)",
+                "-",
+                "-",
+                "-"
+              ]);
+            } else {
+              for (const integrante of activos) {
+                const persona = mapaPersonas.get(integrante.personaId);
+                filas.push([
+                  min.nombre,
+                  min.esSensible ? "Sensible" : "Apoyo",
+                  persona?.nombreCompleto ?? integrante.personaId,
+                  integrante.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER
+                    ? "Titular / Líder"
+                    : "Servidor de Equipo",
+                  persona?.telefono.valor ?? "-",
+                  integrante.esExcepcionAutorizada
+                    ? "Sí (Excepción Admin)"
+                    : "No"
+                ]);
+              }
+            }
+          }
+
+          return {
+            titulo: "Nómina Oficial de Ministerios",
+            subtitulo: `Iglesia Río de Vida (Río II) · Alcance: ${etiquetaAlcance}`,
+            nombreArchivoBase: `SAMI-Nomina-Ministerios-${sufijoFecha}`,
+            fechaGeneracion: ahora,
+            columnas: [
+              "Ministerio",
+              "Tipo",
+              "Integrante",
+              "Rol en Equipo",
+              "Teléfono",
+              "Excepción RN-03"
+            ],
+            filas,
+            resumen: [
+              `Ministerios activos incluidos: ${ministerios.length}`,
+              `Asignaciones listadas: ${filas.length}`
+            ]
+          };
+        }
+
+        if (tipo === "seguimiento") {
+          const filas: string[][] = [];
+          const seguimientosPorPersona = await Promise.all(
+            personas.map((p) =>
+              repos.seguimientoRepository.listarPorPersona(p.id)
+            )
+          );
+
+          for (let idx = 0; idx < personas.length; idx += 1) {
+            const persona = personas[idx]!;
+            const lista = seguimientosPorPersona[idx] ?? [];
+            for (const seg of lista) {
+              if (desde && seg.fecha < desde) continue;
+              if (hasta && seg.fecha > hasta) continue;
+              filas.push([
+                formatearFechaCorta(seg.fecha),
+                persona.nombreCompleto,
+                NOMBRES_ESTADO_PERSONA[persona.estado],
+                seg.tipo,
+                seg.completado ? "Completado" : "Pendiente",
+                seg.nota
+              ]);
+            }
+          }
+
+          return {
+            titulo: "Seguimiento Operativo y Retención",
+            subtitulo: `Iglesia Río de Vida (Río II) · Alcance: ${etiquetaAlcance}`,
+            nombreArchivoBase: `SAMI-Seguimiento-Retencion-${sufijoFecha}`,
+            fechaGeneracion: ahora,
+            columnas: [
+              "Fecha",
+              "Persona",
+              "Estado Actual",
+              "Tipo Evento",
+              "Estado Tarea",
+              "Nota Operativa (RN-04)"
+            ],
+            filas,
+            resumen: [
+              `Registros operativos exportados: ${filas.length}`,
+              "Excluye estrictamente notas confidenciales de consejería (RN-06)."
+            ]
+          };
+        }
+
+        // tipo === "cumpleanos"
+        const mesActual = ahora.getUTCMonth();
+        const mesNombre = MESES_ES[mesActual] ?? "Mes actual";
+
+        const cumpleaneros = personas
+          .filter(
+            (p) =>
+              p.estado !== EstadoPersona.INACTIVO &&
+              p.fechaNacimiento !== null &&
+              p.fechaNacimiento.getUTCMonth() === mesActual
+          )
+          .sort(
+            (a, b) =>
+              a.fechaNacimiento!.getUTCDate() - b.fechaNacimiento!.getUTCDate()
+          );
+
+        return {
+          titulo: `Cumpleaños de ${mesNombre}`,
+          subtitulo: `Iglesia Río de Vida (Río II) · Alcance: ${etiquetaAlcance}`,
+          nombreArchivoBase: `SAMI-Cumpleanos-${mesNombre}-${sufijoFecha}`,
+          fechaGeneracion: ahora,
+          columnas: [
+            "Día",
+            "Nombre Completo",
+            "Edad que Cumple",
+            "Teléfono",
+            "Estado Espiritual"
+          ],
+          filas: cumpleaneros.map((p) => {
+            const nac = p.fechaNacimiento!;
+            const edadQueCumple = Math.max(
+              0,
+              ahora.getUTCFullYear() - nac.getUTCFullYear()
+            );
+            return [
+              `${String(nac.getUTCDate()).padStart(2, "0")} de ${mesNombre}`,
+              p.nombreCompleto,
+              `${edadQueCumple} años`,
+              p.telefono.valor,
+              NOMBRES_ESTADO_PERSONA[p.estado]
+            ];
+          }),
+          resumen: [
+            `Total de cumpleaños en ${mesNombre}: ${cumpleaneros.length}`
+          ]
+        };
+      }
+    );
+
+    return this.formatter.generar(documento, formato);
+  }
+}

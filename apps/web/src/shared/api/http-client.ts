@@ -151,3 +151,52 @@ export async function webApiRequest<TResponse>(
 
   return parsed as TResponse;
 }
+
+export async function webApiDownload(
+  path: string
+): Promise<{ blob: Blob; filename: string }> {
+  const headers: Record<string, string> = {};
+  const session = obtenerSesionWeb();
+  if (session?.accessToken) {
+    headers["Authorization"] = `Bearer ${session.accessToken}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}${path}`, {
+      method: "GET",
+      headers
+    });
+  } catch {
+    throw new ApiClientError(
+      0,
+      "No pudimos conectarnos con el servidor de SAMI para descargar el archivo."
+    );
+  }
+
+  if (!response.ok) {
+    let payload: { statusCode?: number; message?: string; detail?: string } = {};
+    try {
+      payload = (await response.json()) as typeof payload;
+    } catch {
+      payload = {};
+    }
+    const statusCode = payload.statusCode ?? response.status;
+    if (statusCode === 401) {
+      limpiarSesionWeb();
+      onSessionExpiredHandler?.(MENSAJE_SESION_VENCIDA);
+      throw new ApiClientError(401, MENSAJE_SESION_VENCIDA);
+    }
+    throw new ApiClientError(
+      statusCode,
+      payload.message ?? "No pudimos generar el reporte solicitado.",
+      payload.detail ?? ""
+    );
+  }
+
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = /filename="?([^"]+)"?/i.exec(disposition);
+  const filename = match?.[1] ?? "SAMI-Reporte";
+  const blob = await response.blob();
+  return { blob, filename };
+}

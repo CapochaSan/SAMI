@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -16,7 +17,11 @@ import {
   ApiResponse,
   ApiTags
 } from "@nestjs/swagger";
-import { AsignarAMinisterioUseCase } from "@sami/application";
+import {
+  AsignarAMinisterioUseCase,
+  DesasignarDeMinisterioOutput,
+  DesasignarDeMinisterioUseCase
+} from "@sami/application";
 import {
   AsignarAMinisterioOutput,
   AsignarAMinisterioSchema,
@@ -68,6 +73,8 @@ export class MinisteriosController {
   constructor(
     @Inject(AsignarAMinisterioUseCase)
     private readonly asignarAMinisterioUseCase: AsignarAMinisterioUseCase,
+    @Inject(DesasignarDeMinisterioUseCase)
+    private readonly desasignarDeMinisterioUseCase: DesasignarDeMinisterioUseCase,
     @Inject(MINISTERIO_REPOSITORY)
     private readonly ministerioRepository: IMinisterioRepository
   ) {}
@@ -147,5 +154,25 @@ export class MinisteriosController {
       actorUsuarioId: usuario.userId
     });
     return this.asignarAMinisterioUseCase.ejecutar(datos);
+  }
+
+  @Delete(":id/asignaciones/:personaId")
+  @HttpCode(HttpStatus.OK)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({
+    summary: "Baja lógica de un integrante en un ministerio (RN-04)",
+    description:
+      "Desactiva la asignación actual de la persona en el ministerio preservando el historial de auditoría."
+  })
+  public async desasignar(
+    @Param("id") ministerioId: string,
+    @Param("personaId") personaId: string,
+    @CurrentUser() usuario: AuthenticatedUser
+  ): Promise<DesasignarDeMinisterioOutput> {
+    return this.desasignarDeMinisterioUseCase.ejecutar({
+      ministerioId,
+      personaId,
+      actorUsuarioId: usuario.userId
+    });
   }
 }

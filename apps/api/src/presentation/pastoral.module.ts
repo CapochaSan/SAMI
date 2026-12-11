@@ -6,11 +6,15 @@ import {
   ConsultarAuditoriaNotaConfidencialUseCase,
   ConsultarNotasConfidencialesPersonaUseCase,
   CrearNotaPastoralConfidencialUseCase,
+  DesasignarDeMinisterioUseCase,
+  ExportarReporteUseCase,
   ICipherService,
   INotificationStrategy,
+  IReporteFormatter,
   IUnitOfWork,
   ListarBandejaSeguimientoUseCase,
   ListarNotasConfidencialesUsuarioUseCase,
+  ObtenerReportesCongregacionalesUseCase,
   ObtenerResumenDashboardUseCase,
   ProcesarRecordatoriosCumpleanosUseCase,
   PromoverAMiembroUseCase,
@@ -28,9 +32,11 @@ import {
   MINISTERIO_REPOSITORY,
   NOTA_PASTORAL_REPOSITORY,
   NOTIFICATION_STRATEGY,
+  REPORTE_FORMATTER,
   SEGUIMIENTO_REPOSITORY,
   UNIT_OF_WORK
 } from "../infrastructure/persistence/persistence.tokens";
+import { SamiReporteFormatter } from "../infrastructure/reports/sami-reporte.formatter";
 import { PrismaMinisterioRepository } from "../infrastructure/persistence/repositories/prisma-ministerio.repository";
 import { PrismaNotaPastoralRepository } from "../infrastructure/persistence/repositories/prisma-nota-pastoral.repository";
 import { PrismaSeguimientoRepository } from "../infrastructure/persistence/repositories/prisma-seguimiento.repository";
@@ -41,6 +47,7 @@ import { DashboardController } from "./dashboard.controller";
 import { MinisteriosController } from "./ministerios.controller";
 import { NotasConfidencialesController } from "./notas-confidenciales.controller";
 import { PersonasController } from "./personas.controller";
+import { ReportesController } from "./reportes.controller";
 import { SeguimientosController } from "./seguimientos.controller";
 
 @Module({
@@ -49,6 +56,7 @@ import { SeguimientosController } from "./seguimientos.controller";
     BusquedaController,
     DashboardController,
     PersonasController,
+    ReportesController,
     MinisteriosController,
     SeguimientosController,
     NotasConfidencialesController
@@ -65,6 +73,10 @@ import { SeguimientosController } from "./seguimientos.controller";
     {
       provide: NOTIFICATION_STRATEGY,
       useClass: SmtpEmailNotificationStrategy
+    },
+    {
+      provide: REPORTE_FORMATTER,
+      useClass: SamiReporteFormatter
     },
     CumpleanosDailyCron,
     {
@@ -115,6 +127,23 @@ import { SeguimientosController } from "./seguimientos.controller";
       provide: AsignarAMinisterioUseCase,
       useFactory: (uow: IUnitOfWork) => new AsignarAMinisterioUseCase(uow),
       inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: DesasignarDeMinisterioUseCase,
+      useFactory: (uow: IUnitOfWork) => new DesasignarDeMinisterioUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: ObtenerReportesCongregacionalesUseCase,
+      useFactory: (uow: IUnitOfWork) =>
+        new ObtenerReportesCongregacionalesUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: ExportarReporteUseCase,
+      useFactory: (uow: IUnitOfWork, formatter: IReporteFormatter) =>
+        new ExportarReporteUseCase(uow, formatter),
+      inject: [UNIT_OF_WORK, REPORTE_FORMATTER]
     },
     {
       provide: ListarBandejaSeguimientoUseCase,

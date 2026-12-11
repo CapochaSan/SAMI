@@ -19,6 +19,7 @@ import {
   DashboardResumenOutput,
   EstadoPersonaDto,
   EstadoPersonaSchema,
+  FormatoReporteExportableDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
@@ -30,12 +31,14 @@ import {
   RegistrarContactoOperativoOutput,
   RegistrarVisitanteOutput,
   RegistrarVisitanteSchema,
+  ReportesCongregacionalesResponseDto,
   ResultadoBusquedaMinisterioDto,
   ResultadoBusquedaPersonaDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnMinisterioDto,
   RolSistema,
   TipoIncorporacionDto,
+  TipoReporteExportableDto,
   UsuarioPerfilDto
 } from "@sami/contracts";
 
@@ -67,6 +70,7 @@ export type {
   CumpleaneroDelMesDto,
   DashboardResumenOutput,
   EstadoPersonaDto,
+  FormatoReporteExportableDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
@@ -75,11 +79,13 @@ export type {
   PromoverAMiembroOutput,
   RegistrarContactoOperativoOutput,
   RegistrarVisitanteOutput,
+  ReportesCongregacionalesResponseDto,
   ResultadoBusquedaMinisterioDto,
   ResultadoBusquedaPersonaDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnMinisterioDto,
   TipoIncorporacionDto,
+  TipoReporteExportableDto,
   UsuarioPerfilDto
 };
 

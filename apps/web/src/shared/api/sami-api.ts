@@ -10,6 +10,7 @@ import {
   CrearNotaConfidencialOutput,
   DashboardResumenOutput,
   EstadoPersonaDto,
+  FormatoReporteExportableDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
@@ -20,13 +21,15 @@ import {
   PromoverAMiembroOutput,
   RegistrarContactoOperativoOutput,
   RegistrarVisitanteOutput,
+  ReportesCongregacionalesResponseDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnMinisterioDto,
   TipoIncorporacionDto,
+  TipoReporteExportableDto,
   UsuarioActivoItemDto,
   UsuarioPerfilDto
 } from "../contracts";
-import { webApiRequest } from "./http-client";
+import { webApiDownload, webApiRequest } from "./http-client";
 
 export interface PromoverMiembroWebPayload {
   tipoIncorporacion: TipoIncorporacionDto;
@@ -209,6 +212,54 @@ export const samiWebApi = {
         requireAuth: true
       }
     );
+  },
+
+  desasignarDeMinisterio(
+    ministerioId: string,
+    personaId: string
+  ): Promise<{
+    ministerioId: string;
+    ministerioNombre: string;
+    personaId: string;
+    personaNombre: string;
+    mensaje: string;
+  }> {
+    return webApiRequest(
+      `/ministerios/${ministerioId}/asignaciones/${personaId}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  // --- Reportes Estadísticos y Exportación (Bloque 4C) ---
+  obtenerReportesResumen(filtros?: {
+    desde?: string;
+    hasta?: string;
+  }): Promise<ReportesCongregacionalesResponseDto> {
+    const params = new URLSearchParams();
+    if (filtros?.desde) params.set("desde", filtros.desde);
+    if (filtros?.hasta) params.set("hasta", filtros.hasta);
+    const qs = params.toString();
+    return webApiRequest<ReportesCongregacionalesResponseDto>(
+      `/reportes/resumen${qs ? `?${qs}` : ""}`,
+      { method: "GET", requireAuth: true }
+    );
+  },
+
+  exportarReporte(params: {
+    tipo: TipoReporteExportableDto;
+    formato: FormatoReporteExportableDto;
+    desde?: string;
+    hasta?: string;
+  }): Promise<{ blob: Blob; filename: string }> {
+    const search = new URLSearchParams();
+    search.set("tipo", params.tipo);
+    search.set("formato", params.formato);
+    if (params.desde) search.set("desde", params.desde);
+    if (params.hasta) search.set("hasta", params.hasta);
+    return webApiDownload(`/reportes/exportar?${search.toString()}`);
   },
 
   // --- Consejería Confidencial (RN-06) ---

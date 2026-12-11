@@ -167,6 +167,32 @@ export function QuickActionsSheet({
               </button>
             ) : null}
 
+            {esLiderOPastor ? (
+              <button
+                type="button"
+                onClick={() => {
+                  cerrarYResetear();
+                  router.push("/reportes");
+                }}
+                className="flex min-h-[60px] w-full items-center gap-4 rounded-2xl border border-[#E7E5E0] bg-[#F9F7F3] px-4 py-3 text-left transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:hover:border-brand-teal"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-petrol text-xl font-bold text-white"
+                >
+                  📊
+                </span>
+                <div>
+                  <p className="text-lg font-bold text-[#18181B] dark:text-[#F4F4F5]">
+                    Reportes y Exportación
+                  </p>
+                  <p className="text-sm text-[#57534E] dark:text-stone-300">
+                    Indicadores pastorales y descargas CSV / PDF
+                  </p>
+                </div>
+              </button>
+            ) : null}
+
             {usuario.esAncianoOPastor ? (
               <button
                 type="button"

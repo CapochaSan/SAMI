@@ -6,4 +6,5 @@ export * from "./schemas/seguimiento-operativo.schemas";
 export * from "./schemas/confidencialidad.schemas";
 export * from "./schemas/dashboard.schemas";
 export * from "./schemas/busqueda.schemas";
+export * from "./schemas/reportes.schemas";
 export * from "./dtos";

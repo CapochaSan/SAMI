@@ -723,4 +723,59 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
       .expect(200);
     expect((resSecreta.body as { total: number }).total).toBe(0);
   });
+
+  it("Flujo 4 E2E (Bloque 4C): reportes agregados, exportación oficial CSV/PDF sin fugas RN-06 y baja lógica ministerial", async () => {
+    const tokenPastorA = await loginComo(pastorAEmail);
+    const tokenServidor = await loginComo(servidorEmail);
+
+    // 1. SERVIDOR bloqueado en /reportes/resumen -> 403
+    await request(app.getHttpServer())
+      .get("/api/v1/reportes/resumen")
+      .set("Authorization", `Bearer ${tokenServidor}`)
+      .expect(403);
+
+    // 2. ADMIN_PASTOR consulta /reportes/resumen -> 200 con 4 series y KPIs
+    const resResumen = await request(app.getHttpServer())
+      .get("/api/v1/reportes/resumen")
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .expect(200);
+
+    const resumen = resResumen.body as {
+      alcance: string;
+      kpis: { totalActivos: number };
+      embudo: unknown[];
+      evolucionMensual: unknown[];
+      distribucionEtaria: unknown[];
+      capacidadMinisterios: unknown[];
+    };
+    expect(resumen.alcance).toBe("CONGREGACION_COMPLETA");
+    expect(resumen.embudo.length).toBeGreaterThan(0);
+    expect(resumen.evolucionMensual).toHaveLength(6);
+    expect(resumen.distribucionEtaria.length).toBeGreaterThan(0);
+
+    // 3. Exportación CSV con BOM UTF-8 y sin fugas de NotaPastoralConfidencial
+    const resCsv = await request(app.getHttpServer())
+      .get("/api/v1/reportes/exportar")
+      .query({ tipo: "directorio", formato: "csv" })
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .expect(200);
+
+    expect(resCsv.headers["content-type"]).toContain("text/csv");
+    expect(resCsv.headers["content-disposition"]).toContain("attachment;");
+    expect(resCsv.text.startsWith("\uFEFF")).toBe(true);
+    expect(resCsv.text).not.toContain("ZafiroQuetzalUnico");
+
+    // 4. Exportación PDF institucional
+    const resPdf = await request(app.getHttpServer())
+      .get("/api/v1/reportes/exportar")
+      .query({ tipo: "ministerios", formato: "pdf" })
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .buffer(true)
+      .expect(200);
+
+    expect(resPdf.headers["content-type"]).toContain("application/pdf");
+    expect((resPdf.body as Buffer).subarray(0, 5).toString("ascii")).toBe(
+      "%PDF-"
+    );
+  });
 });

@@ -18,6 +18,17 @@ export type {
   DestinatarioNotificacion,
   INotificationStrategy
 } from "./ports/notification-strategy.port";
+export type {
+  ArchivoExportadoReporte,
+  DocumentoReporteExportable,
+  IReporteFormatter
+} from "./ports/reporte-formatter.port";
+
+// Use cases - Reportes Estadísticos y Exportación (Bloque 4C)
+export { ObtenerReportesCongregacionalesUseCase } from "./use-cases/reportes/obtener-reportes-congregacionales.use-case";
+export type { ObtenerReportesCongregacionalesInput } from "./use-cases/reportes/obtener-reportes-congregacionales.use-case";
+export { ExportarReporteUseCase } from "./use-cases/reportes/exportar-reporte.use-case";
+export type { ExportarReporteInput } from "./use-cases/reportes/exportar-reporte.use-case";
 
 // Use cases - Búsqueda Global Difusa (Bloque 4B)
 export { BuscarGlobalUseCase } from "./use-cases/busqueda/buscar-global.use-case";
@@ -31,6 +42,11 @@ export type { ProcesarRecordatoriosCumpleanosInput } from "./use-cases/notificat
 export { RegistrarVisitanteUseCase } from "./use-cases/pastoral/registrar-visitante.use-case";
 export { PromoverAMiembroUseCase } from "./use-cases/pastoral/promover-a-miembro.use-case";
 export { AsignarAMinisterioUseCase } from "./use-cases/pastoral/asignar-a-ministerio.use-case";
+export { DesasignarDeMinisterioUseCase } from "./use-cases/pastoral/desasignar-de-ministerio.use-case";
+export type {
+  DesasignarDeMinisterioInput,
+  DesasignarDeMinisterioOutput
+} from "./use-cases/pastoral/desasignar-de-ministerio.use-case";
 export { ListarBandejaSeguimientoUseCase } from "./use-cases/pastoral/listar-bandeja-seguimiento.use-case";
 export { RegistrarContactoOperativoUseCase } from "./use-cases/pastoral/registrar-contacto-operativo.use-case";
 export { ObtenerResumenDashboardUseCase } from "./use-cases/pastoral/obtener-resumen-dashboard.use-case";

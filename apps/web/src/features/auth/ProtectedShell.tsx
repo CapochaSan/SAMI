@@ -48,6 +48,12 @@ const NAV_ITEMS: NavItem[] = [
     roles: [RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO]
   },
   {
+    href: "/reportes",
+    label: "Reportes",
+    icon: "📊",
+    roles: [RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO]
+  },
+  {
     href: "/consejeria",
     label: "Consejería",
     icon: "🔒",

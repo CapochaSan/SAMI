@@ -34,11 +34,14 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
       }
     });
 
-    // Sincronizar nuevas asignaciones activas sin eliminar el historial existente
+    // Sincronizar nuevas asignaciones activas y bajas lógicas sin eliminar historial
     const existentes = await this.prisma.asignacionMinisterioRecord.findMany({
       where: { ministerioId: ministerio.id, activa: true }
     });
     const personasActivasEnDb = new Set(existentes.map((e) => e.personaId));
+    const personasActivasEnDominio = new Set(
+      ministerio.integrantes.filter((i) => i.activa).map((i) => i.personaId)
+    );
 
     for (const integrante of ministerio.integrantes) {
       if (integrante.activa && !personasActivasEnDb.has(integrante.personaId)) {
@@ -53,6 +56,19 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
             esExcepcionAutorizada: integrante.esExcepcionAutorizada,
             autorizadoPorAdminId: integrante.autorizadoPorAdminId,
             justificacionExcepcion: integrante.justificacionExcepcion
+          }
+        });
+      }
+    }
+
+    // Baja lógica de asignaciones desactivadas en dominio
+    for (const registroDb of existentes) {
+      if (!personasActivasEnDominio.has(registroDb.personaId)) {
+        await this.prisma.asignacionMinisterioRecord.update({
+          where: { id: registroDb.id },
+          data: {
+            activa: false,
+            fechaBaja: new Date()
           }
         });
       }
