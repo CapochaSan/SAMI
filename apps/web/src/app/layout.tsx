@@ -44,7 +44,19 @@ const ANTI_FOUC_THEME_SCRIPT = `
 (function() {
   try {
     var stored = window.localStorage.getItem('sami_theme_v1');
-    if (stored === 'dark') {
+    var map = { light: 'clasico', dark: 'oscuro', atardecer: 'personalizado' };
+    var valid = ['clasico', 'turquesa', 'monocromo', 'oscuro', 'petroleo_noche', 'personalizado', 'navidad'];
+    var theme = map[stored] || (valid.indexOf(stored) >= 0 ? stored : 'clasico');
+    document.documentElement.dataset.theme = theme;
+    var isDark = (theme === 'oscuro' || theme === 'petroleo_noche');
+    if (theme === 'personalizado') {
+      var rawC = window.localStorage.getItem('sami_custom_theme_v1');
+      if (rawC) {
+        var c = JSON.parse(rawC);
+        if (c && c.basePreset === 'oscuro') isDark = true;
+      }
+    }
+    if (isDark) {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');

@@ -2,20 +2,40 @@
 
 import {
   CheckCircle2,
+  Image as ImageIcon,
   Laptop,
   Lock,
   LogOut,
   Moon,
+  Palette,
   ShieldCheck,
+  Sliders,
   Smartphone,
+  Sparkles,
   Sun
 } from "lucide-react";
 import { RolSistema } from "../../shared/contracts";
 import { usePwa } from "../../shared/pwa/PwaProvider";
-import { useTheme } from "../../shared/theme/ThemeProvider";
+import {
+  BRAND_LOGO_OPTIONS,
+  CUSTOM_BASE_PRESETS,
+  SAMI_THEMES,
+  useTheme
+} from "../../shared/theme/ThemeProvider";
 import { BentoCard } from "../../shared/ui/BentoCard";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { useAuth } from "../auth/AuthContext";
+
+const COLORES_PERSONALIZADOS_SUGERIDOS = [
+  { hex: "#005A70", label: "Petróleo" },
+  { hex: "#147A7D", label: "Turquesa" },
+  { hex: "#1F624E", label: "Bosque" },
+  { hex: "#B45309", label: "Ámbar" },
+  { hex: "#6D28D9", label: "Violeta" },
+  { hex: "#9F1239", label: "Borgoña" },
+  { hex: "#1D4ED8", label: "Azul Real" },
+  { hex: "#334155", label: "Pizarra" }
+];
 
 function etiquetaRol(rol: RolSistema): string {
   switch (rol) {
@@ -32,7 +52,16 @@ function etiquetaRol(rol: RolSistema): string {
 
 export function ConfiguracionView() {
   const { usuario, logout } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const {
+    theme,
+    setTheme,
+    customTheme,
+    setCustomTheme,
+    loginLogoId,
+    sidebarLogoId,
+    setLoginLogoId,
+    setSidebarLogoId
+  } = useTheme();
   const { isInstalled } = usePwa();
 
   return (
@@ -47,118 +76,243 @@ export function ConfiguracionView() {
         </p>
       </header>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Selector visual de apariencia */}
-        <BentoCard
-          className="lg:col-span-7"
-          title="Apariencia y Descanso Visual"
-          subtitle="Elegí el tema que resulte más cómodo para leer durante el día o la noche."
-        >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {/* Opción Tema Claro Cálido */}
-            <button
-              type="button"
-              onClick={() => setTheme("light")}
-              aria-pressed={theme === "light"}
-              className={`flex flex-col rounded-2xl border p-4 text-left transition ${
-                theme === "light"
-                  ? "border-[#005A70] bg-[#F7F5F0] ring-1 ring-[#005A70] dark:border-[#33A1A6] dark:bg-[#242725] dark:ring-[#33A1A6]"
-                  : "border-[#E6E3DC] bg-white hover:border-[#005A70]/60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
-              }`}
-            >
-              <div
-                aria-hidden="true"
-                className="mb-3.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-3"
-              >
-                <div className="mb-2 flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-full bg-[#005A70]" />
-                  <span className="h-2.5 w-20 rounded bg-[#1C1B18]/70" />
+      <div className="space-y-5">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+          {/* Selector visual de apariencia (Temas de Iglesia Río de Vida + Navidad + Personalizable) */}
+          <BentoCard
+            className="min-w-0 flex-1"
+            title="Apariencia y Temas de Iglesia Río de Vida"
+            subtitle="Elegí entre los temas institucionales, la edición navideña con detalles de Belén o armá tu tema personalizado."
+          >
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+              {SAMI_THEMES.map((item) => {
+                const activo = theme === item.id;
+                const previewBg =
+                  item.id === "personalizado"
+                    ? (CUSTOM_BASE_PRESETS.find(
+                        (p) => p.id === customTheme.basePreset
+                      )?.bg ?? item.preview.bg)
+                    : item.preview.bg;
+                const previewAccent =
+                  item.id === "personalizado"
+                    ? customTheme.accent
+                    : item.preview.accent;
+                const previewCard =
+                  item.id === "personalizado" &&
+                  customTheme.basePreset === "oscuro"
+                    ? "#1C1E1D"
+                    : item.preview.card;
+                const previewBorder =
+                  item.id === "personalizado"
+                    ? (CUSTOM_BASE_PRESETS.find(
+                        (p) => p.id === customTheme.basePreset
+                      )?.border ?? item.preview.border)
+                    : item.preview.border;
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTheme(item.id)}
+                    aria-pressed={activo}
+                    className={`flex min-w-0 flex-col rounded-2xl border p-3.5 text-left transition ${
+                      activo
+                        ? "border-[#005A70] bg-[#F7F5F0] ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:bg-[#242725] dark:ring-[#67C6D4]"
+                        : "border-[#E6E3DC] bg-white hover:border-[#005A70]/60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                    }`}
+                  >
+                    {/* Mini vista previa inmune al tema activo usando estilos inline */}
+                    <div
+                      aria-hidden="true"
+                      className="mb-3 rounded-xl border p-2.5"
+                      style={{
+                        backgroundColor: previewBg,
+                        borderColor: previewBorder
+                      }}
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-3 w-3 rounded-full"
+                            style={{ backgroundColor: previewAccent }}
+                          />
+                          <span
+                            className="h-3 w-3 rounded-full"
+                            style={{ backgroundColor: item.preview.secondary }}
+                          />
+                          {item.id === "navidad" ? (
+                            <span
+                              className="h-3 w-3 rounded-full"
+                              style={{ backgroundColor: "#DC2626" }}
+                            />
+                          ) : null}
+                        </div>
+                        <span
+                          className="h-2 w-10 rounded-full opacity-40"
+                          style={{ backgroundColor: item.preview.text }}
+                        />
+                      </div>
+                      <div
+                        className="rounded-lg border p-2"
+                        style={{
+                          backgroundColor: previewCard,
+                          borderColor: previewBorder
+                        }}
+                      >
+                        <div
+                          className="h-2 w-20 rounded"
+                          style={{ backgroundColor: previewAccent }}
+                        />
+                        <div
+                          className="mt-1.5 h-1.5 w-14 rounded opacity-35"
+                          style={{ backgroundColor: item.preview.text }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {item.id === "navidad" ? (
+                          <Sparkles
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 text-[#C89223]"
+                          />
+                        ) : item.id === "personalizado" ? (
+                          <Sliders
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                          />
+                        ) : item.esOscuro ? (
+                          <Moon
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                          />
+                        ) : item.id === "clasico" ? (
+                          <Sun
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                          />
+                        ) : (
+                          <Palette
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                          />
+                        )}
+                        <span>{item.nombre}</span>
+                      </p>
+                      {activo ? (
+                        <span className="shrink-0 rounded-full bg-[#005A70] px-2 py-0.5 text-[10.5px] font-semibold text-white">
+                          Activo
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <p className="mt-1 text-[11.5px] font-semibold text-[#78746C] dark:text-[#9E9B93]">
+                      {item.inspiracion}
+                    </p>
+                    <p className="mt-1 text-[12.5px] leading-snug text-[#6E6B63] dark:text-[#9E9B93]">
+                      {item.descripcion}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Editor del Tema Personalizable */}
+            {theme === "personalizado" ? (
+              <div className="mt-4 space-y-4 rounded-2xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                    1. Color de acento principal
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {COLORES_PERSONALIZADOS_SUGERIDOS.map((c) => {
+                      const sel =
+                        customTheme.accent.toLowerCase() ===
+                        c.hex.toLowerCase();
+                      return (
+                        <button
+                          key={c.hex}
+                          type="button"
+                          onClick={() =>
+                            setCustomTheme({ ...customTheme, accent: c.hex })
+                          }
+                          className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                            sel
+                              ? "border-[#1C1B18] bg-white text-[#1C1B18] dark:border-white dark:bg-[#1C1E1D] dark:text-white"
+                              : "border-[#E6E3DC] bg-white/80 text-[#57534E] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
+                          }`}
+                        >
+                          <span
+                            className="h-3.5 w-3.5 rounded-full"
+                            style={{ backgroundColor: c.hex }}
+                          />
+                          <span>{c.label}</span>
+                        </button>
+                      );
+                    })}
+                    <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]">
+                      <input
+                        type="color"
+                        value={customTheme.accent}
+                        onChange={(e) =>
+                          setCustomTheme({
+                            ...customTheme,
+                            accent: e.target.value
+                          })
+                        }
+                        className="h-5 w-5 cursor-pointer border-0 bg-transparent p-0"
+                      />
+                      <span className="tabular-nums">
+                        {customTheme.accent.toUpperCase()}
+                      </span>
+                    </label>
+                  </div>
                 </div>
-                <div className="rounded-lg border border-[#E6E3DC] bg-white p-2.5">
-                  <div className="h-2 w-24 rounded bg-[#005A70]" />
-                  <div className="mt-1.5 h-2 w-16 rounded bg-[#6E6B63]/40" />
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                    2. Superficie base de fondo
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {CUSTOM_BASE_PRESETS.map((preset) => {
+                      const sel = customTheme.basePreset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() =>
+                            setCustomTheme({
+                              ...customTheme,
+                              basePreset: preset.id
+                            })
+                          }
+                          className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${
+                            sel
+                              ? "border-[#005A70] bg-white text-[#1C1B18] ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:bg-[#1C1E1D] dark:text-white"
+                              : "border-[#E6E3DC] bg-white/80 text-[#57534E] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
+                          }`}
+                        >
+                          <span
+                            className="h-3.5 w-3.5 rounded-full border border-black/15"
+                            style={{ backgroundColor: preset.bg }}
+                          />
+                          <span>{preset.nombre}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
+            ) : null}
+          </BentoCard>
 
-              <div className="flex items-center justify-between gap-2">
-                <p className="inline-flex items-center gap-1.5 text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                  <Sun aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                  <span>Tema Claro Cálido</span>
-                </p>
-                {theme === "light" ? (
-                  <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
-                    Activo
-                  </span>
-                ) : null}
-              </div>
-              <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                Papel marfil cálido (#F7F5F0) y tarjetas blancas con bordes
-                finos.
-              </p>
-            </button>
-
-            {/* Opción Tema Oscuro Descansado */}
-            <button
-              type="button"
-              onClick={() => setTheme("dark")}
-              aria-pressed={theme === "dark"}
-              className={`flex flex-col rounded-2xl border p-4 text-left transition ${
-                theme === "dark"
-                  ? "border-[#33A1A6] bg-[#141514] ring-1 ring-[#33A1A6]"
-                  : "border-[#E6E3DC] bg-white hover:border-[#005A70]/60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
-              }`}
-            >
-              <div
-                aria-hidden="true"
-                className="mb-3.5 rounded-xl border border-[#2B2E2C] bg-[#141514] p-3"
-              >
-                <div className="mb-2 flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-full bg-[#33A1A6]" />
-                  <span className="h-2.5 w-20 rounded bg-[#F3F2EE]/75" />
-                </div>
-                <div className="rounded-lg border border-[#2B2E2C] bg-[#1C1E1D] p-2.5">
-                  <div className="h-2 w-24 rounded bg-[#0E7490]" />
-                  <div className="mt-1.5 h-2 w-16 rounded bg-[#F3F2EE]/35" />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <p
-                  className={`inline-flex items-center gap-1.5 text-base font-semibold ${
-                    theme === "dark"
-                      ? "text-[#F3F2EE]"
-                      : "text-[#1C1B18] dark:text-[#F3F2EE]"
-                  }`}
-                >
-                  <Moon aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                  <span>Tema Oscuro</span>
-                </p>
-                {theme === "dark" ? (
-                  <span className="rounded-full bg-[#005A70] px-2.5 py-0.5 text-xs font-semibold text-white">
-                    Activo
-                  </span>
-                ) : null}
-              </div>
-              <p
-                className={`mt-1 text-sm ${
-                  theme === "dark"
-                    ? "text-[#9E9B93]"
-                    : "text-[#6E6B63] dark:text-[#9E9B93]"
-                }`}
-              >
-                Fondo carbón sereno (#141514) con alto contraste para uso
-                nocturno.
-              </p>
-            </button>
-          </div>
-        </BentoCard>
-
-        {/* Perfil y Rol Activo */}
-        <BentoCard
-          className="lg:col-span-5"
-          title="Tu Perfil y Rol"
-          subtitle="Credenciales activas en Iglesia Río de Vida."
-        >
+          {/* Perfil y Rol Activo */}
+          <BentoCard
+            className="w-full shrink-0 lg:w-[340px]"
+            title="Tu Perfil y Rol"
+            subtitle="Credenciales activas en Iglesia Río de Vida."
+          >
           {usuario ? (
             <div className="space-y-4">
               <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
@@ -194,9 +348,109 @@ export function ConfiguracionView() {
           ) : null}
         </BentoCard>
 
+        </div>
+
+        {/* Selector de Logos Oficiales de Iglesia Río de Vida (Login y Sidebar, sin carga externa) */}
+        <BentoCard
+          className="w-full"
+          icon={<ImageIcon className="h-4 w-4" />}
+          title="Logos Institucionales de Iglesia Río de Vida"
+          subtitle="Elegí qué versión oficial del logo mostrar en la barra lateral y en la pantalla de inicio de sesión."
+        >
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* Logo de Barra Lateral */}
+            <div>
+              <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Logo en Barra Lateral de Navegación
+              </p>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {BRAND_LOGO_OPTIONS.map((opt) => {
+                  const activo = sidebarLogoId === opt.id;
+                  return (
+                    <button
+                      key={`sb-${opt.id}`}
+                      type="button"
+                      onClick={() => setSidebarLogoId(opt.id)}
+                      aria-pressed={activo}
+                      className={`flex flex-col items-center rounded-xl border p-3 text-center transition ${
+                        activo
+                          ? "border-[#005A70] bg-[#F7F5F0] ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:bg-[#242725] dark:ring-[#67C6D4]"
+                          : "border-[#E6E3DC] bg-white hover:border-[#005A70]/50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                      }`}
+                    >
+                      <div
+                        className={`mb-2 flex h-12 w-12 items-center justify-center overflow-hidden ${
+                          opt.estilo === "isotipo_blanco"
+                            ? "rounded-xl bg-[#005A70] p-2"
+                            : opt.estilo === "circular"
+                              ? "rounded-full"
+                              : "w-20 rounded-xl border border-[#E6E3DC] bg-white p-1.5"
+                        }`}
+                      >
+                        <img
+                          src={opt.src}
+                          alt={opt.nombre}
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                      <span className="text-xs font-semibold leading-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {opt.nombre}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Logo de Pantalla de Login */}
+            <div>
+              <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Logo en Pantalla de Inicio de Sesión (Login)
+              </p>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {BRAND_LOGO_OPTIONS.map((opt) => {
+                  const activo = loginLogoId === opt.id;
+                  return (
+                    <button
+                      key={`lg-${opt.id}`}
+                      type="button"
+                      onClick={() => setLoginLogoId(opt.id)}
+                      aria-pressed={activo}
+                      className={`flex flex-col items-center rounded-xl border p-3 text-center transition ${
+                        activo
+                          ? "border-[#005A70] bg-[#F7F5F0] ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:bg-[#242725] dark:ring-[#67C6D4]"
+                          : "border-[#E6E3DC] bg-white hover:border-[#005A70]/50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                      }`}
+                    >
+                      <div
+                        className={`mb-2 flex h-12 w-12 items-center justify-center overflow-hidden ${
+                          opt.estilo === "isotipo_blanco"
+                            ? "rounded-xl bg-[#005A70] p-2"
+                            : opt.estilo === "circular"
+                              ? "rounded-full"
+                              : "w-20 rounded-xl border border-[#E6E3DC] bg-white p-1.5"
+                        }`}
+                      >
+                        <img
+                          src={opt.src}
+                          alt={opt.nombre}
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                      <span className="text-xs font-semibold leading-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {opt.nombre}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </BentoCard>
+
         {/* Instalación PWA */}
         <BentoCard
-          className="lg:col-span-12"
+          className="w-full"
           title="Instalar SAMI en tu dispositivo (Aplicación Web)"
           subtitle="Podés usar SAMI como una aplicación independiente en tu celular o computadora."
         >

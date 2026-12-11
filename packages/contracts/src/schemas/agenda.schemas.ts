@@ -1,0 +1,306 @@
+import { z } from "zod";
+
+export const FrecuenciaCronogramaSchema = z.enum([
+  "SEMANAL",
+  "MENSUAL_ORDINAL"
+]);
+export type FrecuenciaCronogramaDto = z.infer<
+  typeof FrecuenciaCronogramaSchema
+>;
+
+export const TipoEventoAgendaSchema = z.enum([
+  "REUNION_EQUIPO",
+  "ACTIVIDAD_ESPECIAL",
+  "REPROGRAMACION",
+  "SUSPENSION",
+  "SUSPENSION_GLOBAL"
+]);
+export type TipoEventoAgendaDto = z.infer<typeof TipoEventoAgendaSchema>;
+
+export const EstadoEventoAgendaSchema = z.enum([
+  "PROGRAMADA",
+  "REPROGRAMADA",
+  "CANCELADA",
+  "REALIZADA"
+]);
+export type EstadoEventoAgendaDto = z.infer<typeof EstadoEventoAgendaSchema>;
+
+const HORA_HH_MM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const CrearCronogramaSchema = z
+  .object({
+    ministerioId: z.string().trim().min(1).nullable().optional(),
+    titulo: z
+      .string({ required_error: "Ingresá un nombre para la actividad." })
+      .trim()
+      .min(2, "El título debe tener al menos 2 caracteres.")
+      .max(140, "El título no puede superar los 140 caracteres."),
+    descripcion: z
+      .string()
+      .trim()
+      .max(500, "La descripción no puede superar los 500 caracteres.")
+      .optional()
+      .default(""),
+    frecuencia: FrecuenciaCronogramaSchema.default("SEMANAL"),
+    diaSemana: z
+      .number({ required_error: "Seleccioná el día de la semana." })
+      .int()
+      .min(0, "El día de la semana debe estar entre Domingo (0) y Sábado (6).")
+      .max(6, "El día de la semana debe estar entre Domingo (0) y Sábado (6)."),
+    semanaDelMes: z
+      .number()
+      .int()
+      .min(1, "La semana del mes debe estar entre 1 y 5 (última).")
+      .max(5, "La semana del mes debe estar entre 1 y 5 (última).")
+      .nullable()
+      .optional(),
+    horaInicio: z
+      .string({ required_error: "Ingresá el horario (HH:mm)." })
+      .trim()
+      .regex(HORA_HH_MM_REGEX, "Usá formato de hora 24h válido (ej. 20:30)."),
+    duracionMinutos: z
+      .number()
+      .int()
+      .min(15, "La duración mínima es de 15 minutos.")
+      .max(720, "La duración máxima es de 12 horas.")
+      .optional()
+      .default(90),
+    lugar: z
+      .string()
+      .trim()
+      .max(140, "El lugar no puede superar los 140 caracteres.")
+      .optional()
+      .default("")
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.frecuencia === "MENSUAL_ORDINAL" &&
+      (data.semanaDelMes === null || data.semanaDelMes === undefined)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["semanaDelMes"],
+        message:
+          "Para actividades mensuales indicá qué semana del mes (ej. 1er, 2do, 3er, 4to o último)."
+      });
+    }
+  });
+
+export type CrearCronogramaDto = z.infer<typeof CrearCronogramaSchema>;
+
+export const ActualizarCronogramaSchema = z.object({
+  titulo: z.string().trim().min(2).max(140).optional(),
+  descripcion: z.string().trim().max(500).optional(),
+  frecuencia: FrecuenciaCronogramaSchema.optional(),
+  diaSemana: z.number().int().min(0).max(6).optional(),
+  semanaDelMes: z.number().int().min(1).max(5).nullable().optional(),
+  horaInicio: z
+    .string()
+    .trim()
+    .regex(HORA_HH_MM_REGEX, "Usá formato de hora 24h válido (ej. 20:30).")
+    .optional(),
+  duracionMinutos: z.number().int().min(15).max(720).optional(),
+  lugar: z.string().trim().max(140).optional(),
+  activo: z.boolean().optional()
+});
+
+export type ActualizarCronogramaDto = z.infer<
+  typeof ActualizarCronogramaSchema
+>;
+
+export const SuscribirMinisterioCronogramaSchema = z.object({
+  ministerioId: z
+    .string({ required_error: "Seleccioná el ministerio a suscribir." })
+    .trim()
+    .min(1, "Seleccioná el ministerio a suscribir."),
+  rolServicio: z
+    .string()
+    .trim()
+    .max(140, "El rol de servicio no puede superar los 140 caracteres.")
+    .optional()
+    .default("")
+});
+
+export type SuscribirMinisterioCronogramaDto = z.infer<
+  typeof SuscribirMinisterioCronogramaSchema
+>;
+
+export const CrearReunionAgendaSchema = z.object({
+  ministerioId: z.string().trim().min(1).nullable().optional(),
+  cronogramaOrigenId: z.string().trim().min(1).nullable().optional(),
+  fechaOcurrenciaOriginal: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Usá formato de fecha AAAA-MM-DD.")
+    .nullable()
+    .optional(),
+  tipo: TipoEventoAgendaSchema.default("REUNION_EQUIPO"),
+  titulo: z
+    .string({ required_error: "Ingresá un título para la reunión o evento." })
+    .trim()
+    .min(2, "El título debe tener al menos 2 caracteres.")
+    .max(160, "El título no puede superar los 160 caracteres."),
+  descripcion: z
+    .string()
+    .trim()
+    .max(1000, "La descripción no puede superar los 1000 caracteres.")
+    .optional()
+    .default(""),
+  fechaInicio: z
+    .string({ required_error: "Indicá la fecha y horario de inicio." })
+    .trim()
+    .min(10, "Indicá una fecha y horario válidos."),
+  fechaFin: z.string().trim().nullable().optional(),
+  lugar: z
+    .string()
+    .trim()
+    .max(140, "El lugar no puede superar los 140 caracteres.")
+    .optional()
+    .default(""),
+  motivoCambio: z
+    .string()
+    .trim()
+    .max(500, "El motivo no puede superar los 500 caracteres.")
+    .nullable()
+    .optional()
+});
+
+export type CrearReunionAgendaDto = z.infer<typeof CrearReunionAgendaSchema>;
+
+export const ActualizarReunionAgendaSchema = z.object({
+  titulo: z.string().trim().min(2).max(160).optional(),
+  descripcion: z.string().trim().max(1000).optional(),
+  fechaInicio: z.string().trim().min(10).optional(),
+  fechaFin: z.string().trim().nullable().optional(),
+  lugar: z.string().trim().max(140).optional(),
+  estado: EstadoEventoAgendaSchema.optional(),
+  motivoCambio: z.string().trim().max(500).nullable().optional()
+});
+
+export type ActualizarReunionAgendaDto = z.infer<
+  typeof ActualizarReunionAgendaSchema
+>;
+
+export const CrearNotaReunionSchema = z.object({
+  titulo: z
+    .string()
+    .trim()
+    .max(160, "El título de la nota no puede superar los 160 caracteres.")
+    .optional()
+    .default(""),
+  contenido: z
+    .string({ required_error: "Escribí el contenido de la nota." })
+    .trim()
+    .min(2, "La nota debe tener al menos 2 caracteres.")
+    .max(4000, "La nota no puede superar los 4000 caracteres.")
+});
+
+export type CrearNotaReunionDto = z.infer<typeof CrearNotaReunionSchema>;
+
+export const ActualizarNotaReunionSchema = z.object({
+  titulo: z.string().trim().max(160).optional(),
+  contenido: z
+    .string({ required_error: "Escribí el contenido de la nota." })
+    .trim()
+    .min(2, "La nota debe tener al menos 2 caracteres.")
+    .max(4000, "La nota no puede superar los 4000 caracteres.")
+});
+
+export type ActualizarNotaReunionDto = z.infer<
+  typeof ActualizarNotaReunionSchema
+>;
+
+export interface NotaReunionDto {
+  id: string;
+  reunionId: string;
+  autorUsuarioId: string;
+  autorEmail: string;
+  titulo: string;
+  contenido: string;
+  creadoEn: string;
+  actualizadoEn: string;
+}
+
+export interface SuscripcionCronogramaDto {
+  id: string;
+  cronogramaId: string;
+  ministerioId: string;
+  ministerioNombre: string;
+  ministerioColor: string;
+  rolServicio: string;
+}
+
+export interface CronogramaActividadDto {
+  id: string;
+  ministerioId: string | null;
+  ministerioNombre: string | null;
+  ministerioColor: string;
+  titulo: string;
+  descripcion: string;
+  frecuencia: FrecuenciaCronogramaDto;
+  diaSemana: number;
+  semanaDelMes: number | null;
+  horaInicio: string;
+  duracionMinutos: number;
+  lugar: string;
+  activo: boolean;
+  suscripciones: SuscripcionCronogramaDto[];
+}
+
+export interface ReunionAgendaDto {
+  id: string;
+  ministerioId: string | null;
+  ministerioNombre: string | null;
+  ministerioColor: string;
+  cronogramaOrigenId: string | null;
+  fechaOcurrenciaOriginal: string | null;
+  tipo: TipoEventoAgendaDto;
+  estado: EstadoEventoAgendaDto;
+  titulo: string;
+  descripcion: string;
+  fechaInicio: string;
+  fechaFin: string | null;
+  lugar: string;
+  motivoCambio: string | null;
+  notas: NotaReunionDto[];
+}
+
+export interface OcurrenciaCalendarioDto {
+  clave: string;
+  origen: "CRONOGRAMA" | "SUSCRIPCION_GENERAL" | "EVENTO";
+  fecha: string; // YYYY-MM-DD
+  horaInicio: string; // HH:mm
+  titulo: string;
+  descripcion: string;
+  lugar: string;
+  tipo:
+    | "ACTIVIDAD_REGULAR"
+    | "REUNION_GENERAL"
+    | "SERVICIO_SUSCRIPTO"
+    | TipoEventoAgendaDto;
+  estado: EstadoEventoAgendaDto | "SUSPENDIDA";
+  suspendido: boolean;
+  motivoEstado: string | null;
+  ministerioId: string | null;
+  ministerioNombre: string | null;
+  colorAcento: string;
+  cronogramaId: string | null;
+  reunionId: string | null;
+  rolServicio: string | null;
+  cantidadNotas: number;
+  ministeriosSuscriptos: Array<{
+    ministerioId: string;
+    nombre: string;
+    color: string;
+    rolServicio: string;
+  }>;
+}
+
+export interface CalendarioAgendaResponseDto {
+  desde: string;
+  hasta: string;
+  ocurrencias: OcurrenciaCalendarioDto[];
+  cronogramas: CronogramaActividadDto[];
+  cronogramasGenerales: CronogramaActividadDto[];
+  reuniones: ReunionAgendaDto[];
+}

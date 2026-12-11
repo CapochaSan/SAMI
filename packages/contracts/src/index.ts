@@ -8,4 +8,5 @@ export * from "./schemas/confidencialidad.schemas";
 export * from "./schemas/dashboard.schemas";
 export * from "./schemas/busqueda.schemas";
 export * from "./schemas/reportes.schemas";
+export * from "./schemas/agenda.schemas";
 export * from "./dtos";

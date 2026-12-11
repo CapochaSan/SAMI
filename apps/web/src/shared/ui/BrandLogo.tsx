@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { BRAND_LOGO_OPTIONS, useTheme } from "../theme/ThemeProvider";
 
 export interface BrandLogoProps {
   variant?: "sidebar" | "login" | "circular" | "horizontal";
@@ -8,27 +9,71 @@ export interface BrandLogoProps {
 }
 
 /**
- * Emblema institucional calco de SAAC:
- * Cuadrado redondeado en Teal Petróleo (#005A70) con isotipo blanco de "Río de Vida".
+ * Emblema institucional configurable entre los logos oficiales precargados
+ * de Iglesia Río de Vida (Río II), tanto para Login como para el Sidebar.
  */
 export function BrandLogo({ variant = "sidebar" }: BrandLogoProps) {
+  const { loginLogoId, sidebarLogoId } = useTheme();
   const [imgError, setImgError] = useState(false);
 
-  if (variant === "login" || variant === "horizontal") {
+  const esLogin = variant === "login" || variant === "horizontal";
+  const selectedId = esLogin ? loginLogoId : sidebarLogoId;
+  const option =
+    BRAND_LOGO_OPTIONS.find((o) => o.id === selectedId) ??
+    BRAND_LOGO_OPTIONS[0]!;
+
+  useEffect(() => {
+    setImgError(false);
+  }, [option.src]);
+
+  if (esLogin) {
     return (
       <div className="flex flex-col items-center text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#005A70] p-2 shadow-saac">
-          {!imgError ? (
-            <img
-              src="/images/logo-riodevida-blanco.png"
-              alt="Iglesia Río de Vida"
-              onError={() => setImgError(true)}
-              className="h-full w-full object-contain"
-            />
-          ) : (
-            <span className="text-lg font-bold text-white">RV</span>
-          )}
-        </div>
+        {option.estilo === "isotipo_blanco" ? (
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#005A70] p-2.5 shadow-saac">
+            {!imgError ? (
+              <img
+                src={option.src}
+                alt="Iglesia Río de Vida"
+                onError={() => setImgError(true)}
+                className="h-full w-full object-contain"
+              />
+            ) : (
+              <span className="text-lg font-bold text-white">RV</span>
+            )}
+          </div>
+        ) : option.estilo === "circular" ? (
+          <div className="h-20 w-20 overflow-hidden rounded-full shadow-saac">
+            {!imgError ? (
+              <img
+                src={option.src}
+                alt="Iglesia Río de Vida"
+                onError={() => setImgError(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center bg-[#005A70] text-lg font-bold text-white">
+                RV
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex h-20 items-center justify-center rounded-2xl border border-[#E6E3DC] bg-white px-5 py-2.5 shadow-saac">
+            {!imgError ? (
+              <img
+                src={option.src}
+                alt="Iglesia Río de Vida"
+                onError={() => setImgError(true)}
+                className="h-full max-w-[200px] object-contain"
+              />
+            ) : (
+              <span className="text-lg font-bold text-[#005A70]">
+                Río de Vida
+              </span>
+            )}
+          </div>
+        )}
+
         <h1 className="mt-4 text-[24px] font-bold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
           SAMI · Río de Vida
         </h1>
@@ -41,18 +86,49 @@ export function BrandLogo({ variant = "sidebar" }: BrandLogoProps) {
 
   return (
     <div className="flex items-center gap-2.5">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#005A70] p-1.5">
-        {!imgError ? (
-          <img
-            src="/images/logo-riodevida-blanco.png"
-            alt="SAMI · Iglesia Río de Vida"
-            onError={() => setImgError(true)}
-            className="h-full w-full object-contain"
-          />
-        ) : (
-          <span className="text-xs font-bold text-white">RV</span>
-        )}
-      </div>
+      {option.estilo === "isotipo_blanco" ? (
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#005A70] p-1.5">
+          {!imgError ? (
+            <img
+              src={option.src}
+              alt="SAMI · Iglesia Río de Vida"
+              onError={() => setImgError(true)}
+              className="h-full w-full object-contain"
+            />
+          ) : (
+            <span className="text-xs font-bold text-white">RV</span>
+          )}
+        </div>
+      ) : option.estilo === "circular" ? (
+        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full">
+          {!imgError ? (
+            <img
+              src={option.src}
+              alt="SAMI · Iglesia Río de Vida"
+              onError={() => setImgError(true)}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center bg-[#005A70] text-xs font-bold text-white">
+              RV
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded-xl border border-[#E6E3DC] bg-white px-1.5 py-1">
+          {!imgError ? (
+            <img
+              src={option.src}
+              alt="SAMI · Iglesia Río de Vida"
+              onError={() => setImgError(true)}
+              className="h-full w-full object-contain"
+            />
+          ) : (
+            <span className="text-xs font-bold text-[#005A70]">RV</span>
+          )}
+        </div>
+      )}
+
       <div className="min-w-0 leading-tight">
         <p className="truncate text-[15px] font-bold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
           SAMI

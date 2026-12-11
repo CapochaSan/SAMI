@@ -1,17 +1,24 @@
 import {
+  ActualizarCronogramaDto,
   ActualizarMinisterioDto,
+  ActualizarNotaReunionDto,
   ActualizarPersonaDto,
+  ActualizarReunionAgendaDto,
   AsignacionMasivaMinisterioOutput,
   AsignarAMinisterioOutput,
   AuditoriaConfidencialItemDto,
   AuthResponseDto,
   AvanzarEtapaPersonaDto,
   BusquedaGlobalResponseDto,
+  CalendarioAgendaResponseDto,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
   CompartirNotaPastoralOutput,
   ConsultarNotasConfidencialesPersonaOutput,
+  CrearCronogramaDto,
   CrearNotaConfidencialOutput,
+  CrearNotaReunionDto,
+  CrearReunionAgendaDto,
   DashboardResumenOutput,
   DetalleMinisterioOutput,
   EstadoPersonaDto,
@@ -23,6 +30,7 @@ import {
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
   MinisterioWebItemDto,
+  NotaReunionDto,
   PersonaDetalleDto,
   PersonaListaItemDto,
   ProcesarRecordatoriosCumpleanosOutput,
@@ -35,6 +43,7 @@ import {
   RolEnMinisterioDto,
   RolSistema,
   SexoDto,
+  SuscribirMinisterioCronogramaDto,
   TipoIncorporacionDto,
   TipoReporteExportableDto,
   UsuarioActivoItemDto,
@@ -730,5 +739,137 @@ export const samiWebApi = {
       `/notas-confidenciales/${notaId}/auditoria`,
       { method: "GET", requireAuth: true }
     );
+  },
+
+  // --- Agenda, Cronogramas Recurrentes, Suscripciones y Reuniones de Equipo ---
+  obtenerCalendarioAgenda(params: {
+    desde: string;
+    hasta: string;
+    ministerioId?: string;
+  }): Promise<CalendarioAgendaResponseDto> {
+    if (esSesionDemo()) {
+      return Promise.resolve({
+        desde: params.desde,
+        hasta: params.hasta,
+        ocurrencias: [],
+        cronogramas: [],
+        cronogramasGenerales: [],
+        reuniones: []
+      });
+    }
+    const qs = new URLSearchParams();
+    qs.set("desde", params.desde);
+    qs.set("hasta", params.hasta);
+    if (params.ministerioId) qs.set("ministerioId", params.ministerioId);
+    return webApiRequest<CalendarioAgendaResponseDto>(
+      `/agenda/calendario?${qs.toString()}`,
+      { method: "GET", requireAuth: true }
+    );
+  },
+
+  crearCronograma(
+    payload: CrearCronogramaDto
+  ): Promise<{ id: string; mensaje: string }> {
+    return webApiRequest("/agenda/cronogramas", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarCronograma(
+    id: string,
+    payload: ActualizarCronogramaDto
+  ): Promise<{ id: string; mensaje: string }> {
+    return webApiRequest(`/agenda/cronogramas/${id}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarCronograma(id: string): Promise<{ mensaje: string }> {
+    return webApiRequest(`/agenda/cronogramas/${id}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  suscribirMinisterioACronograma(
+    cronogramaId: string,
+    payload: SuscribirMinisterioCronogramaDto
+  ): Promise<{ id: string; mensaje: string }> {
+    return webApiRequest(`/agenda/cronogramas/${cronogramaId}/suscripciones`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  desuscribirMinisterioDeCronograma(
+    cronogramaId: string,
+    ministerioId: string
+  ): Promise<{ mensaje: string }> {
+    return webApiRequest(
+      `/agenda/cronogramas/${cronogramaId}/suscripciones/${ministerioId}`,
+      { method: "DELETE", requireAuth: true }
+    );
+  },
+
+  crearReunionAgenda(
+    payload: CrearReunionAgendaDto
+  ): Promise<{ id: string; mensaje: string }> {
+    return webApiRequest("/agenda/reuniones", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarReunionAgenda(
+    id: string,
+    payload: ActualizarReunionAgendaDto
+  ): Promise<{ id: string; mensaje: string }> {
+    return webApiRequest(`/agenda/reuniones/${id}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarReunionAgenda(id: string): Promise<{ mensaje: string }> {
+    return webApiRequest(`/agenda/reuniones/${id}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  agregarNotaReunion(
+    reunionId: string,
+    payload: CrearNotaReunionDto
+  ): Promise<NotaReunionDto> {
+    return webApiRequest<NotaReunionDto>(`/agenda/reuniones/${reunionId}/notas`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarNotaReunion(
+    notaId: string,
+    payload: ActualizarNotaReunionDto
+  ): Promise<{ id: string; mensaje: string }> {
+    return webApiRequest(`/agenda/notas/${notaId}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarNotaReunion(notaId: string): Promise<{ mensaje: string }> {
+    return webApiRequest(`/agenda/notas/${notaId}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
   }
 };

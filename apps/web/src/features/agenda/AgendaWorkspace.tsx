@@ -1,0 +1,2066 @@
+"use client";
+
+import {
+  Ban,
+  BellPlus,
+  CalendarClock,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  FileText,
+  MapPin,
+  Pencil,
+  Plus,
+  Repeat,
+  Trash2,
+  XCircle
+} from "lucide-react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ApiClientError } from "../../shared/api/http-client";
+import { samiWebApi } from "../../shared/api/sami-api";
+import {
+  CalendarioAgendaResponseDto,
+  CrearCronogramaSchema,
+  CrearNotaReunionSchema,
+  CrearReunionAgendaSchema,
+  CronogramaActividadDto,
+  FrecuenciaCronogramaDto,
+  MinisterioWebItemDto,
+  NotaReunionDto,
+  OcurrenciaCalendarioDto,
+  ReunionAgendaDto,
+  RolSistema,
+  TipoEventoAgendaDto
+} from "../../shared/contracts";
+import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { useAuth } from "../auth/AuthContext";
+import {
+  construirGrillaMes,
+  DIAS_SEMANA_CORTOS,
+  DIAS_SEMANA_LABELS,
+  formatearDatetimeLocalInput,
+  formatearFechaHoraLegible,
+  formatearReglaCronograma,
+  formatearYyyyMmDd,
+  nombreMesAnio,
+  SEMANAS_MES_LABELS
+} from "./agenda-helpers";
+
+export interface AgendaWorkspaceProps {
+  /** Si se pasa, opera acotado al portal de ese Ministerio; si se omite, muestra la Agenda General de la Iglesia. */
+  ministerioId?: string;
+  ministerioNombre?: string;
+  colorAcento?: string;
+}
+
+export function AgendaWorkspace({
+  ministerioId,
+  ministerioNombre,
+  colorAcento = "#005A70"
+}: AgendaWorkspaceProps) {
+  const { usuario } = useAuth();
+  const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
+  const puedeGestionar =
+    esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
+  const esVistaGlobal = !ministerioId;
+
+  const hoy = useMemo(() => new Date(), []);
+  const [anio, setAnio] = useState(hoy.getFullYear());
+  const [mes, setMes] = useState(hoy.getMonth());
+  const [filtroMinisterioGlobal, setFiltroMinisterioGlobal] = useState("");
+
+  const [data, setData] = useState<CalendarioAgendaResponseDto | null>(null);
+  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmacion, setConfirmacion] = useState<string | null>(null);
+
+  // Modal: Crear / Editar Horario Fijo (Cronograma)
+  const [modalCronAbierto, setModalCronAbierto] = useState(false);
+  const [cronEditId, setCronEditId] = useState<string | null>(null);
+  const [cronEsGeneral, setCronEsGeneral] = useState(false);
+  const [cronMinisterioId, setCronMinisterioId] = useState(ministerioId ?? "");
+  const [cronTitulo, setCronTitulo] = useState("");
+  const [cronFrecuencia, setCronFrecuencia] =
+    useState<FrecuenciaCronogramaDto>("SEMANAL");
+  const [cronDiaSemana, setCronDiaSemana] = useState(5); // Viernes por defecto
+  const [cronSemanaMes, setCronSemanaMes] = useState(1);
+  const [cronHora, setCronHora] = useState("20:00");
+  const [cronLugar, setCronLugar] = useState("");
+  const [cronDescripcion, setCronDescripcion] = useState("");
+  const [guardandoCron, setGuardandoCron] = useState(false);
+  const [errorCron, setErrorCron] = useState<string | null>(null);
+
+  // Modal: Suscribir Ministerio a Reunión General
+  const [cronParaSuscribir, setCronParaSuscribir] =
+    useState<CronogramaActividadDto | null>(null);
+  const [subMinisterioId, setSubMinisterioId] = useState(ministerioId ?? "");
+  const [subRolServicio, setSubRolServicio] = useState("");
+  const [guardandoSub, setGuardandoSub] = useState(false);
+
+  // Modal: Nueva Reunión de Equipo / Evento Especial / Suspensión Global
+  const [modalEventoAbierto, setModalEventoAbierto] = useState(false);
+  const [evtTipo, setEvtTipo] = useState<TipoEventoAgendaDto>("REUNION_EQUIPO");
+  const [evtMinisterioId, setEvtMinisterioId] = useState(ministerioId ?? "");
+  const [evtTitulo, setEvtTitulo] = useState("");
+  const [evtFechaInicio, setEvtFechaInicio] = useState("");
+  const [evtFechaFin, setEvtFechaFin] = useState("");
+  const [evtLugar, setEvtLugar] = useState("");
+  const [evtDescripcion, setEvtDescripcion] = useState("");
+  const [evtMotivo, setEvtMotivo] = useState("");
+  const [evtCronOrigenId, setEvtCronOrigenId] = useState<string | null>(null);
+  const [evtFechaOrig, setEvtFechaOrig] = useState<string | null>(null);
+  const [guardandoEvt, setGuardandoEvt] = useState(false);
+  const [errorEvt, setErrorEvt] = useState<string | null>(null);
+
+  // Modal: Acción sobre ocurrencia regular (Reprogramar o Suspender solo esta fecha)
+  const [ocurrenciaRegularActiva, setOcurrenciaRegularActiva] =
+    useState<OcurrenciaCalendarioDto | null>(null);
+
+  // Modal: Detalle de Reunión de Equipo / Evento (Reprogramar, Cancelar, CRUD de Notas)
+  const [reunionActivaId, setReunionActivaId] = useState<string | null>(null);
+  const [editReuFecha, setEditReuFecha] = useState("");
+  const [editReuLugar, setEditReuLugar] = useState("");
+  const [editReuMotivo, setEditReuMotivo] = useState("");
+  const [guardandoReu, setGuardandoReu] = useState(false);
+
+  // Notas CRUD dentro del detalle de reunión
+  const [notaEditId, setNotaEditId] = useState<string | null>(null);
+  const [notaTitulo, setNotaTitulo] = useState("");
+  const [notaContenido, setNotaContenido] = useState("");
+  const [guardandoNota, setGuardandoNota] = useState(false);
+  const [errorNota, setErrorNota] = useState<string | null>(null);
+
+  const grilla = useMemo(() => construirGrillaMes(anio, mes), [anio, mes]);
+  const desdeRango = grilla[0]?.fecha ?? formatearYyyyMmDd(new Date(anio, mes, 1));
+  const hastaRango =
+    grilla[grilla.length - 1]?.fecha ??
+    formatearYyyyMmDd(new Date(anio, mes + 1, 0));
+
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    setError(null);
+    try {
+      const alcanceMinisterio = ministerioId || filtroMinisterioGlobal || undefined;
+      const [cal, mins] = await Promise.all([
+        samiWebApi.obtenerCalendarioAgenda({
+          desde: desdeRango,
+          hasta: hastaRango,
+          ministerioId: alcanceMinisterio
+        }),
+        esVistaGlobal
+          ? samiWebApi.listarMinisterios()
+          : Promise.resolve({ total: 0, items: [] as MinisterioWebItemDto[] })
+      ]);
+      setData(cal);
+      if (esVistaGlobal) {
+        setMinisterios(mins.items);
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos cargar el calendario en este momento."
+      );
+    } finally {
+      setCargando(false);
+    }
+  }, [desdeRango, hastaRango, ministerioId, filtroMinisterioGlobal, esVistaGlobal]);
+
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  const reunionActiva: ReunionAgendaDto | null = useMemo(() => {
+    if (!reunionActivaId || !data) return null;
+    return data.reuniones.find((r) => r.id === reunionActivaId) ?? null;
+  }, [reunionActivaId, data]);
+
+  useEffect(() => {
+    if (reunionActiva) {
+      setEditReuFecha(formatearDatetimeLocalInput(reunionActiva.fechaInicio));
+      setEditReuLugar(reunionActiva.lugar);
+      setEditReuMotivo(reunionActiva.motivoCambio ?? "");
+    }
+  }, [reunionActiva]);
+
+  const ocurrenciasPorFecha = useMemo(() => {
+    const mapa = new Map<string, OcurrenciaCalendarioDto[]>();
+    if (!data) return mapa;
+    for (const oc of data.ocurrencias) {
+      const lista = mapa.get(oc.fecha) ?? [];
+      lista.push(oc);
+      mapa.set(oc.fecha, lista);
+    }
+    return mapa;
+  }, [data]);
+
+  function cambiarMes(delta: number) {
+    const next = new Date(anio, mes + delta, 1);
+    setAnio(next.getFullYear());
+    setMes(next.getMonth());
+  }
+
+  function irAHoy() {
+    const ahora = new Date();
+    setAnio(ahora.getFullYear());
+    setMes(ahora.getMonth());
+  }
+
+  function abrirNuevoCronograma(esGeneral: boolean) {
+    setCronEditId(null);
+    setCronEsGeneral(esGeneral);
+    setCronMinisterioId(esGeneral ? "" : (ministerioId ?? ministerios[0]?.id ?? ""));
+    setCronTitulo("");
+    setCronFrecuencia("SEMANAL");
+    setCronDiaSemana(esGeneral ? 0 : 5);
+    setCronSemanaMes(1);
+    setCronHora(esGeneral ? "10:00" : "20:30");
+    setCronLugar("");
+    setCronDescripcion("");
+    setErrorCron(null);
+    setModalCronAbierto(true);
+  }
+
+  function abrirEditarCronograma(cron: CronogramaActividadDto) {
+    setCronEditId(cron.id);
+    setCronEsGeneral(cron.ministerioId === null);
+    setCronMinisterioId(cron.ministerioId ?? "");
+    setCronTitulo(cron.titulo);
+    setCronFrecuencia(cron.frecuencia);
+    setCronDiaSemana(cron.diaSemana);
+    setCronSemanaMes(cron.semanaDelMes ?? 1);
+    setCronHora(cron.horaInicio);
+    setCronLugar(cron.lugar);
+    setCronDescripcion(cron.descripcion);
+    setErrorCron(null);
+    setModalCronAbierto(true);
+  }
+
+  async function crearPlantillaGeneralRapida(
+    titulo: string,
+    diaSemana: number,
+    horaInicio: string
+  ) {
+    setError(null);
+    try {
+      const res = await samiWebApi.crearCronograma({
+        ministerioId: null,
+        titulo,
+        descripcion: "Reunión general de Iglesia Río de Vida",
+        frecuencia: "SEMANAL",
+        diaSemana,
+        semanaDelMes: null,
+        horaInicio,
+        duracionMinutos: 120,
+        lugar: "Templo Principal"
+      });
+      setConfirmacion(res.mensaje);
+      await cargar();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos crear la reunión general."
+      );
+    }
+  }
+
+  async function manejarGuardarCronograma(e: FormEvent) {
+    e.preventDefault();
+    setErrorCron(null);
+
+    const payload = {
+      ministerioId: cronEsGeneral ? null : cronMinisterioId || ministerioId || null,
+      titulo: cronTitulo,
+      descripcion: cronDescripcion,
+      frecuencia: cronFrecuencia,
+      diaSemana: cronDiaSemana,
+      semanaDelMes: cronFrecuencia === "MENSUAL_ORDINAL" ? cronSemanaMes : null,
+      horaInicio: cronHora,
+      duracionMinutos: 90,
+      lugar: cronLugar
+    };
+
+    const val = CrearCronogramaSchema.safeParse(payload);
+    if (!val.success) {
+      setErrorCron(
+        val.error.issues[0]?.message ?? "Revisá los datos del horario fijo."
+      );
+      return;
+    }
+
+    setGuardandoCron(true);
+    try {
+      const res = cronEditId
+        ? await samiWebApi.actualizarCronograma(cronEditId, val.data)
+        : await samiWebApi.crearCronograma(val.data);
+      setModalCronAbierto(false);
+      setConfirmacion(res.mensaje);
+      await cargar();
+    } catch (err) {
+      setErrorCron(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos guardar el horario fijo."
+      );
+    } finally {
+      setGuardandoCron(false);
+    }
+  }
+
+  async function manejarEliminarCronograma(id: string) {
+    setError(null);
+    try {
+      const res = await samiWebApi.eliminarCronograma(id);
+      setConfirmacion(res.mensaje);
+      await cargar();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos quitar este horario fijo."
+      );
+    }
+  }
+
+  async function manejarSuscribir(e: FormEvent) {
+    e.preventDefault();
+    if (!cronParaSuscribir) return;
+    const targetMin = ministerioId || subMinisterioId;
+    if (!targetMin) return;
+
+    setGuardandoSub(true);
+    try {
+      const res = await samiWebApi.suscribirMinisterioACronograma(
+        cronParaSuscribir.id,
+        {
+          ministerioId: targetMin,
+          rolServicio: subRolServicio.trim()
+        }
+      );
+      setCronParaSuscribir(null);
+      setSubRolServicio("");
+      setConfirmacion(res.mensaje);
+      await cargar();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos suscribir el ministerio."
+      );
+    } finally {
+      setGuardandoSub(false);
+    }
+  }
+
+  async function manejarDesuscribir(cronogramaId: string, minId: string) {
+    setError(null);
+    try {
+      const res = await samiWebApi.desuscribirMinisterioDeCronograma(
+        cronogramaId,
+        minId
+      );
+      setConfirmacion(res.mensaje);
+      await cargar();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos quitar la suscripción."
+      );
+    }
+  }
+
+  function abrirNuevoEvento(opts?: {
+    tipo?: TipoEventoAgendaDto;
+    fechaStr?: string;
+    hora?: string;
+    titulo?: string;
+    ministerioId?: string | null;
+    cronOrigenId?: string | null;
+    fechaOrig?: string | null;
+    lugar?: string;
+  }) {
+    const fechaBase = opts?.fechaStr ?? formatearYyyyMmDd(new Date());
+    const horaBase = opts?.hora ?? "20:00";
+    setEvtTipo(opts?.tipo ?? "REUNION_EQUIPO");
+    setEvtMinisterioId(
+      opts?.ministerioId !== undefined
+        ? (opts.ministerioId ?? "")
+        : (ministerioId ?? "")
+    );
+    setEvtTitulo(opts?.titulo ?? "");
+    setEvtFechaInicio(`${fechaBase}T${horaBase}`);
+    setEvtFechaFin(
+      opts?.tipo === "SUSPENSION_GLOBAL" ? `${fechaBase}T23:59` : ""
+    );
+    setEvtLugar(opts?.lugar ?? "");
+    setEvtDescripcion("");
+    setEvtMotivo("");
+    setEvtCronOrigenId(opts?.cronOrigenId ?? null);
+    setEvtFechaOrig(opts?.fechaOrig ?? null);
+    setErrorEvt(null);
+    setModalEventoAbierto(true);
+  }
+
+  async function manejarGuardarEvento(e: FormEvent) {
+    e.preventDefault();
+    setErrorEvt(null);
+
+    const payload = {
+      ministerioId:
+        evtTipo === "SUSPENSION_GLOBAL"
+          ? null
+          : evtMinisterioId || ministerioId || null,
+      cronogramaOrigenId: evtCronOrigenId,
+      fechaOcurrenciaOriginal: evtFechaOrig,
+      tipo: evtTipo,
+      titulo: evtTitulo,
+      descripcion: evtDescripcion,
+      fechaInicio: new Date(evtFechaInicio).toISOString(),
+      fechaFin: evtFechaFin ? new Date(evtFechaFin).toISOString() : null,
+      lugar: evtLugar,
+      motivoCambio: evtMotivo.trim() ? evtMotivo.trim() : null
+    };
+
+    const val = CrearReunionAgendaSchema.safeParse(payload);
+    if (!val.success) {
+      setErrorEvt(
+        val.error.issues[0]?.message ?? "Revisá los datos del evento."
+      );
+      return;
+    }
+
+    setGuardandoEvt(true);
+    try {
+      const res = await samiWebApi.crearReunionAgenda(val.data);
+      setModalEventoAbierto(false);
+      setOcurrenciaRegularActiva(null);
+      setConfirmacion(res.mensaje);
+      await cargar();
+    } catch (err) {
+      setErrorEvt(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos registrar el evento en la agenda."
+      );
+    } finally {
+      setGuardandoEvt(false);
+    }
+  }
+
+  async function manejarReprogramarReunion(e: FormEvent) {
+    e.preventDefault();
+    if (!reunionActiva) return;
+    setGuardandoReu(true);
+    try {
+      const res = await samiWebApi.actualizarReunionAgenda(reunionActiva.id, {
+        fechaInicio: new Date(editReuFecha).toISOString(),
+        lugar: editReuLugar,
+        motivoCambio: editReuMotivo.trim() || null
+      });
+      setConfirmacion(res.mensaje);
+      await cargar();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos reprogramar la reunión."
+      );
+    } finally {
+      setGuardandoReu(false);
+    }
+  }
+
+  async function manejarCambiarEstadoReunion(
+    estado: "CANCELADA" | "REALIZADA" | "PROGRAMADA"
+  ) {
+    if (!reunionActiva) return;
+    setGuardandoReu(true);
+    try {
+      const res = await samiWebApi.actualizarReunionAgenda(reunionActiva.id, {
+        estado,
+        motivoCambio: editReuMotivo.trim() || reunionActiva.motivoCambio
+      });
+      setConfirmacion(res.mensaje);
+      await cargar();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar el estado."
+      );
+    } finally {
+      setGuardandoReu(false);
+    }
+  }
+
+  async function manejarEliminarReunion(id: string) {
+    setGuardandoReu(true);
+    try {
+      const res = await samiWebApi.eliminarReunionAgenda(id);
+      setReunionActivaId(null);
+      setConfirmacion(res.mensaje);
+      await cargar();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos eliminar el evento."
+      );
+    } finally {
+      setGuardandoReu(false);
+    }
+  }
+
+  async function manejarGuardarNota(e: FormEvent) {
+    e.preventDefault();
+    if (!reunionActiva) return;
+    setErrorNota(null);
+
+    const val = CrearNotaReunionSchema.safeParse({
+      titulo: notaTitulo,
+      contenido: notaContenido
+    });
+    if (!val.success) {
+      setErrorNota(
+        val.error.issues[0]?.message ?? "Escribí el contenido de la nota."
+      );
+      return;
+    }
+
+    setGuardandoNota(true);
+    try {
+      if (notaEditId) {
+        await samiWebApi.actualizarNotaReunion(notaEditId, val.data);
+        setConfirmacion("Nota actualizada correctamente.");
+      } else {
+        await samiWebApi.agregarNotaReunion(reunionActiva.id, val.data);
+        setConfirmacion("Nota agregada a la reunión.");
+      }
+      setNotaEditId(null);
+      setNotaTitulo("");
+      setNotaContenido("");
+      await cargar();
+    } catch (err) {
+      setErrorNota(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos guardar la nota."
+      );
+    } finally {
+      setGuardandoNota(false);
+    }
+  }
+
+  function empezarEditarNota(nota: NotaReunionDto) {
+    setNotaEditId(nota.id);
+    setNotaTitulo(nota.titulo);
+    setNotaContenido(nota.contenido);
+    setErrorNota(null);
+  }
+
+  async function manejarEliminarNota(notaId: string) {
+    setErrorNota(null);
+    try {
+      await samiWebApi.eliminarNotaReunion(notaId);
+      if (notaEditId === notaId) {
+        setNotaEditId(null);
+        setNotaTitulo("");
+        setNotaContenido("");
+      }
+      setConfirmacion("Nota eliminada correctamente.");
+      await cargar();
+    } catch (err) {
+      setErrorNota(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos eliminar la nota."
+      );
+    }
+  }
+
+  function manejarClickOcurrencia(oc: OcurrenciaCalendarioDto) {
+    if (oc.reunionId) {
+      setNotaEditId(null);
+      setNotaTitulo("");
+      setNotaContenido("");
+      setErrorNota(null);
+      setReunionActivaId(oc.reunionId);
+      return;
+    }
+    if (oc.origen === "CRONOGRAMA" && oc.cronogramaId && puedeGestionar) {
+      setOcurrenciaRegularActiva(oc);
+    }
+  }
+
+  const cronogramasGenerales = data?.cronogramasGenerales ?? [];
+  const cronogramasPropios = useMemo(
+    () =>
+      (data?.cronogramas ?? []).filter((c) =>
+        ministerioId ? c.ministerioId === ministerioId : c.ministerioId !== null
+      ),
+    [data, ministerioId]
+  );
+  const reunionesLista = useMemo(
+    () =>
+      (data?.reuniones ?? []).filter(
+        (r) =>
+          r.tipo === "REUNION_EQUIPO" ||
+          r.tipo === "ACTIVIDAD_ESPECIAL" ||
+          r.tipo === "REPROGRAMACION" ||
+          r.tipo === "SUSPENSION_GLOBAL"
+      ),
+    [data]
+  );
+
+  return (
+    <div className="space-y-5">
+      {/* Cabecera contextual */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <h2 className="flex items-center gap-2 text-[19px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+            <CalendarDays
+              className="h-5 w-5"
+              style={{ color: colorAcento }}
+              aria-hidden="true"
+            />
+            <span>
+              {esVistaGlobal
+                ? "Agenda General y Cronogramas"
+                : `Programación, Calendario y Reuniones · ${ministerioNombre ?? "Ministerio"}`}
+            </span>
+          </h2>
+          <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+            {esVistaGlobal
+              ? "Reuniones generales de la iglesia, suscripciones de ministerios, horarios fijos y suspensiones globales."
+              : "Horarios semanales o mensuales, servicios generales suscriptos, excepciones y actas de reuniones de equipo."}
+          </p>
+        </div>
+
+        {puedeGestionar ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => abrirNuevoCronograma(esVistaGlobal && esAdmin)}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <Repeat className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+              <span>
+                {esVistaGlobal ? "+ Horario / Culto fijo" : "+ Horario fijo"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => abrirNuevoEvento({ tipo: "REUNION_EQUIPO" })}
+              style={{ backgroundColor: colorAcento }}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Reunión / Evento</span>
+            </button>
+
+            {esAdmin ? (
+              <button
+                type="button"
+                onClick={() =>
+                  abrirNuevoEvento({
+                    tipo: "SUSPENSION_GLOBAL",
+                    titulo: "Actividades suspendidas (Evento Especial)"
+                  })
+                }
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] px-3.5 text-sm font-semibold text-[#B45309] transition hover:bg-[#FDE6CC] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
+              >
+                <Ban className="h-4 w-4" />
+                <span>Suspensión global</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {confirmacion ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] px-4 py-3 text-sm font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+        >
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{confirmacion}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setConfirmacion(null)}
+            className="text-xs underline"
+          >
+            Cerrar
+          </button>
+        </div>
+      ) : null}
+
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-sm font-semibold text-[#B91C1C]"
+        >
+          {error}
+        </div>
+      ) : null}
+
+      {/* Fila Superior: Horarios Fijos + Reuniones Generales / Suscripciones */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Tarjeta A: Reuniones Generales de la Iglesia (y suscripciones) */}
+        <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Reuniones Generales de la Iglesia
+              </h3>
+              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                {esVistaGlobal
+                  ? "Cultos y encuentros generales a los que los ministerios pueden suscribirse."
+                  : "Suscribí este ministerio a los servicios generales que acompaña (ej. Música, Ujieres)."}
+              </p>
+            </div>
+            {esVistaGlobal && esAdmin ? (
+              <button
+                type="button"
+                onClick={() => abrirNuevoCronograma(true)}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Nueva</span>
+              </button>
+            ) : null}
+          </div>
+
+          {cronogramasGenerales.length === 0 ? (
+            <div className="space-y-3 rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                Todavía no hay reuniones generales cargadas.
+              </p>
+              {esAdmin ? (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void crearPlantillaGeneralRapida(
+                        "Reunión General",
+                        0,
+                        "10:00"
+                      )
+                    }
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>+ Reunión General (Dom 10:00)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void crearPlantillaGeneralRapida(
+                        "Reunión de Estudio y Oración",
+                        3,
+                        "20:00"
+                      )
+                    }
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#1C1B18] border border-[#E6E3DC] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>+ Estudio y Oración (Mié 20:00)</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {cronogramasGenerales.map((cg) => {
+                const miSuscripcion = ministerioId
+                  ? cg.suscripciones.find((s) => s.ministerioId === ministerioId)
+                  : undefined;
+
+                return (
+                  <div
+                    key={cg.id}
+                    className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {cg.titulo}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>{formatearReglaCronograma(cg)}</span>
+                          {cg.lugar ? <span>· {cg.lugar}</span> : null}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {ministerioId && puedeGestionar ? (
+                          miSuscripcion ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void manejarDesuscribir(cg.id, ministerioId)
+                              }
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E6F2F4] px-2.5 text-xs font-semibold text-[#005A70] hover:bg-[#FDECEC] hover:text-[#B91C1C] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Suscripto · Quitar</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCronParaSuscribir(cg);
+                                setSubMinisterioId(ministerioId);
+                                setSubRolServicio("");
+                              }}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#005A70] px-2.5 text-xs font-semibold text-white hover:bg-[#004657]"
+                            >
+                              <BellPlus className="h-3.5 w-3.5" />
+                              <span>Suscribir ministerio</span>
+                            </button>
+                          )
+                        ) : esVistaGlobal && puedeGestionar ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCronParaSuscribir(cg);
+                                setSubMinisterioId(ministerios[0]?.id ?? "");
+                                setSubRolServicio("");
+                              }}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-semibold text-[#005A70] border border-[#E6E3DC] hover:bg-[#E6F2F4] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
+                            >
+                              <BellPlus className="h-3.5 w-3.5" />
+                              <span>Suscribir equipo</span>
+                            </button>
+                            {esAdmin ? (
+                              <button
+                                type="button"
+                                title="Quitar reunión general"
+                                onClick={() =>
+                                  void manejarEliminarCronograma(cg.id)
+                                }
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {/* Equipos suscriptos a esta reunión general */}
+                    {cg.suscripciones.length > 0 ? (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {cg.suscripciones.map((s) => (
+                          <span
+                            key={s.id}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E3DC] bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: s.ministerioColor }}
+                            />
+                            <span>
+                              {s.ministerioNombre}
+                              {s.rolServicio ? ` (${s.rolServicio})` : ""}
+                            </span>
+                            {esVistaGlobal && puedeGestionar ? (
+                              <button
+                                type="button"
+                                title="Quitar suscripción"
+                                onClick={() =>
+                                  void manejarDesuscribir(cg.id, s.ministerioId)
+                                }
+                                className="ml-0.5 text-[#78746C] hover:text-[#B91C1C]"
+                              >
+                                ×
+                              </button>
+                            ) : null}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Tarjeta B: Horarios Fijos de Ministerios (múltiples horarios semanales o mensuales) */}
+        <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                {esVistaGlobal
+                  ? "Horarios Fijos por Ministerio"
+                  : "Horarios Fijos de este Ministerio"}
+              </h3>
+              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                Podés cargar varios horarios semanales o mensuales (ej. ensayos los
+                martes y actividad los viernes o 3er viernes del mes).
+              </p>
+            </div>
+            {puedeGestionar ? (
+              <button
+                type="button"
+                onClick={() => abrirNuevoCronograma(false)}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Agregar horario</span>
+              </button>
+            ) : null}
+          </div>
+
+          {cronogramasPropios.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0] p-4 text-sm text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]">
+              Todavía no hay horarios fijos configurados. Tocá &ldquo;Agregar
+              horario&rdquo; para fijar un día semanal o mensual.
+            </p>
+          ) : (
+            <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1">
+              {cronogramasPropios.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-start justify-between gap-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3 dark:border-[#2B2E2C] dark:bg-[#242725]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: c.ministerioColor }}
+                      />
+                      <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {c.titulo}
+                      </p>
+                      {esVistaGlobal && c.ministerioNombre ? (
+                        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#6E6B63] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
+                          {c.ministerioNombre}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      {formatearReglaCronograma(c)}
+                      {c.lugar ? ` · ${c.lugar}` : ""}
+                    </p>
+                  </div>
+
+                  {puedeGestionar ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        title="Editar horario"
+                        onClick={() => abrirEditarCronograma(c)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#57534E] hover:bg-white dark:text-[#C8C4BC] dark:hover:bg-[#1C1E1D]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Quitar horario"
+                        onClick={() => void manejarEliminarCronograma(c.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Calendario Mensual Interactivo */}
+      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => cambiarMes(-1)}
+              aria-label="Mes anterior"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <h3 className="min-w-[180px] text-center text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              {nombreMesAnio(anio, mes)}
+            </h3>
+            <button
+              type="button"
+              onClick={() => cambiarMes(1)}
+              aria-label="Mes siguiente"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={irAHoy}
+              className="ml-1 inline-flex h-10 items-center rounded-xl border border-[#E6E3DC] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+            >
+              Hoy
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {esVistaGlobal && ministerios.length > 0 ? (
+              <select
+                aria-label="Filtrar calendario por ministerio"
+                value={filtroMinisterioGlobal}
+                onChange={(e) => setFiltroMinisterioGlobal(e.target.value)}
+                className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">Toda la iglesia y ministerios</option>
+                {ministerios.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    Solo: {m.nombre}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+
+            <p className="text-xs text-[#78746C] dark:text-[#9E9B93]">
+              Tocá un evento para ver notas, mover fecha o hacer una excepción.
+            </p>
+          </div>
+        </div>
+
+        {cargando && !data ? (
+          <div className="py-12 text-center text-sm text-[#6E6B63]">
+            Cargando calendario...
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <div className="min-w-[700px]">
+              <div className="grid grid-cols-7 border-b border-[#EFECE6] pb-2 text-center text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:border-[#2B2E2C] dark:text-[#9E9B93]">
+                {DIAS_SEMANA_CORTOS.map((d) => (
+                  <div key={d}>{d}</div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 divide-x divide-y divide-[#EFECE6] border-b border-l border-r border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+                {grilla.map((celda) => {
+                  const items = ocurrenciasPorFecha.get(celda.fecha) ?? [];
+                  return (
+                    <div
+                      key={celda.fecha}
+                      className={`min-h-[112px] p-1.5 ${
+                        celda.esMesActual
+                          ? "bg-white dark:bg-[#1C1E1D]"
+                          : "bg-[#F7F5F0]/60 opacity-60 dark:bg-[#141514]/60"
+                      }`}
+                    >
+                      <div className="mb-1 flex items-center justify-between">
+                        <span
+                          className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
+                            celda.esHoy
+                              ? "bg-[#005A70] text-white"
+                              : "text-[#57534E] dark:text-[#C8C4BC]"
+                          }`}
+                        >
+                          {celda.diaNumero}
+                        </span>
+                        {puedeGestionar && celda.esMesActual ? (
+                          <button
+                            type="button"
+                            title={`Agendar el ${celda.fecha}`}
+                            onClick={() =>
+                              abrirNuevoEvento({
+                                tipo: "REUNION_EQUIPO",
+                                fechaStr: celda.fecha
+                              })
+                            }
+                            className="inline-flex h-5 w-5 items-center justify-center rounded-md text-[#78746C] opacity-60 hover:bg-[#F2EFE9] hover:opacity-100 dark:hover:bg-[#242725]"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div className="space-y-1">
+                        {items.map((oc) => (
+                          <button
+                            key={oc.clave}
+                            type="button"
+                            onClick={() => manejarClickOcurrencia(oc)}
+                            className={`block w-full rounded-lg border px-1.5 py-1 text-left text-[11.5px] leading-tight transition hover:opacity-90 ${
+                              oc.suspendido
+                                ? "border-[#F3C6C6] bg-[#FDECEC] text-[#B91C1C] line-through dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+                                : oc.tipo === "REPROGRAMACION"
+                                  ? "border-[#F3D7B3] bg-[#FEF3E6] text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
+                                  : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                            }`}
+                            style={
+                              !oc.suspendido && oc.tipo !== "REPROGRAMACION"
+                                ? {
+                                    borderLeftWidth: "3px",
+                                    borderLeftColor: oc.colorAcento
+                                  }
+                                : undefined
+                            }
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-bold tabular-nums">
+                                {oc.horaInicio}
+                              </span>
+                              {oc.cantidadNotas > 0 ? (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#005A70] dark:text-[#67C6D4]">
+                                  <FileText className="h-2.5 w-2.5" />
+                                  {oc.cantidadNotas}
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="truncate font-semibold">{oc.titulo}</p>
+                            {oc.rolServicio ? (
+                              <p className="truncate text-[10px] opacity-80">
+                                Servicio: {oc.rolServicio}
+                              </p>
+                            ) : oc.motivoEstado ? (
+                              <p className="truncate text-[10px] not-italic no-underline opacity-85">
+                                {oc.motivoEstado}
+                              </p>
+                            ) : null}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Lista de Reuniones de Equipo, Especiales y Actas del Mes */}
+      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              Reuniones de Equipo, Excepciones y Actas ({reunionesLista.length})
+            </h3>
+            <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+              Abrí cualquier reunión para reprogramar fecha/hora, cancelarla o
+              gestionar sus notas.
+            </p>
+          </div>
+        </div>
+
+        {reunionesLista.length === 0 ? (
+          <p className="rounded-xl bg-[#F7F5F0] p-5 text-center text-sm text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
+            No hay reuniones de equipo ni excepciones cargadas en{" "}
+            {nombreMesAnio(anio, mes)}.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+            {reunionesLista.map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: r.ministerioColor }}
+                    />
+                    <span
+                      className={`text-base font-semibold ${
+                        r.estado === "CANCELADA"
+                          ? "text-[#78746C] line-through"
+                          : "text-[#1C1B18] dark:text-[#F3F2EE]"
+                      }`}
+                    >
+                      {r.titulo}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        r.estado === "CANCELADA" ||
+                        r.tipo === "SUSPENSION_GLOBAL"
+                          ? "bg-[#FDECEC] text-[#B91C1C]"
+                          : r.estado === "REPROGRAMADA" ||
+                              r.tipo === "REPROGRAMACION"
+                            ? "bg-[#FEF3E6] text-[#B45309]"
+                            : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                      }`}
+                    >
+                      {r.tipo === "SUSPENSION_GLOBAL"
+                        ? "Suspensión Global"
+                        : r.estado === "CANCELADA"
+                          ? "Cancelada"
+                          : r.estado === "REPROGRAMADA"
+                            ? "Reprogramada"
+                            : r.estado === "REALIZADA"
+                              ? "Realizada"
+                              : "Programada"}
+                    </span>
+                    {r.ministerioNombre ? (
+                      <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                        · {r.ministerioNombre}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <CalendarClock className="h-3.5 w-3.5" />
+                      {formatearFechaHoraLegible(r.fechaInicio)}
+                    </span>
+                    {r.lugar ? (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="h-3.5 w-3.5" />
+                        {r.lugar}
+                      </span>
+                    ) : null}
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#005A70] dark:text-[#67C6D4]">
+                      <FileText className="h-3.5 w-3.5" />
+                      {r.notas.length} nota{r.notas.length === 1 ? "" : "s"}
+                    </span>
+                  </p>
+                  {r.motivoCambio ? (
+                    <p className="mt-1 text-xs italic text-[#78746C] dark:text-[#9E9B93]">
+                      Motivo: {r.motivoCambio}
+                    </p>
+                  ) : null}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotaEditId(null);
+                    setNotaTitulo("");
+                    setNotaContenido("");
+                    setErrorNota(null);
+                    setReunionActivaId(r.id);
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <FileText className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
+                  <span>Abrir notas y horario</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ==================================================================
+          MODAL 1: CREAR / EDITAR HORARIO FIJO (SEMANAL O MENSUAL ORDINAL)
+         ================================================================== */}
+      <BottomSheet
+        open={modalCronAbierto}
+        title={
+          cronEditId
+            ? "Editar horario fijo"
+            : cronEsGeneral
+              ? "Nueva Reunión General de la Iglesia"
+              : "Nuevo horario fijo de ministerio"
+        }
+        subtitle="Fijá una reunión semanal (ej. todos los viernes 21h) o mensual (ej. 3er viernes de cada mes)."
+        onClose={() => setModalCronAbierto(false)}
+      >
+        <form
+          onSubmit={(e) => void manejarGuardarCronograma(e)}
+          className="space-y-4"
+        >
+          {errorCron ? (
+            <div
+              role="alert"
+              className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]"
+            >
+              {errorCron}
+            </div>
+          ) : null}
+
+          {esVistaGlobal && !cronEditId ? (
+            <div className="grid grid-cols-2 gap-2">
+              {esAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => setCronEsGeneral(true)}
+                  className={`min-h-[42px] rounded-xl border text-sm font-semibold ${
+                    cronEsGeneral
+                      ? "border-[#005A70] bg-[#005A70] text-white"
+                      : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  }`}
+                >
+                  Reunión General
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setCronEsGeneral(false)}
+                className={`min-h-[42px] rounded-xl border text-sm font-semibold ${
+                  !cronEsGeneral
+                    ? "border-[#005A70] bg-[#005A70] text-white"
+                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                }`}
+              >
+                De un Ministerio
+              </button>
+            </div>
+          ) : null}
+
+          {esVistaGlobal && !cronEsGeneral && !cronEditId ? (
+            <div>
+              <label
+                htmlFor="cron-min"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Ministerio *
+              </label>
+              <select
+                id="cron-min"
+                required
+                value={cronMinisterioId}
+                onChange={(e) => setCronMinisterioId(e.target.value)}
+                className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">-- Seleccioná un ministerio --</option>
+                {ministerios.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div>
+            <label
+              htmlFor="cron-titulo"
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Nombre de la actividad *
+            </label>
+            <input
+              id="cron-titulo"
+              type="text"
+              required
+              placeholder={
+                cronEsGeneral
+                  ? "Ej. Reunión General / Estudio y Oración"
+                  : "Ej. Reunión de Adolescentes / Ensayo de Alabanza"
+              }
+              value={cronTitulo}
+              onChange={(e) => setCronTitulo(e.target.value)}
+              className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setCronFrecuencia("SEMANAL")}
+              className={`min-h-[44px] rounded-xl border text-sm font-semibold ${
+                cronFrecuencia === "SEMANAL"
+                  ? "border-[#005A70] bg-[#005A70] text-white"
+                  : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              }`}
+            >
+              Semanal (todas las semanas)
+            </button>
+            <button
+              type="button"
+              onClick={() => setCronFrecuencia("MENSUAL_ORDINAL")}
+              className={`min-h-[44px] rounded-xl border text-sm font-semibold ${
+                cronFrecuencia === "MENSUAL_ORDINAL"
+                  ? "border-[#005A70] bg-[#005A70] text-white"
+                  : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              }`}
+            >
+              Mensual (ej. 3er viernes)
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {cronFrecuencia === "MENSUAL_ORDINAL" ? (
+              <div>
+                <label
+                  htmlFor="cron-semana"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Semana del mes
+                </label>
+                <select
+                  id="cron-semana"
+                  value={cronSemanaMes}
+                  onChange={(e) => setCronSemanaMes(Number(e.target.value))}
+                  className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  {Object.entries(SEMANAS_MES_LABELS).map(([num, label]) => (
+                    <option key={num} value={num}>
+                      {label} del mes
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            <div>
+              <label
+                htmlFor="cron-dia"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Día de la semana
+              </label>
+              <select
+                id="cron-dia"
+                value={cronDiaSemana}
+                onChange={(e) => setCronDiaSemana(Number(e.target.value))}
+                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                {DIAS_SEMANA_LABELS.map((label, idx) => (
+                  <option key={label} value={idx}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="cron-hora"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Horario *
+              </label>
+              <input
+                id="cron-hora"
+                type="time"
+                required
+                value={cronHora}
+                onChange={(e) => setCronHora(e.target.value)}
+                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base tabular-nums text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="cron-lugar"
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Lugar / Salón (opcional)
+            </label>
+            <input
+              id="cron-lugar"
+              type="text"
+              placeholder="Ej. Templo Principal, Salón de Jóvenes"
+              value={cronLugar}
+              onChange={(e) => setCronLugar(e.target.value)}
+              className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-4 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setModalCronAbierto(false)}
+              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoCron}
+              className="min-h-[44px] rounded-xl bg-[#005A70] px-6 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoCron ? "Guardando..." : "Guardar Horario"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* ==================================================================
+          MODAL 2: SUSCRIBIR MINISTERIO A REUNIÓN GENERAL
+         ================================================================== */}
+      <BottomSheet
+        open={Boolean(cronParaSuscribir)}
+        title="Suscribir Ministerio a Reunión General"
+        subtitle={
+          cronParaSuscribir
+            ? `${cronParaSuscribir.titulo} · ${formatearReglaCronograma(cronParaSuscribir)}`
+            : undefined
+        }
+        onClose={() => setCronParaSuscribir(null)}
+      >
+        <form onSubmit={(e) => void manejarSuscribir(e)} className="space-y-4">
+          {esVistaGlobal ? (
+            <div>
+              <label
+                htmlFor="sub-min"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Ministerio que sirve *
+              </label>
+              <select
+                id="sub-min"
+                required
+                value={subMinisterioId}
+                onChange={(e) => setSubMinisterioId(e.target.value)}
+                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">-- Seleccioná un ministerio --</option>
+                {ministerios.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div>
+            <label
+              htmlFor="sub-rol"
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Tarea / Rol en el servicio (opcional)
+            </label>
+            <input
+              id="sub-rol"
+              type="text"
+              placeholder="Ej. Alabanza y Música, Ujieres y Recepción, Sonido"
+              value={subRolServicio}
+              onChange={(e) => setSubRolServicio(e.target.value)}
+              className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-4 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setCronParaSuscribir(null)}
+              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoSub}
+              className="min-h-[44px] rounded-xl bg-[#005A70] px-6 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoSub ? "Suscribiendo..." : "Confirmar Suscripción"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* ==================================================================
+          MODAL 3: ACCIÓN SOBRE OCURRENCIA REGULAR (REPROGRAMAR O SUSPENDER)
+         ================================================================== */}
+      <BottomSheet
+        open={Boolean(ocurrenciaRegularActiva)}
+        title={ocurrenciaRegularActiva?.titulo ?? "Actividad regular"}
+        subtitle={
+          ocurrenciaRegularActiva
+            ? `Fecha original: ${ocurrenciaRegularActiva.fecha} · ${ocurrenciaRegularActiva.horaInicio} hs`
+            : undefined
+        }
+        onClose={() => setOcurrenciaRegularActiva(null)}
+      >
+        {ocurrenciaRegularActiva ? (
+          <div className="space-y-3">
+            <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+              Podés crear una excepción solo para esta fecha sin modificar el
+              horario fijo semanal/mensual (por ejemplo, mover del viernes al
+              sábado por cesión de salón o suspender esta fecha).
+            </p>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const oc = ocurrenciaRegularActiva;
+                  setOcurrenciaRegularActiva(null);
+                  abrirNuevoEvento({
+                    tipo: "REPROGRAMACION",
+                    fechaStr: oc.fecha,
+                    hora: oc.horaInicio,
+                    titulo: `${oc.titulo} (Reprogramada)`,
+                    ministerioId: oc.ministerioId,
+                    cronOrigenId: oc.cronogramaId,
+                    fechaOrig: oc.fecha,
+                    lugar: oc.lugar
+                  });
+                }}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657]"
+              >
+                <CalendarClock className="h-4 w-4" />
+                <span>Mover a otro día / hora</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const oc = ocurrenciaRegularActiva;
+                  setOcurrenciaRegularActiva(null);
+                  abrirNuevoEvento({
+                    tipo: "SUSPENSION",
+                    fechaStr: oc.fecha,
+                    hora: oc.horaInicio,
+                    titulo: `${oc.titulo} · Suspendida`,
+                    ministerioId: oc.ministerioId,
+                    cronOrigenId: oc.cronogramaId,
+                    fechaOrig: oc.fecha,
+                    lugar: oc.lugar
+                  });
+                }}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#F3C6C6] bg-[#FDECEC] px-4 text-sm font-semibold text-[#B91C1C] hover:bg-[#FAD7D7]"
+              >
+                <Ban className="h-4 w-4" />
+                <span>Suspender esta fecha</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      {/* ==================================================================
+          MODAL 4: NUEVA REUNIÓN DE EQUIPO / ESPECIAL / REPROGRAMACIÓN / SUSPENSIÓN
+         ================================================================== */}
+      <BottomSheet
+        open={modalEventoAbierto}
+        title={
+          evtTipo === "SUSPENSION_GLOBAL"
+            ? "Suspensión Global de Actividades"
+            : evtTipo === "REPROGRAMACION"
+              ? "Reprogramar Actividad a Nueva Fecha"
+              : evtTipo === "SUSPENSION"
+                ? "Suspender Fecha Puntual"
+                : "Agendar Reunión de Equipo o Actividad Especial"
+        }
+        subtitle={
+          evtTipo === "SUSPENSION_GLOBAL"
+            ? "Suspende las actividades regulares de todos los ministerios durante el rango elegido (ej. Finde Aniversario)."
+            : "Quedará visible en el calendario con espacio para notas y actas."
+        }
+        onClose={() => setModalEventoAbierto(false)}
+      >
+        <form
+          onSubmit={(e) => void manejarGuardarEvento(e)}
+          className="space-y-4"
+        >
+          {errorEvt ? (
+            <div
+              role="alert"
+              className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]"
+            >
+              {errorEvt}
+            </div>
+          ) : null}
+
+          {!evtCronOrigenId && evtTipo !== "SUSPENSION_GLOBAL" ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setEvtTipo("REUNION_EQUIPO")}
+                className={`min-h-[42px] rounded-xl border text-sm font-semibold ${
+                  evtTipo === "REUNION_EQUIPO"
+                    ? "border-[#005A70] bg-[#005A70] text-white"
+                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                }`}
+              >
+                Reunión de Equipo
+              </button>
+              <button
+                type="button"
+                onClick={() => setEvtTipo("ACTIVIDAD_ESPECIAL")}
+                className={`min-h-[42px] rounded-xl border text-sm font-semibold ${
+                  evtTipo === "ACTIVIDAD_ESPECIAL"
+                    ? "border-[#005A70] bg-[#005A70] text-white"
+                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                }`}
+              >
+                Actividad Especial
+              </button>
+            </div>
+          ) : null}
+
+          {esVistaGlobal && evtTipo !== "SUSPENSION_GLOBAL" && !evtCronOrigenId ? (
+            <div>
+              <label
+                htmlFor="evt-min"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Ministerio (opcional · vacío = general)
+              </label>
+              <select
+                id="evt-min"
+                value={evtMinisterioId}
+                onChange={(e) => setEvtMinisterioId(e.target.value)}
+                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">Iglesia General</option>
+                {ministerios.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div>
+            <label
+              htmlFor="evt-titulo"
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Título *
+            </label>
+            <input
+              id="evt-titulo"
+              type="text"
+              required
+              placeholder="Ej. Reunión mensual de líderes / Finde Aniversario"
+              value={evtTitulo}
+              onChange={(e) => setEvtTitulo(e.target.value)}
+              className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-4 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="evt-inicio"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                {evtTipo === "REPROGRAMACION"
+                  ? "Nueva fecha y horario *"
+                  : "Fecha y horario *"}
+              </label>
+              <input
+                id="evt-inicio"
+                type="datetime-local"
+                required
+                value={evtFechaInicio}
+                onChange={(e) => setEvtFechaInicio(e.target.value)}
+                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base tabular-nums text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+
+            {evtTipo === "SUSPENSION_GLOBAL" ? (
+              <div>
+                <label
+                  htmlFor="evt-fin"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Hasta fecha y hora (ej. fin del finde)
+                </label>
+                <input
+                  id="evt-fin"
+                  type="datetime-local"
+                  value={evtFechaFin}
+                  onChange={(e) => setEvtFechaFin(e.target.value)}
+                  className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base tabular-nums text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+            ) : (
+              <div>
+                <label
+                  htmlFor="evt-lugar"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Lugar (opcional)
+                </label>
+                <input
+                  id="evt-lugar"
+                  type="text"
+                  placeholder="Ej. Salón anexo / Casa de líderes"
+                  value={evtLugar}
+                  onChange={(e) => setEvtLugar(e.target.value)}
+                  className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+            )}
+          </div>
+
+          {evtTipo === "REPROGRAMACION" ||
+          evtTipo === "SUSPENSION" ||
+          evtTipo === "SUSPENSION_GLOBAL" ? (
+            <div>
+              <label
+                htmlFor="evt-motivo"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Motivo del cambio o suspensión
+              </label>
+              <input
+                id="evt-motivo"
+                type="text"
+                placeholder="Ej. Se cede el salón a Matrimonios / Finde Aniversario"
+                value={evtMotivo}
+                onChange={(e) => setEvtMotivo(e.target.value)}
+                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-4 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+          ) : (
+            <div>
+              <label
+                htmlFor="evt-desc"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Temario o descripción breve (opcional)
+              </label>
+              <textarea
+                id="evt-desc"
+                rows={2}
+                value={evtDescripcion}
+                onChange={(e) => setEvtDescripcion(e.target.value)}
+                className="w-full rounded-xl bg-[#F2EFE9] p-3 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+          )}
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setModalEventoAbierto(false)}
+              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoEvt}
+              className="min-h-[44px] rounded-xl bg-[#005A70] px-6 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoEvt ? "Guardando..." : "Guardar en Agenda"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* ==================================================================
+          MODAL 5: DETALLE DE REUNIÓN (MOVER FECHA, CANCELAR, CRUD DE NOTAS)
+         ================================================================== */}
+      <BottomSheet
+        open={Boolean(reunionActiva)}
+        title={reunionActiva?.titulo ?? "Detalle de Reunión"}
+        subtitle={
+          reunionActiva
+            ? `${formatearFechaHoraLegible(reunionActiva.fechaInicio)}${reunionActiva.lugar ? ` · ${reunionActiva.lugar}` : ""}`
+            : undefined
+        }
+        onClose={() => setReunionActivaId(null)}
+      >
+        {reunionActiva ? (
+          <div className="space-y-5">
+            {/* Sección Reprogramar / Cancelar */}
+            {puedeGestionar ? (
+              <form
+                onSubmit={(e) => void manejarReprogramarReunion(e)}
+                className="space-y-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]"
+              >
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Mover fecha / horario o cambiar estado
+                </p>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <input
+                    type="datetime-local"
+                    required
+                    value={editReuFecha}
+                    onChange={(e) => setEditReuFecha(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Lugar"
+                    value={editReuLugar}
+                    onChange={(e) => setEditReuLugar(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Motivo del cambio o cancelación (opcional)"
+                  value={editReuMotivo}
+                  onChange={(e) => setEditReuMotivo(e.target.value)}
+                  className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={guardandoReu}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+                  >
+                    <CalendarClock className="h-3.5 w-3.5" />
+                    <span>Guardar nueva fecha/hora</span>
+                  </button>
+
+                  {reunionActiva.estado !== "CANCELADA" ? (
+                    <button
+                      type="button"
+                      disabled={guardandoReu}
+                      onClick={() =>
+                        void manejarCambiarEstadoReunion("CANCELADA")
+                      }
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#FDECEC] px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FAD7D7]"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      <span>Cancelar reunión</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={guardandoReu}
+                      onClick={() =>
+                        void manejarCambiarEstadoReunion("PROGRAMADA")
+                      }
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#E6F2F4] px-3 text-xs font-semibold text-[#005A70]"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Reactivar</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={guardandoReu}
+                    onClick={() => void manejarEliminarReunion(reunionActiva.id)}
+                    className="ml-auto inline-flex min-h-[38px] items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Eliminar evento</span>
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            {/* Sección Notas / Actas de la Reunión */}
+            <div className="space-y-3">
+              <h4 className="flex items-center gap-1.5 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                <FileText className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+                <span>Notas y Actas de Equipo ({reunionActiva.notas.length})</span>
+              </h4>
+
+              {puedeGestionar ? (
+                <form
+                  onSubmit={(e) => void manejarGuardarNota(e)}
+                  className="space-y-2.5 rounded-xl border border-[#EFECE6] bg-white p-3.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                >
+                  {errorNota ? (
+                    <p className="text-xs font-semibold text-[#B91C1C]">
+                      {errorNota}
+                    </p>
+                  ) : null}
+                  <input
+                    type="text"
+                    placeholder="Título breve de la nota (opcional, ej. Acuerdos de julio)"
+                    value={notaTitulo}
+                    onChange={(e) => setNotaTitulo(e.target.value)}
+                    className="min-h-[40px] w-full rounded-xl bg-[#F2EFE9] px-3 text-sm text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="Escribí los acuerdos, responsables, pedidos de oración o tareas pendientes..."
+                    value={notaContenido}
+                    onChange={(e) => setNotaContenido(e.target.value)}
+                    className="w-full rounded-xl bg-[#F2EFE9] p-3 text-sm text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    {notaEditId ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotaEditId(null);
+                          setNotaTitulo("");
+                          setNotaContenido("");
+                        }}
+                        className="min-h-[38px] rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      >
+                        Cancelar edición
+                      </button>
+                    ) : null}
+                    <button
+                      type="submit"
+                      disabled={guardandoNota}
+                      className="min-h-[38px] rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+                    >
+                      {guardandoNota
+                        ? "Guardando..."
+                        : notaEditId
+                          ? "Actualizar Nota"
+                          : "+ Agregar Nota"}
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+
+              {reunionActiva.notas.length === 0 ? (
+                <p className="rounded-xl bg-[#F7F5F0] p-4 text-center text-sm text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
+                  Todavía no hay notas cargadas en esta reunión.
+                </p>
+              ) : (
+                <div className="max-h-[260px] space-y-2.5 overflow-y-auto pr-1">
+                  {reunionActiva.notas.map((n) => (
+                    <article
+                      key={n.id}
+                      className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          {n.titulo ? (
+                            <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {n.titulo}
+                            </p>
+                          ) : null}
+                          <p className="text-[11.5px] text-[#78746C] dark:text-[#9E9B93]">
+                            {n.autorEmail.split("@")[0]} ·{" "}
+                            {formatearFechaHoraLegible(n.actualizadoEn)}
+                          </p>
+                        </div>
+
+                        {puedeGestionar ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              title="Modificar nota"
+                              onClick={() => empezarEditarNota(n)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-white px-2 text-xs font-semibold text-[#57534E] hover:text-[#005A70] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              <span>Editar</span>
+                            </button>
+                            <button
+                              type="button"
+                              title="Eliminar nota"
+                              onClick={() => void manejarEliminarNota(n.id)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-white px-2 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC] dark:bg-[#1C1E1D] dark:text-[#FCA5A5]"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              <span>Eliminar</span>
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <p className="mt-2 whitespace-pre-wrap text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {n.contenido}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </BottomSheet>
+    </div>
+  );
+}

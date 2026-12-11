@@ -11,6 +11,10 @@ import {
   VerificarCodigoYCrearUsuarioSchema
 } from "../../shared/contracts";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
+import {
+  ChristmasLightsBar,
+  NativityEasterEgg
+} from "../../shared/ui/ChristmasDecorations";
 import { useAuth } from "./AuthContext";
 import { OtpCodeInput } from "./OtpCodeInput";
 
@@ -290,6 +294,7 @@ export function LoginView() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F7F5F0] px-4 py-10 dark:bg-[#141514]">
+      <ChristmasLightsBar />
       <div className="mb-6">
         <BrandLogo variant="login" />
       </div>
@@ -576,6 +581,9 @@ export function LoginView() {
         Acompañá a cada persona de tu congregación con orden, cercanía y cuidado
         pastoral.
       </p>
+      <div className="mt-5 w-full max-w-[320px]">
+        <NativityEasterEgg compact />
+      </div>
     </div>
   );
 }

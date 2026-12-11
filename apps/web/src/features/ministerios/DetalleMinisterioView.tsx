@@ -4,9 +4,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Cake,
-  CalendarClock,
   CheckCircle2,
-  ClipboardList,
   MessageCircle,
   Palette,
   Pencil,
@@ -46,6 +44,7 @@ import {
   SortableHeader,
   SortState
 } from "../../shared/ui/SortableHeader";
+import { AgendaWorkspace } from "../agenda/AgendaWorkspace";
 import { useAuth } from "../auth/AuthContext";
 import { EstadoBadge } from "../personas/estado-badge";
 import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
@@ -767,54 +766,12 @@ export function DetalleMinisterioView({
         </div>
       </section>
 
-      {/* Espacio de trabajo colaborativo (Base Fase 5) */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-              Espacio de Equipo · {detalle.nombre}
-            </h2>
-            <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-              Base del portal colaborativo para líderes y servidores de este ministerio (Fase 5).
-            </p>
-          </div>
-          <span className="rounded-full bg-[#F2EFE9] px-3 py-1 text-xs font-semibold text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]">
-            Próxima expansión
-          </span>
-        </div>
-
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
-            <p className="flex items-center gap-2 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-              <CalendarClock
-                className="h-4 w-4"
-                style={{ color: acento }}
-                aria-hidden="true"
-              />
-              <span>Programación y Cronograma</span>
-            </p>
-            <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-              Turnos de servicio, planificación de actividades mensuales y
-              recordatorios para el equipo.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
-            <p className="flex items-center gap-2 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-              <ClipboardList
-                className="h-4 w-4"
-                style={{ color: acento }}
-                aria-hidden="true"
-              />
-              <span>Actas y Notas de Reuniones de Equipo</span>
-            </p>
-            <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-              Bitácora compartida de acuerdos, pedidos de oración del ministerio
-              y seguimiento de tareas internas.
-            </p>
-          </div>
-        </div>
-      </section>
+      {/* Programación, Cronogramas Recurrentes, Suscripciones y Reuniones de Equipo */}
+      <AgendaWorkspace
+        ministerioId={detalle.id}
+        ministerioNombre={detalle.nombre}
+        colorAcento={acento}
+      />
 
       {/* Modal Multi-selección con Filtros */}
       <AsignacionMasivaModal

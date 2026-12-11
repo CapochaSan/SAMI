@@ -52,6 +52,7 @@ import {
   TOKEN_SERVICE,
   USUARIO_REPOSITORY
 } from "../infrastructure/auth/auth.tokens";
+import { AgendaService } from "../infrastructure/agenda/agenda.service";
 import { CumpleanosDailyCron } from "../infrastructure/notifications/cumpleanos-daily.cron";
 import { SmtpEmailNotificationStrategy } from "../infrastructure/notifications/smtp-email-notification.strategy";
 import {
@@ -71,6 +72,7 @@ import { PrismaNotaPastoralRepository } from "../infrastructure/persistence/repo
 import { PrismaSeguimientoRepository } from "../infrastructure/persistence/repositories/prisma-seguimiento.repository";
 import { PrismaUnitOfWork } from "../infrastructure/persistence/repositories/prisma-unit-of-work";
 import { Aes256GcmCipherService } from "../infrastructure/security/aes-256-gcm-cipher.service";
+import { AgendaController } from "./agenda.controller";
 import { BusquedaController } from "./busqueda.controller";
 import { DashboardController } from "./dashboard.controller";
 import { IglesiasController } from "./iglesias.controller";
@@ -83,6 +85,7 @@ import { SeguimientosController } from "./seguimientos.controller";
 @Module({
   imports: [AuthModule],
   controllers: [
+    AgendaController,
     BusquedaController,
     DashboardController,
     IglesiasController,
@@ -110,6 +113,7 @@ import { SeguimientosController } from "./seguimientos.controller";
       useClass: SamiReporteFormatter
     },
     CumpleanosDailyCron,
+    AgendaService,
     {
       provide: MINISTERIO_REPOSITORY,
       useClass: PrismaMinisterioRepository

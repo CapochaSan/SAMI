@@ -95,7 +95,7 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
 
 ---
 
-## Fase 5 (Planificada): Portales Colaborativos por Ministerio
-- [ ] **Espacios de Trabajo por Ministerio (`/ministerios/[id]`):** Vistas dedicadas para líderes y colaboradores filtradas por los ministerios en los que participan, con intercambio rápido entre portales.
-- [ ] **Programación y Cronogramas:** Gestión de fechas, turnos de servicio y asignación de responsabilidades recurrentes por ministerio.
-- [ ] **Actas y Notas de Reuniones de Equipo:** Registro interno de reuniones ministeriales, acuerdos y seguimiento de tareas (separado de RN-06).
+## Fase 5: Portales Colaborativos por Ministerio, Agenda y Cronogramas — **COMPLETADA**
+- [x] **Espacios de Trabajo por Ministerio (`/ministerios/[id]`):** Vistas dedicadas con branding personalizado (color y logo local), selector multi-portal e integración en vivo de cronogramas, calendario y reuniones de equipo.
+- [x] **Programación y Cronogramas Recurrentes + Reuniones Generales (`/agenda` y `/ministerios/[id]`):** Soporte para múltiples horarios fijos semanales (ej. todos los viernes 21h, ensayos martes) y mensuales ordinales (ej. 3er viernes de cada mes), Reuniones Generales de la Iglesia (ej. Reunión General Domingo 10h, Estudio y Oración Miércoles 20h) con suscripción de ministerios (Música, Ujieres, etc.), reprogramaciones puntuales por excepción y suspensiones globales (ej. Finde Aniversario).
+- [x] **Reuniones de Equipo y Actas/Notas (`notas_reunion`):** Calendario interactivo mensual para agendar reuniones de equipo, mover fecha/horario, cancelar, y crear, editar o eliminar notas/actas (totalmente separadas del secreto pastoral RN-06).

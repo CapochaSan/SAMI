@@ -26,6 +26,209 @@
   }
 }
 
+/* ============================================================================
+   Temas editoriales inspirados en los logos de Iglesia Río de Vida (Río II)
+   ============================================================================ */
+html[data-theme="turquesa"] {
+  --sami-bg: #f1f7f7;
+  --sami-bg-glass: rgba(241, 247, 247, 0.86);
+  --sami-surface-soft: #e6f0f0;
+  --sami-border: #d5e4e4;
+  --sami-accent: #147a7d;
+  --sami-accent-hover: #0f6265;
+  --sami-accent-soft: #ddf2f2;
+  --sami-accent-text: #0f6265;
+}
+
+html[data-theme="monocromo"] {
+  --sami-bg: #f5f5f4;
+  --sami-bg-glass: rgba(245, 245, 244, 0.86);
+  --sami-surface-soft: #ecece9;
+  --sami-border: #e2e2df;
+  --sami-accent: #18181b;
+  --sami-accent-hover: #27272a;
+  --sami-accent-soft: #ebebea;
+  --sami-accent-text: #18181b;
+}
+
+html[data-theme="navidad"] {
+  --sami-bg: #faf7f2;
+  --sami-bg-glass: rgba(250, 247, 242, 0.88);
+  --sami-surface-soft: #f2ece1;
+  --sami-border: #e7decb;
+  --sami-accent: #165b43;
+  --sami-accent-hover: #104533;
+  --sami-accent-soft: #e3f1eb;
+  --sami-accent-text: #165b43;
+}
+
+html[data-theme="turquesa"] body,
+html[data-theme="monocromo"] body,
+html[data-theme="navidad"] body,
+html[data-theme="personalizado"]:not(.dark) body {
+  background-color: var(--sami-bg);
+}
+
+html[data-theme="turquesa"] .bg-\[\#F7F5F0\],
+html[data-theme="monocromo"] .bg-\[\#F7F5F0\],
+html[data-theme="navidad"] .bg-\[\#F7F5F0\],
+html[data-theme="personalizado"]:not(.dark) .bg-\[\#F7F5F0\],
+html[data-theme="turquesa"] .bg-\[\#F7F5F0\]\/70,
+html[data-theme="monocromo"] .bg-\[\#F7F5F0\]\/70,
+html[data-theme="navidad"] .bg-\[\#F7F5F0\]\/70,
+html[data-theme="personalizado"]:not(.dark) .bg-\[\#F7F5F0\]\/70 {
+  background-color: var(--sami-bg);
+}
+
+html[data-theme="turquesa"] .bg-\[\#F7F5F0\]\/85,
+html[data-theme="monocromo"] .bg-\[\#F7F5F0\]\/85,
+html[data-theme="navidad"] .bg-\[\#F7F5F0\]\/85,
+html[data-theme="personalizado"]:not(.dark) .bg-\[\#F7F5F0\]\/85 {
+  background-color: var(--sami-bg-glass);
+}
+
+html[data-theme="turquesa"] .bg-\[\#F2EFE9\],
+html[data-theme="monocromo"] .bg-\[\#F2EFE9\],
+html[data-theme="navidad"] .bg-\[\#F2EFE9\],
+html[data-theme="personalizado"]:not(.dark) .bg-\[\#F2EFE9\],
+html[data-theme="turquesa"] .bg-\[\#F5F3EE\],
+html[data-theme="monocromo"] .bg-\[\#F5F3EE\],
+html[data-theme="navidad"] .bg-\[\#F5F3EE\],
+html[data-theme="personalizado"]:not(.dark) .bg-\[\#F5F3EE\],
+html[data-theme="turquesa"] .bg-\[\#EAE6DE\],
+html[data-theme="monocromo"] .bg-\[\#EAE6DE\],
+html[data-theme="navidad"] .bg-\[\#EAE6DE\],
+html[data-theme="personalizado"]:not(.dark) .bg-\[\#EAE6DE\] {
+  background-color: var(--sami-surface-soft);
+}
+
+html[data-theme="turquesa"] .border-\[\#E6E3DC\],
+html[data-theme="monocromo"] .border-\[\#E6E3DC\],
+html[data-theme="navidad"] .border-\[\#E6E3DC\],
+html[data-theme="personalizado"]:not(.dark) .border-\[\#E6E3DC\],
+html[data-theme="turquesa"] .border-\[\#EFECE6\],
+html[data-theme="monocromo"] .border-\[\#EFECE6\],
+html[data-theme="navidad"] .border-\[\#EFECE6\],
+html[data-theme="personalizado"]:not(.dark) .border-\[\#EFECE6\] {
+  border-color: var(--sami-border);
+}
+
+html[data-theme="turquesa"] .bg-\[\#005A70\],
+html[data-theme="monocromo"] .bg-\[\#005A70\],
+html[data-theme="navidad"] .bg-\[\#005A70\],
+html[data-theme="personalizado"] .bg-\[\#005A70\] {
+  background-color: var(--sami-accent);
+}
+
+html[data-theme="turquesa"] .hover\:bg-\[\#004657\]:hover,
+html[data-theme="monocromo"] .hover\:bg-\[\#004657\]:hover,
+html[data-theme="navidad"] .hover\:bg-\[\#004657\]:hover,
+html[data-theme="personalizado"] .hover\:bg-\[\#004657\]:hover {
+  background-color: var(--sami-accent-hover);
+}
+
+html[data-theme="turquesa"] .bg-\[\#E6F2F4\],
+html[data-theme="monocromo"] .bg-\[\#E6F2F4\],
+html[data-theme="navidad"] .bg-\[\#E6F2F4\],
+html[data-theme="personalizado"]:not(.dark) .bg-\[\#E6F2F4\] {
+  background-color: var(--sami-accent-soft);
+}
+
+html[data-theme="turquesa"] .text-\[\#005A70\],
+html[data-theme="monocromo"] .text-\[\#005A70\],
+html[data-theme="navidad"] .text-\[\#005A70\],
+html[data-theme="personalizado"]:not(.dark) .text-\[\#005A70\] {
+  color: var(--sami-accent-text);
+}
+
+html[data-theme="turquesa"] .border-\[\#005A70\],
+html[data-theme="monocromo"] .border-\[\#005A70\],
+html[data-theme="navidad"] .border-\[\#005A70\],
+html[data-theme="personalizado"] .border-\[\#005A70\] {
+  border-color: var(--sami-accent);
+}
+
+/* Animaciones suaves del Tema Navideño */
+@keyframes sami-twinkle {
+  0%, 100% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: 0.38;
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+}
+
+@keyframes sami-star-glow {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+.sami-christmas-bulb {
+  animation: sami-twinkle 2.4s ease-in-out infinite;
+}
+
+.sami-christmas-star {
+  animation: sami-star-glow 3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sami-christmas-bulb,
+  .sami-christmas-star {
+    animation: none !important;
+  }
+}
+
+/* Tema Oscuro Especial: Petróleo Profundo (Logo circular de noche) */
+html[data-theme="petroleo_noche"] body {
+  background-color: #0b1a1f;
+  color: #ecf6f7;
+}
+
+html[data-theme="petroleo_noche"] .dark\:bg-\[\#141514\],
+html[data-theme="petroleo_noche"] .dark\:bg-\[\#141514\]\/70 {
+  background-color: #0b1a1f;
+}
+
+html[data-theme="petroleo_noche"] .dark\:bg-\[\#141514\]\/85 {
+  background-color: rgba(11, 26, 31, 0.86);
+}
+
+html[data-theme="petroleo_noche"] .dark\:bg-\[\#1C1E1D\] {
+  background-color: #11252c;
+}
+
+html[data-theme="petroleo_noche"] .dark\:bg-\[\#1C1E1D\]\/85 {
+  background-color: rgba(17, 37, 44, 0.88);
+}
+
+html[data-theme="petroleo_noche"] .dark\:bg-\[\#242725\],
+html[data-theme="petroleo_noche"] .dark\:bg-\[\#242725\]\/70 {
+  background-color: #17313a;
+}
+
+html[data-theme="petroleo_noche"] .dark\:border-\[\#2B2E2C\] {
+  border-color: #1f3d47;
+}
+
+html[data-theme="petroleo_noche"] .bg-\[\#005A70\] {
+  background-color: #167c85;
+}
+
+html[data-theme="petroleo_noche"] .hover\:bg-\[\#004657\]:hover {
+  background-color: #12666e;
+}
+
+html[data-theme="petroleo_noche"] .dark\:text-\[\#67C6D4\],
+html[data-theme="petroleo_noche"] .dark\:text-\[\#7DD3DF\] {
+  color: #67d5dd;
+}
+
 /* Utilidades de micro-interacciones sutiles respetando prefers-reduced-motion */
 @keyframes sami-progress-shrink {
   from {

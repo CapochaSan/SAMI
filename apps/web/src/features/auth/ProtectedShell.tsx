@@ -2,6 +2,7 @@
 
 import {
   BarChart3,
+  CalendarDays,
   LayoutGrid,
   Lock,
   LogOut,
@@ -21,6 +22,10 @@ import { samiWebApi } from "../../shared/api/sami-api";
 import { RolSistema } from "../../shared/contracts";
 import { useTheme } from "../../shared/theme/ThemeProvider";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
+import {
+  ChristmasLightsBar,
+  NativityEasterEgg
+} from "../../shared/ui/ChristmasDecorations";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { GlobalSearchModal } from "../busqueda/GlobalSearchModal";
 import { DemoTutorialBanner, useDemoMode } from "../demo/DemoModeContext";
@@ -61,6 +66,16 @@ const NAV_ITEMS: NavItem[] = [
     label: "Ministerios",
     Icon: UsersRound,
     roles: [RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO]
+  },
+  {
+    href: "/agenda",
+    label: "Agenda",
+    Icon: CalendarDays,
+    roles: [
+      RolSistema.ADMIN_PASTOR,
+      RolSistema.LIDER_MINISTERIO,
+      RolSistema.SERVIDOR
+    ]
   },
   {
     href: "/reportes",
@@ -128,7 +143,7 @@ export function ProtectedShell({
 }: ProtectedShellProps) {
   const { usuario, cargando, logout } = useAuth();
   const { isDemoMode } = useDemoMode();
-  const { theme, toggleTheme } = useTheme();
+  const { isDark, toggleTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -239,6 +254,7 @@ export function ProtectedShell({
         item.href === "/dashboard" ||
         item.href === "/personas" ||
         item.href === "/ministerios" ||
+        item.href === "/agenda" ||
         item.href === "/reportes" ||
         item.href === "/configuracion"
       );
@@ -253,6 +269,7 @@ export function ProtectedShell({
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F5F0] text-[#1C1B18] dark:bg-[#141514] dark:text-[#F3F2EE] lg:flex-row">
+      <ChristmasLightsBar />
       {/* Sidebar Izquierdo SAAC (240px, #F7F5F0 con borde #E6E3DC) */}
       <aside className="hidden w-[240px] shrink-0 flex-col justify-between border-r border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-4 print:hidden dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex">
         <div>
@@ -288,8 +305,9 @@ export function ProtectedShell({
           </nav>
         </div>
 
-        {/* Pie del sidebar estilo SAAC: tarjeta de estado + avatar/perfil + salir */}
+        {/* Pie del sidebar estilo SAAC: easter egg navideño + tarjeta de estado + avatar/perfil + salir */}
         <div className="space-y-3 pt-4">
+          <NativityEasterEgg compact />
           <div className="rounded-xl border border-[#E6E3DC] bg-[#F2EFE9]/80 p-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -399,19 +417,19 @@ export function ProtectedShell({
               type="button"
               onClick={toggleTheme}
               title={
-                theme === "dark"
+                isDark
                   ? "Cambiar a tema claro"
                   : "Cambiar a tema oscuro"
               }
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-[13px] font-medium text-[#57534E] transition hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
             >
-              {theme === "dark" ? (
+              {isDark ? (
                 <Sun className="h-4 w-4" aria-hidden="true" />
               ) : (
                 <Moon className="h-4 w-4" aria-hidden="true" />
               )}
               <span className="hidden sm:inline">
-                {theme === "dark" ? "Claro" : "Oscuro"}
+                {isDark ? "Claro" : "Oscuro"}
               </span>
             </button>
           </div>

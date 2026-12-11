@@ -106,6 +106,26 @@ enum EstadoInvitacionDb {
   EXPIRADA
 }
 
+enum FrecuenciaCronogramaDb {
+  SEMANAL
+  MENSUAL_ORDINAL
+}
+
+enum TipoEventoAgendaDb {
+  REUNION_EQUIPO
+  ACTIVIDAD_ESPECIAL
+  REPROGRAMACION
+  SUSPENSION
+  SUSPENSION_GLOBAL
+}
+
+enum EstadoEventoAgendaDb {
+  PROGRAMADA
+  REPROGRAMADA
+  CANCELADA
+  REALIZADA
+}
+
 model IglesiaRecord {
   id            String   @id @default(uuid())
   nombre        String   @db.VarChar(160)
@@ -116,6 +136,8 @@ model IglesiaRecord {
 
   usuarios     UsuarioRecord[]
   invitaciones InvitacionIglesiaRecord[]
+  cronogramas  CronogramaActividadRecord[]
+  reuniones    ReunionAgendaRecord[]
 
   @@index([activo])
   @@map("iglesias")
@@ -259,7 +281,7 @@ model MinisterioRecord {
   activo                      Boolean                      @default(true)
   esSensible                  Boolean                      @default(false) @map("es_sensible")
   colorAcento                 String                       @default("#005A70") @map("color_acento") @db.VarChar(16)
-  logoUrl                     String?                      @map("logo_url") @db.VarChar(500)
+  logoUrl                     String?                      @map("logo_url") @db.Text
   titularId                   String?                      @map("titular_id")
   titularEsExcepcionAdmin     Boolean                      @default(false) @map("titular_es_excepcion_admin")
   excepcionAprobadaPorAdminId String?                      @map("excepcion_aprobada_por_admin_id") @db.VarChar(64)
@@ -267,8 +289,11 @@ model MinisterioRecord {
   creadoEn                    DateTime                     @default(now()) @map("creado_en")
   actualizadoEn               DateTime                     @updatedAt @map("actualizado_en")
 
-  titular                     PersonaRecord?               @relation("MinisterioTitular", fields: [titularId], references: [id], onDelete: SetNull)
+  titular                     PersonaRecord?                          @relation("MinisterioTitular", fields: [titularId], references: [id], onDelete: SetNull)
   asignaciones                AsignacionMinisterioRecord[]
+  cronogramas                 CronogramaActividadRecord[]
+  suscripcionesCronograma     SuscripcionMinisterioCronogramaRecord[]
+  reunionesAgenda             ReunionAgendaRecord[]
 
   @@index([activo])
   @@index([titularId])
@@ -376,4 +401,96 @@ model AuditoriaAccesoConfidencial {
   @@index([notaId])
   @@index([fechaEvento])
   @@map("auditoria_accesos_confidenciales")
+}
+
+/// Cronogramas recurrentes (semanales o mensuales por ordinal) para la Iglesia General (ministerioId=null) o un Ministerio.
+model CronogramaActividadRecord {
+  id              String                 @id @default(uuid())
+  iglesiaId       String                 @map("iglesia_id")
+  ministerioId    String?                @map("ministerio_id")
+  titulo          String                 @db.VarChar(140)
+  descripcion     String                 @default("") @db.Text
+  frecuencia      FrecuenciaCronogramaDb @default(SEMANAL)
+  diaSemana       Int                    @map("dia_semana")
+  semanaDelMes    Int?                   @map("semana_del_mes")
+  horaInicio      String                 @map("hora_inicio") @db.VarChar(5)
+  duracionMinutos Int                    @default(90) @map("duracion_minutos")
+  lugar           String                 @default("") @db.VarChar(140)
+  activo          Boolean                @default(true)
+  creadoPorId     String                 @map("creado_por_id") @db.VarChar(64)
+  creadoEn        DateTime               @default(now()) @map("creado_en")
+  actualizadoEn   DateTime               @updatedAt @map("actualizado_en")
+
+  iglesia         IglesiaRecord                           @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
+  ministerio      MinisterioRecord?                       @relation(fields: [ministerioId], references: [id], onDelete: Cascade)
+  suscripciones   SuscripcionMinisterioCronogramaRecord[]
+  excepciones     ReunionAgendaRecord[]
+
+  @@index([iglesiaId, activo])
+  @@index([ministerioId, activo])
+  @@map("cronogramas_actividad")
+}
+
+/// Suscripción de un Ministerio a una Reunión General de la Iglesia (ej. Alabanza o Ujieres en Reunión General Domingos 10h).
+model SuscripcionMinisterioCronogramaRecord {
+  id           String   @id @default(uuid())
+  cronogramaId String   @map("cronograma_id")
+  ministerioId String   @map("ministerio_id")
+  rolServicio  String   @default("") @map("rol_servicio") @db.VarChar(140)
+  creadoPorId  String   @map("creado_por_id") @db.VarChar(64)
+  creadoEn     DateTime @default(now()) @map("creado_en")
+
+  cronograma CronogramaActividadRecord @relation(fields: [cronogramaId], references: [id], onDelete: Cascade)
+  ministerio MinisterioRecord          @relation(fields: [ministerioId], references: [id], onDelete: Cascade)
+
+  @@unique([cronogramaId, ministerioId])
+  @@index([ministerioId])
+  @@map("suscripciones_ministerio_cronograma")
+}
+
+/// Eventos concretos del calendario: reuniones de equipo, actividades especiales, reprogramaciones y suspensiones (puntuales o globales).
+model ReunionAgendaRecord {
+  id                      String               @id @default(uuid())
+  iglesiaId               String               @map("iglesia_id")
+  ministerioId            String?              @map("ministerio_id")
+  cronogramaOrigenId      String?              @map("cronograma_origen_id")
+  fechaOcurrenciaOriginal DateTime?            @map("fecha_ocurrencia_original") @db.Date
+  tipo                    TipoEventoAgendaDb   @default(REUNION_EQUIPO)
+  estado                  EstadoEventoAgendaDb @default(PROGRAMADA)
+  titulo                  String               @db.VarChar(160)
+  descripcion             String               @default("") @db.Text
+  fechaInicio             DateTime             @map("fecha_inicio")
+  fechaFin                DateTime?            @map("fecha_fin")
+  lugar                   String               @default("") @db.VarChar(140)
+  motivoCambio            String?              @map("motivo_cambio") @db.Text
+  creadoPorId             String               @map("creado_por_id") @db.VarChar(64)
+  creadoEn                DateTime             @default(now()) @map("creado_en")
+  actualizadoEn           DateTime             @updatedAt @map("actualizado_en")
+
+  iglesia          IglesiaRecord              @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
+  ministerio       MinisterioRecord?          @relation(fields: [ministerioId], references: [id], onDelete: Cascade)
+  cronogramaOrigen CronogramaActividadRecord? @relation(fields: [cronogramaOrigenId], references: [id], onDelete: SetNull)
+  notas            NotaReunionRecord[]
+
+  @@index([iglesiaId, fechaInicio])
+  @@index([ministerioId, fechaInicio])
+  @@index([cronogramaOrigenId, fechaOcurrenciaOriginal])
+  @@map("reuniones_agenda")
+}
+
+/// Notas y actas operativas de reuniones de equipo (independientes de RN-06).
+model NotaReunionRecord {
+  id             String   @id @default(uuid())
+  reunionId      String   @map("reunion_id")
+  autorUsuarioId String   @map("autor_usuario_id") @db.VarChar(64)
+  autorEmail     String   @map("autor_email") @db.VarChar(254)
+  titulo         String   @default("") @db.VarChar(160)
+  contenido      String   @db.Text
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+
+  reunion ReunionAgendaRecord @relation(fields: [reunionId], references: [id], onDelete: Cascade)
+
+  @@index([reunionId])
+  @@map("notas_reunion")
 }
