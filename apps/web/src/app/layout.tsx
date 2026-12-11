@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { AuthProvider } from "../features/auth/AuthContext";
+import { PersistentAppChrome } from "../features/auth/ProtectedShell";
 import { DemoModeProvider } from "../features/demo/DemoModeContext";
 import { PwaProvider } from "../shared/pwa/PwaProvider";
 import { ThemeProvider } from "../shared/theme/ThemeProvider";
@@ -117,7 +118,9 @@ export default function RootLayout({
         <PwaProvider>
           <AuthProvider>
             <ThemeProvider>
-              <DemoModeProvider>{children}</DemoModeProvider>
+              <DemoModeProvider>
+                <PersistentAppChrome>{children}</PersistentAppChrome>
+              </DemoModeProvider>
               <CookieNoticeBanner />
             </ThemeProvider>
           </AuthProvider>

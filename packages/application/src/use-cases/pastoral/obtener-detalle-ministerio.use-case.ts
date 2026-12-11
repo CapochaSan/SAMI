@@ -72,7 +72,7 @@ export class ObtenerDetalleMinisterioUseCase
       const item: IntegranteDetalleMinisterioDto = {
         personaId: persona.id,
         nombreCompleto: persona.nombreCompleto,
-        telefono: persona.telefono.valor,
+        telefono: persona.telefono?.valor ?? "",
         email: persona.email?.valor ?? null,
         estado: persona.estado,
         sexo: persona.sexo,
@@ -98,7 +98,7 @@ export class ObtenerDetalleMinisterioUseCase
         cumpleanosDelMes.push({
           personaId: persona.id,
           nombreCompleto: persona.nombreCompleto,
-          telefono: persona.telefono.valor,
+          telefono: persona.telefono?.valor ?? "",
           diaDelMes,
           edadQueCumple,
           esHoy: diaDelMes === diaActual,

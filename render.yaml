@@ -1,0 +1,51 @@
+# Blueprint de despliegue en Render para el backend @sami/api
+# Uso: En Render -> New + -> Blueprint (o crear un Web Service manual copiando build/start)
+services:
+  - type: web
+    name: sami-api
+    runtime: node
+    plan: free
+    region: ohio
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @sami/api prisma:generate && pnpm --filter @sami/domain build && pnpm --filter @sami/contracts build && pnpm --filter @sami/application build && pnpm --filter @sami/api build
+    startCommand: pnpm --filter @sami/api prisma:deploy && pnpm --filter @sami/api start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 20.18.0
+      - key: FORCE_HTTPS
+        value: "true"
+      - key: ENABLE_SWAGGER
+        value: "false"
+      - key: JWT_ACCESS_EXPIRES_IN_SECONDS
+        value: "604800"
+      - key: JWT_REFRESH_EXPIRES_IN_SECONDS
+        value: "2592000"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: ENCRYPTION_MASTER_KEY
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: WEB_APP_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false

@@ -27,6 +27,7 @@ import {
   FormatoReporteExportableDto,
   GestionarFamiliaDto,
   GrupoFamiliarDetalleDto,
+  ImportarPersonasLoteOutput,
   InvitacionResumenDto,
   ListarBandejaSeguimientoWebOutput,
   ListarNotasConfidencialesUsuarioOutput,
@@ -44,6 +45,7 @@ import {
   ReportesCongregacionalesResponseDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnMinisterioDto,
+  RolFamiliarDto,
   RolSistema,
   SexoDto,
   SuscribirMinisterioCronogramaDto,
@@ -288,7 +290,7 @@ export const samiWebApi = {
         if (!q) return true;
         return (
           p.nombreCompleto.toLowerCase().includes(q) ||
-          p.telefono.includes(q)
+          (p.telefono ?? "").includes(q)
         );
       });
       return Promise.resolve({ total: items.length, items });
@@ -329,7 +331,7 @@ export const samiWebApi = {
         (p) =>
           (!params.estado || p.estado === params.estado) &&
           (norm(p.nombreCompleto).includes(q) ||
-            p.telefono.includes(params.q.replace(/\D/g, "") || "___"))
+            (p.telefono ?? "").includes(params.q.replace(/\D/g, "") || "___"))
       ).map((p) => ({
         id: p.id,
         nombre: p.nombre,
@@ -441,7 +443,7 @@ export const samiWebApi = {
   registrarMiembroDirecto(payload: {
     nombre: string;
     apellido: string;
-    telefono: string;
+    telefono?: string | null;
     email?: string | null;
     fechaVisita?: string | null;
     fechaNacimiento?: string | null;
@@ -457,7 +459,7 @@ export const samiWebApi = {
       return Promise.resolve({
         personaId: `demo-miembro-${Date.now()}`,
         nombreCompleto,
-        telefonoNormalizado: payload.telefono,
+        telefonoNormalizado: payload.telefono ?? null,
         estado: "MIEMBRO_BAUTIZADO",
         fechaBautismo: payload.fechaBautismo ?? null,
         seguimientoId: `demo-seg-${Date.now()}`,
@@ -469,6 +471,43 @@ export const samiWebApi = {
       body: payload,
       requireAuth: true
     });
+  },
+
+  importarPersonasLote(payload: {
+    estadoPorDefecto:
+      | "VISITANTE_NUEVO"
+      | "ASISTENTE_RECURRENTE"
+      | "EN_DISCIPULADO"
+      | "MIEMBRO_BAUTIZADO";
+    politicaDuplicados: "OMITIR" | "ACTUALIZAR_FALTANTES";
+    ministerioId?: string | null;
+    rolEnMinisterio:
+      | "TITULAR_LIDER"
+      | "SERVIDOR_COLABORADOR"
+      | "ASISTENTE_MINISTERIO";
+    filas: Array<{
+      nombre: string;
+      apellido: string;
+      telefono?: string | null;
+      email?: string | null;
+      fechaNacimiento?: string | null;
+      sexo?: SexoDto | null;
+      estadoCivil?: string | null;
+      estado?: EstadoPersonaDto | null;
+      fechaVisita?: string | null;
+      fechaBautismo?: string | null;
+      iglesiaOrigen?: string | null;
+      nota?: string | null;
+    }>;
+  }): Promise<ImportarPersonasLoteOutput> {
+    return webApiRequest<ImportarPersonasLoteOutput>(
+      "/personas/importar-lote",
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
   },
 
   eliminarPersonaPorError(
@@ -543,7 +582,7 @@ export const samiWebApi = {
   registrarVisitante(payload: {
     nombre: string;
     apellido: string;
-    telefono: string;
+    telefono?: string | null;
     fechaVisita: string;
     email?: string | null;
     notaVisita?: string;
@@ -554,7 +593,7 @@ export const samiWebApi = {
         personaId: `demo-vis-${Date.now()}`,
         seguimientoId: `demo-seg-${Date.now()}`,
         nombreCompleto,
-        telefonoNormalizado: payload.telefono,
+        telefonoNormalizado: payload.telefono ?? null,
         estado: "VISITANTE_NUEVO",
         esReingresoOExistente: false,
         mensaje: `Visitante ${nombreCompleto} registrado en modo demostración.`
@@ -972,6 +1011,100 @@ export const samiWebApi = {
     const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
     return webApiRequest(`/familias${qs}`, {
       method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearFamiliaDirecta(payload: {
+    apellidoFamilia: string;
+    notas?: string | null;
+    integrantes?: Array<{ personaId: string; rolFamiliar: RolFamiliarDto }>;
+    moverSiEstabaEnOtraFamilia?: boolean;
+  }): Promise<{
+    familia: FamiliaConsultaItemDto;
+    mensaje: string;
+  }> {
+    return webApiRequest("/familias", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarFamilia(
+    grupoFamiliarId: string,
+    payload: { apellidoFamilia: string; notas?: string | null }
+  ): Promise<{
+    familia: FamiliaConsultaItemDto;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/familias/${grupoFamiliarId}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  agregarIntegrantesFamilia(
+    grupoFamiliarId: string,
+    payload: {
+      integrantes: Array<{ personaId: string; rolFamiliar: RolFamiliarDto }>;
+      moverSiEstabaEnOtraFamilia?: boolean;
+    }
+  ): Promise<{
+    familia: FamiliaConsultaItemDto;
+    agregados: number;
+    movidos: number;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/familias/${grupoFamiliarId}/integrantes`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarRolIntegranteFamilia(
+    grupoFamiliarId: string,
+    personaId: string,
+    rolFamiliar: RolFamiliarDto
+  ): Promise<{
+    familia: FamiliaConsultaItemDto;
+    mensaje: string;
+  }> {
+    return webApiRequest(
+      `/familias/${grupoFamiliarId}/integrantes/${personaId}`,
+      {
+        method: "PATCH",
+        body: { rolFamiliar },
+        requireAuth: true
+      }
+    );
+  },
+
+  quitarIntegranteFamilia(
+    grupoFamiliarId: string,
+    personaId: string
+  ): Promise<{
+    familia: FamiliaConsultaItemDto;
+    mensaje: string;
+  }> {
+    return webApiRequest(
+      `/familias/${grupoFamiliarId}/integrantes/${personaId}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  eliminarFamilia(grupoFamiliarId: string): Promise<{
+    eliminada: boolean;
+    id: string;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/familias/${grupoFamiliarId}`, {
+      method: "DELETE",
       requireAuth: true
     });
   }

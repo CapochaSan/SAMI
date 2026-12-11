@@ -155,9 +155,9 @@ export const DEMO_PERSONAS: PersonaListaItemDto[] = [
   },
   {
     id: "demo-p-8",
-    nombre: "Diego",
-    apellido: "Vagni",
-    nombreCompleto: "Diego Vagni",
+    nombre: "Visitante",
+    apellido: "Ejemplo",
+    nombreCompleto: "Visitante Ejemplo",
     telefono: "+5493572110008",
     email: null,
     fechaVisita: new Date(HOY.getTime() - 4 * 24 * 60 * 60 * 1000).toISOString(),
@@ -234,7 +234,7 @@ export const DEMO_BANDEJA: BandejaSeguimientoItemDto[] = [
   {
     seguimientoId: "demo-seg-1",
     personaId: "demo-p-8",
-    personaNombreCompleto: "Diego Vagni",
+    personaNombreCompleto: "Visitante Ejemplo",
     personaTelefono: "+5493572110008",
     personaEstado: "VISITANTE_NUEVO",
     fechaVisita: DEMO_PERSONAS[7]!.fechaVisita ?? HOY.toISOString(),
@@ -392,7 +392,7 @@ export function obtenerDemoMinisterioDetalle(
     const item = {
       personaId: p.id,
       nombreCompleto: p.nombreCompleto,
-      telefono: p.telefono,
+      telefono: p.telefono ?? "",
       email: p.email,
       estado: p.estado,
       sexo: p.sexo ?? null,
@@ -415,7 +415,7 @@ export function obtenerDemoMinisterioDetalle(
         cumpleanosDelMes.push({
           personaId: p.id,
           nombreCompleto: p.nombreCompleto,
-          telefono: p.telefono,
+          telefono: p.telefono ?? "",
           diaDelMes: f.getDate(),
           edadQueCumple: Math.max(0, HOY.getFullYear() - f.getFullYear()),
           esHoy: f.getDate() === DIA_HOY,

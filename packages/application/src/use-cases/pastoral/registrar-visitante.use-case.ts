@@ -22,11 +22,12 @@ export class RegistrarVisitanteUseCase
   public async ejecutar(
     entrada: RegistrarVisitanteInput
   ): Promise<RegistrarVisitanteOutput> {
-    const telefonoNormalizado = Telefono.crear(entrada.telefono);
+    const telefonoNormalizado = Telefono.crearOpcional(entrada.telefono);
 
     return this.unitOfWork.runInTransaction(async (repos) => {
-      const personaExistente =
-        await repos.personaRepository.buscarPorTelefono(telefonoNormalizado);
+      const personaExistente = telefonoNormalizado
+        ? await repos.personaRepository.buscarPorTelefono(telefonoNormalizado)
+        : null;
 
       if (personaExistente) {
         const seguimientoReingreso = personaExistente.registrarVisitaExistente({
@@ -41,7 +42,7 @@ export class RegistrarVisitanteUseCase
         return {
           personaId: personaExistente.id,
           nombreCompleto: personaExistente.nombreCompleto,
-          telefonoNormalizado: personaExistente.telefono.valor,
+          telefonoNormalizado: personaExistente.telefono?.valor ?? null,
           estado: personaExistente.estado,
           esReingresoOExistente: true,
           seguimientoId: seguimientoReingreso.id,
@@ -68,7 +69,7 @@ export class RegistrarVisitanteUseCase
       return {
         personaId: persona.id,
         nombreCompleto: persona.nombreCompleto,
-        telefonoNormalizado: persona.telefono.valor,
+        telefonoNormalizado: persona.telefono?.valor ?? null,
         estado: persona.estado,
         esReingresoOExistente: false,
         seguimientoId: seguimientoInicial.id,

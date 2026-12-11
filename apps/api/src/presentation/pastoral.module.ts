@@ -16,6 +16,7 @@ import {
   ExportarReporteUseCase,
   GestionarGrupoFamiliarUseCase,
   ICipherService,
+  ImportarPersonasLoteUseCase,
   InicializarNuevaIglesiaUseCase,
   INotificationStrategy,
   InvitarUsuarioAIglesiaUseCase,
@@ -195,6 +196,11 @@ import { SeguimientosController } from "./seguimientos.controller";
     {
       provide: RegistrarMiembroDirectoUseCase,
       useFactory: (uow: IUnitOfWork) => new RegistrarMiembroDirectoUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: ImportarPersonasLoteUseCase,
+      useFactory: (uow: IUnitOfWork) => new ImportarPersonasLoteUseCase(uow),
       inject: [UNIT_OF_WORK]
     },
     {

@@ -30,7 +30,7 @@ export const ResultadoBusquedaPersonaSchema = z.object({
   nombre: z.string(),
   apellido: z.string(),
   nombreCompleto: z.string(),
-  telefono: z.string(),
+  telefono: z.string().nullable(),
   email: z.string().nullable(),
   estado: EstadoPersonaSchema,
   fechaVisita: z.string().nullable(),

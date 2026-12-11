@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -26,6 +27,7 @@ import {
   EliminarPersonaPorErrorUseCase,
   GestionarGrupoFamiliarUseCase,
   hidratarGrupoFamiliar,
+  ImportarPersonasLoteUseCase,
   PromoverAMiembroUseCase,
   RegistrarMiembroDirectoUseCase,
   RegistrarVisitanteUseCase
@@ -37,6 +39,8 @@ import {
   EstadoPersonaSchema,
   FiltrosPersonaQuerySchema,
   GestionarFamiliaSchema,
+  ImportarPersonasLoteOutput,
+  ImportarPersonasLoteSchema,
   PromoverAMiembroOutput,
   PromoverAMiembroSchema,
   RegistrarMiembroDirectoOutput,
@@ -59,6 +63,7 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
@@ -79,7 +84,7 @@ function serializarPersona(persona: Persona) {
     nombre: persona.nombre,
     apellido: persona.apellido,
     nombreCompleto: persona.nombreCompleto,
-    telefono: persona.telefono.valor,
+    telefono: persona.telefono?.valor ?? null,
     email: persona.email?.valor ?? null,
     fechaVisita: persona.fechaVisita?.toISOString() ?? null,
     fechaNacimiento: persona.fechaNacimiento?.toISOString() ?? null,
@@ -106,6 +111,8 @@ export class PersonasController {
     private readonly registrarVisitanteUseCase: RegistrarVisitanteUseCase,
     @Inject(RegistrarMiembroDirectoUseCase)
     private readonly registrarMiembroDirectoUseCase: RegistrarMiembroDirectoUseCase,
+    @Inject(ImportarPersonasLoteUseCase)
+    private readonly importarPersonasLoteUseCase: ImportarPersonasLoteUseCase,
     @Inject(EliminarPersonaPorErrorUseCase)
     private readonly eliminarPersonaPorErrorUseCase: EliminarPersonaPorErrorUseCase,
     @Inject(PromoverAMiembroUseCase)
@@ -123,7 +130,9 @@ export class PersonasController {
     @Inject(MINISTERIO_REPOSITORY)
     private readonly ministerioRepository: IMinisterioRepository,
     @Inject(GRUPO_FAMILIAR_REPOSITORY)
-    private readonly grupoFamiliarRepository: IGrupoFamiliarRepository
+    private readonly grupoFamiliarRepository: IGrupoFamiliarRepository,
+    @Inject(PermisosMinisterioService)
+    private readonly permisosMinisterioService: PermisosMinisterioService
   ) {}
 
   @Post("visitantes")
@@ -160,7 +169,7 @@ export class PersonasController {
   @ApiOperation({
     summary: "Alta directa de Miembro Bautizado",
     description:
-      "Registra directamente una persona que ya es miembro bautizado (con fecha de bautismo opcional si no la recuerda)."
+      "Registra directamente una persona que ya es miembro bautizado (teléfono y fecha de bautismo opcionales)."
   })
   public async registrarMiembroDirecto(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -171,6 +180,38 @@ export class PersonasController {
       aprobadorUsuarioId: usuario.userId
     });
     return this.registrarMiembroDirectoUseCase.ejecutar(datos);
+  }
+
+  @Post("importar-lote")
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({
+    summary: "Importación flexible por lote desde Excel / Google Sheets / CSV",
+    description:
+      "Registra hasta 500 personas por lote (teléfono opcional), deduplica por teléfono/correo/nombre y permite asignar todo el lote a un ministerio."
+  })
+  public async importarLote(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ): Promise<ImportarPersonasLoteOutput> {
+    const datos = validarConZod(ImportarPersonasLoteSchema, body);
+
+    if (datos.ministerioId) {
+      const alcance =
+        await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+      if (!alcance.puedeGestionar(datos.ministerioId)) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          message:
+            "No tenés permisos de gestión sobre el ministerio seleccionado para importar integrantes."
+        });
+      }
+    }
+
+    return this.importarPersonasLoteUseCase.ejecutar({
+      actorUsuarioId: usuario.userId,
+      datos
+    });
   }
 
   @Get()
@@ -223,7 +264,7 @@ export class PersonasController {
       personas = personas.filter(
         (p) =>
           p.nombreCompleto.toLowerCase().includes(termino) ||
-          p.telefono.valor.toLowerCase().includes(termino) ||
+          (p.telefono?.valor.toLowerCase().includes(termino) ?? false) ||
           (p.email?.valor.toLowerCase().includes(termino) ?? false)
       );
     }
@@ -319,6 +360,8 @@ export class PersonasController {
           ministerioId: ministerio.id,
           ministerioNombre: ministerio.nombre,
           esSensible: ministerio.esSensible,
+          colorAcento: ministerio.colorAcento,
+          logoUrl: ministerio.logoUrl,
           rolEnMinisterio: i.rolEnMinisterio,
           esExcepcionAutorizada: i.esExcepcionAutorizada,
           fechaAsignacion: i.fechaAsignacion.toISOString()

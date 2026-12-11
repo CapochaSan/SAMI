@@ -42,7 +42,7 @@ export function DraggablePersonaCard({
               {persona.nombreCompleto}
             </p>
             <p className="text-[12.5px] text-[#78746C] tabular-nums dark:text-[#9E9B93]">
-              {persona.telefono}
+              {persona.telefono ?? "Sin teléfono"}
             </p>
           </div>
         </div>

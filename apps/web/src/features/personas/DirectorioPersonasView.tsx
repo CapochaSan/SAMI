@@ -1,6 +1,12 @@
 "use client";
 
-import { ArrowRight, CheckCircle2, Search, X } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  FileSpreadsheet,
+  Search,
+  X
+} from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -9,8 +15,10 @@ import { samiWebApi } from "../../shared/api/sami-api";
 import {
   EstadoPersonaDto,
   MinisterioWebItemDto,
-  PersonaListaItemDto
+  PersonaListaItemDto,
+  RolSistema
 } from "../../shared/contracts";
+import { useAuth } from "../auth/AuthContext";
 import { useDebounce } from "../../shared/hooks/useDebounce";
 import {
   compareSortable,
@@ -27,6 +35,7 @@ import {
   FiltrosAvanzadosModal,
   FiltrosAvanzadosPersonaState
 } from "./FiltrosAvanzadosPersona";
+import { ImportarLoteModal } from "./ImportarLoteModal";
 
 type PersonaSortKey = "nombre" | "telefono" | "edad" | "estado" | "fechaVisita";
 
@@ -50,6 +59,10 @@ function inicialesPersona(nombreCompleto: string): string {
 }
 
 export function DirectorioPersonasView() {
+  const { usuario } = useAuth();
+  const puedeImportar =
+    usuario?.rol === RolSistema.ADMIN_PASTOR ||
+    usuario?.rol === RolSistema.LIDER_MINISTERIO;
   const searchParams = useSearchParams();
   const estadoInicial = (searchParams.get("estado") ?? "") as
     | EstadoPersonaDto
@@ -60,6 +73,8 @@ export function DirectorioPersonasView() {
     estado: estadoInicial
   });
   const [modalFiltrosAbierto, setModalFiltrosAbierto] = useState(false);
+  const [modalImportarAbierto, setModalImportarAbierto] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
   const [busqueda, setBusqueda] = useState("");
   const busquedaDebounced = useDebounce(busqueda, 300);
@@ -180,7 +195,8 @@ export function DirectorioPersonasView() {
     filtros.edadMin,
     filtros.edadMax,
     busquedaDebounced,
-    tieneFiltrosExtra
+    tieneFiltrosExtra,
+    refreshTick
   ]);
 
   const personasOrdenadas = useMemo(() => {
@@ -192,7 +208,7 @@ export function DirectorioPersonasView() {
         case "nombre":
           return compareSortable(a.nombreCompleto, b.nombreCompleto, sort.dir);
         case "telefono":
-          return compareSortable(a.telefono, b.telefono, sort.dir);
+          return compareSortable(a.telefono ?? "", b.telefono ?? "", sort.dir);
         case "edad":
           return compareSortable(a.edad, b.edad, sort.dir);
         case "estado":
@@ -233,11 +249,24 @@ export function DirectorioPersonasView() {
           </p>
         </div>
 
-        <span className="inline-flex shrink-0 items-center self-start rounded-full bg-[#E6F2F4] px-3 py-1 text-sm font-semibold tabular-nums text-[#005A70] sm:self-center dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
-          {cargando
-            ? "Actualizando..."
-            : `${personasOrdenadas.length} persona${personasOrdenadas.length === 1 ? "" : "s"}`}
-        </span>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+          {puedeImportar ? (
+            <button
+              type="button"
+              onClick={() => setModalImportarAbierto(true)}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+              <span>Importar Excel / CSV</span>
+            </button>
+          ) : null}
+
+          <span className="inline-flex shrink-0 items-center rounded-full bg-[#E6F2F4] px-3 py-1.5 text-sm font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+            {cargando
+              ? "Actualizando..."
+              : `${personasOrdenadas.length} persona${personasOrdenadas.length === 1 ? "" : "s"}`}
+          </span>
+        </div>
       </header>
 
       {/* Barra superior limpia con buscador + botón Filtros estilo SAAC */}
@@ -290,6 +319,13 @@ export function DirectorioPersonasView() {
           </p>
         ) : null}
       </section>
+
+      <ImportarLoteModal
+        abierto={modalImportarAbierto}
+        ministerios={ministerios}
+        onCerrar={() => setModalImportarAbierto(false)}
+        onImportado={() => setRefreshTick((n) => n + 1)}
+      />
 
       <FiltrosAvanzadosModal
         abierto={modalFiltrosAbierto}
@@ -408,7 +444,11 @@ export function DirectorioPersonasView() {
 
                     <td className="px-4 py-3.5">
                       <p className="text-base font-medium tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {persona.telefono}
+                        {persona.telefono ?? (
+                          <span className="text-sm font-normal text-[#78746C] dark:text-[#9E9B93]">
+                            Sin teléfono
+                          </span>
+                        )}
                       </p>
                     </td>
 

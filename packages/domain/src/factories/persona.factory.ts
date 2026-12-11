@@ -16,7 +16,7 @@ export interface AltaVisitanteNuevoParams {
   id?: string;
   nombre: string;
   apellido: string;
-  telefono: string | Telefono;
+  telefono?: string | Telefono | null;
   fechaVisita: Date;
   email?: string | Email | null;
   fechaNacimiento?: Date | null;
@@ -33,7 +33,7 @@ export interface AltaMiembroDirectoParams {
   id?: string;
   nombre: string;
   apellido: string;
-  telefono: string | Telefono;
+  telefono?: string | Telefono | null;
   email?: string | Email | null;
   fechaVisita?: Date | null;
   fechaNacimiento?: Date | null;
@@ -69,7 +69,7 @@ export class PersonaFactory {
     const telefonoVo =
       params.telefono instanceof Telefono
         ? params.telefono
-        : Telefono.crear(params.telefono);
+        : Telefono.crearOpcional(params.telefono);
 
     const emailVo =
       params.email instanceof Email
@@ -152,7 +152,7 @@ export class PersonaFactory {
     const telefonoVo =
       params.telefono instanceof Telefono
         ? params.telefono
-        : Telefono.crear(params.telefono);
+        : Telefono.crearOpcional(params.telefono);
     const emailVo =
       params.email instanceof Email
         ? params.email

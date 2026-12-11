@@ -125,7 +125,7 @@ export class ExportarReporteUseCase
             filas: filtradas.map((p) => [
               p.nombreCompleto,
               NOMBRES_ESTADO_PERSONA[p.estado],
-              p.telefono.valor,
+              p.telefono?.valor ?? "-",
               p.email?.valor ?? "-",
               formatearFechaCorta(p.fechaVisita),
               formatearFechaCorta(p.fechaBautismo)
@@ -184,7 +184,7 @@ export class ExportarReporteUseCase
               const nombrePersona =
                 persona?.nombreCompleto ?? integrante.personaId;
               const rolTexto = etiquetaRol(integrante.rolEnMinisterio);
-              const telefono = persona?.telefono.valor ?? "-";
+              const telefono = persona?.telefono?.valor ?? "-";
 
               filas.push([min.nombre, nombrePersona, rolTexto, telefono]);
               return [nombrePersona, rolTexto, telefono];
@@ -307,7 +307,7 @@ export class ExportarReporteUseCase
               `${String(nac.getUTCDate()).padStart(2, "0")} de ${mesNombre}`,
               p.nombreCompleto,
               `${edadQueCumple} años`,
-              p.telefono.valor,
+              p.telefono?.valor ?? "-",
               NOMBRES_ESTADO_PERSONA[p.estado]
             ];
           }),

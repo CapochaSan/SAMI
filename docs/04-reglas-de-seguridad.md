@@ -1,0 +1,92 @@
+# Reglas de Seguridad de SAMI
+
+> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI) — Iglesia Río de Vida (Río II)  
+> **Última actualización:** Diciembre 2026
+
+Este documento resume las políticas, controles técnicos y defensas implementadas en `packages/domain`, `packages/application`, `apps/api` y `apps/web` para proteger la confidencialidad, integridad y disponibilidad de la información congregacional.
+
+---
+
+## 1. Principios de Arquitectura Segura
+
+- **Defensa en profundidad:** Ninguna regla crítica depende únicamente del frontend. La interfaz oculta acciones por comodidad UX, pero **la autoridad final vive siempre en `apps/api` y `packages/domain`**.
+- **Menor privilegio:** Cada rol accede estrictamente a las operaciones y ministerios que le corresponden.
+- **Separación de secretos pastorales (RN-06):** Las notas de consejería están aisladas a nivel de modelo de datos, consultas SQL, cifrado en reposo y rutas de red.
+- **Cero secretos en el cliente:** Ninguna clave privada (`JWT_SECRET`, `ENCRYPTION_MASTER_KEY`, `SMTP_PASS`, `DATABASE_URL`) existe en `apps/web` ni se expone con prefijo `NEXT_PUBLIC_`.
+
+---
+
+## 2. Control de Acceso, RBAC y Anti-Escalada de Privilegios
+
+### 2.1 Matriz de roles y guardias en backend
+Todas las rutas operativas pasan por la cadena de seguridad de NestJS:
+1. **`JwtAuthGuard`:** Verifica la firma criptográfica del token JWT (`Bearer`) y su expiración.
+2. **`IglesiaActivaGuard`:** Bloquea con `403 Forbidden` a cualquier cuenta en estado `SIN_IGLESIA` (Modo Demostración) impidiendo leer o escribir datos reales de la congregación.
+3. **`RolesGuard` + `@Roles(...)`:** Verifica que el rol del usuario autenticado (`ADMIN_PASTOR`, `LIDER_MINISTERIO`, `SERVIDOR`) esté habilitado para el endpoint.
+4. **Control granular por Ministerio (`PermisosMinisterioService`):**
+   - `ADMIN_PASTOR` opera con alcance congregacional completo.
+   - `LIDER_MINISTERIO` solo puede gestionar, consultar reportes o importar personas hacia los ministerios donde es integrante o posee permiso explícito asignado por un administrador.
+   - `SERVIDOR` solo accede a recepción, agenda pública y vistas básicas habilitadas.
+
+### 2.2 Prevención de escalada de privilegios
+- El registro abierto por correo + OTP o por Google **ignora cualquier campo `rol` o `iglesiaId`** que un atacante intente inyectar en el payload HTTP.
+- Toda cuenta autoregistrada nace estrictamente con rol inicial mínimo (`SERVIDOR`), `esAncianoOPastor: false`, `iglesiaId: null` y `estadoVinculacion: "SIN_IGLESIA"`.
+- Solo un `ADMIN_PASTOR` autenticado puede emitir invitaciones con rol asignado, modificar roles de otros usuarios, activar/desactivar cuentas o asignar permisos de vista sobre ministerios.
+- La creación directa de usuarios (`POST /api/v1/auth/register`) está restringida exclusivamente a `@Roles(RolSistema.ADMIN_PASTOR)`.
+
+### 2.3 Protección contra IDOR (manipulación de IDs en la URL)
+- En **Consejería Confidencial (RN-06)**, toda lectura, compartición o revocación verifica en SQL y en Dominio que `solicitanteId === nota.autorUsuarioId` o que exista un `AccesoCompartidoNota` con `activo === true`. Si un usuario intenta consultar un ID ajeno, el sistema responde `403` o lista vacía sin revelar la existencia de la nota.
+- En **Ministerios y Reportes**, los IDs recibidos por parámetro (`:id`, `ministerioId`) son validados contra los ministerios habilitados para el usuario antes de devolver información.
+- En **Personas y Familias**, las operaciones de modificación, promoción a miembro o borrado auditado verifican rol y estado activo del usuario actor en base de datos.
+
+---
+
+## 3. Protección contra Fuerza Bruta y Abuso (Rate Limiting)
+
+El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Santi/Proyectos/SAMI/apps/api/src/infrastructure/http/security-and-rate-limit.middleware.ts) aplica límites por dirección IP (respetando `trust proxy` detrás de Render/Cloudflare/Vercel) y devuelve `429 Too Many Requests` con cabecera `Retry-After`:
+
+| Endpoint | Límite por IP | Ventana | Protección adicional |
+| :--- | :---: | :---: | :--- |
+| `POST /api/v1/auth/login` | 15 intentos | 15 min | Respuesta genérica sin revelar si el correo existe |
+| `POST /api/v1/auth/codigo/solicitar` | 8 solicitudes | 15 min | Máximo 3 códigos cada 15 min por correo en BD |
+| `POST /api/v1/auth/codigo/verificar` | 10 intentos | 15 min | Máximo 5 intentos por código OTP antes de invalidarlo |
+| `POST /api/v1/auth/google` | 20 intentos | 15 min | Verificación criptográfica del ID Token contra Google |
+
+---
+
+## 4. Cifrado en Reposo y Secreto Pastoral (RN-06)
+
+- **Algoritmo:** `AES-256-GCM` autenticado (`Aes256GcmCipherService`) con vector de inicialización (**IV**) aleatorio de 12 bytes por cada nota y etiqueta de autenticación (**authTag** de 16 bytes) para detectar manipulaciones.
+- **Clave maestra:** Leída exclusivamente desde la variable de entorno `ENCRYPTION_MASTER_KEY` (clave hexadecimal de 64 caracteres / 32 bytes), validada al iniciar la aplicación.
+- **Propiedad exclusiva y ACL revocable:**
+  - Ni siquiera otro `ADMIN_PASTOR` técnico puede ver una nota confidencial si no es su autor o destinatario explícito.
+  - No existe re-compartición transitiva: solo el autor puede otorgar o revocar acceso.
+  - La revocación es inmediata (`activo = false` + `fechaRevocacion`).
+- **Auditoría ciega e inmutable:** Cada creación, lectura, otorgamiento o revocación registra una entrada en `auditoria_acceso_confidencial` sin almacenar nunca el texto desencriptado.
+- **Cero fugas en el navegador:** El contenido desencriptado vive solo en memoria de React mientras la vista está abierta; jamás se guarda en `localStorage`, `sessionStorage`, caché del Service Worker ni en reportes/búsqueda global.
+
+---
+
+## 5. Protección contra Inyección SQL, XSS y Archivos Maliciosos
+
+- **Inyección SQL:** Todas las consultas ORM usan Prisma con parámetros enlazados. Las consultas nativas de búsqueda difusa (`unaccent` + `pg_trgm`) y agenda utilizan exclusivamente tagged templates parametrizados (`prisma.$queryRaw\`...\``), nunca concatenación de strings SQL (`$queryRawUnsafe`).
+- **Validación de entrada estricta:** Todos los DTOs de entrada son validados mediante esquemas **Zod** compartidos en `packages/contracts`. El tamaño máximo del cuerpo JSON/URL-encoded está limitado a `1 MB`.
+- **Protección contra Webshells y cargas maliciosas:**
+  - Los logos de ministerios se procesan y validan estrictamente por formato real de imagen (**magic bytes** PNG/JPEG/WebP), tamaño máximo y MIME permitido; se rechazan scripts, SVG con código embebido o binarios ejecutables disfrazados de imagen.
+  - La importación masiva desde Excel/CSV se parsea en el navegador y envía a la API únicamente un lote JSON validado por Zod (`ImportarPersonasLoteSchema`, máximo 500 filas por lote), eliminando el riesgo de ataques de descompresión/parsing de binarios en el servidor.
+
+---
+
+## 6. Seguridad de Transporte, Cabeceras HTTP y Producción
+
+- **HTTPS forzado:** En producción (`NODE_ENV=production` o `FORCE_HTTPS=true`), cualquier solicitud HTTP no local es redirigida con `301` a `HTTPS`.
+- **Cabeceras OWASP (API y Web):**
+  - `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY` (API) / `SAMEORIGIN` (Web)
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+  - Cabecera `X-Powered-By` eliminada en NestJS y Next.js.
+- **Swagger desactivado en producción:** `/api/docs` permanece cerrado cuando `NODE_ENV=production` (salvo `ENABLE_SWAGGER=true` explícito).
+- **CORS restringido:** En producción `CORS_ORIGIN` debe apuntar únicamente a los orígenes autorizados del frontend (por ej. `https://tu-sami.vercel.app`).
+- **Arranque seguro:** En producción la API rehúsa iniciar si `JWT_SECRET` tiene menos de 32 caracteres o si `ENCRYPTION_MASTER_KEY` es inválida.

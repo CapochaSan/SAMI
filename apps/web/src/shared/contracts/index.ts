@@ -57,6 +57,9 @@ import {
   GestionarFamiliaDto,
   GestionarFamiliaSchema,
   GrupoFamiliarDetalleDto,
+  ImportarPersonasLoteDto,
+  ImportarPersonasLoteOutput,
+  ImportarPersonasLoteSchema,
   InicializarIglesiaSchema,
   IntegranteDetalleMinisterioDto,
   IntegranteFamiliaDetalleDto,
@@ -121,6 +124,7 @@ export {
   EliminarPersonaPorErrorSchema,
   EstadoPersonaSchema,
   GestionarFamiliaSchema,
+  ImportarPersonasLoteSchema,
   InicializarIglesiaSchema,
   LoginRequestSchema,
   PromoverAMiembroSchema,
@@ -177,6 +181,8 @@ export type {
   FormatoReporteExportableDto,
   GestionarFamiliaDto,
   GrupoFamiliarDetalleDto,
+  ImportarPersonasLoteDto,
+  ImportarPersonasLoteOutput,
   IntegranteDetalleMinisterioDto,
   IntegranteFamiliaDetalleDto,
   InvitacionResumenDto,
@@ -215,7 +221,7 @@ export interface PersonaListaItemDto {
   nombre: string;
   apellido: string;
   nombreCompleto: string;
-  telefono: string;
+  telefono: string | null;
   email: string | null;
   fechaVisita: string | null;
   fechaNacimiento: string | null;
@@ -240,6 +246,8 @@ export interface AsignacionMinisterioPersonaDto {
   ministerioId: string;
   ministerioNombre: string;
   esSensible: boolean;
+  colorAcento?: string | null;
+  logoUrl?: string | null;
   rolEnMinisterio: string;
   esExcepcionAutorizada: boolean;
   fechaAsignacion: string;

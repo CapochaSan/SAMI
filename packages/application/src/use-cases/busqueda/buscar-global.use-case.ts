@@ -98,10 +98,10 @@ export class BuscarGlobalUseCase
       nombre: persona.nombre,
       apellido: persona.apellido,
       nombreCompleto: persona.nombreCompleto,
-      telefono: persona.telefono.valor,
+      telefono: persona.telefono?.valor ?? null,
       email: esServidor ? null : (persona.email?.valor ?? null),
       estado: persona.estado as EstadoPersonaDto,
-      fechaVisita: persona.fechaVisita?.toISOString() ?? "",
+      fechaVisita: persona.fechaVisita?.toISOString() ?? null,
       relevancia: acotarRelevancia(relevancia)
     }));
 

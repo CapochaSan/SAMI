@@ -18,7 +18,15 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ComponentType, ReactNode, useEffect, useState } from "react";
+import {
+  ComponentType,
+  ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { RolSistema } from "../../shared/contracts";
 import { useTheme } from "../../shared/theme/ThemeProvider";
@@ -28,6 +36,7 @@ import {
   NativityEasterEgg
 } from "../../shared/ui/ChristmasDecorations";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
+import { SectionTransitionSkeleton } from "../../shared/ui/SectionTransitionSkeleton";
 import { GlobalSearchModal } from "../busqueda/GlobalSearchModal";
 import { DemoTutorialBanner, useDemoMode } from "../demo/DemoModeContext";
 import { useAuth } from "./AuthContext";
@@ -40,6 +49,8 @@ interface NavItem {
   Icon: ComponentType<{ className?: string }>;
   roles: RolSistema[];
 }
+
+const PUBLIC_PATHS = new Set(["/", "/login", "/privacidad", "/terminos"]);
 
 const NAV_ITEMS: NavItem[] = [
   {
@@ -141,22 +152,33 @@ function inicialesDeEmail(email: string): string {
   return base.slice(0, 2).toUpperCase();
 }
 
-export interface ProtectedShellProps {
-  children: ReactNode;
-  rolesPermitidos?: RolSistema[];
-}
-
 const cacheNotasCompartidasPorUsuario = new Map<string, boolean>();
 
-export function ProtectedShell({
-  children,
-  rolesPermitidos
-}: ProtectedShellProps) {
+interface PillMetrics {
+  top: number;
+  height: number;
+  visible: boolean;
+}
+
+interface MobilePillMetrics {
+  left: number;
+  width: number;
+  visible: boolean;
+}
+
+/**
+ * Shell persistente montado una sola vez en RootLayout para todas las rutas autenticadas.
+ * Evita remontajes de la barra lateral entre secciones, permite que el indicador de color
+ * se deslice con fluidez sin saltos y muestra un skeleton semitransparente instantáneo al tocar.
+ */
+export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const { usuario, cargando, logout } = useAuth();
   const { isDemoMode } = useDemoMode();
   const { isDark, toggleTheme } = useTheme();
-  const pathname = usePathname();
+  const pathname = usePathname() || "/";
   const router = useRouter();
+
+  const esRutaPublica = PUBLIC_PATHS.has(pathname);
 
   const [tieneNotasCompartidas, setTieneNotasCompartidas] = useState(() =>
     usuario ? (cacheNotasCompartidasPorUsuario.get(usuario.id) ?? false) : false
@@ -167,8 +189,49 @@ export function ProtectedShell({
   );
   const [buscadorAbierto, setBuscadorAbierto] = useState(false);
 
+  // Estado optimista de navegación para feedback 0ms + skeleton tipo IG/MeLi
+  const [pendingNav, setPendingNav] = useState<{
+    href: string;
+    label: string;
+  } | null>(null);
+
+  // Referencias y métricas del indicador deslizante de escritorio
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const desktopItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [desktopPill, setDesktopPill] = useState<PillMetrics>({
+    top: 0,
+    height: 42,
+    visible: false
+  });
+  const [desktopPillAnimated, setDesktopPillAnimated] = useState(false);
+
+  // Referencias y métricas del indicador deslizante móvil (Bottom Tab Bar)
+  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const mobileItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [mobilePill, setMobilePill] = useState<MobilePillMetrics>({
+    left: 0,
+    width: 0,
+    visible: false
+  });
+  const [mobilePillAnimated, setMobilePillAnimated] = useState(false);
+
+  // Limpiar skeleton apenas Next.js complete el cambio de ruta
+  useEffect(() => {
+    setPendingNav(null);
+  }, [pathname]);
+
+  // Seguridad: limpiar skeleton si una navegación es cancelada o tarda demasiado
+  useEffect(() => {
+    if (!pendingNav) return;
+    const timer = window.setTimeout(() => {
+      setPendingNav(null);
+    }, 6500);
+    return () => window.clearTimeout(timer);
+  }, [pendingNav]);
+
   // Atajo global Ctrl+K / Cmd+K
   useEffect(() => {
+    if (esRutaPublica) return;
     function manejarAtajoGlobal(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -178,16 +241,18 @@ export function ProtectedShell({
 
     document.addEventListener("keydown", manejarAtajoGlobal);
     return () => document.removeEventListener("keydown", manejarAtajoGlobal);
-  }, []);
+  }, [esRutaPublica]);
 
+  // Redirección al login si no hay sesión en ruta protegida
   useEffect(() => {
-    if (!cargando && !usuario) {
+    if (!esRutaPublica && !cargando && !usuario) {
       router.replace("/login");
     }
-  }, [cargando, usuario, router]);
+  }, [esRutaPublica, cargando, usuario, router]);
 
+  // Verificar si el usuario tiene notas confidenciales compartidas
   useEffect(() => {
-    if (!usuario || usuario.esAncianoOPastor || isDemoMode) {
+    if (esRutaPublica || !usuario || usuario.esAncianoOPastor || isDemoMode) {
       return;
     }
 
@@ -218,7 +283,164 @@ export function ProtectedShell({
     return () => {
       activo = false;
     };
-  }, [usuario, isDemoMode]);
+  }, [esRutaPublica, usuario, isDemoMode]);
+
+  const itemsVisibles = useMemo(() => {
+    if (!usuario) return [];
+    const puedeVerConsejeria =
+      Boolean(usuario.esAncianoOPastor) || tieneNotasCompartidas;
+
+    return NAV_ITEMS.filter((item) => {
+      if (isDemoMode) {
+        return (
+          item.href === "/dashboard" ||
+          item.href === "/personas" ||
+          item.href === "/ministerios" ||
+          item.href === "/agenda" ||
+          item.href === "/reportes" ||
+          item.href === "/configuracion"
+        );
+      }
+      if (item.href === "/consejeria") {
+        return puedeVerConsejeria;
+      }
+      return item.roles.includes(usuario.rol);
+    });
+  }, [usuario, isDemoMode, tieneNotasCompartidas]);
+
+  const itemsBottomBar = useMemo(
+    () => itemsVisibles.slice(0, 4),
+    [itemsVisibles]
+  );
+
+  // Precargar suavemente las secciones visibles para acelerar los cambios de pestaña
+  useEffect(() => {
+    if (esRutaPublica || !usuario || itemsVisibles.length === 0) return;
+    const timer = window.setTimeout(() => {
+      for (const item of itemsVisibles) {
+        if (item.href !== pathname) {
+          router.prefetch(item.href);
+        }
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [esRutaPublica, usuario, itemsVisibles, pathname, router]);
+
+  const rutaVisualActiva = pendingNav?.href ?? pathname;
+
+  const activeNavHref = useMemo(() => {
+    const match = itemsVisibles.find(
+      (item) =>
+        rutaVisualActiva === item.href ||
+        rutaVisualActiva.startsWith(`${item.href}/`)
+    );
+    return match?.href ?? null;
+  }, [itemsVisibles, rutaVisualActiva]);
+
+  const activeBottomHref = useMemo(() => {
+    const match = itemsBottomBar.find(
+      (item) =>
+        rutaVisualActiva === item.href ||
+        rutaVisualActiva.startsWith(`${item.href}/`)
+    );
+    return match?.href ?? null;
+  }, [itemsBottomBar, rutaVisualActiva]);
+
+  const actualizarIndicadorDesktop = useCallback((targetHref: string | null) => {
+    if (!targetHref) {
+      setDesktopPill((prev) =>
+        prev.visible ? { ...prev, visible: false } : prev
+      );
+      return;
+    }
+    const el = desktopItemRefs.current[targetHref];
+    if (!el) return;
+    const nextTop = el.offsetTop;
+    const nextHeight = el.offsetHeight;
+    setDesktopPill((prev) => {
+      if (
+        prev.visible &&
+        prev.top === nextTop &&
+        prev.height === nextHeight
+      ) {
+        return prev;
+      }
+      return { top: nextTop, height: nextHeight, visible: true };
+    });
+  }, []);
+
+  const actualizarIndicadorMobile = useCallback((targetHref: string | null) => {
+    if (!targetHref) {
+      setMobilePill((prev) =>
+        prev.visible ? { ...prev, visible: false } : prev
+      );
+      return;
+    }
+    const el = mobileItemRefs.current[targetHref];
+    if (!el) return;
+    const nextLeft = el.offsetLeft;
+    const nextWidth = el.offsetWidth;
+    setMobilePill((prev) => {
+      if (
+        prev.visible &&
+        prev.left === nextLeft &&
+        prev.width === nextWidth
+      ) {
+        return prev;
+      }
+      return { left: nextLeft, width: nextWidth, visible: true };
+    });
+  }, []);
+
+  // Sincronizar posición del indicador deslizante cuando cambia la ruta o el tamaño de ventana
+  useEffect(() => {
+    if (esRutaPublica || !usuario) return;
+    actualizarIndicadorDesktop(activeNavHref);
+    actualizarIndicadorMobile(activeBottomHref);
+
+    const frame = window.requestAnimationFrame(() => {
+      setDesktopPillAnimated(true);
+      setMobilePillAnimated(true);
+    });
+
+    const onResize = () => {
+      actualizarIndicadorDesktop(activeNavHref);
+      actualizarIndicadorMobile(activeBottomHref);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [
+    esRutaPublica,
+    usuario,
+    activeNavHref,
+    activeBottomHref,
+    itemsVisibles.length,
+    actualizarIndicadorDesktop,
+    actualizarIndicadorMobile
+  ]);
+
+  const manejarClickNavegacion = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    item: NavItem
+  ) => {
+    // Respetar apertura en nueva pestaña (Ctrl/Cmd/Shift/Click medio)
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    if (pathname === item.href) {
+      return;
+    }
+    setPendingNav({ href: item.href, label: item.label });
+    actualizarIndicadorDesktop(item.href);
+    actualizarIndicadorMobile(item.href);
+  };
+
+  if (esRutaPublica) {
+    return <>{children}</>;
+  }
 
   if (cargando || !usuario) {
     return (
@@ -230,58 +452,10 @@ export function ProtectedShell({
     );
   }
 
-  if (
-    rolesPermitidos &&
-    !rolesPermitidos.includes(usuario.rol) &&
-    !(isDemoMode && pathname !== "/usuarios")
-  ) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F7F5F0] p-6 dark:bg-[#141514]">
-        <div className="max-w-md rounded-2xl border border-[#E6E3DC] bg-white p-7 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <h1 className="text-[20px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-            Acceso restringido
-          </h1>
-          <p className="mt-2 text-base text-[#6E6B63] dark:text-[#9E9B93]">
-            Tu usuario no tiene permisos para ingresar a esta sección. Si
-            necesitás acceso, consultá con un Pastor o Administrador.
-          </p>
-          <Link
-            href="/dashboard"
-            className="mt-5 inline-flex min-h-[46px] items-center justify-center rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white transition hover:bg-[#004657]"
-          >
-            Volver al Inicio
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  const puedeVerConsejeria =
-    Boolean(usuario.esAncianoOPastor) || tieneNotasCompartidas;
-
-  const itemsVisibles = NAV_ITEMS.filter((item) => {
-    if (isDemoMode) {
-      return (
-        item.href === "/dashboard" ||
-        item.href === "/personas" ||
-        item.href === "/ministerios" ||
-        item.href === "/agenda" ||
-        item.href === "/reportes" ||
-        item.href === "/configuracion"
-      );
-    }
-    if (item.href === "/consejeria") {
-      return puedeVerConsejeria;
-    }
-    return item.roles.includes(usuario.rol);
-  });
-
-  const itemsBottomBar = itemsVisibles.slice(0, 4);
-
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F5F0] text-[#1C1B18] dark:bg-[#141514] dark:text-[#F3F2EE] lg:flex-row">
       <ChristmasLightsBar />
-      {/* Sidebar Izquierdo SAAC con altura fija de pantalla (sticky top-0 h-screen) */}
+      {/* Sidebar Izquierdo SAAC persistente con altura fija e indicador deslizante */}
       <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col justify-between overflow-hidden border-r border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-4 print:hidden dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex">
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="shrink-0 px-2 pb-5 pt-1">
@@ -289,26 +463,45 @@ export function ProtectedShell({
           </div>
 
           <nav
+            ref={desktopNavRef}
             aria-label="Navegación principal"
-            className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5"
+            className="relative min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5"
           >
+            {/* Píldora de color deslizante */}
+            <div
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(0, ${desktopPill.top}px, 0)`,
+                height: `${desktopPill.height}px`,
+                opacity: desktopPill.visible ? 1 : 0
+              }}
+              className={`pointer-events-none absolute left-0 right-0.5 top-0 z-0 rounded-xl bg-[#005A70] shadow-[0_2px_8px_rgba(0,90,112,0.18)] ${
+                desktopPillAnimated
+                  ? "transition-[transform,height,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  : ""
+              }`}
+            />
+
             {itemsVisibles.map((item) => {
-              const activo =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const activo = activeNavHref === item.href;
               const IconComp = item.Icon;
               return (
                 <Link
                   key={item.href}
+                  ref={(node) => {
+                    desktopItemRefs.current[item.href] = node;
+                  }}
                   href={item.href}
                   prefetch={true}
-                  className={`flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] transition ${
+                  onClick={(e) => manejarClickNavegacion(e, item)}
+                  className={`relative z-10 flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] transition-colors duration-200 ${
                     activo
-                      ? "bg-[#005A70] font-semibold text-white"
-                      : "font-medium text-[#57534E] hover:bg-[#EFECE6] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] dark:hover:text-[#F3F2EE]"
+                      ? "font-semibold text-white"
+                      : "font-medium text-[#57534E] hover:bg-[#EFECE6]/80 hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D]/80 dark:hover:text-[#F3F2EE]"
                   }`}
                 >
                   <IconComp
-                    className={`h-[18px] w-[18px] shrink-0 ${
+                    className={`h-[18px] w-[18px] shrink-0 transition-colors duration-200 ${
                       activo ? "text-white" : "opacity-80"
                     }`}
                   />
@@ -431,9 +624,7 @@ export function ProtectedShell({
               type="button"
               onClick={toggleTheme}
               title={
-                isDark
-                  ? "Cambiar a tema claro"
-                  : "Cambiar a tema oscuro"
+                isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"
               }
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-[13px] font-medium text-[#57534E] transition hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
             >
@@ -449,13 +640,30 @@ export function ProtectedShell({
           </div>
         </header>
 
-        {/* Contenido principal */}
+        {/* Contenido principal con skeleton semitransparente instantáneo al cambiar de sección */}
         <main className="flex-1 px-4 py-6 pb-32 print:p-0 print:pb-0 sm:px-6 lg:px-8 lg:py-7 lg:pb-12">
-          <div className="mx-auto max-w-[1160px] print:max-w-none">
+          <div className="relative mx-auto min-h-[60vh] max-w-[1160px] print:max-w-none">
             <div className="print:hidden">
               <DemoTutorialBanner />
             </div>
-            {children}
+
+            <div
+              key={pathname}
+              className={
+                pendingNav
+                  ? "pointer-events-none select-none opacity-35 transition-opacity duration-150"
+                  : "sami-route-enter"
+              }
+            >
+              {children}
+            </div>
+
+            {pendingNav && (
+              <SectionTransitionSkeleton
+                targetHref={pendingNav.href}
+                sectionLabel={pendingNav.label}
+              />
+            )}
           </div>
         </main>
       </div>
@@ -474,23 +682,42 @@ export function ProtectedShell({
         <span>Nuevo</span>
       </button>
 
-      {/* Bottom Tab Bar flotante móvil (< 1024px) */}
+      {/* Bottom Tab Bar flotante móvil (< 1024px) con indicador deslizante horizontal */}
       <nav
+        ref={mobileNavRef}
         aria-label="Navegación móvil"
         className="fixed bottom-3 left-3 right-3 z-30 flex items-center justify-around gap-1 rounded-2xl border border-[#E6E3DC] bg-white/85 p-1.5 shadow-md backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/85 lg:hidden"
       >
+        <div
+          aria-hidden="true"
+          style={{
+            transform: `translate3d(${mobilePill.left}px, 0, 0)`,
+            width: `${mobilePill.width}px`,
+            opacity: mobilePill.visible ? 1 : 0
+          }}
+          className={`pointer-events-none absolute bottom-1.5 left-0 top-1.5 z-0 rounded-xl bg-[#005A70] ${
+            mobilePillAnimated
+              ? "transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              : ""
+          }`}
+        />
+
         {itemsBottomBar.map((item) => {
-          const activo =
-            pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const activo = activeBottomHref === item.href;
           const IconComp = item.Icon;
           return (
             <Link
               key={item.href}
+              ref={(node) => {
+                mobileItemRefs.current[item.href] = node;
+              }}
               href={item.href}
-              className={`flex min-h-[52px] flex-1 flex-col items-center justify-center rounded-xl px-1.5 py-1 text-[12.5px] font-semibold transition ${
+              prefetch={true}
+              onClick={(e) => manejarClickNavegacion(e, item)}
+              className={`relative z-10 flex min-h-[52px] flex-1 flex-col items-center justify-center rounded-xl px-1.5 py-1 text-[12.5px] font-semibold transition-colors duration-200 ${
                 activo
-                  ? "bg-[#005A70] text-white"
-                  : "text-[#6E6B63] hover:bg-[#F2EFE9] dark:text-[#9E9B93] dark:hover:bg-[#242725]"
+                  ? "text-white"
+                  : "text-[#6E6B63] hover:bg-[#F2EFE9]/70 dark:text-[#9E9B93] dark:hover:bg-[#242725]/70"
               }`}
             >
               <IconComp className="h-[18px] w-[18px]" />
@@ -515,4 +742,54 @@ export function ProtectedShell({
       />
     </div>
   );
+}
+
+export interface ProtectedShellProps {
+  children: ReactNode;
+  rolesPermitidos?: RolSistema[];
+}
+
+/**
+ * Guardia de rol por pantalla. El chrome visual (Sidebar, Topbar y BottomBar)
+ * vive de forma persistente en PersistentAppChrome dentro de RootLayout.
+ */
+export function ProtectedShell({
+  children,
+  rolesPermitidos
+}: ProtectedShellProps) {
+  const { usuario, cargando } = useAuth();
+  const { isDemoMode } = useDemoMode();
+  const pathname = usePathname() || "/";
+
+  if (cargando || !usuario) {
+    return null;
+  }
+
+  if (
+    rolesPermitidos &&
+    !rolesPermitidos.includes(usuario.rol) &&
+    !(isDemoMode && pathname !== "/usuarios")
+  ) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center p-4">
+        <div className="max-w-md rounded-2xl border border-[#E6E3DC] bg-white p-7 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <h1 className="text-[20px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+            Acceso restringido
+          </h1>
+          <p className="mt-2 text-base text-[#6E6B63] dark:text-[#9E9B93]">
+            Tu usuario no tiene permisos para ingresar a esta sección. Si
+            necesitás acceso, consultá con un Pastor o Administrador.
+          </p>
+          <Link
+            href="/dashboard"
+            className="mt-5 inline-flex min-h-[46px] items-center justify-center rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white transition hover:bg-[#004657]"
+          >
+            Volver al Inicio
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
 }

@@ -7,8 +7,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum EstadoPersonaDb {
@@ -154,7 +155,7 @@ model PersonaRecord {
   id                    String               @id @default(uuid())
   nombre                String               @db.VarChar(100)
   apellido              String               @db.VarChar(100)
-  telefonoNormalizado   String               @map("telefono_normalizado") @db.VarChar(20)
+  telefonoNormalizado   String?              @map("telefono_normalizado") @db.VarChar(20)
   email                 String?              @unique @db.VarChar(254)
   fechaVisita           DateTime?            @map("fecha_visita")
   fechaNacimiento       DateTime?            @map("fecha_nacimiento") @db.Date

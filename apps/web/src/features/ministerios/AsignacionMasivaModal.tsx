@@ -111,7 +111,9 @@ export function AsignacionMasivaModal({
       if (!q) return true;
       return (
         norm(p.nombreCompleto).includes(q) ||
-        p.telefono.replace(/\D/g, "").includes(q.replace(/\D/g, "") || "___")
+        (p.telefono ?? "")
+          .replace(/\D/g, "")
+          .includes(q.replace(/\D/g, "") || "___")
       );
     });
   }, [personas, idsYaActivos, busquedaDebounced, filtros]);

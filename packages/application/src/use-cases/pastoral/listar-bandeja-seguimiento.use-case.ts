@@ -122,7 +122,7 @@ export class ListarBandejaSeguimientoUseCase
             seguimientoId: seguimiento.id,
             personaId: persona.id,
             personaNombreCompleto: persona.nombreCompleto,
-            personaTelefono: persona.telefono.valor,
+            personaTelefono: persona.telefono?.valor ?? "",
             personaEstado: persona.estado,
             fechaVisita: fechaRef.toISOString(),
             tipo: seguimiento.tipo,

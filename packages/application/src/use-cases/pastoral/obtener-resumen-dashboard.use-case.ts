@@ -113,7 +113,7 @@ export class ObtenerResumenDashboardUseCase
           cumpleanosDelMes.push({
             personaId: persona.id,
             nombreCompleto: persona.nombreCompleto,
-            telefono: persona.telefono.valor,
+            telefono: persona.telefono?.valor ?? "",
             diaDelMes,
             fechaNacimiento: fechaNac.toISOString(),
             edadQueCumple,

@@ -1,7 +1,8 @@
 "use client";
 
 import { X } from "lucide-react";
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export interface BottomSheetProps {
   open: boolean;
@@ -21,6 +22,11 @@ export function BottomSheet({
   children
 }: BottomSheetProps) {
   const mouseDownEnBackdropRef = useRef(false);
+  const [montado, setMontado] = useState(false);
+
+  useEffect(() => {
+    setMontado(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -37,9 +43,9 @@ export function BottomSheet({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || !montado) return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -92,6 +98,7 @@ export function BottomSheet({
 
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

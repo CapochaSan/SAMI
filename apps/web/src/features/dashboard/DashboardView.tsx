@@ -655,15 +655,17 @@ export function DashboardView() {
                     </div>
                   </div>
 
-                  <a
-                    href={construirEnlaceSaludoWhatsApp(persona)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-[13.5px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  >
-                    <MessageCircle className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-                    <span>Saludar por WhatsApp</span>
-                  </a>
+                  {persona.telefono ? (
+                    <a
+                      href={construirEnlaceSaludoWhatsApp(persona)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-[13.5px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    >
+                      <MessageCircle className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                      <span>Saludar por WhatsApp</span>
+                    </a>
+                  ) : null}
                 </div>
               ))}
             </div>

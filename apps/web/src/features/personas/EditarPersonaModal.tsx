@@ -33,7 +33,7 @@ export function EditarPersonaModal({
 }: EditarPersonaModalProps) {
   const [nombre, setNombre] = useState(persona.nombre);
   const [apellido, setApellido] = useState(persona.apellido);
-  const [telefono, setTelefono] = useState(persona.telefono);
+  const [telefono, setTelefono] = useState(persona.telefono ?? "");
   const [email, setEmail] = useState(persona.email ?? "");
   const [fechaNacimiento, setFechaNacimiento] = useState(
     isoAInputDate(persona.fechaNacimiento)
@@ -59,7 +59,7 @@ export function EditarPersonaModal({
     if (abierto) {
       setNombre(persona.nombre);
       setApellido(persona.apellido);
-      setTelefono(persona.telefono);
+      setTelefono(persona.telefono ?? "");
       setEmail(persona.email ?? "");
       setFechaNacimiento(isoAInputDate(persona.fechaNacimiento));
       setFechaVisita(isoAInputDate(persona.fechaVisita));
@@ -79,7 +79,7 @@ export function EditarPersonaModal({
     const payloadCrudo = {
       nombre: nombre.trim(),
       apellido: apellido.trim(),
-      telefono: telefono.trim(),
+      telefono: telefono.trim().length > 0 ? telefono.trim() : null,
       email: email.trim().length > 0 ? email.trim() : null,
       fechaNacimiento: fechaNacimiento
         ? new Date(`${fechaNacimiento}T12:00:00.000Z`)
@@ -184,14 +184,14 @@ export function EditarPersonaModal({
               htmlFor="edit-telefono"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
-              Teléfono *
+              Teléfono (opcional)
             </label>
             <input
               id="edit-telefono"
               type="tel"
-              required
               value={telefono}
               onChange={(e) => setTelefono(e.target.value)}
+              placeholder="Ej. +54 9 351 555-1234 (vacío si no tiene)"
               className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
             />
           </div>

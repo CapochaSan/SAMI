@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   Cake,
   CheckCircle2,
+  FileSpreadsheet,
   MessageCircle,
   Palette,
   Pencil,
@@ -47,6 +48,7 @@ import {
 import { AgendaWorkspace } from "../agenda/AgendaWorkspace";
 import { useAuth } from "../auth/AuthContext";
 import { EstadoBadge } from "../personas/estado-badge";
+import { ImportarLoteModal } from "../personas/ImportarLoteModal";
 import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
 
 type TabRol = "TITULAR_LIDER" | "SERVIDOR_COLABORADOR" | "ASISTENTE_MINISTERIO";
@@ -142,8 +144,9 @@ export function DetalleMinisterioView({
   });
   const [logoConError, setLogoConError] = useState(false);
 
-  // Modal Agregar Integrantes (Multi-selección)
+  // Modal Agregar Integrantes (Multi-selección) y Modal Importar desde Excel
   const [modalAgregarAbierto, setModalAgregarAbierto] = useState(false);
+  const [modalImportarAbierto, setModalImportarAbierto] = useState(false);
 
   // Modal Editar Información y Personalización del Ministerio (solo ADMIN_PASTOR)
   const [modalEditarAbierto, setModalEditarAbierto] = useState(false);
@@ -178,35 +181,42 @@ export function DetalleMinisterioView({
     }
   }
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
-    setError(null);
-    setLogoConError(false);
-    try {
-      const [det, per, mins] = await Promise.all([
-        samiWebApi.obtenerDetalleMinisterio(ministerioId),
-        samiWebApi.listarPersonas(),
-        samiWebApi.listarMinisterios()
-      ]);
-      setDetalle(det);
-      setTodasPersonas(per.items);
-      setOtrosMinisterios(mins.items);
-      setEditNombre(det.nombre);
-      setEditDescripcion(det.descripcion);
-      setEditEsSensible(det.esSensible);
-      setEditRequiereSeguimiento(det.requiereSeguimiento ?? true);
-      setEditColorAcento(det.colorAcento || "#005A70");
-      setEditLogoUrl(det.logoUrl ?? "");
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos cargar el portal de este ministerio."
-      );
-    } finally {
-      setCargando(false);
-    }
-  }, [ministerioId]);
+  const cargar = useCallback(
+    async (silencioso = false) => {
+      if (!silencioso) {
+        setCargando(true);
+      }
+      setError(null);
+      setLogoConError(false);
+      try {
+        const [det, per, mins] = await Promise.all([
+          samiWebApi.obtenerDetalleMinisterio(ministerioId),
+          samiWebApi.listarPersonas(),
+          samiWebApi.listarMinisterios()
+        ]);
+        setDetalle(det);
+        setTodasPersonas(per.items);
+        setOtrosMinisterios(mins.items);
+        setEditNombre(det.nombre);
+        setEditDescripcion(det.descripcion);
+        setEditEsSensible(det.esSensible);
+        setEditRequiereSeguimiento(det.requiereSeguimiento ?? true);
+        setEditColorAcento(det.colorAcento || "#005A70");
+        setEditLogoUrl(det.logoUrl ?? "");
+      } catch (err) {
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos cargar el portal de este ministerio."
+        );
+      } finally {
+        if (!silencioso) {
+          setCargando(false);
+        }
+      }
+    },
+    [ministerioId]
+  );
 
   useEffect(() => {
     void cargar();
@@ -226,8 +236,22 @@ export function DetalleMinisterioView({
     setError(null);
     try {
       await samiWebApi.desasignarDeMinisterio(ministerioId, personaId);
+      setDetalle((prev) =>
+        prev
+          ? {
+              ...prev,
+              titulares: prev.titulares.filter((i) => i.personaId !== personaId),
+              servidores: prev.servidores.filter(
+                (i) => i.personaId !== personaId
+              ),
+              asistentes: prev.asistentes.filter(
+                (i) => i.personaId !== personaId
+              )
+            }
+          : prev
+      );
       setConfirmacion(`${nombre} fue retirado del ministerio.`);
-      await cargar();
+      void cargar(true);
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -263,7 +287,7 @@ export function DetalleMinisterioView({
       await samiWebApi.actualizarMinisterio(ministerioId, validacion.data);
       setModalEditarAbierto(false);
       setConfirmacion("Información del ministerio actualizada correctamente.");
-      await cargar();
+      await cargar(true);
     } catch (err) {
       setErrorEdit(
         err instanceof ApiClientError
@@ -454,18 +478,28 @@ export function DetalleMinisterioView({
             ) : null}
 
             {puedeGestionarEfectivo ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setOmitidosMasivo([]);
-                  setModalAgregarAbierto(true);
-                }}
-                style={{ backgroundColor: acento }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
-              >
-                <UserPlus className="h-4 w-4" />
-                <span>Agregar integrantes</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setModalImportarAbierto(true)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <FileSpreadsheet className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+                  <span>Importar Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOmitidosMasivo([]);
+                    setModalAgregarAbierto(true);
+                  }}
+                  style={{ backgroundColor: acento }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  <span>Agregar integrantes</span>
+                </button>
+              </>
             ) : null}
           </div>
         </div>
@@ -747,7 +781,7 @@ export function DetalleMinisterioView({
                         <EstadoBadge estado={item.estado} />
                       </td>
                       <td className="px-4 py-3.5 text-sm tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {item.telefono}
+                        {item.telefono || "Sin teléfono"}
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         <div className="inline-flex items-center gap-2">
@@ -791,6 +825,18 @@ export function DetalleMinisterioView({
         colorAcento={acento}
       />
 
+      {/* Modal Importar Excel preseleccionado para este ministerio */}
+      <ImportarLoteModal
+        abierto={modalImportarAbierto}
+        ministerios={otrosMinisterios}
+        ministerioPreseleccionadoId={detalle.id}
+        onCerrar={() => setModalImportarAbierto(false)}
+        onImportado={(res) => {
+          setConfirmacion(res.mensaje);
+          void cargar(true);
+        }}
+      />
+
       {/* Modal Multi-selección con Filtros */}
       <AsignacionMasivaModal
         abierto={modalAgregarAbierto}
@@ -805,7 +851,7 @@ export function DetalleMinisterioView({
           setModalAgregarAbierto(false);
           setConfirmacion(res.mensaje);
           setOmitidosMasivo(res.omitidos);
-          void cargar();
+          void cargar(true);
         }}
       />
 

@@ -72,6 +72,16 @@ export class Telefono {
     return new Telefono(valorNormalizado, soloDigitos, esInternacional);
   }
 
+  public static crearOpcional(valorCrudo?: string | null): Telefono | null {
+    if (valorCrudo === undefined || valorCrudo === null) {
+      return null;
+    }
+    if (typeof valorCrudo === "string" && valorCrudo.trim().length === 0) {
+      return null;
+    }
+    return Telefono.crear(valorCrudo);
+  }
+
   public equals(otro: Telefono): boolean {
     return this.valor === otro.valor;
   }

@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   Award,
   Bell,
   BellOff,
@@ -101,28 +102,35 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
   const [suscriptoSeguimiento, setSuscriptoSeguimiento] = useState(false);
   const [cambiandoSuscripcion, setCambiandoSuscripcion] = useState(false);
 
-  const cargarDetalle = useCallback(async () => {
-    setCargando(true);
-    setError(null);
-    try {
-      const data = await samiWebApi.obtenerPersonaDetalle(personaId);
-      setPersona(data);
-      registrarPersonaReciente({
-        id: data.id,
-        nombreCompleto: data.nombreCompleto,
-        telefono: data.telefono,
-        estado: data.estado
-      });
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos cargar la ficha de esta persona."
-      );
-    } finally {
-      setCargando(false);
-    }
-  }, [personaId]);
+  const cargarDetalle = useCallback(
+    async (silencioso = false) => {
+      if (!silencioso) {
+        setCargando(true);
+      }
+      setError(null);
+      try {
+        const data = await samiWebApi.obtenerPersonaDetalle(personaId);
+        setPersona(data);
+        registrarPersonaReciente({
+          id: data.id,
+          nombreCompleto: data.nombreCompleto,
+          telefono: data.telefono ?? "",
+          estado: data.estado
+        });
+      } catch (err) {
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos cargar la ficha de esta persona."
+        );
+      } finally {
+        if (!silencioso) {
+          setCargando(false);
+        }
+      }
+    },
+    [personaId]
+  );
 
   useEffect(() => {
     void cargarDetalle();
@@ -202,7 +210,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       `¡Membresía registrada! ${resultado.nombreCompleto} ahora figura como Miembro Bautizado.`
     );
     setMostrarCelebracion(true);
-    void cargarDetalle();
+    void cargarDetalle(true);
   }
 
   async function manejarAvanzarEtapa(
@@ -216,7 +224,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         destino
       });
       setMensajeConfirmacion(res.mensaje);
-      void cargarDetalle();
+      void cargarDetalle(true);
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -302,7 +310,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     persona.estado !== "INACTIVO";
 
   const mostrarBotonPromover = rolPuedePromover && estadoPermitePromocion;
-  const digitosTelefono = persona.telefono.replace(/\D/g, "");
+  const digitosTelefono = (persona.telefono ?? "").replace(/\D/g, "");
 
   return (
     <div className="space-y-5">
@@ -357,7 +365,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                 <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                   Teléfono:
                 </strong>{" "}
-                {persona.telefono}
+                {persona.telefono ?? "Sin teléfono cargado"}
               </p>
               <p>
                 <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -435,18 +443,20 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
               </button>
             ) : null}
 
-            <a
-              href={`https://wa.me/${digitosTelefono}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-            >
-              <MessageCircle
-                aria-hidden="true"
-                className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
-              />
-              <span>Contactar por WhatsApp</span>
-            </a>
+            {digitosTelefono ? (
+              <a
+                href={`https://wa.me/${digitosTelefono}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+              >
+                <MessageCircle
+                  aria-hidden="true"
+                  className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                />
+                <span>Contactar por WhatsApp</span>
+              </a>
+            ) : null}
 
             {rolPuedePromover ? (
               <button
@@ -574,9 +584,15 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             personaId={persona.id}
             personaApellido={persona.apellido}
             grupoFamiliar={persona.grupoFamiliar ?? null}
-            onActualizado={(msg) => {
+            onActualizado={(msg, grupoActualizado) => {
               setMensajeConfirmacion(msg);
-              void cargarDetalle();
+              if (grupoActualizado !== undefined) {
+                setPersona((prev) =>
+                  prev ? { ...prev, grupoFamiliar: grupoActualizado } : prev
+                );
+              } else {
+                void cargarDetalle(true);
+              }
             }}
           />
 
@@ -606,28 +622,69 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
               </p>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {persona.asignacionesMinisterio.map((asig) => (
-                  <Link
-                    key={asig.ministerioId}
-                    href={`/ministerios/${asig.ministerioId}`}
-                    className="block rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 transition hover:border-[#005A70] dark:border-[#2B2E2C] dark:bg-[#242725]/70 dark:hover:border-[#33A1A6]"
-                  >
-                    <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                      {asig.ministerioNombre}
-                    </p>
-                    <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                      Rol:{" "}
-                      <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {etiquetaRolMinisterio(asig.rolEnMinisterio)}
-                      </strong>
-                    </p>
-                    {asig.esExcepcionAutorizada ? (
-                      <span className="mt-2 inline-block rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
-                        Ingreso por excepción autorizada
-                      </span>
-                    ) : null}
-                  </Link>
-                ))}
+                {persona.asignacionesMinisterio.map((asig) => {
+                  const color = asig.colorAcento || "#005A70";
+                  const iniciales = asig.ministerioNombre
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((p) => p[0] ?? "")
+                    .join("")
+                    .toUpperCase();
+
+                  return (
+                    <Link
+                      key={asig.ministerioId}
+                      href={`/ministerios/${asig.ministerioId}`}
+                      className="group relative flex items-center gap-3.5 overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/70 dark:hover:border-[#33A1A6] dark:hover:bg-[#1C1E1D]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        style={{ backgroundColor: color }}
+                        className="absolute bottom-0 left-0 top-0 w-1.5"
+                      />
+
+                      {asig.logoUrl ? (
+                        <img
+                          src={asig.logoUrl}
+                          alt={`Logo de ${asig.ministerioNombre}`}
+                          className="ml-1 h-11 w-11 shrink-0 rounded-xl border border-[#E6E3DC] bg-white object-cover dark:border-[#2B2E2C]"
+                        />
+                      ) : (
+                        <div
+                          aria-hidden="true"
+                          style={{ backgroundColor: color }}
+                          className="ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white shadow-sm"
+                        >
+                          {iniciales || "M"}
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate text-base font-semibold text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
+                            {asig.ministerioNombre}
+                          </p>
+                          <ArrowUpRight
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 text-[#78746C] opacity-60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100"
+                          />
+                        </div>
+                        <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                          Rol:{" "}
+                          <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {etiquetaRolMinisterio(asig.rolEnMinisterio)}
+                          </strong>
+                        </p>
+                        {asig.esExcepcionAutorizada ? (
+                          <span className="mt-2 inline-block rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
+                            Ingreso por excepción autorizada
+                          </span>
+                        ) : null}
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -698,7 +755,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         onGuardado={(msg) => {
           setModalEditarAbierto(false);
           setMensajeConfirmacion(msg);
-          void cargarDetalle();
+          void cargarDetalle(true);
         }}
       />
 

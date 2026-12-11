@@ -59,7 +59,7 @@ export class ProcesarRecordatoriosCumpleanosUseCase
           .map((p) => ({
             personaId: p.id,
             nombreCompleto: p.nombreCompleto,
-            telefono: p.telefono.valor,
+            telefono: p.telefono?.valor ?? "",
             edadQueCumple: Math.max(
               0,
               anio - p.fechaNacimiento!.getUTCFullYear()

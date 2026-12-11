@@ -1,0 +1,89 @@
+# Reglas de Datos: Qué se Guarda y Cómo se Procesa
+
+> **Ámbito:** Modelo de Datos, Privacidad, Trazabilidad (RN-04) y Secreto Pastoral (RN-06)  
+> **Última actualización:** Diciembre 2026
+
+Este documento detalla con transparencia qué datos almacena SAMI, con qué finalidad pastoral se procesan, qué campos son opcionales, cómo se separan los datos operativos de los confidenciales y cómo se gestionan las bajas y exportaciones.
+
+---
+
+## 1. Inventario de Datos Almacenados
+
+### 1.1 Personas (`personas`)
+Representa a cada visitante, asistente, miembro o líder vinculado a la congregación.
+
+| Dato | Obligatorio | Procesamiento / Normalización | Finalidad |
+| :--- | :---: | :--- | :--- |
+| **Nombre y Apellido** | Sí | Limpieza de espacios; indexado con `unaccent` + `pg_trgm` para búsqueda tolerante a tildes | Identificación y directorio congregacional |
+| **Teléfono celular** | **No** (opcional) | Si se ingresa, se normaliza a formato estándar (`Telefono`); si no posee (niños/adolescentes), se guarda `NULL` | Contacto de bienvenida, seguimiento y saludos por WhatsApp |
+| **Correo electrónico** | No | Normalizado en minúsculas y validado cuando existe | Comunicación institucional |
+| **Fecha de nacimiento** | No | Almacenada como fecha pura (UTC sin desfase horario) | Cumpleaños del mes, recordatorios y estadísticas por rango etario |
+| **Sexo y Estado civil** | No | Catálogo controlado (`MASCULINO`/`FEMENINO`; `SOLTERO`/`CASADO`/etc.) | Organización de ministerios (ej. matrimonios, varones, mujeres) y filtros |
+| **Situación congregacional** | Sí | Máquina de estados (`VISITANTE_NUEVO`, `ASISTENTE_RECURRENTE`, `EN_DISCIPULADO`, `MIEMBRO_BAUTIZADO`, `LIDER_ACTIVO`, `INACTIVO`) | Acompañamiento pastoral y reglas de servicio (RN-03) |
+| **Primera visita** | No | Puede quedar vacía para miembros antiguos cuya fecha inicial se desconoce | Antigüedad y seguimiento de nuevos visitantes |
+| **Fecha de bautismo e Iglesia de origen** | No | Opcionales en registro inicial y editables luego; tipo de incorporación (`BAUTISMO_LOCAL` o `TRASLADO_CERTIFICADO`) | Registro de membresía (RN-02) |
+
+### 1.2 Grupos Familiares (`grupos_familiares` e `integrantes_familia`)
+- Almacena el nombre de la familia (ej. *"Familia Gómez"*) y los vínculos entre personas registradas con rol (`PADRE`, `MADRE`, `ESPOSO`, `ESPOSA`, `HIJO`, `INTEGRANTE`).
+- Impide duplicar la misma persona dos veces en un mismo grupo familiar.
+
+### 1.3 Ministerios y Asignaciones (`ministerios` y `asignaciones_ministerio`)
+- Nombre, descripción, bandera `esSensible` (ej. Niños, Adolescentes, Consejería), color institucional y logo (imagen validada).
+- Asignaciones con 3 niveles de rol:
+  - **`TITULAR_LIDER`** (múltiples permitidos; requiere `MIEMBRO_BAUTIZADO` o `LIDER_ACTIVO`).
+  - **`SERVIDOR_COLABORADOR`** (requiere bautismo, salvo excepción RN-03 autorizada y justificada por `ADMIN_PASTOR` en áreas no sensibles).
+  - **`ASISTENTE_MINISTERIO`** (personas a las que sirve el ministerio; no exige bautismo).
+
+### 1.4 Seguimiento Operativo (`seguimientos_operativos` y `suscripciones_seguimiento`) — RN-04
+- Registra el historial auditable de acciones administrativas y de bienvenida: fecha, tipo de contacto (`LLAMADA`, `WHATSAPP`, `VISITA_PERSONAL`, `NOTA_ADMINISTRATIVA`, etc.), usuario autor y nota breve **no confidencial**.
+- Las suscripciones definen qué líderes hacen seguimiento activo a qué personas para evitar ruido en la bandeja compartida.
+
+### 1.5 Consejería Confidencial (`notas_pastorales_confidenciales`, `accesos_compartidos_nota`, `auditoria_acceso_confidencial`) — RN-06
+- **Aislamiento total:** Vive en tablas completamente separadas de `seguimientos_operativos`.
+- **Contenido cifrado:** El texto se cifra con **AES-256-GCM** antes de persistirse en la base de datos.
+- **Título resumen neutro:** Permite listar la nota sin exponer detalles íntimos.
+- **Control de acceso individual (ACL):** Solo el anciano/pastor autor y los usuarios expresamente autorizados por él pueden descifrarla.
+- **Auditoría ciega:** Guarda quién creó, leyó, compartió o revocó acceso y cuándo, pero **jamás** registra el contenido de la nota.
+
+### 1.6 Agenda y Reuniones (`cronogramas_reunion`, `reuniones_programadas`, `excepciones_cronograma`)
+- Almacena horarios fijos semanales o mensuales (generales de la iglesia o por ministerio), excepciones/suspensiones, suscripciones de ministerios de apoyo (ej. Música o Ujieres en la Reunión General) y notas operativas de reuniones de equipo.
+
+### 1.7 Usuarios, Invitaciones y Verificación (`usuarios`, `invitaciones_iglesia`, `codigos_verificacion_email`, `permisos_ministerio_usuario`)
+- Correo, hash de contraseña (bcrypt), proveedor de acceso (`LOCAL`/`GOOGLE`), rol, estado activo, pertenencia a la iglesia y permisos de ministerios.
+- Preferencias visuales (tema y logo preferido) se guardan **por usuario en el navegador**, sin alterar la apariencia de los demás miembros del equipo.
+
+---
+
+## 2. Cómo se Procesan los Datos
+
+1. **Deduplicación inteligente:**
+   - Al registrar visitantes en puerta o importar planillas Excel/CSV, SAMI busca coincidencias por **teléfono normalizado**, **correo electrónico** o **nombre y apellido (sin tildes ni mayúsculas)**.
+   - En recepción rápida, si el teléfono ya existe, no duplica a la persona: suma una nueva nota de visita/reingreso.
+   - En importación por lote, el usuario elige entre **Omitir existentes** o **Completar solo datos faltantes** (nunca sobrescribe datos ya cargados).
+2. **Importación desde Excel / Google Sheets:**
+   - El archivo `.xlsx`/`.xls`/`.csv` se lee localmente en el navegador del usuario; el archivo original **no se almacena** en ningún servidor.
+   - Solo las filas confirmadas en la vista previa se envían como JSON validado a la API.
+3. **Recordatorios automáticos de cumpleaños:**
+   - Un proceso programado diario a las **08:00 AM** consulta qué personas activas cumplen años ese día y envía un resumen por correo únicamente a los líderes/pastores activos. Si no hay cumpleaños ese día, no se envía ningún correo.
+4. **Búsqueda global (`Ctrl+K`):**
+   - Indexa únicamente nombres/teléfonos de `personas` y nombres de `ministerios`.
+   - **Nunca** indexa ni devuelve notas de consejería (RN-06).
+
+---
+
+## 3. Reglas de Exportación y Reportes
+
+- Los reportes estadísticos y descargas (**PDF oficial** y **CSV compatible con Excel UTF-8 BOM**) aplican el alcance del rol:
+  - `ADMIN_PASTOR`: congregación completa o filtrada por ministerio.
+  - `LIDER_MINISTERIO`: únicamente los ministerios donde participa o tiene permiso explícito.
+  - `SERVIDOR`: sin acceso a reportes estadísticos.
+- **Cero fugas confidenciales:** Ningún gráfico, reporte PDF ni archivo CSV consulta, contabiliza ni exporta información de `notas_pastorales_confidenciales`.
+
+---
+
+## 4. Eliminación Auditada y Retención
+
+- **Baja de personas por error de carga:** Un administrador puede eliminar un registro únicamente ingresando una **nota/motivo obligatorio**. La operación realiza un borrado seguro/auditado manteniendo la integridad del historial.
+- **Personas que dejan de asistir:** No se eliminan físicamente; pasan al estado **`INACTIVO`** conservando su estado previo para facilitar una eventual reactivación pastoral.
+- **Auditoría inmutable:** Los registros de `auditoria_acceso_confidencial` y revocaciones de `accesos_compartidos_nota` nunca se borran físicamente.
+- **Transparencia legal:** El portal publica de forma accesible las páginas `/privacidad` (Política de Privacidad) y `/terminos` (Términos y Condiciones), junto con el aviso informativo de cookies técnicas de sesión.

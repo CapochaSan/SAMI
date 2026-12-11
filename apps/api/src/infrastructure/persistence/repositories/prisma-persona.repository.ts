@@ -115,11 +115,11 @@ export class PrismaPersonaRepository implements IPersonaRepository {
       : Prisma.empty;
 
     const condicionTelefono = buscarPorTelefono
-      ? Prisma.sql`OR regexp_replace(p.telefono_normalizado, '[^0-9]', '', 'g') LIKE ${patronDigitos}`
+      ? Prisma.sql`OR regexp_replace(COALESCE(p.telefono_normalizado, ''), '[^0-9]', '', 'g') LIKE ${patronDigitos}`
       : Prisma.empty;
 
     const puntajeTelefono = buscarPorTelefono
-      ? Prisma.sql`CASE WHEN regexp_replace(p.telefono_normalizado, '[^0-9]', '', 'g') LIKE ${patronDigitos} THEN 0.92 ELSE 0.0 END`
+      ? Prisma.sql`CASE WHEN regexp_replace(COALESCE(p.telefono_normalizado, ''), '[^0-9]', '', 'g') LIKE ${patronDigitos} THEN 0.92 ELSE 0.0 END`
       : Prisma.sql`0.0`;
 
     const coincidencias = await this.prisma.$queryRaw<

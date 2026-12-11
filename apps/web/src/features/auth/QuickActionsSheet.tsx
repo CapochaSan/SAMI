@@ -104,7 +104,7 @@ export function QuickActionsSheet({
     const payload = {
       nombre: nombre.trim(),
       apellido: apellido.trim(),
-      telefono: telefono.trim(),
+      telefono: telefono.trim().length > 0 ? telefono.trim() : null,
       fechaVisita: new Date().toISOString(),
       email: email.trim().length > 0 ? email.trim() : null,
       autorId: usuario.id
@@ -124,7 +124,7 @@ export function QuickActionsSheet({
       const resultado = await samiWebApi.registrarVisitante({
         nombre: validacion.data.nombre,
         apellido: validacion.data.apellido,
-        telefono: validacion.data.telefono,
+        telefono: validacion.data.telefono ?? null,
         fechaVisita: validacion.data.fechaVisita.toISOString(),
         email: validacion.data.email ?? null
       });
@@ -156,7 +156,7 @@ export function QuickActionsSheet({
     const payload = {
       nombre: nombre.trim(),
       apellido: apellido.trim(),
-      telefono: telefono.trim(),
+      telefono: telefono.trim().length > 0 ? telefono.trim() : null,
       email: email.trim().length > 0 ? email.trim() : null,
       fechaVisita: fechaVisitaMiembro
         ? new Date(`${fechaVisitaMiembro}T12:00:00.000Z`)
@@ -192,7 +192,7 @@ export function QuickActionsSheet({
       const res = await samiWebApi.registrarMiembroDirecto({
         nombre: validacion.data.nombre,
         apellido: validacion.data.apellido,
-        telefono: validacion.data.telefono,
+        telefono: validacion.data.telefono ?? null,
         email: validacion.data.email ?? null,
         fechaVisita: validacion.data.fechaVisita
           ? validacion.data.fechaVisita.toISOString()
@@ -437,7 +437,7 @@ export function QuickActionsSheet({
                 required
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
-                placeholder="Ej. María"
+                placeholder="Ingresá el nombre"
                 className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
               />
             </div>
@@ -455,7 +455,7 @@ export function QuickActionsSheet({
                 required
                 value={apellido}
                 onChange={(e) => setApellido(e.target.value)}
-                placeholder="Ej. Fernández"
+                placeholder="Ingresá el apellido"
                 className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
               />
             </div>
@@ -465,15 +465,14 @@ export function QuickActionsSheet({
                 htmlFor="quick-telefono"
                 className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
               >
-                Teléfono celular *
+                Teléfono celular (opcional)
               </label>
               <input
                 id="quick-telefono"
                 type="tel"
-                required
                 value={telefono}
                 onChange={(e) => setTelefono(e.target.value)}
-                placeholder="Ej. +54 9 351 555-1234"
+                placeholder="Ej. +54 9 351 555-1234 (dejalo vacío si no tiene)"
                 className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
               />
             </div>
@@ -561,7 +560,7 @@ export function QuickActionsSheet({
                   required
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
-                  placeholder="Ej. Roberto"
+                  placeholder="Ingresá el nombre"
                   className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
                 />
               </div>
@@ -579,7 +578,7 @@ export function QuickActionsSheet({
                   required
                   value={apellido}
                   onChange={(e) => setApellido(e.target.value)}
-                  placeholder="Ej. Lagos"
+                  placeholder="Ingresá el apellido"
                   className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
                 />
               </div>
@@ -591,15 +590,14 @@ export function QuickActionsSheet({
                   htmlFor="miembro-telefono"
                   className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
                 >
-                  Teléfono celular *
+                  Teléfono celular (opcional)
                 </label>
                 <input
                   id="miembro-telefono"
                   type="tel"
-                  required
                   value={telefono}
                   onChange={(e) => setTelefono(e.target.value)}
-                  placeholder="+54 9 351 555-1234"
+                  placeholder="+54 9 351 555-1234 (opcional)"
                   className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
                 />
               </div>

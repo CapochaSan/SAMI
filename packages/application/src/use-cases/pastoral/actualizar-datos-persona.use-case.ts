@@ -39,7 +39,7 @@ export interface ActualizarDatosPersonaInput {
 export interface ActualizarDatosPersonaOutput {
   personaId: string;
   nombreCompleto: string;
-  telefono: string;
+  telefono: string | null;
   email: string | null;
   fechaNacimiento: string | null;
   edad: number | null;
@@ -93,10 +93,20 @@ export class ActualizarDatosPersonaUseCase
         );
       }
 
-      const telefonoVO =
-        entrada.datos.telefono !== undefined
-          ? Telefono.crear(entrada.datos.telefono)
-          : undefined;
+      let telefonoVO: Telefono | null | undefined = undefined;
+      if (entrada.datos.telefono !== undefined) {
+        telefonoVO = Telefono.crearOpcional(entrada.datos.telefono);
+        if (telefonoVO && telefonoVO.valor !== persona.telefono?.valor) {
+          const existenteTel =
+            await repos.personaRepository.buscarPorTelefono(telefonoVO);
+          if (existenteTel && existenteTel.id !== persona.id) {
+            throw new DomainError(
+              "PERSONA_INVALIDA",
+              `El teléfono "${telefonoVO.valor}" ya está registrado en la ficha de ${existenteTel.nombreCompleto}.`
+            );
+          }
+        }
+      }
 
       let emailVO: Email | null | undefined = undefined;
       if (entrada.datos.email !== undefined) {
@@ -145,7 +155,7 @@ export class ActualizarDatosPersonaUseCase
       return {
         personaId: persona.id,
         nombreCompleto: persona.nombreCompleto,
-        telefono: persona.telefono.valor,
+        telefono: persona.telefono?.valor ?? null,
         email: persona.email?.valor ?? null,
         fechaNacimiento: persona.fechaNacimiento?.toISOString() ?? null,
         edad: rango?.edad ?? null,

@@ -85,6 +85,11 @@ const TelefonoInputSchema = z
     "El teléfono solo puede incluir números y símbolos como +, espacios o guiones."
   );
 
+const TelefonoOpcionalInputSchema = z
+  .union([z.null(), z.literal(""), TelefonoInputSchema])
+  .optional()
+  .transform((val) => (val && val.length > 0 ? val : null));
+
 const EmailOpcionalInputSchema = z
   .union([
     z
@@ -113,7 +118,7 @@ export const RegistrarVisitanteNuevoSchema = z.object({
     .trim()
     .min(1, "Por favor, ingresá el apellido.")
     .max(100, "El apellido no puede superar los 100 caracteres."),
-  telefono: TelefonoInputSchema,
+  telefono: TelefonoOpcionalInputSchema,
   fechaVisita: z.coerce.date({
     errorMap: () => ({
       message: "Por favor, seleccioná una fecha de visita válida."
@@ -229,7 +234,7 @@ export const ActualizarPersonaSchema = z.object({
     .min(1, "Por favor, ingresá el apellido.")
     .max(100, "El apellido no puede superar los 100 caracteres.")
     .optional(),
-  telefono: TelefonoInputSchema.optional(),
+  telefono: TelefonoOpcionalInputSchema,
   email: EmailOpcionalInputSchema,
   fechaNacimiento: z
     .union([
@@ -348,6 +353,20 @@ export const GestionarFamiliaSchema = z.discriminatedUnion("accion", [
     rolFamiliar: RolFamiliarSchema
   }),
   z.object({
+    accion: z.literal("AGREGAR_INTEGRANTES_MASIVO"),
+    grupoFamiliarId: z.string().trim().min(1),
+    integrantes: z
+      .array(
+        z.object({
+          personaId: z.string().trim().min(1),
+          rolFamiliar: RolFamiliarSchema.default("INTEGRANTE")
+        })
+      )
+      .min(1, "Seleccioná al menos una persona para sumar a la familia.")
+      .max(50, "Podés sumar hasta 50 integrantes por operación."),
+    moverSiEstabaEnOtraFamilia: z.boolean().optional().default(false)
+  }),
+  z.object({
     accion: z.literal("ACTUALIZAR_ROL"),
     grupoFamiliarId: z.string().trim().min(1),
     personaVinculadaId: z.string().trim().min(1),
@@ -361,6 +380,63 @@ export const GestionarFamiliaSchema = z.discriminatedUnion("accion", [
 ]);
 
 export type GestionarFamiliaDto = z.infer<typeof GestionarFamiliaSchema>;
+
+export const IntegranteFamiliaInputSchema = z.object({
+  personaId: z.string().trim().min(1),
+  rolFamiliar: RolFamiliarSchema.default("INTEGRANTE")
+});
+
+export const CrearFamiliaDirectaSchema = z.object({
+  apellidoFamilia: z
+    .string({
+      required_error: "Por favor, ingresá el apellido o nombre de la familia."
+    })
+    .trim()
+    .min(2, "El nombre de la familia debe tener al menos 2 caracteres.")
+    .max(120, "El nombre de la familia no puede superar los 120 caracteres."),
+  notas: z.string().trim().max(500).optional().nullable(),
+  integrantes: z
+    .array(IntegranteFamiliaInputSchema)
+    .max(50, "Podés sumar hasta 50 integrantes por operación.")
+    .optional()
+    .default([]),
+  moverSiEstabaEnOtraFamilia: z.boolean().optional().default(false)
+});
+
+export type CrearFamiliaDirectaDto = z.infer<typeof CrearFamiliaDirectaSchema>;
+
+export const ActualizarFamiliaSchema = z.object({
+  apellidoFamilia: z
+    .string({
+      required_error: "Por favor, ingresá el apellido o nombre de la familia."
+    })
+    .trim()
+    .min(2, "El nombre de la familia debe tener al menos 2 caracteres.")
+    .max(120, "El nombre de la familia no puede superar los 120 caracteres."),
+  notas: z.string().trim().max(500).optional().nullable()
+});
+
+export type ActualizarFamiliaDto = z.infer<typeof ActualizarFamiliaSchema>;
+
+export const AgregarIntegrantesFamiliaSchema = z.object({
+  integrantes: z
+    .array(IntegranteFamiliaInputSchema)
+    .min(1, "Seleccioná al menos una persona para sumar a la familia.")
+    .max(50, "Podés sumar hasta 50 integrantes por operación."),
+  moverSiEstabaEnOtraFamilia: z.boolean().optional().default(false)
+});
+
+export type AgregarIntegrantesFamiliaDto = z.infer<
+  typeof AgregarIntegrantesFamiliaSchema
+>;
+
+export const ActualizarRolIntegranteFamiliaSchema = z.object({
+  rolFamiliar: RolFamiliarSchema
+});
+
+export type ActualizarRolIntegranteFamiliaDto = z.infer<
+  typeof ActualizarRolIntegranteFamiliaSchema
+>;
 
 export interface IntegranteFamiliaDetalleDto {
   personaId: string;
@@ -389,3 +465,126 @@ export const FiltrosPersonaQuerySchema = z.object({
 });
 
 export type FiltrosPersonaQueryDto = z.infer<typeof FiltrosPersonaQuerySchema>;
+
+export const FilaImportacionPersonaSchema = z.object({
+  nombre: z
+    .string({ required_error: "El nombre es obligatorio." })
+    .trim()
+    .min(1, "El nombre es obligatorio.")
+    .max(100, "El nombre no puede superar los 100 caracteres."),
+  apellido: z
+    .string({ required_error: "El apellido es obligatorio." })
+    .trim()
+    .min(1, "El apellido es obligatorio.")
+    .max(100, "El apellido no puede superar los 100 caracteres."),
+  telefono: TelefonoOpcionalInputSchema,
+  email: EmailOpcionalInputSchema,
+  fechaNacimiento: z
+    .union([
+      z.null(),
+      z.literal(""),
+      z.coerce.date({
+        errorMap: () => ({
+          message: "La fecha de nacimiento no es válida."
+        })
+      })
+    ])
+    .optional()
+    .transform((v) => (v === "" || v === undefined ? null : v)),
+  sexo: z
+    .union([z.null(), z.literal(""), SexoSchema])
+    .optional()
+    .transform((v) => (v === "" || v === undefined ? null : v)),
+  estadoCivil: z
+    .union([z.null(), z.literal(""), EstadoCivilSchema])
+    .optional()
+    .transform((v) => (v === "" || v === undefined ? null : v)),
+  estado: z
+    .union([z.null(), z.literal(""), EstadoPersonaSchema])
+    .optional()
+    .transform((v) => (v === "" || v === undefined ? null : v)),
+  fechaVisita: z
+    .union([
+      z.null(),
+      z.literal(""),
+      z.coerce.date({
+        errorMap: () => ({
+          message: "La fecha de visita no es válida."
+        })
+      })
+    ])
+    .optional()
+    .transform((v) => (v === "" || v === undefined ? null : v)),
+  fechaBautismo: z
+    .union([
+      z.null(),
+      z.literal(""),
+      z.coerce.date({
+        errorMap: () => ({
+          message: "La fecha de bautismo no es válida."
+        })
+      })
+    ])
+    .optional()
+    .transform((v) => (v === "" || v === undefined ? null : v)),
+  iglesiaOrigen: z
+    .union([z.null(), z.literal(""), z.string().trim().max(150)])
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null)),
+  nota: z
+    .union([z.null(), z.literal(""), z.string().trim().max(500)])
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null))
+});
+
+export type FilaImportacionPersonaDto = z.infer<
+  typeof FilaImportacionPersonaSchema
+>;
+
+export const ImportarPersonasLoteSchema = z.object({
+  estadoPorDefecto: z
+    .enum([
+      "VISITANTE_NUEVO",
+      "ASISTENTE_RECURRENTE",
+      "EN_DISCIPULADO",
+      "MIEMBRO_BAUTIZADO"
+    ])
+    .default("VISITANTE_NUEVO"),
+  politicaDuplicados: z
+    .enum(["OMITIR", "ACTUALIZAR_FALTANTES"])
+    .default("OMITIR"),
+  ministerioId: z
+    .union([z.null(), z.literal(""), z.string().trim().min(1)])
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null)),
+  rolEnMinisterio: z
+    .enum(["TITULAR_LIDER", "SERVIDOR_COLABORADOR", "ASISTENTE_MINISTERIO"])
+    .default("ASISTENTE_MINISTERIO"),
+  filas: z
+    .array(FilaImportacionPersonaSchema)
+    .min(1, "Agregá al menos una fila válida para importar.")
+    .max(500, "Por rendimiento, podés importar hasta 500 personas por lote.")
+});
+
+export type ImportarPersonasLoteDto = z.infer<
+  typeof ImportarPersonasLoteSchema
+>;
+
+export interface ResultadoFilaImportacionDto {
+  indice: number;
+  nombreCompleto: string;
+  estado: "CREADO" | "ACTUALIZADO" | "OMITIDO" | "ERROR";
+  detalle: string;
+  personaId?: string;
+}
+
+export interface ImportarPersonasLoteOutput {
+  totalProcesadas: number;
+  creadas: number;
+  actualizadas: number;
+  omitidas: number;
+  conError: number;
+  asignadasAMinisterio: number;
+  mensaje: string;
+  resultados: ResultadoFilaImportacionDto[];
+}

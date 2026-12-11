@@ -420,7 +420,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                               personaParaRecientes: {
                                 id: persona.id,
                                 nombreCompleto: persona.nombreCompleto,
-                                telefono: persona.telefono,
+                                telefono: persona.telefono ?? "",
                                 estado: persona.estado
                               }
                             })

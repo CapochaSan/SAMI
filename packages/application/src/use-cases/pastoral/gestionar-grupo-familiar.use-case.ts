@@ -50,7 +50,7 @@ export async function hidratarGrupoFamiliar(
     integrantes.push({
       personaId: persona.id,
       nombreCompleto: persona.nombreCompleto,
-      telefono: persona.telefono.valor,
+      telefono: persona.telefono?.valor ?? "",
       estado: persona.estado,
       edad: rango?.edad ?? null,
       sexo: persona.sexo,
@@ -195,6 +195,73 @@ export class GestionarGrupoFamiliarUseCase
         return {
           grupoFamiliar: detalle,
           mensaje: `${personaVinculada.nombreCompleto} fue vinculado/a a la familia "${grupo.apellidoFamilia}".`
+        };
+      }
+
+      if (op.accion === "AGREGAR_INTEGRANTES_MASIVO") {
+        let agregados = 0;
+        let movidos = 0;
+        const conflictos: string[] = [];
+
+        for (const item of op.integrantes) {
+          const personaVinculada = await repos.personaRepository.buscarPorId(
+            item.personaId
+          );
+          if (!personaVinculada) continue;
+          if (grupo.integrantes.some((i) => i.personaId === personaVinculada.id)) {
+            continue;
+          }
+
+          const otroGrupo =
+            await repos.grupoFamiliarRepository.buscarPorPersonaId(
+              personaVinculada.id
+            );
+          if (otroGrupo && otroGrupo.id !== grupo.id) {
+            if (!op.moverSiEstabaEnOtraFamilia) {
+              conflictos.push(
+                `${personaVinculada.nombreCompleto} (en "${otroGrupo.apellidoFamilia}")`
+              );
+              continue;
+            }
+            otroGrupo.quitarIntegrante(personaVinculada.id);
+            if (otroGrupo.integrantes.length === 0) {
+              await repos.grupoFamiliarRepository.eliminar(otroGrupo.id);
+            } else {
+              await repos.grupoFamiliarRepository.guardar(otroGrupo);
+            }
+            movidos += 1;
+          }
+
+          grupo.agregarIntegrante(
+            personaVinculada.id,
+            item.rolFamiliar as RolFamiliar
+          );
+          agregados += 1;
+        }
+
+        if (agregados === 0 && conflictos.length > 0) {
+          throw new DomainError(
+            "INTEGRANTE_FAMILIA_DUPLICADO",
+            `Ya pertenecen a otra familia: ${conflictos.join(", ")}. Activá la opción "Mover desde su familia anterior" si querés reubicarlos.`
+          );
+        }
+
+        await repos.grupoFamiliarRepository.guardar(grupo);
+        const detalle = await hidratarGrupoFamiliar(grupo, repos);
+        const sufijoMovidos =
+          movidos > 0
+            ? ` (${movidos} movido${movidos === 1 ? "" : "s"} desde otra familia)`
+            : "";
+        const sufijoOmitidos =
+          conflictos.length > 0
+            ? `. Omitidos por pertenecer a otra familia: ${conflictos.join(", ")}.`
+            : "";
+        return {
+          grupoFamiliar: detalle,
+          mensaje:
+            agregados === 1
+              ? `Se sumó 1 integrante a "${grupo.apellidoFamilia}"${sufijoMovidos}${sufijoOmitidos}`
+              : `Se sumaron ${agregados} integrantes a "${grupo.apellidoFamilia}"${sufijoMovidos}${sufijoOmitidos}`
         };
       }
 

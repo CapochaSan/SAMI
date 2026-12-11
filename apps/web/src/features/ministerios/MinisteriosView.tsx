@@ -142,29 +142,36 @@ export function MinisteriosView() {
   const [errorAsignar, setErrorAsignar] = useState<string | null>(null);
   const [guardandoAsignar, setGuardandoAsignar] = useState(false);
 
-  const cargarDatos = useCallback(async () => {
-    setCargando(true);
-    setErrorGeneral(null);
-    try {
-      const [resMin, resPer] = await Promise.all([
-        samiWebApi.listarMinisterios(),
-        samiWebApi.listarPersonas()
-      ]);
-      setMinisterios(resMin.items);
-      setPersonas(resPer.items);
-      if (resMin.items[0] && !asigMinisterioId) {
-        setAsigMinisterioId(resMin.items[0].id);
+  const cargarDatos = useCallback(
+    async (silencioso = false) => {
+      if (!silencioso) {
+        setCargando(true);
       }
-    } catch (err) {
-      setErrorGeneral(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos cargar los ministerios en este momento."
-      );
-    } finally {
-      setCargando(false);
-    }
-  }, [asigMinisterioId]);
+      setErrorGeneral(null);
+      try {
+        const [resMin, resPer] = await Promise.all([
+          samiWebApi.listarMinisterios(),
+          samiWebApi.listarPersonas()
+        ]);
+        setMinisterios(resMin.items);
+        setPersonas(resPer.items);
+        if (resMin.items[0] && !asigMinisterioId) {
+          setAsigMinisterioId(resMin.items[0].id);
+        }
+      } catch (err) {
+        setErrorGeneral(
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos cargar los ministerios en este momento."
+        );
+      } finally {
+        if (!silencioso) {
+          setCargando(false);
+        }
+      }
+    },
+    [asigMinisterioId]
+  );
 
   useEffect(() => {
     void cargarDatos();
@@ -208,7 +215,8 @@ export function MinisteriosView() {
       if (!q) return true;
       const coincideTexto = norm(p.nombreCompleto).includes(q);
       const coincideTel =
-        qDigitos.length >= 3 && p.telefono.replace(/\D/g, "").includes(qDigitos);
+        qDigitos.length >= 3 &&
+        (p.telefono ?? "").replace(/\D/g, "").includes(qDigitos);
       return coincideTexto || coincideTel;
     });
   }, [personas, ministeriosEnOrganizador, busquedaDebounced, filtrosDisp]);
@@ -231,7 +239,7 @@ export function MinisteriosView() {
         justificacionExcepcion: params.justificacionExcepcion ?? null
       });
 
-      await cargarDatos();
+      await cargarDatos(true);
       setUndoAsignacion({
         ministerioId: params.ministerio.id,
         ministerioNombre: params.ministerio.nombre,
@@ -348,7 +356,19 @@ export function MinisteriosView() {
         actual.ministerioId,
         actual.personaId
       );
-      await cargarDatos();
+      setMinisterios((prev) =>
+        prev.map((m) =>
+          m.id === actual.ministerioId
+            ? {
+                ...m,
+                integrantesActivos: m.integrantesActivos.filter(
+                  (a) => a.personaId !== actual.personaId
+                )
+              }
+            : m
+        )
+      );
+      void cargarDatos(true);
       setConfirmacion(
         `Asignación deshecha: ${actual.personaNombre} fue dado de baja de "${actual.ministerioNombre}".`
       );
@@ -371,10 +391,22 @@ export function MinisteriosView() {
     setAvisoRN03(null);
     try {
       await samiWebApi.desasignarDeMinisterio(ministerio.id, personaId);
-      await cargarDatos();
+      setMinisterios((prev) =>
+        prev.map((m) =>
+          m.id === ministerio.id
+            ? {
+                ...m,
+                integrantesActivos: m.integrantesActivos.filter(
+                  (a) => a.personaId !== personaId
+                )
+              }
+            : m
+        )
+      );
       setConfirmacion(
         `${personaNombre} fue retirado del equipo "${ministerio.nombre}".`
       );
+      void cargarDatos(true);
     } catch (err) {
       setAvisoRN03(
         err instanceof ApiClientError
@@ -417,7 +449,7 @@ export function MinisteriosView() {
       setConfirmacion(
         `¡Ministerio creado! "${creado.nombre}" ya está listo en el tablero.`
       );
-      await cargarDatos();
+      await cargarDatos(true);
     } catch (err) {
       setErrorCrear(
         err instanceof ApiClientError
@@ -1291,7 +1323,7 @@ export function MinisteriosView() {
               setMinisterioMasivoId(null);
               setConfirmacion(res.mensaje);
               setOmitidosMasivo(res.omitidos);
-              void cargarDatos();
+              void cargarDatos(true);
             }}
           />
         );

@@ -79,6 +79,8 @@ export { AsignarIntegrantesMasivoUseCase } from "./use-cases/pastoral/asignar-in
 export { ObtenerDetalleMinisterioUseCase } from "./use-cases/pastoral/obtener-detalle-ministerio.use-case";
 export type { ObtenerDetalleMinisterioInput } from "./use-cases/pastoral/obtener-detalle-ministerio.use-case";
 export { RegistrarMiembroDirectoUseCase } from "./use-cases/pastoral/registrar-miembro-directo.use-case";
+export { ImportarPersonasLoteUseCase } from "./use-cases/pastoral/importar-personas-lote.use-case";
+export type { ImportarPersonasLoteInput } from "./use-cases/pastoral/importar-personas-lote.use-case";
 export { EliminarPersonaPorErrorUseCase } from "./use-cases/pastoral/eliminar-persona-por-error.use-case";
 export type {
   EliminarPersonaPorErrorInput,

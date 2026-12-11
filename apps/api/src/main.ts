@@ -50,8 +50,18 @@ async function bootstrap(): Promise<void> {
   app.use(authRateLimitMiddleware);
   app.useBodyParser("json", { limit: "1mb" });
   app.useBodyParser("urlencoded", { extended: true, limit: "1mb" });
+  const corsOriginRaw = process.env["CORS_ORIGIN"]?.trim();
+  const corsOrigin: boolean | string | string[] = corsOriginRaw
+    ? corsOriginRaw.includes(",")
+      ? corsOriginRaw
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : corsOriginRaw
+    : true;
+
   app.enableCors({
-    origin: process.env["CORS_ORIGIN"] ?? true,
+    origin: corsOrigin,
     credentials: true
   });
   app.setGlobalPrefix("api/v1");
@@ -74,8 +84,8 @@ async function bootstrap(): Promise<void> {
     SwaggerModule.setup("api/docs", app, document);
   }
 
-  const port = Number(process.env["API_PORT"] ?? 3001);
-  await app.listen(port);
+  const port = Number(process.env["PORT"] ?? process.env["API_PORT"] ?? 3001);
+  await app.listen(port, "0.0.0.0");
 }
 
 void bootstrap();

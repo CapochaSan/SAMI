@@ -55,14 +55,16 @@ export class RegistrarMiembroDirectoUseCase
         );
       }
 
-      const telefonoVO = Telefono.crear(entrada.telefono);
-      const existenteTel =
-        await repos.personaRepository.buscarPorTelefono(telefonoVO);
-      if (existenteTel) {
-        throw new DomainError(
-          "PERSONA_INVALIDA",
-          `Ya existe una persona registrada con ese teléfono (${existenteTel.nombreCompleto}). Podés abrir su ficha y promoverla desde allí.`
-        );
+      const telefonoVO = Telefono.crearOpcional(entrada.telefono);
+      if (telefonoVO) {
+        const existenteTel =
+          await repos.personaRepository.buscarPorTelefono(telefonoVO);
+        if (existenteTel) {
+          throw new DomainError(
+            "PERSONA_INVALIDA",
+            `Ya existe una persona registrada con ese teléfono (${existenteTel.nombreCompleto}). Podés abrir su ficha y promoverla desde allí.`
+          );
+        }
       }
 
       const emailVO = Email.crearOpcional(entrada.email);
@@ -99,7 +101,7 @@ export class RegistrarMiembroDirectoUseCase
       return {
         personaId: persona.id,
         nombreCompleto: persona.nombreCompleto,
-        telefonoNormalizado: persona.telefono.valor,
+        telefonoNormalizado: persona.telefono?.valor ?? null,
         estado: "MIEMBRO_BAUTIZADO",
         fechaBautismo: persona.fechaBautismo?.toISOString() ?? null,
         seguimientoId: seguimientoAlta.id,

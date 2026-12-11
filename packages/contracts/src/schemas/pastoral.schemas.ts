@@ -45,14 +45,24 @@ export const RegistrarVisitanteSchema = z.object({
     .min(1, "Por favor, ingresá el apellido del visitante.")
     .max(100, "El apellido no puede superar los 100 caracteres."),
   telefono: z
-    .string({ required_error: "Por favor, ingresá un número de teléfono." })
-    .trim()
-    .min(7, "El número de teléfono es demasiado corto. Verificá que esté completo.")
-    .max(25, "El número de teléfono es demasiado largo.")
-    .regex(
-      /^\+?[\d\s\-().]+$/,
-      "El teléfono solo puede contener dígitos y símbolos de formato como +, espacios o guiones."
-    ),
+    .union([
+      z.null(),
+      z.literal(""),
+      z
+        .string()
+        .trim()
+        .min(
+          7,
+          "El número de teléfono es demasiado corto. Verificá que esté completo."
+        )
+        .max(25, "El número de teléfono es demasiado largo.")
+        .regex(
+          /^\+?[\d\s\-().]+$/,
+          "El teléfono solo puede contener dígitos y símbolos de formato como +, espacios o guiones."
+        )
+    ])
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : null)),
   fechaVisita: z.coerce.date({
     errorMap: () => ({
       message: "Por favor, indicá una fecha de visita válida."
@@ -97,7 +107,7 @@ export type RegistrarVisitanteInput = z.infer<typeof RegistrarVisitanteSchema>;
 export const RegistrarVisitanteOutputSchema = z.object({
   personaId: z.string(),
   nombreCompleto: z.string(),
-  telefonoNormalizado: z.string(),
+  telefonoNormalizado: z.string().nullable(),
   estado: EstadoPersonaSchema,
   esReingresoOExistente: z.boolean(),
   seguimientoId: z.string(),
@@ -375,14 +385,21 @@ export const RegistrarMiembroDirectoSchema = z.object({
     .min(1, "Por favor, ingresá el apellido del miembro.")
     .max(100),
   telefono: z
-    .string({ required_error: "Por favor, ingresá un número de teléfono." })
-    .trim()
-    .min(7, "El número de teléfono es demasiado corto.")
-    .max(25, "El número de teléfono es demasiado largo.")
-    .regex(
-      /^\+?[\d\s\-().]+$/,
-      "El teléfono solo puede contener dígitos y símbolos de formato."
-    ),
+    .union([
+      z.null(),
+      z.literal(""),
+      z
+        .string()
+        .trim()
+        .min(7, "El número de teléfono es demasiado corto.")
+        .max(25, "El número de teléfono es demasiado largo.")
+        .regex(
+          /^\+?[\d\s\-().]+$/,
+          "El teléfono solo puede contener dígitos y símbolos de formato."
+        )
+    ])
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : null)),
   email: z
     .union([
       z
@@ -451,7 +468,7 @@ export type RegistrarMiembroDirectoInput = z.infer<
 export interface RegistrarMiembroDirectoOutput {
   personaId: string;
   nombreCompleto: string;
-  telefonoNormalizado: string;
+  telefonoNormalizado: string | null;
   estado: "MIEMBRO_BAUTIZADO";
   fechaBautismo: string | null;
   seguimientoId: string;

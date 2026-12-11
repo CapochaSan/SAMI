@@ -43,7 +43,7 @@ export interface PersonaProps {
   id?: string;
   nombre: string;
   apellido: string;
-  telefono: Telefono;
+  telefono?: Telefono | null;
   email?: Email | null;
   fechaVisita?: Date | null;
   fechaNacimiento?: Date | null;
@@ -71,7 +71,7 @@ export interface SolicitudEliminarPorError {
 export interface SolicitudActualizarDatosPersonales {
   nombre?: string;
   apellido?: string;
-  telefono?: Telefono;
+  telefono?: Telefono | null;
   email?: Email | null;
   fechaVisita?: Date | null;
   fechaNacimiento?: Date | null;
@@ -125,7 +125,7 @@ export class Persona {
   public readonly id: string;
   private _nombre: string;
   private _apellido: string;
-  private _telefono: Telefono;
+  private _telefono: Telefono | null;
   private _email: Email | null;
   private _fechaVisita: Date | null;
   private _fechaNacimiento: Date | null;
@@ -181,7 +181,7 @@ export class Persona {
     this.id = props.id?.trim() || generarIdDominio();
     this._nombre = props.nombre.trim();
     this._apellido = props.apellido.trim();
-    this._telefono = props.telefono;
+    this._telefono = props.telefono ?? null;
     this._email = props.email ?? null;
     this._fechaVisita = props.fechaVisita
       ? new Date(props.fechaVisita.getTime())
@@ -224,7 +224,7 @@ export class Persona {
     return `${this._nombre} ${this._apellido}`;
   }
 
-  public get telefono(): Telefono {
+  public get telefono(): Telefono | null {
     return this._telefono;
   }
 
@@ -439,7 +439,9 @@ export class Persona {
     }
 
     if (solicitud.telefono !== undefined) {
-      if (solicitud.telefono.valor !== this._telefono.valor) {
+      const anterior = this._telefono?.valor ?? null;
+      const nuevo = solicitud.telefono?.valor ?? null;
+      if (anterior !== nuevo) {
         this._telefono = solicitud.telefono;
         cambios.push("teléfono");
       }
