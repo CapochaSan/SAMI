@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, Lock, Mail, User, UserPlus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -50,7 +51,6 @@ export function LoginView() {
   } | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  // Si llega con ?invitacion=... y ya está logueado, redirige a dashboard
   useEffect(() => {
     if (usuario) {
       if (tokenInvitacionUrl && usuario.estadoVinculacion === "SIN_IGLESIA") {
@@ -64,7 +64,6 @@ export function LoginView() {
     }
   }, [usuario, router, tokenInvitacionUrl, aplicarSesionAuth]);
 
-  // Cargar SDK de Google Identity Services si NEXT_PUBLIC_GOOGLE_CLIENT_ID está configurado
   useEffect(() => {
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
     if (!clientId || typeof window === "undefined") return;
@@ -187,9 +186,9 @@ export function LoginView() {
     if (!clientId || !window.google?.accounts?.id) {
       setErrorGeneral({
         message:
-          "El acceso con Google todavía no tiene un GOOGLE_CLIENT_ID configurado en este entorno local.",
+          "El acceso con Google todavía no tiene un GOOGLE_CLIENT_ID configurado en este entorno.",
         detail:
-          "Configurá NEXT_PUBLIC_GOOGLE_CLIENT_ID en apps/web/.env.local y GOOGLE_CLIENT_ID en apps/api/.env, o creá tu cuenta con correo y código de 6 dígitos."
+          "Configurá NEXT_PUBLIC_GOOGLE_CLIENT_ID en apps/web/.env.local y GOOGLE_CLIENT_ID en apps/api/.env, o creá tu cuenta con correo."
       });
       return;
     }
@@ -217,26 +216,24 @@ export function LoginView() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F9F7F3] px-4 py-10 dark:bg-[#141615]">
-      <div className="w-full max-w-md rounded-2xl border border-[#E7E5E0] bg-white p-7 sm:p-8 dark:border-[#2E3331] dark:bg-[#1E2120]">
-        <div className="mb-7 flex flex-col items-center text-center">
-          <BrandLogo variant="horizontal" theme="auto" />
-          <p className="mt-3 text-base text-[#57534E] dark:text-stone-300">
-            Portal Pastoral · Iglesia Río de Vida (Río II)
-          </p>
-        </div>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F7F5F0] px-4 py-10 dark:bg-[#141514]">
+      <div className="mb-6">
+        <BrandLogo variant="login" />
+      </div>
 
+      {/* Tarjeta central blanca calco exacto de SAAC (max-w-[420px]) */}
+      <div className="w-full max-w-[420px] rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-7">
         {tokenInvitacionUrl ? (
-          <div className="mb-5 rounded-xl border border-brand-teal bg-brand-teal/10 p-4 text-base font-semibold text-brand-petrol dark:text-brand-teal">
-            ✉ Tenés una invitación lista. Iniciá sesión o creá tu cuenta con el
-            correo invitado para sumarte automáticamente.
+          <div className="mb-4 rounded-xl bg-[#E6F2F4] px-4 py-3 text-sm font-medium text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]">
+            Tenés una invitación pendiente. Iniciá sesión o creá tu cuenta con
+            el correo invitado para vincularla.
           </div>
         ) : null}
 
         {avisoSesion ? (
           <div
             role="alert"
-            className="mb-5 rounded-xl border border-brand-amber bg-amber-50 p-4 text-base font-semibold text-amber-950 dark:bg-amber-950/40 dark:text-amber-200"
+            className="mb-4 rounded-xl bg-[#FEF3E6] px-4 py-3 text-sm font-medium text-[#B45309] dark:bg-amber-950/50 dark:text-amber-200"
           >
             {avisoSesion}
           </div>
@@ -245,20 +242,20 @@ export function LoginView() {
         {mensajeInfo ? (
           <div
             role="status"
-            className="mb-5 rounded-xl border border-emerald-500 bg-emerald-50 p-4 text-base font-semibold text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+            className="mb-4 rounded-xl bg-[#E6F2F4] px-4 py-3 text-sm font-medium text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]"
           >
-            ✓ {mensajeInfo}
+            {mensajeInfo}
           </div>
         ) : null}
 
         {errorGeneral ? (
           <div
             role="alert"
-            className="mb-5 rounded-xl border border-red-300 bg-red-50 p-4 text-base text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+            className="mb-4 rounded-xl bg-[#FDECEC] px-4 py-3 text-sm text-[#B91C1C] dark:bg-red-950/50 dark:text-red-200"
           >
-            <p className="font-bold">{errorGeneral.message}</p>
+            <p className="font-semibold">{errorGeneral.message}</p>
             {errorGeneral.detail ? (
-              <p className="mt-1 text-sm font-normal">{errorGeneral.detail}</p>
+              <p className="mt-1 opacity-90">{errorGeneral.detail}</p>
             ) : null}
           </div>
         ) : null}
@@ -269,76 +266,61 @@ export function LoginView() {
               <div>
                 <label
                   htmlFor="login-email"
-                  className="mb-1.5 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+                  className="mb-1.5 block text-[14px] font-medium text-[#1C1B18] dark:text-[#F3F2EE]"
                 >
-                  Correo electrónico
+                  Usuario o Correo
                 </label>
-                <input
-                  id="login-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="pastor@riodevida.org"
-                  className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] placeholder:text-stone-400 focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
-                />
+                <div className="relative">
+                  <User
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                  />
+                  <input
+                    id="login-email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Tu correo o usuario"
+                    className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#9E9B93] dark:focus:bg-[#1C1E1D]"
+                  />
+                </div>
               </div>
 
               <div>
                 <label
                   htmlFor="login-password"
-                  className="mb-1.5 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+                  className="mb-1.5 block text-[14px] font-medium text-[#1C1B18] dark:text-[#F3F2EE]"
                 >
                   Contraseña
                 </label>
-                <input
-                  id="login-password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Ingresá tu contraseña"
-                  className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] placeholder:text-stone-400 focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
-                />
+                <div className="relative">
+                  <Lock
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                  />
+                  <input
+                    id="login-password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#9E9B93] dark:focus:bg-[#1C1E1D]"
+                  />
+                </div>
               </div>
 
               <button
                 type="submit"
                 disabled={enviando}
-                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-brand-petrol px-6 text-lg font-bold text-white transition hover:bg-brand-petrol-dark disabled:opacity-60"
+                className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
               >
-                <span aria-hidden="true">→</span>
-                <span>{enviando ? "Ingresando..." : "Iniciar Sesión"}</span>
+                {enviando ? "Ingresando..." : "Iniciar Sesión"}
               </button>
             </form>
-
-            <div className="relative py-2">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-[#E7E5E0] dark:border-[#2E3331]" />
-              </div>
-              <div className="relative flex justify-center">
-                <span className="bg-white px-3 text-sm font-semibold text-[#57534E] dark:bg-[#1E2120] dark:text-stone-400">
-                  o también podés
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={enviando}
-              onClick={manejarContinuarConGoogle}
-              className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-xl border-[1.5px] border-[#E7E5E0] bg-white px-5 text-base font-bold text-[#18181B] transition hover:border-brand-petrol hover:bg-[#F9F7F3] dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
-            >
-              <span
-                aria-hidden="true"
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F9F7F3] text-base font-extrabold text-[#005A70]"
-              >
-                G
-              </span>
-              <span>Continuar con Google</span>
-            </button>
 
             <button
               type="button"
@@ -347,10 +329,36 @@ export function LoginView() {
                 setMensajeInfo(null);
                 setModo("registro_email");
               }}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-brand-petrol bg-[#F9F7F3] px-5 text-base font-bold text-brand-petrol transition hover:bg-brand-petrol/10 dark:border-brand-teal dark:bg-[#141615] dark:text-brand-teal"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#005A70] bg-white px-5 text-base font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/60 dark:border-[#0E7490] dark:bg-transparent dark:text-[#67C6D4] dark:hover:bg-[#005A70]/20"
             >
-              <span aria-hidden="true">✉</span>
-              <span>Crear usuario con correo</span>
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              <span>Crear Usuario con Correo</span>
+            </button>
+
+            <div className="relative py-1">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-[#EFECE6] dark:border-[#2B2E2C]" />
+              </div>
+              <div className="relative flex justify-center">
+                <span className="bg-white px-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
+                  O CONTINUÁ CON
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={enviando}
+              onClick={manejarContinuarConGoogle}
+              className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-full border border-[#E6E3DC] bg-white px-5 text-base font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E312F]"
+            >
+              <span
+                aria-hidden="true"
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F2EFE9] text-sm font-bold text-[#005A70] dark:bg-[#1C1E1D] dark:text-[#67C6D4]"
+              >
+                G
+              </span>
+              <span>Iniciar sesión con Google</span>
             </button>
           </div>
         ) : modo === "registro_email" ? (
@@ -359,39 +367,45 @@ export function LoginView() {
             className="space-y-4"
           >
             <div>
-              <h1 className="text-xl font-bold text-[#18181B] dark:text-[#F4F4F5]">
+              <h2 className="text-[18px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                 Crear cuenta con correo
-              </h1>
-              <p className="mt-1 text-base text-[#57534E] dark:text-stone-300">
-                Te enviaremos un código de 6 dígitos para verificar tu correo y
-                explorar SAMI en modo demostración o aceptar una invitación.
+              </h2>
+              <p className="mt-1 text-[14px] text-[#6E6B63] dark:text-[#9E9B93]">
+                Te enviaremos un código de 6 dígitos para verificar tu dirección
+                y comenzar en modo demostración o aceptar una invitación.
               </p>
             </div>
 
             <div>
               <label
                 htmlFor="reg-email"
-                className="mb-1.5 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+                className="mb-1.5 block text-[14px] font-medium text-[#1C1B18] dark:text-[#F3F2EE]"
               >
                 Tu correo electrónico
               </label>
-              <input
-                id="reg-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="tu.correo@ejemplo.com"
-                className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
-              />
+              <div className="relative">
+                <Mail
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                />
+                <input
+                  id="reg-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="tu.correo@ejemplo.com"
+                  className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
             </div>
 
             <button
               type="submit"
               disabled={enviando}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-brand-petrol px-6 text-lg font-bold text-white transition hover:bg-brand-petrol-dark disabled:opacity-60"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
             >
-              <span aria-hidden="true">✉</span>
+              <Mail className="h-4 w-4" aria-hidden="true" />
               <span>
                 {enviando ? "Enviando código..." : "Enviar código de 6 dígitos"}
               </span>
@@ -403,9 +417,10 @@ export function LoginView() {
                 setErrorGeneral(null);
                 setModo("login");
               }}
-              className="min-h-[48px] w-full rounded-xl border border-[#E7E5E0] text-base font-bold text-[#57534E] dark:border-[#2E3331] dark:text-stone-300"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5F3EE] text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
-              ← Volver a Iniciar Sesión
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Volver a Iniciar Sesión</span>
             </button>
           </form>
         ) : (
@@ -414,10 +429,10 @@ export function LoginView() {
             className="space-y-5"
           >
             <div>
-              <h1 className="text-xl font-bold text-[#18181B] dark:text-[#F4F4F5]">
+              <h2 className="text-[18px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                 Ingresá el código de 6 dígitos
-              </h1>
-              <p className="mt-1 text-base text-[#57534E] dark:text-stone-300">
+              </h2>
+              <p className="mt-1 text-[14px] text-[#6E6B63] dark:text-[#9E9B93]">
                 Enviado a <strong>{email}</strong>. Podés escribirlo o pegarlo
                 con <strong>Ctrl+V</strong>.
               </p>
@@ -432,7 +447,7 @@ export function LoginView() {
             <div>
               <label
                 htmlFor="reg-password"
-                className="mb-1.5 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+                className="mb-1.5 block text-[14px] font-medium text-[#1C1B18] dark:text-[#F3F2EE]"
               >
                 Elegí tu contraseña (mín. 8 caracteres)
               </label>
@@ -444,19 +459,16 @@ export function LoginView() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Creá una contraseña segura"
-                className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+                className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
               />
             </div>
 
             <button
               type="submit"
               disabled={enviando || codigoOtp.length < 6}
-              className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-brand-petrol px-6 text-lg font-bold text-white transition hover:bg-brand-petrol-dark disabled:opacity-60"
+              className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
             >
-              <span aria-hidden="true">✓</span>
-              <span>
-                {enviando ? "Verificando..." : "Verificar y Crear Cuenta"}
-              </span>
+              {enviando ? "Verificando..." : "Verificar y Crear Cuenta"}
             </button>
 
             <button
@@ -465,13 +477,19 @@ export function LoginView() {
                 setErrorGeneral(null);
                 setModo("registro_email");
               }}
-              className="min-h-[48px] w-full rounded-xl border border-[#E7E5E0] text-base font-bold text-[#57534E] dark:border-[#2E3331] dark:text-stone-300"
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5F3EE] text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
-              ← Cambiar correo o reenviar código
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Cambiar correo o reenviar código</span>
             </button>
           </form>
         )}
       </div>
+
+      <p className="mt-6 text-center text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+        Acompañá a cada persona de tu congregación con orden, cercanía y cuidado
+        pastoral.
+      </p>
     </div>
   );
 }

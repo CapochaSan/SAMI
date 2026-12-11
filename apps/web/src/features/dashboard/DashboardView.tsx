@@ -1,5 +1,15 @@
 "use client";
 
+import {
+  ArrowRight,
+  Cake,
+  Check,
+  Mail,
+  MessageCircle,
+  PhoneCall,
+  Users,
+  UsersRound
+} from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -21,41 +31,14 @@ import { useAuth } from "../auth/AuthContext";
 interface KpiEstadoConfig {
   estado: EstadoPersonaDto;
   titulo: string;
-  barColor: string;
-  dotColor: string;
 }
 
 const KPIS_EMBUDO: KpiEstadoConfig[] = [
-  {
-    estado: "VISITANTE_NUEVO",
-    titulo: "Visitante Nuevo",
-    barColor: "bg-brand-amber",
-    dotColor: "bg-brand-amber"
-  },
-  {
-    estado: "ASISTENTE_RECURRENTE",
-    titulo: "Asistente Recurrente",
-    barColor: "bg-brand-teal",
-    dotColor: "bg-brand-teal"
-  },
-  {
-    estado: "EN_DISCIPULADO",
-    titulo: "En Discipulado",
-    barColor: "bg-sky-600",
-    dotColor: "bg-sky-600"
-  },
-  {
-    estado: "MIEMBRO_BAUTIZADO",
-    titulo: "Miembro Bautizado",
-    barColor: "bg-brand-petrol",
-    dotColor: "bg-brand-petrol"
-  },
-  {
-    estado: "LIDER_ACTIVO",
-    titulo: "Líder Activo",
-    barColor: "bg-emerald-700",
-    dotColor: "bg-emerald-700"
-  }
+  { estado: "VISITANTE_NUEVO", titulo: "Visitantes" },
+  { estado: "ASISTENTE_RECURRENTE", titulo: "Recurrentes" },
+  { estado: "EN_DISCIPULADO", titulo: "Discipulado" },
+  { estado: "MIEMBRO_BAUTIZADO", titulo: "Miembros" },
+  { estado: "LIDER_ACTIVO", titulo: "Líderes" }
 ];
 
 interface ContactoEnEspera {
@@ -65,20 +48,22 @@ interface ContactoEnEspera {
   confirmarAsistenteRecurrente: boolean;
 }
 
-function construirEnlaceSaludoWhatsApp(cumpleanero: CumpleaneroDelMesDto): string {
+function calcularDiasDesdeVisita(iso: string): number {
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return 0;
+  const diffMs = Date.now() - fecha.getTime();
+  return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+}
+
+function construirEnlaceSaludoWhatsApp(
+  cumpleanero: CumpleaneroDelMesDto
+): string {
   const digitos = cumpleanero.telefono.replace(/\D/g, "");
   const primerNombre = cumpleanero.nombreCompleto.split(" ")[0] ?? "";
   const texto = encodeURIComponent(
     `¡Muy feliz cumpleaños ${primerNombre}! Desde Iglesia Río de Vida te enviamos un abrazo grande y bendiciones en este día tan especial.`
   );
   return `https://wa.me/${digitos}?text=${texto}`;
-}
-
-function calcularDiasDesdeVisita(iso: string): number {
-  const fecha = new Date(iso);
-  if (Number.isNaN(fecha.getTime())) return 0;
-  const diffMs = Date.now() - fecha.getTime();
-  return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
 }
 
 function construirEnlaceBienvenidaWhatsApp(
@@ -105,7 +90,6 @@ export function DashboardView() {
     null
   );
 
-  // Estado del BottomSheet de registro rápido de contacto
   const [itemActivo, setItemActivo] =
     useState<BandejaSeguimientoItemDto | null>(null);
   const [canalContacto, setCanalContacto] =
@@ -114,7 +98,6 @@ export function DashboardView() {
   const [confirmarRecurrente, setConfirmarRecurrente] = useState(false);
   const [errorContacto, setErrorContacto] = useState<string | null>(null);
 
-  // Estado para UndoSnackbar (5 segundos para revertir antes de persistir)
   const [contactoPendiente, setContactoPendiente] =
     useState<ContactoEnEspera | null>(null);
   const contactoPendienteRef = useRef<ContactoEnEspera | null>(null);
@@ -211,7 +194,6 @@ export function DashboardView() {
       return;
     }
 
-    // Si ya había un contacto pendiente sin confirmar, lo confirmamos antes de iniciar otro
     if (contactoPendienteRef.current) {
       void confirmarEnvioContactoPendiente();
     }
@@ -251,7 +233,7 @@ export function DashboardView() {
 
   if (cargando) {
     return (
-      <div className="rounded-2xl border border-[#E7E5E0] bg-white p-8 text-lg font-semibold text-[#57534E] dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-stone-300">
+      <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
         Cargando tablero pastoral...
       </div>
     );
@@ -261,94 +243,95 @@ export function DashboardView() {
     return (
       <div
         role="alert"
-        className="rounded-2xl border border-red-300 bg-red-50 p-6 text-lg font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+        className="rounded-2xl bg-[#FDECEC] p-6 text-base font-semibold text-[#B91C1C] dark:bg-red-950/50 dark:text-red-200"
       >
         {error ?? "No pudimos cargar los datos del tablero."}
       </div>
     );
   }
 
-  const totalEmbudo = Math.max(resumen.embudo.totalActivos, 1);
+  const totalActivos = resumen.embudo.totalActivos;
+  const totalMembresia =
+    resumen.embudo.MIEMBRO_BAUTIZADO + resumen.embudo.LIDER_ACTIVO;
+  const porcentajeMembresia =
+    totalActivos > 0 ? Math.round((totalMembresia / totalActivos) * 100) : 0;
 
   return (
     <div className="space-y-6">
-      {/* Encabezado editorial */}
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      {/* Encabezado limpio estilo SAAC */}
+      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <p className="text-sm font-bold uppercase tracking-wider text-brand-petrol dark:text-brand-teal">
-            Resumen congregacional
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#18181B] dark:text-[#F4F4F5] sm:text-3xl">
+          <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
             Tablero Pastoral
           </h1>
-          <p className="mt-1 text-base text-[#57534E] dark:text-stone-300">
-            Iglesia Río de Vida (Río II) · {resumen.embudo.totalActivos}{" "}
-            personas activas acompañadas
+          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+            Resumen general de la congregación en tiempo real
           </p>
         </div>
 
         <Link
           href="/personas"
-          className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand-petrol px-5 text-base font-bold text-white transition hover:bg-brand-petrol-dark"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
         >
-          <span aria-hidden="true">👥</span>
+          <Users className="h-4 w-4" aria-hidden="true" />
           <span>Directorio de Personas</span>
         </Link>
       </header>
 
-      {/* Bento Grid Asimétrico (Superficies 100% sólidas) */}
+      {/* Bento Grid limpio 2x2 estilo SAAC */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* 1. Embudo Congregacional (7 columnas) */}
+        {/* 1. Embudo Congregacional (estilo Balance Financiero SAAC) */}
         <BentoCard
           className="lg:col-span-7"
-          accent="petrol"
+          icon={<Users className="h-4 w-4" />}
           title="Embudo Congregacional"
-          subtitle="Distribución actual por etapa de crecimiento espiritual."
+          subtitle="Distribución actual de personas activas por etapa espiritual"
           action={
-            <span className="inline-flex items-center rounded-full bg-brand-petrol/10 px-3.5 py-1 text-sm font-bold text-brand-petrol dark:bg-brand-teal/15 dark:text-brand-teal">
-              {resumen.embudo.totalActivos} activas
-            </span>
+            <Link
+              href="/personas"
+              className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+            >
+              <span>Ver directorio</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           }
         >
-          {/* Barra proporcional */}
-          <div
-            aria-label="Proporción del embudo espiritual"
-            className="mb-6 flex h-4 w-full overflow-hidden rounded-full bg-[#F9F7F3] dark:bg-[#141615]"
-          >
-            {KPIS_EMBUDO.map((kpi) => {
-              const cantidad = resumen.embudo[kpi.estado];
-              if (cantidad <= 0) return null;
-              const porcentaje = (cantidad / totalEmbudo) * 100;
-              return (
-                <div
-                  key={kpi.estado}
-                  title={`${kpi.titulo}: ${cantidad}`}
-                  className={`${kpi.barColor} h-full transition-all`}
-                  style={{ width: `${Math.max(porcentaje, 4)}%` }}
-                />
-              );
-            })}
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                Personas activas acompañadas
+              </p>
+              <p className="mt-0.5 text-[32px] font-bold leading-tight tracking-tight text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                {totalActivos}
+              </p>
+            </div>
+            <span className="rounded-full bg-[#E6F2F4] px-3 py-1 text-[12.5px] font-semibold text-[#005A70] tabular-nums dark:bg-[#005A70]/30 dark:text-[#67C6D4]">
+              {porcentajeMembresia}% membresía oficial
+            </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {/* Barra de progreso en acento único #005A70 sobre pista #EAE6DE */}
+          <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#EAE6DE] dark:bg-[#242725]">
+            <div
+              className="h-full rounded-full bg-[#005A70] transition-all"
+              style={{ width: `${Math.max(porcentajeMembresia, 6)}%` }}
+            />
+          </div>
+
+          {/* Sub-tarjetas arena suaves (calco SAAC) */}
+          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
             {KPIS_EMBUDO.map((kpi) => {
               const cantidad = resumen.embudo[kpi.estado];
               return (
                 <Link
                   key={kpi.estado}
                   href={`/personas?estado=${kpi.estado}`}
-                  className="flex flex-col justify-between rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] p-4 transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:hover:border-brand-teal"
+                  className="rounded-xl bg-[#F5F3EE] p-3 transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:hover:bg-[#2E312F]"
                 >
-                  <div className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className={`h-2.5 w-2.5 shrink-0 rounded-full ${kpi.dotColor}`}
-                    />
-                    <span className="text-sm font-bold text-[#57534E] dark:text-stone-300">
-                      {kpi.titulo}
-                    </span>
-                  </div>
-                  <p className="mt-3 text-3xl font-extrabold text-[#18181B] dark:text-[#F4F4F5]">
+                  <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                    {kpi.titulo}
+                  </p>
+                  <p className="mt-1.5 text-[20px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
                     {cantidad}
                   </p>
                 </Link>
@@ -357,20 +340,20 @@ export function DashboardView() {
           </div>
         </BentoCard>
 
-        {/* 2. Seguimientos Pendientes (5 columnas) */}
+        {/* 2. Seguimientos Pendientes */}
         <BentoCard
           className="lg:col-span-5"
-          accent={bandeja.length > 0 || resumen.totalSeguimientosPendientes > 0 ? "amber" : "teal"}
+          icon={<PhoneCall className="h-4 w-4" />}
           title="Seguimientos Pendientes"
-          subtitle="Visitantes esperando un llamado o mensaje de bienvenida."
+          subtitle="Visitantes esperando contacto de bienvenida"
           action={
             <span
-              className={`inline-flex items-center rounded-full px-3.5 py-1 text-sm font-bold text-white ${
+              className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold tabular-nums ${
                 (puedeVerBandeja
                   ? bandeja.length
                   : resumen.totalSeguimientosPendientes) > 0
-                  ? "bg-brand-amber"
-                  : "bg-emerald-700"
+                  ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
+                  : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]"
               }`}
             >
               {puedeVerBandeja
@@ -384,7 +367,7 @@ export function DashboardView() {
             {errorSyncContacto ? (
               <div
                 role="alert"
-                className="mb-3 rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+                className="mb-3 rounded-xl bg-[#FDECEC] p-3 text-sm font-medium text-[#B91C1C]"
               >
                 {errorSyncContacto}
               </div>
@@ -392,74 +375,71 @@ export function DashboardView() {
 
             {!puedeVerBandeja ? (
               <div className="space-y-4">
-                <p className="text-base text-[#57534E] dark:text-stone-300">
+                <p className="text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
                   {resumen.totalSeguimientosPendientes > 0
                     ? `Hay ${resumen.totalSeguimientosPendientes} visitante(s) en seguimiento activo con el equipo pastoral.`
-                    : "¡Al día! No hay seguimientos operativos pendientes."}
+                    : "Todos los seguimientos operativos están al día."}
                 </p>
                 <Link
                   href="/personas?estado=VISITANTE_NUEVO"
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-brand-petrol px-4 text-base font-bold text-brand-petrol transition hover:bg-brand-petrol/5 dark:border-brand-teal dark:text-brand-teal"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
                 >
-                  <span aria-hidden="true">👥</span>
+                  <Users className="h-4 w-4" aria-hidden="true" />
                   <span>Ver Visitantes Nuevos</span>
                 </Link>
               </div>
             ) : bandeja.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#E7E5E0] bg-[#F9F7F3] p-6 text-center dark:border-[#2E3331] dark:bg-[#141615]">
-                <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">
-                  ✓ ¡Al día!
+              <div className="rounded-xl bg-[#F5F3EE] p-6 text-center dark:bg-[#242725]">
+                <p className="text-[15px] font-semibold text-[#005A70] dark:text-[#67C6D4]">
+                  Al día
                 </p>
-                <p className="mt-1 text-base text-[#57534E] dark:text-stone-300">
+                <p className="mt-1 text-[14px] text-[#6E6B63] dark:text-[#9E9B93]">
                   No hay visitantes pendientes de contactar en este momento.
                 </p>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
                 {bandeja.slice(0, 4).map((item) => {
                   const diasDesdeVisita = calcularDiasDesdeVisita(
                     item.fechaVisita
                   );
                   return (
-                    <div
-                      key={item.seguimientoId}
-                      className="rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] p-4 dark:border-[#2E3331] dark:bg-[#141615]"
-                    >
+                    <div key={item.seguimientoId} className="py-3 first:pt-0 last:pb-0">
                       <div className="flex items-start justify-between gap-2">
-                        <div>
+                        <div className="min-w-0">
                           <Link
                             href={`/personas/${item.personaId}`}
-                            className="text-lg font-bold text-[#18181B] hover:text-brand-petrol hover:underline dark:text-[#F4F4F5] dark:hover:text-brand-teal"
+                            className="block truncate text-[15px] font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
                           >
                             {item.personaNombreCompleto}
                           </Link>
-                          <p className="text-sm text-[#57534E] dark:text-stone-300">
+                          <p className="text-[13px] text-[#78746C] tabular-nums dark:text-[#9E9B93]">
                             {item.personaTelefono}
                           </p>
                         </div>
-                        <span className="shrink-0 rounded-full bg-brand-amber/15 px-2.5 py-0.5 text-xs font-bold text-amber-900 dark:text-amber-300">
+                        <span className="shrink-0 rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B45309] tabular-nums dark:bg-amber-950/60 dark:text-amber-300">
                           {diasDesdeVisita === 0
                             ? "Hoy"
                             : `Hace ${diasDesdeVisita} d`}
                         </span>
                       </div>
 
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-2.5 flex gap-2">
                         <a
                           href={construirEnlaceBienvenidaWhatsApp(item)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-sm font-bold text-white transition hover:bg-emerald-800"
+                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3 text-[13.5px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
                         >
-                          <span aria-hidden="true">💬</span>
+                          <MessageCircle className="h-4 w-4" aria-hidden="true" />
                           <span>WhatsApp</span>
                         </a>
                         <button
                           type="button"
                           onClick={() => abrirSheetContacto(item)}
-                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-petrol px-3 text-sm font-bold text-white transition hover:bg-brand-petrol-dark"
+                          className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-[13.5px] font-semibold text-white transition hover:bg-[#004657]"
                         >
-                          <span aria-hidden="true">✓</span>
+                          <Check className="h-4 w-4" aria-hidden="true" />
                           <span>Contactado</span>
                         </button>
                       </div>
@@ -471,15 +451,15 @@ export function DashboardView() {
           </div>
         </BentoCard>
 
-        {/* 3. Cumpleaños del Mes (7 columnas) */}
+        {/* 3. Cumpleaños del Mes */}
         <BentoCard
           className="lg:col-span-7"
-          accent="amber"
-          title={`🎂 Cumpleaños de ${resumen.mesActualNombre}`}
-          subtitle="Personas activas de la congregación ordenadas por día."
+          icon={<Cake className="h-4 w-4" />}
+          title={`Cumpleaños de ${resumen.mesActualNombre}`}
+          subtitle="Personas activas ordenadas por día del mes"
           action={
             <div id="cumpleanos" className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-brand-teal/15 px-3.5 py-1 text-sm font-bold text-brand-petrol dark:text-brand-teal">
+              <span className="rounded-full bg-[#F2EFE9] px-2.5 py-1 text-[12px] font-semibold text-[#6E6B63] tabular-nums dark:bg-[#242725] dark:text-[#9E9B93]">
                 {resumen.cumpleanosDelMes.length} en este mes
               </span>
               {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
@@ -487,9 +467,9 @@ export function DashboardView() {
                   type="button"
                   disabled={enviandoRecordatorio}
                   onClick={() => void dispararRecordatorioAhora()}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-brand-petrol px-3.5 text-sm font-bold text-brand-petrol transition hover:bg-brand-petrol/5 disabled:opacity-60 dark:border-brand-teal dark:text-brand-teal"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3 text-[13px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] disabled:opacity-60 dark:bg-[#242725] dark:text-[#F3F2EE]"
                 >
-                  <span aria-hidden="true">✉</span>
+                  <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>
                     {enviandoRecordatorio ? "Enviando..." : "Notificar hoy"}
                   </span>
@@ -501,40 +481,36 @@ export function DashboardView() {
           {mensajeRecordatorio ? (
             <div
               role="status"
-              className="mb-4 rounded-xl border border-brand-teal bg-teal-50 p-4 text-base font-semibold text-brand-petrol dark:bg-teal-950/40 dark:text-brand-teal"
+              className="mb-3 rounded-xl bg-[#E6F2F4] px-4 py-3 text-sm font-medium text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]"
             >
-              ✓ {mensajeRecordatorio}
+              {mensajeRecordatorio}
             </div>
           ) : null}
 
           {resumen.cumpleanosDelMes.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#E7E5E0] bg-[#F9F7F3] p-6 text-center text-base text-[#57534E] dark:border-[#2E3331] dark:bg-[#141615] dark:text-stone-300">
+            <div className="rounded-xl bg-[#F5F3EE] p-6 text-center text-[14.5px] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
               No hay cumpleaños registrados con fecha de nacimiento para{" "}
               {resumen.mesActualNombre}.
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
               {resumen.cumpleanosDelMes.map((persona) => (
                 <div
                   key={persona.personaId}
-                  className={`flex flex-col justify-between gap-4 rounded-xl border p-4 sm:flex-row sm:items-center ${
-                    persona.esHoy
-                      ? "border-brand-amber bg-amber-50/70 dark:border-brand-amber dark:bg-amber-950/30"
-                      : "border-[#E7E5E0] bg-[#F9F7F3] dark:border-[#2E3331] dark:bg-[#141615]"
-                  }`}
+                  className="flex flex-col justify-between gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
                 >
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3.5">
                     <div
-                      className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl font-bold ${
+                      className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl font-bold tabular-nums ${
                         persona.esHoy
-                          ? "bg-brand-amber text-white"
-                          : "bg-brand-petrol/10 text-brand-petrol dark:bg-brand-teal/20 dark:text-brand-teal"
+                          ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
+                          : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
                       }`}
                     >
-                      <span className="text-lg leading-none">
+                      <span className="text-[16px] leading-none">
                         {persona.diaDelMes}
                       </span>
-                      <span className="text-xs uppercase">
+                      <span className="text-[10px] uppercase">
                         {resumen.mesActualNombre.slice(0, 3)}
                       </span>
                     </div>
@@ -543,17 +519,17 @@ export function DashboardView() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           href={`/personas/${persona.personaId}`}
-                          className="text-lg font-bold text-[#18181B] hover:text-brand-petrol hover:underline dark:text-[#F4F4F5] dark:hover:text-brand-teal"
+                          className="text-[15.5px] font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
                         >
                           {persona.nombreCompleto}
                         </Link>
                         {persona.esHoy ? (
-                          <span className="rounded-full bg-brand-amber px-3 py-0.5 text-sm font-bold text-white">
-                            ¡Hoy!
+                          <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300">
+                            Hoy
                           </span>
                         ) : null}
                       </div>
-                      <p className="text-base text-[#57534E] dark:text-stone-300">
+                      <p className="text-[13.5px] text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
                         Cumple {persona.edadQueCumple} años · {persona.telefono}
                       </p>
                     </div>
@@ -563,9 +539,9 @@ export function DashboardView() {
                     href={construirEnlaceSaludoWhatsApp(persona)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-base font-bold text-white transition hover:bg-emerald-800"
+                    className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-[13.5px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
                   >
-                    <span aria-hidden="true">💬</span>
+                    <MessageCircle className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
                     <span>Saludar por WhatsApp</span>
                   </a>
                 </div>
@@ -574,63 +550,58 @@ export function DashboardView() {
           )}
         </BentoCard>
 
-        {/* 4. Resumen Ministerial (5 columnas) */}
+        {/* 4. Resumen Ministerial */}
         <BentoCard
           className="lg:col-span-5"
-          accent="teal"
-          title="Resumen Ministerial"
-          subtitle="Ocupación de equipos de servicio activos."
+          icon={<UsersRound className="h-4 w-4" />}
+          title="Ministerios y Equipos"
+          subtitle="Ocupación actual de áreas activas"
           action={
             puedeVerBandeja ? (
               <Link
                 href="/ministerios"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E7E5E0] px-3.5 text-sm font-bold text-brand-petrol transition hover:border-brand-petrol dark:border-[#2E3331] dark:text-brand-teal"
+                className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
               >
-                <span>Gestionar</span>
-                <span aria-hidden="true">→</span>
+                <span>Organizar</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             ) : null
           }
         >
           {ministerios.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#E7E5E0] bg-[#F9F7F3] p-6 text-center text-base text-[#57534E] dark:border-[#2E3331] dark:bg-[#141615] dark:text-stone-300">
+            <div className="rounded-xl bg-[#F5F3EE] p-6 text-center text-[14.5px] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
               Aún no hay ministerios registrados.
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {ministerios.slice(0, 5).map((min) => {
                 const integrantes = min.integrantesActivos.length;
-                const barraPct = Math.min(100, Math.max(12, integrantes * 20));
+                const barraPct = Math.min(100, Math.max(10, integrantes * 20));
                 return (
-                  <div
-                    key={min.id}
-                    className="rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] p-4 dark:border-[#2E3331] dark:bg-[#141615]"
-                  >
+                  <div key={min.id}>
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-base font-bold text-[#18181B] dark:text-[#F4F4F5]">
-                        {min.nombre}
-                      </p>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                          min.esSensible
-                            ? "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300"
-                            : "bg-brand-teal/15 text-brand-petrol dark:text-brand-teal"
-                        }`}
-                      >
-                        {min.esSensible ? "Sensible" : "Apoyo"}
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {min.nombre}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            min.esSensible
+                              ? "bg-[#FDECEC] text-[#B91C1C] dark:bg-red-950/60 dark:text-red-300"
+                              : "bg-[#F2EFE9] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]"
+                          }`}
+                        >
+                          {min.esSensible ? "Sensible" : "Apoyo"}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-[13px] font-semibold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                        {integrantes} int.
                       </span>
                     </div>
 
-                    <div className="mt-2.5 flex items-center justify-between text-sm text-[#57534E] dark:text-stone-300">
-                      <span>{integrantes} integrante(s) activos</span>
-                      <span>
-                        {min.titularId ? "Con titular" : "Sin titular"}
-                      </span>
-                    </div>
-
-                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E7E5E0] dark:bg-[#2E3331]">
+                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EAE6DE] dark:bg-[#242725]">
                       <div
-                        className="h-full rounded-full bg-brand-teal"
+                        className="h-full rounded-full bg-[#005A70]"
                         style={{ width: `${barraPct}%` }}
                       />
                     </div>
@@ -657,36 +628,35 @@ export function DashboardView() {
           {errorContacto ? (
             <div
               role="alert"
-              className="rounded-xl border border-red-300 bg-red-50 p-3.5 text-base font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              className="rounded-xl bg-[#FDECEC] p-3.5 text-sm font-semibold text-[#B91C1C]"
             >
               {errorContacto}
             </div>
           ) : null}
 
           <div>
-            <p className="mb-2 text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+            <p className="mb-2 text-[15px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
               Medio de contacto
             </p>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: "MENSAJE", label: "WhatsApp", icon: "💬" },
-                  { id: "LLAMADA", label: "Llamada", icon: "☎" },
-                  { id: "VISITA_PRESENCIAL", label: "Visita", icon: "🤝" }
+                  { id: "MENSAJE", label: "WhatsApp" },
+                  { id: "LLAMADA", label: "Llamada" },
+                  { id: "VISITA_PRESENCIAL", label: "Visita" }
                 ] as const
               ).map((opcion) => (
                 <button
                   key={opcion.id}
                   type="button"
                   onClick={() => setCanalContacto(opcion.id)}
-                  className={`flex min-h-[52px] flex-col items-center justify-center rounded-xl border-2 px-2 py-2 text-sm font-bold transition ${
+                  className={`flex min-h-[46px] items-center justify-center rounded-xl text-sm font-semibold transition ${
                     canalContacto === opcion.id
-                      ? "border-brand-petrol bg-brand-petrol text-white"
-                      : "border-[#E7E5E0] bg-[#F9F7F3] text-[#18181B] dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
+                      ? "bg-[#005A70] text-white"
+                      : "bg-[#F2EFE9] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
                   }`}
                 >
-                  <span aria-hidden="true">{opcion.icon}</span>
-                  <span>{opcion.label}</span>
+                  {opcion.label}
                 </button>
               ))}
             </div>
@@ -695,7 +665,7 @@ export function DashboardView() {
           <div>
             <label
               htmlFor="dashboard-nota-contacto"
-              className="mb-1.5 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+              className="mb-1.5 block text-[15px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
               Nota operativa *
             </label>
@@ -706,42 +676,41 @@ export function DashboardView() {
               value={notaContacto}
               onChange={(e) => setNotaContacto(e.target.value)}
               placeholder="Ej. Conversamos por WhatsApp, agradeció la bienvenida y volverá el domingo."
-              className="w-full rounded-xl border-[1.5px] border-stone-400 bg-white p-3.5 text-base text-[#18181B] focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+              className="w-full rounded-xl border border-transparent bg-[#F2EFE9] p-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
           </div>
 
-          <label className="flex min-h-[52px] cursor-pointer items-center gap-3 rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] p-3.5 dark:border-[#2E3331] dark:bg-[#141615]">
+          <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl bg-[#F5F3EE] p-3.5 dark:bg-[#242725]">
             <input
               type="checkbox"
               checked={confirmarRecurrente}
               onChange={(e) => setConfirmarRecurrente(e.target.checked)}
-              className="h-5 w-5 accent-brand-petrol"
+              className="h-5 w-5 accent-[#005A70]"
             />
-            <span className="text-base font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+            <span className="text-[15px] font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
               Confirmar que ya asiste regularmente (Pasar a Asistente Recurrente)
             </span>
           </label>
 
-          <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => setItemActivo(null)}
-              className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-[#E7E5E0] px-5 text-base font-semibold text-[#57534E] dark:border-[#2E3331] dark:text-stone-300"
+              className="inline-flex min-h-[46px] items-center justify-center rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand-petrol px-6 text-base font-bold text-white transition hover:bg-brand-petrol-dark"
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white transition hover:bg-[#004657]"
             >
-              <span aria-hidden="true">✓</span>
+              <Check className="h-4 w-4" aria-hidden="true" />
               <span>Guardar contacto</span>
             </button>
           </div>
         </form>
       </BottomSheet>
 
-      {/* UndoSnackbar de 5 segundos para revertir contactos marcados por error */}
       <UndoSnackbar
         open={Boolean(contactoPendiente)}
         message={

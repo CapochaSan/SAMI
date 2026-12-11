@@ -1,5 +1,6 @@
 "use client";
 
+import { Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -213,24 +214,22 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Buscador global de SAMI"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/45 px-4 pt-12 backdrop-blur-md sm:pt-20"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[#1C1B18]/40 px-4 pt-12 backdrop-blur-md sm:pt-20"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
         }
       }}
     >
-      {/* Tarjeta 100% sólida (regla estricta: glassmorphism solo en backdrop) */}
-      <div className="sami-animate-sheet flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E7E5E0] bg-white shadow-2xl dark:border-[#2E3331] dark:bg-[#1E2120]">
+      {/* Tarjeta 100% sólida estilo SAAC */}
+      <div className="sami-animate-sheet flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
         {/* Cabecera con input >= 18px y botones explícitos Limpiar + Esc · Cerrar */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#E7E5E0] p-4 dark:border-[#2E3331]">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#EFECE6] p-4 dark:border-[#2B2E2C]">
           <div className="relative flex min-w-[200px] flex-1 items-center">
-            <span
+            <Search
               aria-hidden="true"
-              className="pointer-events-none absolute left-3.5 text-xl text-[#57534E] dark:text-stone-400"
-            >
-              🔍
-            </span>
+              className="pointer-events-none absolute left-3.5 h-5 w-5 text-[#78746C]"
+            />
             <input
               ref={inputRef}
               type="text"
@@ -238,7 +237,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
               onChange={(e) => setTexto(e.target.value)}
               placeholder="Buscar miembro, teléfono o ministerio..."
               aria-label="Buscar miembro, teléfono o ministerio"
-              className="min-h-[52px] w-full rounded-xl border-[1.5px] border-stone-300 bg-[#F9F7F3] pl-11 pr-4 text-lg text-[#18181B] placeholder:text-[#57534E] focus:border-brand-petrol focus:bg-white focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5] dark:placeholder:text-stone-400"
+              className="min-h-[50px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-11 pr-4 text-lg text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#9E9B93]"
             />
           </div>
 
@@ -251,9 +250,9 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
                 setError(null);
                 inputRef.current?.focus();
               }}
-              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] px-3.5 text-base font-bold text-[#18181B] transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
+              className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
-              <span aria-hidden="true">✕</span>
+              <X className="h-4 w-4" aria-hidden="true" />
               <span>Limpiar</span>
             </button>
           ) : null}
@@ -261,7 +260,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-[#E7E5E0] bg-white px-3.5 text-base font-semibold text-[#57534E] transition hover:bg-stone-100 dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-stone-200 dark:hover:bg-stone-800"
+            className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-medium text-[#6E6B63] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]"
           >
             <span>Esc · Cerrar</span>
           </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Building2, Check, Mail } from "lucide-react";
 import {
   createContext,
   FormEvent,
@@ -51,8 +52,8 @@ const PASOS_TUTORIAL = [
   },
   {
     numero: 4,
-    titulo: "4. Consejería confidencial",
-    descripcion: "Conocé la ficha pastoral y reportes",
+    titulo: "4. Consejería y reportes",
+    descripcion: "Conocé los indicadores y reportes oficiales",
     href: "/reportes"
   }
 ] as const;
@@ -183,35 +184,35 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
         subtitle="Si un Pastor o Administrador te invitó, aceptá con un clic o pegá tu código."
         onClose={() => setModalInvitacion(false)}
       >
-        <div className="space-y-5">
+        <div className="space-y-4">
           {errorInvitacion ? (
             <div
               role="alert"
-              className="rounded-xl border border-red-300 bg-red-50 p-3.5 text-base font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              className="rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
             >
               {errorInvitacion}
             </div>
           ) : null}
 
           {cargandoInvitaciones ? (
-            <p className="text-base text-[#57534E]">
+            <p className="text-base text-[#6E6B63] dark:text-[#9E9B93]">
               Buscando invitaciones pendientes para tu correo...
             </p>
           ) : invitacionesMias.length > 0 ? (
             <div className="space-y-2.5">
-              <p className="text-sm font-bold uppercase tracking-wider text-brand-petrol dark:text-brand-teal">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#005A70] dark:text-[#67C6D4]">
                 Invitaciones encontradas para tu correo
               </p>
               {invitacionesMias.map((inv) => (
                 <div
                   key={inv.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-teal bg-brand-teal/10 p-4"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B7DDE3] bg-[#E6F2F4]/60 p-4 dark:border-[#1E4B55] dark:bg-[#0F2A30]"
                 >
                   <div>
-                    <p className="text-lg font-bold text-[#18181B] dark:text-[#F4F4F5]">
+                    <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                       {inv.iglesiaNombre ?? "Iglesia en SAMI"}
                     </p>
-                    <p className="text-sm text-[#57534E] dark:text-stone-300">
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
                       Rol asignado: {inv.rolAsignado}
                     </p>
                   </div>
@@ -219,7 +220,7 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
                     type="button"
                     disabled={procesandoInvitacion}
                     onClick={() => void aceptarPorToken(inv.token)}
-                    className="min-h-[48px] rounded-xl bg-brand-petrol px-5 text-base font-bold text-white hover:bg-brand-petrol-dark disabled:opacity-60"
+                    className="min-h-[44px] rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
                   >
                     Aceptar ahora
                   </button>
@@ -227,7 +228,7 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
               ))}
             </div>
           ) : (
-            <p className="rounded-xl bg-[#F9F7F3] p-4 text-base text-[#57534E] dark:bg-[#141615] dark:text-stone-300">
+            <p className="rounded-xl bg-[#F7F5F0] p-4 text-sm text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
               No detectamos invitaciones automáticas todavía. Si te pasaron un
               código, ingresalo aquí abajo:
             </p>
@@ -238,11 +239,11 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
               e.preventDefault();
               void aceptarPorToken(tokenManual);
             }}
-            className="space-y-3 border-t border-[#E7E5E0] pt-4 dark:border-[#2E3331]"
+            className="space-y-3 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]"
           >
             <label
               htmlFor="demo-token-inv"
-              className="block text-base font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+              className="block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
               Código de invitación
             </label>
@@ -253,12 +254,12 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
               value={tokenManual}
               onChange={(e) => setTokenManual(e.target.value)}
               placeholder="Ej. inv-a1b2c3d4e5..."
-              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
             <button
               type="submit"
               disabled={procesandoInvitacion || tokenManual.trim().length < 8}
-              className="min-h-[48px] w-full rounded-xl bg-brand-petrol px-5 text-base font-bold text-white hover:bg-brand-petrol-dark disabled:opacity-60"
+              className="min-h-[48px] w-full rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
             >
               {procesandoInvitacion ? "Vinculando..." : "Confirmar código"}
             </button>
@@ -280,7 +281,7 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
           {errorIglesia ? (
             <div
               role="alert"
-              className="rounded-xl border border-red-300 bg-red-50 p-3.5 text-base font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+              className="rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
             >
               {errorIglesia}
             </div>
@@ -289,7 +290,7 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
           <div>
             <label
               htmlFor="nueva-iglesia-nombre"
-              className="mb-1.5 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
               Nombre de la iglesia *
             </label>
@@ -300,14 +301,14 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
               value={nombreIglesia}
               onChange={(e) => setNombreIglesia(e.target.value)}
               placeholder="Ej. Iglesia Cristiana Río de Vida"
-              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
           </div>
 
           <div>
             <label
               htmlFor="nueva-iglesia-loc"
-              className="mb-1.5 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
               Localidad / Ciudad
             </label>
@@ -317,14 +318,14 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
               value={localidadIglesia}
               onChange={(e) => setLocalidadIglesia(e.target.value)}
               placeholder="Ej. Río Segundo, Córdoba"
-              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
           </div>
 
           <button
             type="submit"
             disabled={creandoIglesia}
-            className="min-h-[52px] w-full rounded-xl bg-brand-petrol px-6 text-lg font-bold text-white hover:bg-brand-petrol-dark disabled:opacity-60"
+            className="min-h-[48px] w-full rounded-xl bg-[#005A70] px-6 text-base font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
           >
             {creandoIglesia
               ? "Creando iglesia..."
@@ -365,19 +366,19 @@ export function DemoTutorialBanner() {
   return (
     <section
       aria-label="Modo Demostración Guiado"
-      className="mb-6 rounded-2xl border-2 border-brand-amber bg-white p-5 dark:border-brand-amber dark:bg-[#1E2120]"
+      className="mb-6 rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
     >
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-brand-amber px-3 py-0.5 text-sm font-bold text-white">
+            <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
               Modo Demostración Guiado
             </span>
-            <span className="text-sm font-semibold text-brand-petrol dark:text-brand-teal">
+            <span className="text-xs font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
               {pasosCompletados.length}/4 pasos explorados
             </span>
           </div>
-          <p className="mt-2 text-base text-[#18181B] dark:text-[#F4F4F5]">
+          <p className="mt-2 text-base text-[#1C1B18] dark:text-[#F3F2EE]">
             Estás explorando SAMI con{" "}
             <strong>datos ficticios locales</strong> sin modificar ninguna
             iglesia real. Cuando estés listo, vinculate con una invitación o
@@ -389,17 +390,17 @@ export function DemoTutorialBanner() {
           <button
             type="button"
             onClick={abrirModalInvitacion}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand-petrol px-4 text-base font-bold text-white transition hover:bg-brand-petrol-dark"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
           >
-            <span aria-hidden="true">✉</span>
+            <Mail aria-hidden="true" className="h-4 w-4" />
             <span>Tengo una invitación</span>
           </button>
           <button
             type="button"
             onClick={abrirModalNuevaIglesia}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-[1.5px] border-brand-petrol bg-[#F9F7F3] px-4 text-base font-bold text-brand-petrol transition hover:bg-brand-petrol/10 dark:border-brand-teal dark:bg-[#141615] dark:text-brand-teal"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
           >
-            <span aria-hidden="true">⛪</span>
+            <Building2 aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
             <span>Registrar una nueva iglesia</span>
           </button>
         </div>
@@ -419,21 +420,22 @@ export function DemoTutorialBanner() {
               }}
               className={`flex flex-col rounded-xl border p-3 text-left transition ${
                 listo
-                  ? "border-brand-teal bg-brand-teal/10"
-                  : "border-[#E7E5E0] bg-[#F9F7F3] hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615]"
+                  ? "border-[#B7DDE3] bg-[#E6F2F4]/60 dark:border-[#1E4B55] dark:bg-[#0F2A30]"
+                  : "border-[#EFECE6] bg-[#F7F5F0]/70 hover:border-[#005A70] dark:border-[#2B2E2C] dark:bg-[#242725]/70"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold text-[#18181B] dark:text-[#F4F4F5]">
+                <span className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                   {paso.titulo}
                 </span>
                 {listo ? (
-                  <span className="text-xs font-bold text-brand-petrol dark:text-brand-teal">
-                    ✓
-                  </span>
+                  <Check
+                    aria-hidden="true"
+                    className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                  />
                 ) : null}
               </div>
-              <span className="mt-0.5 text-xs text-[#57534E] dark:text-stone-300">
+              <span className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                 {paso.descripcion}
               </span>
             </button>

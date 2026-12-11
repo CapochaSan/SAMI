@@ -5,22 +5,28 @@
 @layer base {
   html {
     font-size: 16px;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   body {
-    background-color: #F9F7F3;
-    color: #18181B;
-    font-size: 1rem;
-    line-height: 1.6;
+    background-color: #f7f5f0;
+    color: #1c1b18;
+    font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
 
   html.dark body {
-    background-color: #141615;
-    color: #F4F4F5;
+    background-color: #141514;
+    color: #f3f2ee;
   }
 }
 
+/* Utilidades de micro-interacciones sutiles respetando prefers-reduced-motion */
 @keyframes sami-progress-shrink {
   from {
     transform: scaleX(1);
@@ -30,24 +36,25 @@
   }
 }
 
-@keyframes sami-confetti-fall {
+@keyframes sami-confetti-pop {
   0% {
     opacity: 0;
-    transform: translateY(-16px) rotate(0deg);
+    transform: translateY(8px) scale(0.7);
   }
-  15% {
+  20% {
     opacity: 1;
+    transform: translateY(-6px) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translateY(120px) rotate(220deg);
+    transform: translateY(28px) scale(0.9);
   }
 }
 
 @keyframes sami-sheet-up {
   from {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -57,17 +64,15 @@
 
 .sami-animate-progress {
   transform-origin: left center;
-  animation-name: sami-progress-shrink;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
+  animation: sami-progress-shrink linear forwards;
 }
 
 .sami-animate-confetti {
-  animation: sami-confetti-fall 1.8s ease-out forwards;
+  animation: sami-confetti-pop 1.5s ease-out forwards;
 }
 
 .sami-animate-sheet {
-  animation: sami-sheet-up 0.22s ease-out forwards;
+  animation: sami-sheet-up 0.18s ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -75,5 +80,6 @@
   .sami-animate-confetti,
   .sami-animate-sheet {
     animation: none !important;
+    transition: none !important;
   }
 }

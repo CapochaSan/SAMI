@@ -9,21 +9,34 @@ export const ETIQUETA_ESTADO_PERSONA: Record<EstadoPersonaDto, string> = {
   INACTIVO: "Inactivo"
 };
 
-const ESTILOS_ESTADO: Record<EstadoPersonaDto, string> = {
-  VISITANTE_NUEVO: "bg-amber-100 text-amber-900 border-amber-300",
-  ASISTENTE_RECURRENTE: "bg-teal-100 text-teal-900 border-teal-300",
-  EN_DISCIPULADO: "bg-sky-100 text-sky-900 border-sky-300",
-  MIEMBRO_BAUTIZADO: "bg-brand-petrol/15 text-brand-petrol border-brand-petrol/40",
-  LIDER_ACTIVO: "bg-emerald-100 text-emerald-900 border-emerald-300",
-  INACTIVO: "bg-slate-200 text-slate-700 border-slate-300"
+/**
+ * Micro-badges pastel sobrios estilo SAAC (píldoras suaves, texto oscuro legible).
+ */
+const ESTILO_ESTADO: Record<EstadoPersonaDto, string> = {
+  VISITANTE_NUEVO:
+    "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300",
+  ASISTENTE_RECURRENTE:
+    "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#D6D3CD]",
+  EN_DISCIPULADO:
+    "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]",
+  MIEMBRO_BAUTIZADO:
+    "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]",
+  LIDER_ACTIVO:
+    "bg-[#E7F4EC] text-[#166534] dark:bg-emerald-950/60 dark:text-emerald-300",
+  INACTIVO:
+    "bg-[#F2EFE9] text-[#78746C] dark:bg-[#242725] dark:text-[#9E9B93]"
 };
 
 export function EstadoBadge({ estado }: { estado: EstadoPersonaDto }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-3.5 py-1 text-sm font-bold ${ESTILOS_ESTADO[estado]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold ${ESTILO_ESTADO[estado]}`}
     >
-      {ETIQUETA_ESTADO_PERSONA[estado]}
+      <span
+        aria-hidden="true"
+        className="h-1.5 w-1.5 rounded-full bg-current opacity-75"
+      />
+      <span>{ETIQUETA_ESTADO_PERSONA[estado]}</span>
     </span>
   );
 }

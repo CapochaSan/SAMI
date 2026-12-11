@@ -1,10 +1,18 @@
 import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { AuthProvider } from "../features/auth/AuthContext";
 import { DemoModeProvider } from "../features/demo/DemoModeContext";
 import { PwaProvider } from "../shared/pwa/PwaProvider";
 import { ThemeProvider } from "../shared/theme/ThemeProvider";
 import "./globals.css";
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-plus-jakarta",
+  display: "swap"
+});
 
 export const metadata: Metadata = {
   title: "SAMI · Iglesia Río de Vida (Río II)",
@@ -28,7 +36,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#005A70" },
-    { media: "(prefers-color-scheme: dark)", color: "#141615" }
+    { media: "(prefers-color-scheme: dark)", color: "#141514" }
   ]
 };
 
@@ -51,13 +59,17 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="es" suppressHydrationWarning>
+    <html
+      lang="es"
+      suppressHydrationWarning
+      className={plusJakartaSans.variable}
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{ __html: ANTI_FOUC_THEME_SCRIPT }}
         />
       </head>
-      <body className="min-h-screen bg-[#F9F7F3] text-base text-[#18181B] antialiased dark:bg-[#141615] dark:text-[#F4F4F5]">
+      <body className="min-h-screen bg-[#F7F5F0] font-sans text-base text-[#1C1B18] antialiased dark:bg-[#141514] dark:text-[#F3F2EE]">
         <ThemeProvider>
           <PwaProvider>
             <AuthProvider>

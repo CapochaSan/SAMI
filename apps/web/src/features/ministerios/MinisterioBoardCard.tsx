@@ -1,6 +1,7 @@
 "use client";
 
 import { useDroppable } from "@dnd-kit/core";
+import { Plus, ShieldAlert, Star, Users, X } from "lucide-react";
 import Link from "next/link";
 import {
   MinisterioWebItemDto,
@@ -44,34 +45,38 @@ function DropZoneRol({
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-xl border-2 border-dashed p-3.5 transition ${
+      className={`rounded-xl border border-dashed p-3 transition ${
         isOver
-          ? "border-brand-petrol bg-brand-petrol/10 dark:border-brand-teal dark:bg-brand-teal/15"
-          : "border-[#E7E5E0] bg-[#F9F7F3] dark:border-[#2E3331] dark:bg-[#141615]"
+          ? "border-[#005A70] bg-[#E6F2F4]/60 dark:border-[#67C6D4] dark:bg-[#005A70]/25"
+          : "border-[#E6E3DC] bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#141514]"
       }`}
     >
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <div>
-          <p className="text-base font-bold text-[#18181B] dark:text-[#F4F4F5]">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          {rol === "TITULAR_LIDER" ? (
+            <Star className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+          ) : (
+            <Users className="h-3.5 w-3.5 text-[#78746C]" aria-hidden="true" />
+          )}
+          <span className="text-[13px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
             {titulo}
-          </p>
-          <p className="text-xs text-[#57534E] dark:text-stone-400">
-            {subtitulo}
-          </p>
+          </span>
         </div>
-        <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-brand-petrol dark:bg-[#1E2120] dark:text-brand-teal">
+        <span className="rounded-full bg-white px-2 py-0.5 text-[11.5px] font-semibold text-[#6E6B63] tabular-nums dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
           {integrantes.length}
         </span>
       </div>
 
+      <p className="mb-2.5 text-[12px] text-[#78746C] dark:text-[#9E9B93]">
+        {subtitulo}
+      </p>
+
       {integrantes.length === 0 ? (
-        <p className="py-3 text-center text-sm font-medium text-[#57534E] dark:text-stone-400">
-          {isOver
-            ? "Soltá aquí para asignar"
-            : "Soltá una persona aquí o usá «Asignar»"}
+        <p className="py-2.5 text-center text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+          {isOver ? "Soltá aquí para asignar" : "Soltá una persona aquí"}
         </p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-1.5">
           {integrantes.map((int) => {
             const persona = mapaPersonas.get(int.personaId);
             const nombreMostrar = persona?.nombreCompleto ?? int.personaId;
@@ -81,17 +86,17 @@ function DropZoneRol({
             return (
               <li
                 key={key}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E5E0] bg-white px-3.5 py-2.5 dark:border-[#2E3331] dark:bg-[#1E2120]"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#E6E3DC] bg-white px-3 py-2 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
               >
                 <div className="min-w-0 flex-1">
                   <Link
                     href={`/personas/${int.personaId}`}
-                    className="block truncate text-base font-bold text-[#18181B] hover:text-brand-petrol hover:underline dark:text-[#F4F4F5] dark:hover:text-brand-teal"
+                    className="block truncate text-[14px] font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
                   >
                     {nombreMostrar}
                   </Link>
                   {int.esExcepcionAutorizada ? (
-                    <span className="mt-1 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
+                    <span className="mt-0.5 inline-block rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300">
                       Excepción autorizada
                     </span>
                   ) : null}
@@ -101,10 +106,10 @@ function DropZoneRol({
                   type="button"
                   disabled={estaQuitando}
                   onClick={() => onQuitar(ministerio, int.personaId, nombreMostrar)}
-                  className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#E7E5E0] px-2.5 text-sm font-semibold text-[#57534E] transition hover:border-red-300 hover:bg-red-50 hover:text-red-800 disabled:opacity-50 dark:border-[#2E3331] dark:text-stone-300 dark:hover:border-red-800 dark:hover:bg-red-950/40 dark:hover:text-red-300"
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-[12px] font-medium text-[#6E6B63] transition hover:bg-[#FDECEC] hover:text-[#B91C1C] disabled:opacity-50 dark:bg-[#242725] dark:text-[#9E9B93] dark:hover:bg-red-950/50 dark:hover:text-red-300"
                 >
-                  <span aria-hidden="true">✕</span>
-                  <span>{estaQuitando ? "Quitando..." : "Quitar"}</span>
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{estaQuitando ? "..." : "Quitar"}</span>
                 </button>
               </li>
             );
@@ -142,76 +147,80 @@ export function MinisterioBoardCard({
   );
 
   return (
-    <article className="flex flex-col justify-between rounded-2xl border border-[#E7E5E0] bg-white p-5 dark:border-[#2E3331] dark:bg-[#1E2120]">
-      <div>
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 className="text-xl font-bold text-[#18181B] dark:text-[#F4F4F5]">
-              {ministerio.nombre}
-            </h2>
-            {ministerio.descripcion ? (
-              <p className="mt-1 text-sm text-[#57534E] dark:text-stone-300">
-                {ministerio.descripcion}
-              </p>
-            ) : null}
-          </div>
+    <article className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+      {/* Filete superior sutil estilo columnas de Grupos en SAAC */}
+      <div
+        className={`h-1 w-full ${
+          ministerio.esSensible ? "bg-[#B45309]/70" : "bg-[#005A70]"
+        }`}
+      />
 
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-1 flex-col justify-between p-5">
+        <div>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                {ministerio.nombre}
+              </h2>
+              <p className="mt-0.5 text-[13px] text-[#78746C] tabular-nums dark:text-[#9E9B93]">
+                {ministerio.integrantesActivos.length} integrante(s) ·{" "}
+                {titulares.length} titular(es) / {servidores.length} servidor(es)
+              </p>
+            </div>
+
             {ministerio.esSensible ? (
-              <span className="rounded-full bg-brand-amber px-3 py-1 text-xs font-bold text-white">
-                Ministerio Sensible
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FDECEC] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B91C1C] dark:bg-red-950/60 dark:text-red-300">
+                <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                <span>Sensible</span>
               </span>
             ) : (
-              <span className="rounded-full bg-brand-teal/20 px-3 py-1 text-xs font-bold text-brand-petrol dark:text-brand-teal">
+              <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]">
                 Área de Apoyo
               </span>
             )}
-            <span className="rounded-full bg-[#F9F7F3] px-3 py-1 text-xs font-bold text-[#18181B] dark:bg-[#141615] dark:text-[#F4F4F5]">
-              {ministerio.integrantesActivos.length} integrante(s)
-            </span>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            <DropZoneRol
+              ministerioId={ministerio.id}
+              rol="TITULAR_LIDER"
+              titulo="Titular / Líder"
+              subtitulo="Requiere Miembro Bautizado o Líder Activo"
+              integrantes={titulares}
+              mapaPersonas={mapaPersonas}
+              quitandoKey={quitandoKey}
+              onQuitar={onQuitar}
+              ministerio={ministerio}
+            />
+
+            <DropZoneRol
+              ministerioId={ministerio.id}
+              rol="SERVIDOR_EQUIPO"
+              titulo="Servidores de Equipo"
+              subtitulo={
+                ministerio.esSensible
+                  ? "Solo Miembro Bautizado o Líder Activo"
+                  : "Admite excepción Admin para Asistente / Discipulado"
+              }
+              integrantes={servidores}
+              mapaPersonas={mapaPersonas}
+              quitandoKey={quitandoKey}
+              onQuitar={onQuitar}
+              ministerio={ministerio}
+            />
           </div>
         </div>
 
-        <div className="mt-4 space-y-3">
-          <DropZoneRol
-            ministerioId={ministerio.id}
-            rol="TITULAR_LIDER"
-            titulo="★ Titular / Líder"
-            subtitulo="Requiere Miembro Bautizado o Líder Activo"
-            integrantes={titulares}
-            mapaPersonas={mapaPersonas}
-            quitandoKey={quitandoKey}
-            onQuitar={onQuitar}
-            ministerio={ministerio}
-          />
-
-          <DropZoneRol
-            ministerioId={ministerio.id}
-            rol="SERVIDOR_EQUIPO"
-            titulo="🤝 Servidores de Equipo"
-            subtitulo={
-              ministerio.esSensible
-                ? "Ministerio Sensible: solo Miembro Bautizado o Líder"
-                : "Admite excepción Admin para Asistente / Discipulado"
-            }
-            integrantes={servidores}
-            mapaPersonas={mapaPersonas}
-            quitandoKey={quitandoKey}
-            onQuitar={onQuitar}
-            ministerio={ministerio}
-          />
+        <div className="mt-4 pt-2">
+          <button
+            type="button"
+            onClick={() => onSumarClick(ministerio.id)}
+            className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-[13.5px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E312F]"
+          >
+            <Plus className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+            <span>Sumar integrante</span>
+          </button>
         </div>
-      </div>
-
-      <div className="mt-4 pt-2">
-        <button
-          type="button"
-          onClick={() => onSumarClick(ministerio.id)}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-brand-petrol bg-white px-4 text-base font-bold text-brand-petrol transition hover:bg-brand-petrol/5 dark:border-brand-teal dark:bg-[#141615] dark:text-brand-teal"
-        >
-          <span aria-hidden="true">✚</span>
-          <span>Sumar integrante a {ministerio.nombre}</span>
-        </button>
       </div>
     </article>
   );

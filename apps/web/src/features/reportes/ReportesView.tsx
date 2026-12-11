@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  BarChart3,
+  Cake,
+  FileSpreadsheet,
+  FileText,
+  TrendingUp,
+  X
+} from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   Bar,
@@ -22,22 +30,23 @@ import {
 } from "../../shared/contracts";
 import { BentoCard } from "../../shared/ui/BentoCard";
 
+// Paleta sobria SAAC derivada de #005A70 + neutros cálidos
 const COLORES_ETARIO = [
   "#005A70",
-  "#33A1A6",
-  "#F28C1B",
-  "#64748B",
-  "#0F766E",
-  "#A8A29E"
+  "#0E7490",
+  "#5499A8",
+  "#B45309",
+  "#6E6B63",
+  "#C5C1B8"
 ];
 
 const COLORES_EMBUDO: Record<string, string> = {
-  VISITANTE_NUEVO: "#F28C1B",
-  ASISTENTE_RECURRENTE: "#33A1A6",
-  EN_DISCIPULADO: "#0284C7",
+  VISITANTE_NUEVO: "#B45309",
+  ASISTENTE_RECURRENTE: "#5499A8",
+  EN_DISCIPULADO: "#0E7490",
   MIEMBRO_BAUTIZADO: "#005A70",
-  LIDER_ACTIVO: "#15803D",
-  INACTIVO: "#64748B"
+  LIDER_ACTIVO: "#004657",
+  INACTIVO: "#A8A49B"
 };
 
 interface BotonExportConfig {
@@ -45,42 +54,37 @@ interface BotonExportConfig {
   label: string;
   tipo: TipoReporteExportableDto;
   formato: FormatoReporteExportableDto;
-  icon: string;
   estilo: "primary" | "secondary";
 }
 
 const BOTONES_EXPORTACION: BotonExportConfig[] = [
   {
-    id: "directorio-csv",
-    label: "Directorio General (CSV)",
-    tipo: "directorio",
-    formato: "csv",
-    icon: "📄",
-    estilo: "secondary"
-  },
-  {
     id: "ministerios-pdf",
     label: "Nómina de Ministerios (PDF)",
     tipo: "ministerios",
     formato: "pdf",
-    icon: "📑",
     estilo: "primary"
-  },
-  {
-    id: "seguimiento-csv",
-    label: "Seguimiento y Retención (CSV)",
-    tipo: "seguimiento",
-    formato: "csv",
-    icon: "📈",
-    estilo: "secondary"
   },
   {
     id: "cumpleanos-pdf",
     label: "Cumpleaños del Mes (PDF)",
     tipo: "cumpleanos",
     formato: "pdf",
-    icon: "🎂",
     estilo: "primary"
+  },
+  {
+    id: "directorio-csv",
+    label: "Directorio General (CSV)",
+    tipo: "directorio",
+    formato: "csv",
+    estilo: "secondary"
+  },
+  {
+    id: "seguimiento-csv",
+    label: "Seguimiento y Retención (CSV)",
+    tipo: "seguimiento",
+    formato: "csv",
+    estilo: "secondary"
   }
 ];
 
@@ -160,7 +164,7 @@ export function ReportesView() {
       window.URL.revokeObjectURL(url);
 
       setMensajeExportacion(
-        `¡Descarga lista! Se generó el archivo oficial "${filename}".`
+        `Descarga lista: se generó el archivo "${filename}".`
       );
     } catch (err) {
       setErrorExportacion(
@@ -174,24 +178,22 @@ export function ReportesView() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm font-bold uppercase tracking-wider text-brand-petrol dark:text-brand-teal">
-            Indicadores Pastorales · RN-04 / RN-06
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-[#18181B] dark:text-[#F4F4F5] sm:text-3xl">
-            Reportes Estadísticos
+          <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+            <BarChart3 className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+            <span>Reportes</span>
           </h1>
-          <p className="mt-1 text-base text-[#57534E] dark:text-stone-300">
-            Métricas agregadas y exportación oficial de Iglesia Río de Vida
+          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+            Indicadores de crecimiento, distribución etaria, equipos y descargas
+            en PDF y CSV
             {reporte?.alcance === "MINISTERIOS_ASIGNADOS"
-              ? " · Vista filtrada por tus ministerios asignados."
-              : " · Vista congregacional completa."}
+              ? " (alcance: tus ministerios)."
+              : "."}
           </p>
         </div>
 
-        {/* Filtro de período */}
         <form
           onSubmit={manejarAplicarPeriodo}
           className="flex flex-wrap items-end gap-2"
@@ -199,7 +201,7 @@ export function ReportesView() {
           <div>
             <label
               htmlFor="rep-desde"
-              className="mb-1 block text-xs font-bold uppercase text-[#57534E] dark:text-stone-400"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
             >
               Desde
             </label>
@@ -208,13 +210,13 @@ export function ReportesView() {
               type="date"
               value={desde}
               onChange={(e) => setDesde(e.target.value)}
-              className="min-h-[46px] rounded-xl border border-[#E7E5E0] bg-white px-3 text-base text-[#18181B] dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-[#F4F4F5]"
+              className="h-10 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
             />
           </div>
           <div>
             <label
               htmlFor="rep-hasta"
-              className="mb-1 block text-xs font-bold uppercase text-[#57534E] dark:text-stone-400"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
             >
               Hasta
             </label>
@@ -223,12 +225,12 @@ export function ReportesView() {
               type="date"
               value={hasta}
               onChange={(e) => setHasta(e.target.value)}
-              className="min-h-[46px] rounded-xl border border-[#E7E5E0] bg-white px-3 text-base text-[#18181B] dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-[#F4F4F5]"
+              className="h-10 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
             />
           </div>
           <button
             type="submit"
-            className="min-h-[46px] rounded-xl bg-brand-petrol px-4 text-base font-bold text-white transition hover:bg-brand-petrol-dark"
+            className="h-10 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
           >
             Aplicar
           </button>
@@ -236,21 +238,21 @@ export function ReportesView() {
             <button
               type="button"
               onClick={manejarLimpiarPeriodo}
-              className="min-h-[46px] rounded-xl border border-[#E7E5E0] bg-white px-3.5 text-base font-bold text-[#57534E] dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-stone-300"
+              className="inline-flex h-10 items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
-              ✕ Limpiar
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Limpiar</span>
             </button>
           ) : null}
         </form>
       </header>
 
-      {/* Barra Superior: Centro de Exportación Oficial (1 clic) */}
-      <BentoCard
-        accent="petrol"
-        title="Centro de Exportación Oficial (1 clic)"
-        subtitle="Descargá nóminas limpias en Excel (CSV UTF-8) o informes listos para imprimir en PDF. Nunca incluye notas confidenciales (RN-06)."
-      >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Centro de Exportación Oficial (1 clic) - estilo SAAC */}
+      <BentoCard>
+        <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+          CENTRO DE EXPORTACIÓN OFICIAL (1 CLIC) · SIN NOTAS CONFIDENCIALES RN-06
+        </p>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
           {BOTONES_EXPORTACION.map((btn) => {
             const cargandoBtn = exportandoId === btn.id;
             return (
@@ -259,16 +261,20 @@ export function ReportesView() {
                 type="button"
                 disabled={exportandoId !== null}
                 onClick={() => void manejarExportar(btn)}
-                className={`inline-flex min-h-[54px] items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition disabled:opacity-60 ${
+                className={`inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl px-4 text-[14px] font-semibold transition disabled:opacity-60 ${
                   btn.estilo === "primary"
-                    ? "bg-brand-petrol text-white hover:bg-brand-petrol-dark"
-                    : "border-[1.5px] border-brand-petrol bg-[#F9F7F3] text-brand-petrol hover:bg-brand-petrol/10 dark:border-brand-teal dark:bg-[#141615] dark:text-brand-teal"
+                    ? "bg-[#005A70] text-white hover:bg-[#004657]"
+                    : "bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E312F]"
                 }`}
               >
-                <span aria-hidden="true" className="text-lg">
-                  {btn.icon}
-                </span>
-                <span>
+                {btn.tipo === "cumpleanos" ? (
+                  <Cake className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : btn.formato === "pdf" ? (
+                  <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate">
                   {cargandoBtn
                     ? btn.formato === "pdf"
                       ? "Generando PDF..."
@@ -283,16 +289,16 @@ export function ReportesView() {
         {mensajeExportacion ? (
           <div
             role="status"
-            className="mt-4 rounded-xl border border-emerald-500 bg-emerald-50 p-3.5 text-base font-semibold text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+            className="mt-3 rounded-xl bg-[#E6F2F4] px-4 py-2.5 text-sm font-medium text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]"
           >
-            ✓ {mensajeExportacion}
+            {mensajeExportacion}
           </div>
         ) : null}
 
         {errorExportacion ? (
           <div
             role="alert"
-            className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3.5 text-base font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+            className="mt-3 rounded-xl bg-[#FDECEC] px-4 py-2.5 text-sm font-medium text-[#B91C1C]"
           >
             {errorExportacion}
           </div>
@@ -302,103 +308,129 @@ export function ReportesView() {
       {error ? (
         <div
           role="alert"
-          className="rounded-2xl border border-red-300 bg-red-50 p-6 text-lg font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+          className="rounded-2xl bg-[#FDECEC] p-6 text-base font-semibold text-[#B91C1C]"
         >
           {error}
         </div>
       ) : cargando || !reporte ? (
-        <div className="rounded-2xl border border-[#E7E5E0] bg-white p-8 text-lg font-semibold text-[#57534E] dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-stone-300">
+        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
           Calculando indicadores congregacionales...
         </div>
       ) : (
         <>
-          {/* Fila de 4 tarjetas KPI sólidas */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <BentoCard accent="petrol">
-              <p className="text-sm font-bold uppercase tracking-wider text-[#57534E] dark:text-stone-400">
-                Membresía Activa
-              </p>
-              <p className="mt-2 text-4xl font-extrabold text-[#18181B] dark:text-[#F4F4F5]">
-                {reporte.kpis.membresiaActivaTotal}
-              </p>
-              <p className="mt-2 text-sm font-semibold text-brand-petrol dark:text-brand-teal">
-                {reporte.kpis.porcentajeMembresiaSobreActivos}% del total activo
-                ({reporte.kpis.totalActivos})
-              </p>
-            </BentoCard>
+          {/* Franja de Progreso Global + 4 KPIs sólidos estilo SAAC */}
+          <BentoCard>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>CONSOLIDACIÓN DE MEMBRESÍA Y SERVICIO</span>
+                </p>
+                <p className="mt-1 text-[28px] font-bold tracking-tight text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                  {reporte.kpis.membresiaActivaTotal}{" "}
+                  <span className="text-[16px] font-normal text-[#78746C] dark:text-[#9E9B93]">
+                    de {reporte.kpis.totalActivos} personas activas
+                  </span>
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-[26px] font-bold text-[#005A70] tabular-nums dark:text-[#67C6D4]">
+                  {reporte.kpis.porcentajeMembresiaSobreActivos}%
+                </p>
+                <p className="text-[12.5px] text-[#78746C] dark:text-[#9E9B93]">
+                  membresía bautizada o liderazgo
+                </p>
+              </div>
+            </div>
 
-            <BentoCard accent="amber">
-              <p className="text-sm font-bold uppercase tracking-wider text-[#57534E] dark:text-stone-400">
-                Visitantes Nuevos
-              </p>
-              <p className="mt-2 text-4xl font-extrabold text-[#18181B] dark:text-[#F4F4F5]">
-                {reporte.kpis.visitantesNuevosPeriodo}
-              </p>
-              <p
-                className={`mt-2 text-sm font-semibold ${
-                  reporte.kpis.variacionVisitantesPct >= 0
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-amber-700 dark:text-amber-300"
-                }`}
-              >
-                {reporte.kpis.variacionVisitantesPct >= 0 ? "+" : ""}
-                {reporte.kpis.variacionVisitantesPct}% frente al período previo
-              </p>
-            </BentoCard>
+            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#EAE6DE] dark:bg-[#242725]">
+              <div
+                className="h-full rounded-full bg-[#005A70]"
+                style={{
+                  width: `${Math.max(reporte.kpis.porcentajeMembresiaSobreActivos, 4)}%`
+                }}
+              />
+            </div>
 
-            <BentoCard accent="teal">
-              <p className="text-sm font-bold uppercase tracking-wider text-[#57534E] dark:text-stone-400">
-                Retención / Conversión
-              </p>
-              <p className="mt-2 text-4xl font-extrabold text-[#18181B] dark:text-[#F4F4F5]">
-                {reporte.kpis.tasaRetencionRecurrentePct}%
-              </p>
-              <p className="mt-2 text-sm font-semibold text-[#57534E] dark:text-stone-300">
-                Avanzaron a Asistente Recurrente o más
-              </p>
-            </BentoCard>
+            <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="rounded-xl bg-[#F5F3EE] p-3.5 dark:bg-[#242725]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Membresía Activa
+                </p>
+                <p className="mt-1 text-[24px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                  {reporte.kpis.membresiaActivaTotal}
+                </p>
+                <p className="text-[12.5px] text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                  {reporte.kpis.porcentajeMembresiaSobreActivos}% de activos
+                </p>
+              </div>
 
-            <BentoCard accent="petrol">
-              <p className="text-sm font-bold uppercase tracking-wider text-[#57534E] dark:text-stone-400">
-                Sirviendo en Ministerios
-              </p>
-              <p className="mt-2 text-4xl font-extrabold text-[#18181B] dark:text-[#F4F4F5]">
-                {reporte.kpis.personasUnicasEnMinisterios}
-              </p>
-              <p className="mt-2 text-sm font-semibold text-brand-petrol dark:text-brand-teal">
-                {reporte.kpis.porcentajeSirviendoPct}% de personas activas en
-                servicio
-              </p>
-            </BentoCard>
-          </div>
+              <div className="rounded-xl bg-[#F5F3EE] p-3.5 dark:bg-[#242725]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Visitantes Nuevos
+                </p>
+                <p className="mt-1 text-[24px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                  {reporte.kpis.visitantesNuevosPeriodo}
+                </p>
+                <p className="text-[12.5px] text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                  {reporte.kpis.variacionVisitantesPct >= 0 ? "+" : ""}
+                  {reporte.kpis.variacionVisitantesPct}% vs período previo
+                </p>
+              </div>
 
-          {/* Grilla Bento de los 4 Gráficos Estadísticos */}
+              <div className="rounded-xl bg-[#F5F3EE] p-3.5 dark:bg-[#242725]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Retención Recurrente
+                </p>
+                <p className="mt-1 text-[24px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                  {reporte.kpis.tasaRetencionRecurrentePct}%
+                </p>
+                <p className="text-[12.5px] text-[#6E6B63] dark:text-[#9E9B93]">
+                  Asistentes recurrentes o más
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-[#F5F3EE] p-3.5 dark:bg-[#242725]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Sirviendo en Equipos
+                </p>
+                <p className="mt-1 text-[24px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                  {reporte.kpis.personasUnicasEnMinisterios}
+                </p>
+                <p className="text-[12.5px] text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                  {reporte.kpis.porcentajeSirviendoPct}% de la congregación
+                </p>
+              </div>
+            </div>
+          </BentoCard>
+
+          {/* Grilla Bento 2x2 de Gráficos limpios estilo SAAC */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            {/* Gráfico 1: Embudo Horizontal */}
+            {/* 1. Embudo Horizontal */}
             <BentoCard
               className="lg:col-span-6"
-              title="1. Embudo Espiritual"
-              subtitle="Cantidad de personas por etapa (con cifras exactas visibles)."
+              title="Embudo Espiritual"
+              subtitle="Cantidad y proporción por etapa congregacional"
             >
-              <div className="h-64 w-full">
+              <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={reporte.embudo}
                     layout="vertical"
-                    margin={{ top: 8, right: 24, left: 12, bottom: 8 }}
+                    margin={{ top: 4, right: 20, left: 8, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E7E5E0" />
-                    <XAxis type="number" allowDecimals={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#EFECE6" />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12 }} />
                     <YAxis
                       type="category"
                       dataKey="etiqueta"
-                      width={150}
-                      tick={{ fontSize: 13 }}
+                      width={142}
+                      tick={{ fontSize: 12.5 }}
                     />
                     <Tooltip
                       formatter={(value) => [`${String(value)} personas`, "Cantidad"]}
                     />
-                    <Bar dataKey="cantidad" radius={[0, 8, 8, 0]}>
+                    <Bar dataKey="cantidad" radius={[0, 6, 6, 0]}>
                       {reporte.embudo.map((entry) => (
                         <Cell
                           key={entry.estado}
@@ -410,17 +442,16 @@ export function ReportesView() {
                 </ResponsiveContainer>
               </div>
 
-              {/* Leyenda con cifras exactas y % (sin depender de hover) */}
-              <div className="mt-4 grid grid-cols-1 gap-2 border-t border-[#E7E5E0] pt-4 sm:grid-cols-2 dark:border-[#2E3331]">
+              <div className="mt-4 divide-y divide-[#EFECE6] border-t border-[#EFECE6] pt-2 dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
                 {reporte.embudo.map((item) => (
                   <div
                     key={item.estado}
-                    className="flex items-center justify-between rounded-lg bg-[#F9F7F3] px-3 py-2 text-sm dark:bg-[#141615]"
+                    className="flex items-center justify-between py-2 text-[13.5px]"
                   >
-                    <span className="flex items-center gap-2 font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                    <span className="flex items-center gap-2 font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
                       <span
                         aria-hidden="true"
-                        className="h-3 w-3 shrink-0 rounded-full"
+                        className="h-2.5 w-2.5 rounded-full"
                         style={{
                           backgroundColor:
                             COLORES_EMBUDO[item.estado] ?? "#005A70"
@@ -428,101 +459,25 @@ export function ReportesView() {
                       />
                       {item.etiqueta}
                     </span>
-                    <span className="font-bold text-brand-petrol dark:text-brand-teal">
-                      {item.cantidad} ({item.porcentaje}%)
+                    <span className="font-semibold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                      {item.cantidad}{" "}
+                      <span className="font-normal text-[#78746C] dark:text-[#9E9B93]">
+                        ({item.porcentaje}%)
+                      </span>
                     </span>
                   </div>
                 ))}
               </div>
             </BentoCard>
 
-            {/* Gráfico 2: Evolución Mensual (últimos 6 meses) */}
+            {/* 2. Distribución Etaria (Dona con Total al centro y leyenda lateral derecha estilo SAAC) */}
             <BentoCard
               className="lg:col-span-6"
-              title="2. Evolución Mensual (6 meses)"
-              subtitle="Altas de visitantes, bautismos/incorporaciones y pases a inactivo."
+              title="Distribución Etaria"
+              subtitle="Segmentación de personas activas por rango de edad"
             >
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={reporte.evolucionMensual}
-                    margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E7E5E0" />
-                    <XAxis dataKey="mesEtiqueta" tick={{ fontSize: 13 }} />
-                    <YAxis allowDecimals={false} />
-                    <Tooltip />
-                    <Bar
-                      dataKey="visitantesNuevos"
-                      name="Visitantes nuevos"
-                      fill="#F28C1B"
-                      radius={[4, 4, 0, 0]}
-                    />
-                    <Bar
-                      dataKey="bautismosIncorporaciones"
-                      name="Bautismos / Incorporaciones"
-                      fill="#005A70"
-                      radius={[4, 4, 0, 0]}
-                    />
-                    <Bar
-                      dataKey="pasesInactivo"
-                      name="Pases a inactivo"
-                      fill="#64748B"
-                      radius={[4, 4, 0, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-
-              {/* Leyenda con totales del semestre */}
-              <div className="mt-4 grid grid-cols-1 gap-2 border-t border-[#E7E5E0] pt-4 sm:grid-cols-3 dark:border-[#2E3331]">
-                <div className="rounded-lg bg-[#F9F7F3] px-3 py-2 text-sm dark:bg-[#141615]">
-                  <p className="flex items-center gap-2 font-semibold text-[#57534E] dark:text-stone-300">
-                    <span className="h-3 w-3 rounded-full bg-[#F28C1B]" />
-                    Visitantes
-                  </p>
-                  <p className="mt-1 text-lg font-bold text-[#18181B] dark:text-[#F4F4F5]">
-                    {reporte.evolucionMensual.reduce(
-                      (acc, m) => acc + m.visitantesNuevos,
-                      0
-                    )}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-[#F9F7F3] px-3 py-2 text-sm dark:bg-[#141615]">
-                  <p className="flex items-center gap-2 font-semibold text-[#57534E] dark:text-stone-300">
-                    <span className="h-3 w-3 rounded-full bg-[#005A70]" />
-                    Bautismos
-                  </p>
-                  <p className="mt-1 text-lg font-bold text-[#18181B] dark:text-[#F4F4F5]">
-                    {reporte.evolucionMensual.reduce(
-                      (acc, m) => acc + m.bautismosIncorporaciones,
-                      0
-                    )}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-[#F9F7F3] px-3 py-2 text-sm dark:bg-[#141615]">
-                  <p className="flex items-center gap-2 font-semibold text-[#57534E] dark:text-stone-300">
-                    <span className="h-3 w-3 rounded-full bg-[#64748B]" />
-                    Inactivos
-                  </p>
-                  <p className="mt-1 text-lg font-bold text-[#18181B] dark:text-[#F4F4F5]">
-                    {reporte.evolucionMensual.reduce(
-                      (acc, m) => acc + m.pasesInactivo,
-                      0
-                    )}
-                  </p>
-                </div>
-              </div>
-            </BentoCard>
-
-            {/* Gráfico 3: Distribución Etaria (Dona) */}
-            <BentoCard
-              className="lg:col-span-6"
-              title="3. Distribución Etaria"
-              subtitle="Segmentación de personas activas por Rango Etario."
-            >
-              <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
-                <div className="h-60 w-full">
+              <div className="grid grid-cols-1 items-center gap-5 sm:grid-cols-12">
+                <div className="relative h-56 w-full sm:col-span-5">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
@@ -534,7 +489,7 @@ export function ReportesView() {
                         cx="50%"
                         cy="50%"
                         innerRadius={52}
-                        outerRadius={88}
+                        outerRadius={82}
                         paddingAngle={2}
                       >
                         {reporte.distribucionEtaria
@@ -542,9 +497,7 @@ export function ReportesView() {
                           .map((entry, idx) => (
                             <Cell
                               key={entry.categoria}
-                              fill={
-                                COLORES_ETARIO[idx % COLORES_ETARIO.length]
-                              }
+                              fill={COLORES_ETARIO[idx % COLORES_ETARIO.length]}
                             />
                           ))}
                       </Pie>
@@ -556,28 +509,38 @@ export function ReportesView() {
                       />
                     </PieChart>
                   </ResponsiveContainer>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-[11px] font-semibold uppercase text-[#78746C]">
+                      TOTAL
+                    </span>
+                    <span className="text-[22px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                      {reporte.kpis.totalActivos}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Leyenda legible al lado con cifras y porcentajes */}
-                <div className="space-y-2">
+                <div className="divide-y divide-[#EFECE6] sm:col-span-7 dark:divide-[#2B2E2C]">
                   {reporte.distribucionEtaria.map((item, idx) => (
                     <div
                       key={item.categoria}
-                      className="flex items-center justify-between rounded-lg bg-[#F9F7F3] px-3 py-2 text-sm dark:bg-[#141615]"
+                      className="flex items-center justify-between gap-2 py-2 text-[13.5px]"
                     >
-                      <span className="flex items-center gap-2 font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+                      <span className="flex items-center gap-2 font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
                         <span
                           aria-hidden="true"
-                          className="h-3 w-3 shrink-0 rounded-full"
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
                           style={{
                             backgroundColor:
                               COLORES_ETARIO[idx % COLORES_ETARIO.length]
                           }}
                         />
-                        {item.etiqueta}
+                        <span className="truncate">{item.etiqueta}</span>
                       </span>
-                      <span className="font-bold text-brand-petrol dark:text-brand-teal">
-                        {item.cantidad} ({item.porcentaje}%)
+                      <span className="shrink-0 font-semibold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                        {item.cantidad}{" "}
+                        <span className="font-normal text-[#78746C] dark:text-[#9E9B93]">
+                          ({item.porcentaje}%)
+                        </span>
                       </span>
                     </div>
                   ))}
@@ -585,27 +548,105 @@ export function ReportesView() {
               </div>
             </BentoCard>
 
-            {/* Gráfico 4: Capacidad por Ministerio (Barras Apiladas) */}
+            {/* 3. Evolución Mensual (6 meses) */}
             <BentoCard
               className="lg:col-span-6"
-              title="4. Capacidad por Ministerio"
-              subtitle="Distribución de Titulares/Líderes vs. Servidores de Equipo."
+              title="Evolución Mensual (6 meses)"
+              subtitle="Altas de visitantes, bautismos/incorporaciones y pases a inactivo"
+            >
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={reporte.evolucionMensual}
+                    margin={{ top: 8, right: 12, left: -12, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#EFECE6" />
+                    <XAxis dataKey="mesEtiqueta" tick={{ fontSize: 12 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                    <Tooltip />
+                    <Bar
+                      dataKey="visitantesNuevos"
+                      name="Visitantes nuevos"
+                      fill="#B45309"
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="bautismosIncorporaciones"
+                      name="Bautismos / Incorporaciones"
+                      fill="#005A70"
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="pasesInactivo"
+                      name="Pases a inactivo"
+                      fill="#A8A49B"
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="mt-4 grid grid-cols-3 gap-2.5 border-t border-[#EFECE6] pt-3 dark:border-[#2B2E2C]">
+                <div className="rounded-xl bg-[#F5F3EE] p-3 dark:bg-[#242725]">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78746C]">
+                    <span className="h-2 w-2 rounded-full bg-[#B45309]" />
+                    Visitantes
+                  </p>
+                  <p className="mt-1 text-[18px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                    {reporte.evolucionMensual.reduce(
+                      (acc, m) => acc + m.visitantesNuevos,
+                      0
+                    )}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#F5F3EE] p-3 dark:bg-[#242725]">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78746C]">
+                    <span className="h-2 w-2 rounded-full bg-[#005A70]" />
+                    Bautismos
+                  </p>
+                  <p className="mt-1 text-[18px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                    {reporte.evolucionMensual.reduce(
+                      (acc, m) => acc + m.bautismosIncorporaciones,
+                      0
+                    )}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#F5F3EE] p-3 dark:bg-[#242725]">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78746C]">
+                    <span className="h-2 w-2 rounded-full bg-[#A8A49B]" />
+                    Inactivos
+                  </p>
+                  <p className="mt-1 text-[18px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                    {reporte.evolucionMensual.reduce(
+                      (acc, m) => acc + m.pasesInactivo,
+                      0
+                    )}
+                  </p>
+                </div>
+              </div>
+            </BentoCard>
+
+            {/* 4. Capacidad por Ministerio (Barras Apiladas) */}
+            <BentoCard
+              className="lg:col-span-6"
+              title="Capacidad por Ministerio"
+              subtitle="Titulares/Líderes frente a Servidores de Equipo"
             >
               {reporte.capacidadMinisterios.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-[#E7E5E0] p-6 text-center text-base text-[#57534E] dark:border-[#2E3331] dark:text-stone-300">
+                <p className="rounded-xl bg-[#F5F3EE] p-6 text-center text-sm text-[#6E6B63] dark:bg-[#242725]">
                   No hay ministerios activos en este alcance.
                 </p>
               ) : (
                 <>
-                  <div className="h-64 w-full">
+                  <div className="h-56 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
                         data={reporte.capacidadMinisterios}
-                        margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
+                        margin={{ top: 8, right: 12, left: -12, bottom: 4 }}
                       >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E7E5E0" />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#EFECE6" />
                         <XAxis dataKey="nombre" tick={{ fontSize: 12 }} />
-                        <YAxis allowDecimals={false} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
                         <Tooltip />
                         <Bar
                           dataKey="titulares"
@@ -617,29 +658,30 @@ export function ReportesView() {
                           dataKey="servidores"
                           stackId="equipo"
                           name="Servidores de Equipo"
-                          fill="#33A1A6"
-                          radius={[6, 6, 0, 0]}
+                          fill="#5499A8"
+                          radius={[5, 5, 0, 0]}
                         />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
 
-                  {/* Leyenda numérica visible por ministerio */}
-                  <div className="mt-4 space-y-2 border-t border-[#E7E5E0] pt-4 dark:border-[#2E3331]">
+                  <div className="mt-4 divide-y divide-[#EFECE6] border-t border-[#EFECE6] pt-2 dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
                     {reporte.capacidadMinisterios.map((min) => (
                       <div
                         key={min.ministerioId}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F9F7F3] px-3 py-2 text-sm dark:bg-[#141615]"
+                        className="flex items-center justify-between gap-2 py-2 text-[13.5px]"
                       >
-                        <span className="font-bold text-[#18181B] dark:text-[#F4F4F5]">
+                        <span className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                           {min.nombre}
                         </span>
-                        <span className="font-semibold text-[#57534E] dark:text-stone-300">
-                          <strong className="text-brand-petrol dark:text-brand-teal">
-                            {min.titulares} titular(es)
+                        <span className="shrink-0 text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                          <strong className="text-[#005A70] dark:text-[#67C6D4]">
+                            {min.titulares} tit.
                           </strong>{" "}
-                          · {min.servidores} servidor(es) ·{" "}
-                          <strong>Total: {min.total}</strong>
+                          · {min.servidores} serv. ·{" "}
+                          <strong className="text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {min.total} total
+                          </strong>
                         </span>
                       </div>
                     ))}

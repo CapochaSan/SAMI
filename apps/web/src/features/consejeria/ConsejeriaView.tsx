@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckCircle2, Lock, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -71,15 +72,15 @@ export function ConsejeriaView() {
   const listaActual = tabActiva === "mias" ? misNotas : compartidasConmigo;
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="space-y-5">
+      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold text-[#0F172A] sm:text-3xl">
+          <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
             Consejería Confidencial (RN-06)
           </h1>
-          <p className="mt-1 text-base text-slate-600">
+          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
             Bóveda de secreto pastoral con control de acceso individual
-            revocable.
+            revocable y auditoría ciega.
           </p>
         </div>
 
@@ -87,9 +88,9 @@ export function ConsejeriaView() {
           <button
             type="button"
             onClick={() => setModalNuevaAbierto(true)}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand-petrol px-5 text-base font-bold text-white transition hover:bg-brand-petrol-dark"
+            className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657]"
           >
-            <span aria-hidden="true">🔒</span>
+            <Lock aria-hidden="true" className="h-4 w-4" />
             <span>Nueva Nota Confidencial</span>
           </button>
         ) : null}
@@ -98,11 +99,9 @@ export function ConsejeriaView() {
       {/* Indicador visual permanente de cifrado */}
       <div
         role="note"
-        className="flex items-center gap-3 rounded-2xl border border-brand-petrol/30 bg-brand-petrol/10 px-5 py-4 text-base font-bold text-brand-petrol"
+        className="flex items-center gap-3 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] px-4 py-3.5 text-sm font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
       >
-        <span aria-hidden="true" className="text-xl">
-          🛡️
-        </span>
+        <ShieldCheck aria-hidden="true" className="h-5 w-5 shrink-0" />
         <span>
           Cifrado de extremo a reposo activo (Solo vos y tus autorizados pueden
           leer esto)
@@ -112,30 +111,31 @@ export function ConsejeriaView() {
       {confirmacion ? (
         <div
           role="status"
-          className="rounded-2xl border-2 border-emerald-600 bg-emerald-50 p-5 text-lg font-bold text-emerald-900"
+          className="flex items-center gap-2.5 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-4 text-base font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
         >
-          ✓ {confirmacion}
+          <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <span>{confirmacion}</span>
         </div>
       ) : null}
 
       {error ? (
         <div
           role="alert"
-          className="rounded-2xl border border-red-300 bg-red-50 p-5 text-base font-semibold text-red-900"
+          className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
         >
           {error}
         </div>
       ) : null}
 
       {/* Vista dividida: Mis Notas Cifradas vs Compartidas Conmigo */}
-      <div className="flex flex-wrap gap-3">
+      <div className="inline-flex flex-wrap gap-2 rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
         <button
           type="button"
           onClick={() => setTabActiva("mias")}
-          className={`min-h-[48px] rounded-xl border-[1.5px] px-5 text-base font-bold transition ${
+          className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold transition ${
             tabActiva === "mias"
-              ? "border-brand-petrol bg-brand-petrol text-white"
-              : "border-slate-300 bg-white text-slate-800 hover:border-brand-petrol"
+              ? "bg-[#005A70] text-white"
+              : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
           }`}
         >
           Mis Notas Cifradas ({misNotas.length})
@@ -144,10 +144,10 @@ export function ConsejeriaView() {
         <button
           type="button"
           onClick={() => setTabActiva("compartidas")}
-          className={`min-h-[48px] rounded-xl border-[1.5px] px-5 text-base font-bold transition ${
+          className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold transition ${
             tabActiva === "compartidas"
-              ? "border-brand-petrol bg-brand-petrol text-white"
-              : "border-slate-300 bg-white text-slate-800 hover:border-brand-petrol"
+              ? "bg-[#005A70] text-white"
+              : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
           }`}
         >
           Compartidas Conmigo ({compartidasConmigo.length})
@@ -155,17 +155,17 @@ export function ConsejeriaView() {
       </div>
 
       {cargando ? (
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-8 text-lg font-semibold text-slate-600">
+        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
           Descifrando tus notas autorizadas...
         </div>
       ) : listaActual.length === 0 ? (
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-8 text-center">
-          <p className="text-xl font-bold text-[#0F172A]">
+        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-10 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <p className="text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
             {tabActiva === "mias"
               ? "Aún no creaste notas confidenciales"
               : "No tenés notas compartidas activas en este momento"}
           </p>
-          <p className="mt-2 text-base text-slate-600">
+          <p className="mt-1.5 text-base text-[#6E6B63] dark:text-[#9E9B93]">
             {tabActiva === "mias"
               ? puedeCrear
                 ? "Usá el botón «Nueva Nota Confidencial» para registrar un acompañamiento privado."

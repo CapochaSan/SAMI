@@ -1,8 +1,22 @@
 "use client";
 
+import {
+  BarChart3,
+  LayoutGrid,
+  Lock,
+  LogOut,
+  Moon,
+  Plus,
+  Search,
+  Settings,
+  ShieldCheck,
+  Sun,
+  Users,
+  UsersRound
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ReactNode, useEffect, useState } from "react";
+import { ComponentType, ReactNode, useEffect, useState } from "react";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { RolSistema } from "../../shared/contracts";
 import { useTheme } from "../../shared/theme/ThemeProvider";
@@ -17,7 +31,7 @@ interface NavItem {
   href: string;
   label: string;
   shortLabel?: string;
-  icon: string;
+  Icon: ComponentType<{ className?: string }>;
   roles: RolSistema[];
 }
 
@@ -25,7 +39,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: "/dashboard",
     label: "Inicio",
-    icon: "⌂",
+    Icon: LayoutGrid,
     roles: [
       RolSistema.ADMIN_PASTOR,
       RolSistema.LIDER_MINISTERIO,
@@ -35,7 +49,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: "/personas",
     label: "Personas",
-    icon: "👥",
+    Icon: Users,
     roles: [
       RolSistema.ADMIN_PASTOR,
       RolSistema.LIDER_MINISTERIO,
@@ -45,32 +59,32 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: "/ministerios",
     label: "Ministerios",
-    icon: "✦",
+    Icon: UsersRound,
     roles: [RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO]
   },
   {
     href: "/reportes",
     label: "Reportes",
-    icon: "📊",
+    Icon: BarChart3,
     roles: [RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO]
   },
   {
     href: "/consejeria",
     label: "Consejería",
-    icon: "🔒",
+    Icon: Lock,
     roles: [RolSistema.ADMIN_PASTOR]
   },
   {
     href: "/usuarios",
     label: "Usuarios",
-    icon: "🔑",
+    Icon: ShieldCheck,
     roles: [RolSistema.ADMIN_PASTOR]
   },
   {
     href: "/configuracion",
     label: "Configuración",
     shortLabel: "Ajustes",
-    icon: "⚙",
+    Icon: Settings,
     roles: [
       RolSistema.ADMIN_PASTOR,
       RolSistema.LIDER_MINISTERIO,
@@ -82,7 +96,7 @@ const NAV_ITEMS: NavItem[] = [
 function etiquetaRol(rol: RolSistema): string {
   switch (rol) {
     case RolSistema.ADMIN_PASTOR:
-      return "Pastor / Administrador";
+      return "Pastor / Admin";
     case RolSistema.LIDER_MINISTERIO:
       return "Líder de Ministerio";
     case RolSistema.SERVIDOR:
@@ -90,6 +104,15 @@ function etiquetaRol(rol: RolSistema): string {
     case RolSistema.MIEMBRO:
       return "Miembro";
   }
+}
+
+function inicialesDeEmail(email: string): string {
+  const base = email.split("@")[0] ?? "US";
+  const partes = base.split(/[._-]+/).filter(Boolean);
+  if (partes.length >= 2) {
+    return `${partes[0]![0] ?? ""}${partes[1]![0] ?? ""}`.toUpperCase();
+  }
+  return base.slice(0, 2).toUpperCase();
 }
 
 export interface ProtectedShellProps {
@@ -106,11 +129,12 @@ export function ProtectedShell({
   const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
+
   const [tieneNotasCompartidas, setTieneNotasCompartidas] = useState(false);
   const [accionesAbiertas, setAccionesAbiertas] = useState(false);
   const [buscadorAbierto, setBuscadorAbierto] = useState(false);
 
-  // Atajo global Ctrl+K / Cmd+K para abrir el buscador instantáneo
+  // Atajo global Ctrl+K / Cmd+K
   useEffect(() => {
     function manejarAtajoGlobal(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -130,7 +154,7 @@ export function ProtectedShell({
   }, [cargando, usuario, router]);
 
   useEffect(() => {
-    if (!usuario || usuario.esAncianoOPastor) {
+    if (!usuario || usuario.esAncianoOPastor || isDemoMode) {
       return;
     }
 
@@ -150,12 +174,12 @@ export function ProtectedShell({
     return () => {
       activo = false;
     };
-  }, [usuario]);
+  }, [usuario, isDemoMode]);
 
   if (cargando || !usuario) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F9F7F3] p-6 dark:bg-[#141615]">
-        <div className="rounded-2xl border border-[#E7E5E0] bg-white px-8 py-6 text-lg font-semibold text-[#18181B] dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-[#F4F4F5]">
+      <div className="flex min-h-screen items-center justify-center bg-[#F7F5F0] p-6 dark:bg-[#141514]">
+        <div className="rounded-2xl border border-[#E6E3DC] bg-white px-7 py-5 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
           Cargando Portal Pastoral de Iglesia Río de Vida...
         </div>
       </div>
@@ -168,18 +192,18 @@ export function ProtectedShell({
     !(isDemoMode && pathname !== "/usuarios")
   ) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F9F7F3] p-6 dark:bg-[#141615]">
-        <div className="max-w-lg rounded-2xl border border-red-200 bg-white p-8 dark:border-red-900 dark:bg-[#1E2120]">
-          <h1 className="text-2xl font-bold text-[#18181B] dark:text-[#F4F4F5]">
+      <div className="flex min-h-screen items-center justify-center bg-[#F7F5F0] p-6 dark:bg-[#141514]">
+        <div className="max-w-md rounded-2xl border border-[#E6E3DC] bg-white p-7 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <h1 className="text-[20px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
             Acceso restringido
           </h1>
-          <p className="mt-3 text-base text-[#57534E] dark:text-stone-300">
+          <p className="mt-2 text-base text-[#6E6B63] dark:text-[#9E9B93]">
             Tu usuario no tiene permisos para ingresar a esta sección. Si
             necesitás acceso, consultá con un Pastor o Administrador.
           </p>
           <Link
             href="/dashboard"
-            className="mt-6 inline-flex min-h-[48px] items-center justify-center rounded-xl bg-brand-petrol px-6 text-lg font-semibold text-white transition hover:bg-brand-petrol-dark"
+            className="mt-5 inline-flex min-h-[46px] items-center justify-center rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white transition hover:bg-[#004657]"
           >
             Volver al Inicio
           </Link>
@@ -207,176 +231,210 @@ export function ProtectedShell({
     return item.roles.includes(usuario.rol);
   });
 
-  // BottomTabBar móvil: estrictamente hasta 4 ítems principales adaptados al rol
-  // (Configuración siempre queda accesible también en la barra superior fija)
   const itemsBottomBar = itemsVisibles.slice(0, 4);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F9F7F3] text-[#18181B] dark:bg-[#141615] dark:text-[#F4F4F5] lg:flex-row">
-      {/* Sidebar Editorial Desktop (>= 1024px) */}
-      <aside className="hidden w-72 shrink-0 flex-col justify-between border-r border-[#E7E5E0] bg-white p-6 dark:border-[#2E3331] dark:bg-[#1E2120] lg:flex">
+    <div className="flex min-h-screen flex-col bg-[#F7F5F0] text-[#1C1B18] dark:bg-[#141514] dark:text-[#F3F2EE] lg:flex-row">
+      {/* Sidebar Izquierdo SAAC (240px, #F7F5F0 con borde #E6E3DC) */}
+      <aside className="hidden w-[240px] shrink-0 flex-col justify-between border-r border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-4 dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex">
         <div>
-          <div className="border-b border-[#E7E5E0] pb-6 dark:border-[#2E3331]">
-            <BrandLogo variant="circular" theme="auto" />
+          <div className="px-2 pb-5 pt-1">
+            <BrandLogo variant="sidebar" />
           </div>
 
-          <nav aria-label="Navegación principal" className="mt-6 space-y-1.5">
+          <nav aria-label="Navegación principal" className="space-y-1">
             {itemsVisibles.map((item) => {
               const activo =
                 pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const IconComp = item.Icon;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex min-h-[48px] items-center gap-3 rounded-xl px-4 py-3 text-lg font-semibold transition ${
+                  className={`flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] transition ${
                     activo
-                      ? "bg-brand-petrol text-white"
-                      : "text-[#18181B] hover:bg-[#F9F7F3] dark:text-[#F4F4F5] dark:hover:bg-[#141615]"
+                      ? "bg-[#005A70] font-semibold text-white"
+                      : "font-medium text-[#57534E] hover:bg-[#EFECE6] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] dark:hover:text-[#F3F2EE]"
                   }`}
                 >
-                  <span aria-hidden="true" className="text-xl">
-                    {item.icon}
-                  </span>
-                  <span>{item.label}</span>
+                  <IconComp
+                    className={`h-[18px] w-[18px] shrink-0 ${
+                      activo ? "text-white" : "opacity-80"
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
                 </Link>
               );
             })}
           </nav>
-
-          {/* Botón de acción rápida en desktop */}
-          <div className="mt-6 border-t border-[#E7E5E0] pt-5 dark:border-[#2E3331]">
-            <button
-              type="button"
-              onClick={() => setAccionesAbiertas(true)}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-brand-petrol bg-brand-petrol/5 px-4 text-base font-bold text-brand-petrol transition hover:bg-brand-petrol hover:text-white dark:border-brand-teal dark:bg-brand-teal/10 dark:text-brand-teal dark:hover:bg-brand-teal dark:hover:text-[#141615]"
-            >
-              <span aria-hidden="true" className="text-xl">
-                +
-              </span>
-              <span>Acción rápida</span>
-            </button>
-          </div>
         </div>
 
-        <div className="mt-8 space-y-3 border-t border-[#E7E5E0] pt-5 dark:border-[#2E3331]">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] px-4 text-base font-semibold text-[#18181B] transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
-          >
-            <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
-            <span>{theme === "dark" ? "Tema claro" : "Tema oscuro"}</span>
-          </button>
-
-          <div className="rounded-xl bg-[#F9F7F3] p-3.5 dark:bg-[#141615]">
-            <p className="truncate text-base font-semibold text-[#18181B] dark:text-[#F4F4F5]">
-              {usuario.email}
-            </p>
-            <p className="mt-0.5 text-sm font-semibold text-brand-petrol dark:text-brand-teal">
-              {etiquetaRol(usuario.rol)}
+        {/* Pie del sidebar estilo SAAC: tarjeta de estado + avatar/perfil + salir */}
+        <div className="space-y-3 pt-4">
+          <div className="rounded-xl border border-[#E6E3DC] bg-[#F2EFE9]/80 p-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                {isDemoMode ? "Modo Tutorial" : "Portal Pastoral"}
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  isDemoMode
+                    ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
+                    : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]"
+                }`}
+              >
+                {isDemoMode ? "DEMO" : "ACTIVO"}
+              </span>
+            </div>
+            <p className="mt-1.5 text-[12px] leading-snug text-[#6E6B63] dark:text-[#9E9B93]">
+              {isDemoMode
+                ? "Explorás datos de ejemplo sin tocar la congregación real."
+                : "Sesión cifrada con control de acceso por rol (RBAC + RN-06)."}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => logout()}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#E7E5E0] bg-white px-4 text-base font-semibold text-[#57534E] transition hover:border-red-300 hover:bg-red-50 hover:text-red-800 dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-stone-300 dark:hover:border-red-800 dark:hover:bg-red-950/30 dark:hover:text-red-300"
-          >
-            <span aria-hidden="true">↩</span>
-            <span>Cerrar sesión</span>
-          </button>
+          <div className="flex items-center justify-between gap-2 border-t border-[#E6E3DC] pt-3 dark:border-[#2B2E2C]">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E6F2F4] text-[12px] font-bold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]"
+              >
+                {inicialesDeEmail(usuario.email)}
+              </div>
+              <div className="min-w-0 leading-tight">
+                <p className="truncate text-[13px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  {usuario.email.split("@")[0]}
+                </p>
+                <p className="truncate text-[11.5px] text-[#78746C] dark:text-[#9E9B93]">
+                  {etiquetaRol(usuario.rol)}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => logout()}
+              title="Cerrar sesión"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-[#6E6B63] transition hover:bg-[#EFECE6] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] dark:hover:text-[#F3F2EE]"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Salir</span>
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Columna principal */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Barra superior fija con Glassmorphism controlado (capa flotante) */}
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[#E7E5E0]/90 bg-[#F9F7F3]/80 px-4 py-3 backdrop-blur-md dark:border-[#2E3331]/90 dark:bg-[#141615]/80 lg:px-8">
-          <div className="flex items-center gap-3 lg:hidden">
-            <BrandLogo variant="circular" theme="auto" />
+        {/* Topbar SAAC (56px, #F7F5F0/85 backdrop-blur-md) */}
+        <header className="sticky top-0 z-20 flex h-[56px] items-center justify-between gap-3 border-b border-[#E6E3DC] bg-[#F7F5F0]/85 px-4 backdrop-blur-md dark:border-[#2B2E2C] dark:bg-[#141514]/85 lg:px-7">
+          {/* Izquierda: Logo en móvil / Píldora Iglesia + Nuevo Visitante en desktop */}
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="lg:hidden">
+              <BrandLogo variant="sidebar" />
+            </div>
+
+            <div className="hidden items-center gap-2 lg:flex">
+              <span className="inline-flex h-9 items-center rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-[13.5px] font-semibold text-[#1C1B18] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]">
+                Iglesia Río de Vida · Río II
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setAccionesAbiertas(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-[13.5px] font-semibold text-white transition hover:bg-[#004657]"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Nuevo Visitante</span>
+              </button>
+
+              <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#E6F2F4] px-2.5 text-[12px] font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]">
+                <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                <span>{isDemoMode ? "Demo" : "Online"}</span>
+              </span>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setBuscadorAbierto(true)}
-            className="hidden min-h-[46px] w-full max-w-md items-center justify-between gap-3 rounded-xl border border-[#E7E5E0] bg-white px-4 text-left text-base text-[#57534E] transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-stone-300 dark:hover:border-brand-teal lg:flex"
-          >
-            <span className="flex items-center gap-2 truncate">
-              <span aria-hidden="true">🔍</span>
-              <span className="truncate">
-                Buscar miembro o ministerio...
-              </span>
-            </span>
-            <kbd className="shrink-0 rounded-lg border border-[#E7E5E0] bg-[#F9F7F3] px-2 py-0.5 text-xs font-bold text-[#18181B] dark:border-[#2E3331] dark:bg-[#141615] dark:text-stone-200">
-              Ctrl+K
-            </kbd>
-          </button>
-
+          {/* Derecha: Pill Buscador Ctrl K + PWA + Botón Claro/Oscuro */}
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setBuscadorAbierto(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E7E5E0] bg-white px-3.5 text-sm font-bold text-[#18181B] transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-[#F4F4F5] lg:hidden"
+              className="inline-flex h-9 items-center justify-between gap-3 rounded-xl border border-[#E6E3DC] bg-[#F2EFE9] px-3 text-[13.5px] text-[#6E6B63] transition hover:border-[#005A70]/40 hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] sm:w-52"
             >
-              <span aria-hidden="true">🔍</span>
-              <span>Buscar</span>
+              <span className="flex items-center gap-2 truncate">
+                <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">Buscar...</span>
+              </span>
+              <kbd className="hidden rounded-md border border-[#E6E3DC] bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[#78746C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93] sm:inline-block">
+                Ctrl K
+              </kbd>
             </button>
 
             <InstallPwaBanner compact />
 
-            <Link
-              href="/configuracion"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E7E5E0] bg-white px-3.5 text-sm font-bold text-[#18181B] transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-[#F4F4F5] lg:hidden"
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={
+                theme === "dark"
+                  ? "Cambiar a tema claro"
+                  : "Cambiar a tema oscuro"
+              }
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-[13px] font-medium text-[#57534E] transition hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
             >
-              <span aria-hidden="true">⚙</span>
-              <span>Ajustes</span>
-            </Link>
+              {theme === "dark" ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">
+                {theme === "dark" ? "Claro" : "Oscuro"}
+              </span>
+            </button>
           </div>
         </header>
 
         {/* Contenido principal */}
-        <main className="flex-1 px-4 py-6 pb-32 sm:px-6 lg:px-8 lg:py-8 lg:pb-10">
-          <div className="mx-auto max-w-6xl">
+        <main className="flex-1 px-4 py-6 pb-32 sm:px-6 lg:px-8 lg:py-7 lg:pb-12">
+          <div className="mx-auto max-w-[1160px]">
             <DemoTutorialBanner />
             {children}
           </div>
         </main>
       </div>
 
-      {/* FAB móvil (56px+, ícono + etiqueta visible) */}
+      {/* FAB flotante esquina inferior derecha estilo SAAC (#005A70) */}
       <button
         type="button"
         onClick={() => setAccionesAbiertas(true)}
         aria-label="Abrir acciones rápidas"
-        className="fixed bottom-24 right-4 z-30 flex h-14 min-w-[56px] items-center justify-center gap-1.5 rounded-2xl bg-brand-petrol px-4 text-base font-bold text-white shadow-lg ring-2 ring-white/80 transition hover:bg-brand-petrol-dark dark:ring-[#141615] lg:hidden"
+        className="fixed bottom-24 right-4 z-30 inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-md transition hover:bg-[#004657] lg:bottom-6 lg:right-6"
       >
-        <span aria-hidden="true" className="text-xl leading-none">
-          +
-        </span>
+        <Plus className="h-5 w-5" aria-hidden="true" />
         <span>Nuevo</span>
       </button>
 
-      {/* Bottom Tab Bar flotante móvil con Glassmorphism controlado (máx 4 ítems) */}
+      {/* Bottom Tab Bar flotante móvil (< 1024px) */}
       <nav
         aria-label="Navegación móvil"
-        className="fixed bottom-3 left-3 right-3 z-30 flex items-center justify-around gap-1 rounded-2xl border border-[#E7E5E0]/90 bg-white/80 p-1.5 shadow-lg backdrop-blur-md dark:border-[#2E3331]/90 dark:bg-[#1E2120]/80 lg:hidden"
+        className="fixed bottom-3 left-3 right-3 z-30 flex items-center justify-around gap-1 rounded-2xl border border-[#E6E3DC] bg-white/85 p-1.5 shadow-md backdrop-blur-md dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/85 lg:hidden"
       >
         {itemsBottomBar.map((item) => {
           const activo =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const IconComp = item.Icon;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex min-h-[54px] flex-1 flex-col items-center justify-center rounded-xl px-1.5 py-1 text-[13px] font-bold transition ${
+              className={`flex min-h-[52px] flex-1 flex-col items-center justify-center rounded-xl px-1.5 py-1 text-[12.5px] font-semibold transition ${
                 activo
-                  ? "bg-brand-petrol text-white"
-                  : "text-[#57534E] hover:bg-stone-100/80 dark:text-stone-300 dark:hover:bg-stone-800/70"
+                  ? "bg-[#005A70] text-white"
+                  : "text-[#6E6B63] hover:bg-[#F2EFE9] dark:text-[#9E9B93] dark:hover:bg-[#242725]"
               }`}
             >
-              <span aria-hidden="true" className="text-lg leading-none">
-                {item.icon}
-              </span>
+              <IconComp className="h-[18px] w-[18px]" />
               <span className="mt-1 truncate">
                 {item.shortLabel ?? item.label}
               </span>
@@ -385,14 +443,12 @@ export function ProtectedShell({
         })}
       </nav>
 
-      {/* BottomSheet de Acciones Rápidas (compartido móvil/desktop) */}
       <QuickActionsSheet
         open={accionesAbiertas}
         usuario={usuario}
         onClose={() => setAccionesAbiertas(false)}
       />
 
-      {/* Buscador Global Instantáneo (Ctrl+K / Cmd+K) */}
       <GlobalSearchModal
         open={buscadorAbierto}
         onClose={() => setBuscadorAbierto(false)}

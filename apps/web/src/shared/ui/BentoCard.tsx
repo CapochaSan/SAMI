@@ -3,51 +3,55 @@ import { ReactNode } from "react";
 export interface BentoCardProps {
   title?: string;
   subtitle?: string;
+  icon?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
   accent?: "none" | "petrol" | "teal" | "amber";
 }
 
-const ACCENT_TOP: Record<NonNullable<BentoCardProps["accent"]>, string> = {
-  none: "",
-  petrol: "border-t-4 border-t-brand-petrol",
-  teal: "border-t-4 border-t-brand-teal",
-  amber: "border-t-4 border-t-brand-amber"
-};
-
 /**
- * Superficie sólida editorial (sin glassmorphism ni sombras pesadas) para el Bento Grid.
- * Tema claro: #FFFFFF sobre #F9F7F3 con borde #E7E5E0.
- * Tema oscuro: #1E2120 sobre #141615 con borde #2E3331.
+ * Superficie editorial minimalista estilo SAAC:
+ * Blanco puro (#FFFFFF) con borde fino 1px (#E6E3DC), redondeo 16px (rounded-2xl)
+ * y sombra imperceptible. Sin bordes gruesos ni bloques saturados.
  */
 export function BentoCard({
   title,
   subtitle,
+  icon,
   action,
   children,
-  className = "",
-  accent = "none"
+  className = ""
 }: BentoCardProps) {
   return (
     <section
-      className={`rounded-2xl border border-[#E7E5E0] bg-white p-6 dark:border-[#2E3331] dark:bg-[#1E2120] ${ACCENT_TOP[accent]} ${className}`}
+      className={`rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-6 ${className}`}
     >
       {title || action ? (
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            {title ? (
-              <h2 className="text-xl font-bold tracking-tight text-[#18181B] dark:text-[#F4F4F5] sm:text-2xl">
-                {title}
-              </h2>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            {icon ? (
+              <span
+                aria-hidden="true"
+                className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+              >
+                {icon}
+              </span>
             ) : null}
-            {subtitle ? (
-              <p className="mt-1 text-base text-[#57534E] dark:text-stone-300">
-                {subtitle}
-              </p>
-            ) : null}
+            <div>
+              {title ? (
+                <h2 className="text-[16px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                  {title}
+                </h2>
+              ) : null}
+              {subtitle ? (
+                <p className="mt-0.5 text-[13.5px] text-[#78746C] dark:text-[#9E9B93]">
+                  {subtitle}
+                </p>
+              ) : null}
+            </div>
           </div>
-          {action ? <div>{action}</div> : null}
+          {action ? <div className="shrink-0">{action}</div> : null}
         </div>
       ) : null}
       {children}

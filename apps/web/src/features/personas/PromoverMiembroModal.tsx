@@ -8,7 +8,6 @@ import {
   PromoverFormWebSchema,
   TipoIncorporacionDto
 } from "../../shared/contracts";
-
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 
 export interface PromoverMiembroModalProps {
@@ -47,7 +46,9 @@ export function PromoverMiembroModal({
 
     const validacion = PromoverFormWebSchema.safeParse({
       tipoIncorporacion,
-      fechaBautismo: fechaBautismo ? new Date(`${fechaBautismo}T12:00:00.000Z`) : undefined,
+      fechaBautismo: fechaBautismo
+        ? new Date(`${fechaBautismo}T12:00:00.000Z`)
+        : undefined,
       iglesiaOrigen:
         tipoIncorporacion === "TRASLADO_CERTIFICADO" ? iglesiaOrigen : null,
       notaPastoral
@@ -109,27 +110,27 @@ export function PromoverMiembroModal({
       {errorApi ? (
         <div
           role="alert"
-          className="mb-5 rounded-xl border border-red-300 bg-red-50 p-4 text-base text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+          className="mb-4 rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-base text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
         >
-          <p className="font-bold">{errorApi.message}</p>
+          <p className="font-semibold">{errorApi.message}</p>
           {errorApi.detail ? <p className="mt-1">{errorApi.detail}</p> : null}
         </div>
       ) : null}
 
-      <form onSubmit={(e) => void manejarSubmit(e)} className="space-y-5">
+      <form onSubmit={(e) => void manejarSubmit(e)} className="space-y-4">
         {/* Tipo de incorporación */}
         <div>
-          <p className="mb-2 text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+          <p className="mb-1.5 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
             Tipo de incorporación *
           </p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <button
               type="button"
               onClick={() => setTipoIncorporacion("BAUTISMO_LOCAL")}
-              className={`min-h-[52px] rounded-xl border-[1.5px] px-4 text-base font-bold transition ${
+              className={`min-h-[48px] rounded-xl border px-4 text-base font-semibold transition ${
                 tipoIncorporacion === "BAUTISMO_LOCAL"
-                  ? "border-brand-petrol bg-brand-petrol text-white"
-                  : "border-[#E7E5E0] bg-[#F9F7F3] text-[#18181B] hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
+                  ? "border-[#005A70] bg-[#005A70] text-white"
+                  : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
               }`}
             >
               Bautismo Local
@@ -137,10 +138,10 @@ export function PromoverMiembroModal({
             <button
               type="button"
               onClick={() => setTipoIncorporacion("TRASLADO_CERTIFICADO")}
-              className={`min-h-[52px] rounded-xl border-[1.5px] px-4 text-base font-bold transition ${
+              className={`min-h-[48px] rounded-xl border px-4 text-base font-semibold transition ${
                 tipoIncorporacion === "TRASLADO_CERTIFICADO"
-                  ? "border-brand-petrol bg-brand-petrol text-white"
-                  : "border-[#E7E5E0] bg-[#F9F7F3] text-[#18181B] hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
+                  ? "border-[#005A70] bg-[#005A70] text-white"
+                  : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
               }`}
             >
               Traslado Certificado
@@ -152,7 +153,7 @@ export function PromoverMiembroModal({
         <div>
           <label
             htmlFor="promover-fecha-bautismo"
-            className="mb-2 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+            className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
           >
             Fecha de bautismo *
           </label>
@@ -161,10 +162,10 @@ export function PromoverMiembroModal({
             type="date"
             value={fechaBautismo}
             onChange={(e) => setFechaBautismo(e.target.value)}
-            className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+            className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
           />
           {errores["fechaBautismo"] ? (
-            <p className="mt-1.5 text-base font-semibold text-red-700 dark:text-red-400">
+            <p className="mt-1 text-sm font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
               {errores["fechaBautismo"]}
             </p>
           ) : null}
@@ -175,7 +176,7 @@ export function PromoverMiembroModal({
           <div>
             <label
               htmlFor="promover-iglesia-origen"
-              className="mb-2 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
               Iglesia de origen *
             </label>
@@ -185,10 +186,10 @@ export function PromoverMiembroModal({
               value={iglesiaOrigen}
               onChange={(e) => setIglesiaOrigen(e.target.value)}
               placeholder="Ej. Iglesia Bautista Central de Córdoba"
-              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
             />
             {errores["iglesiaOrigen"] ? (
-              <p className="mt-1.5 text-base font-semibold text-red-700 dark:text-red-400">
+              <p className="mt-1 text-sm font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
                 {errores["iglesiaOrigen"]}
               </p>
             ) : null}
@@ -199,7 +200,7 @@ export function PromoverMiembroModal({
         <div>
           <label
             htmlFor="promover-nota-pastoral"
-            className="mb-2 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
+            className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
           >
             Nota pastoral de aprobación *
           </label>
@@ -209,28 +210,28 @@ export function PromoverMiembroModal({
             value={notaPastoral}
             onChange={(e) => setNotaPastoral(e.target.value)}
             placeholder="Ej. Completó el discipulado inicial y dio testimonio público en el culto dominical."
-            className="w-full rounded-xl border-[1.5px] border-stone-400 bg-white p-4 text-lg text-[#18181B] focus:border-brand-petrol focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+            className="w-full rounded-xl border border-transparent bg-[#F2EFE9] p-3.5 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
           />
           {errores["notaPastoral"] ? (
-            <p className="mt-1.5 text-base font-semibold text-red-700 dark:text-red-400">
+            <p className="mt-1 text-sm font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
               {errores["notaPastoral"]}
             </p>
           ) : null}
         </div>
 
-        <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+        <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={onCerrar}
             disabled={enviando}
-            className="min-h-[48px] rounded-xl border-[1.5px] border-[#E7E5E0] bg-white px-6 text-lg font-semibold text-[#57534E] transition hover:bg-stone-100 dark:border-[#2E3331] dark:bg-[#141615] dark:text-stone-300"
+            className="min-h-[48px] rounded-xl bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={enviando}
-            className="min-h-[48px] rounded-xl bg-brand-petrol px-6 text-lg font-bold text-white transition hover:bg-brand-petrol-dark disabled:opacity-60"
+            className="min-h-[48px] rounded-xl bg-[#005A70] px-6 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
           >
             {enviando
               ? "Guardando membresía..."

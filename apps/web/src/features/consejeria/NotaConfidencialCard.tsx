@@ -1,5 +1,6 @@
 "use client";
 
+import { ClipboardList, KeyRound, X } from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -168,62 +169,65 @@ export function NotaConfidencialCard({
   }
 
   return (
-    <article className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm">
+    <article className="rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
       {/* Encabezado de la nota */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-brand-petrol/15 px-3 py-1 text-sm font-bold text-brand-petrol">
+            <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
               {ETIQUETA_CATEGORIA[nota.categoria] ?? nota.categoria}
             </span>
             {nota.esAutor ? (
-              <span className="rounded-full bg-emerald-100 px-3 py-1 text-sm font-bold text-emerald-900">
+              <span className="rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#57534E] dark:bg-[#2A2D2B] dark:text-[#C8C4BC]">
                 Tu nota · {nota.accesosActivosCount} compartido(s)
               </span>
             ) : (
-              <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-900">
+              <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
                 Solo lectura · Compartida por {nota.autorEmail ?? "pastor"}
               </span>
             )}
           </div>
 
-          <h3 className="mt-3 text-xl font-bold text-[#0F172A]">
+          <h3 className="mt-2.5 text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
             {nota.tituloResumen || "Nota de seguimiento confidencial"}
           </h3>
 
-          <p className="mt-1 text-base text-slate-600">
+          <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
             {mostrarNombrePersona && nota.personaNombreCompleto ? (
               <>
                 Persona:{" "}
                 <Link
                   href={`/personas/${nota.personaId}`}
-                  className="font-bold text-brand-petrol hover:underline"
+                  className="font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
                 >
                   {nota.personaNombreCompleto}
                 </Link>{" "}
                 ·{" "}
               </>
             ) : null}
-            Registrada el {formatearFechaHora(nota.fechaCreacion)}
+            Registrada el{" "}
+            <span className="tabular-nums">
+              {formatearFechaHora(nota.fechaCreacion)}
+            </span>
           </p>
         </div>
       </div>
 
       {/* Contenido descifrado SOLO en memoria React */}
-      <div className="mt-4 whitespace-pre-wrap rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 text-base leading-relaxed text-[#0F172A]">
+      <div className="mt-4 whitespace-pre-wrap rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 text-base leading-relaxed text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725]/70 dark:text-[#F3F2EE]">
         {nota.contenido}
       </div>
 
       {/* Controles exclusivos del autor (ACL + Auditoría Ciega) */}
       {nota.esAutor ? (
-        <div className="mt-5 space-y-4 border-t border-slate-100 pt-4">
-          <div className="flex flex-wrap gap-3">
+        <div className="mt-4 space-y-4 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]">
+          <div className="flex flex-wrap gap-2.5">
             <button
               type="button"
               onClick={() => setMostrarAcl((prev) => !prev)}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border-[1.5px] border-brand-petrol bg-white px-4 text-base font-bold text-brand-petrol transition hover:bg-brand-petrol/5"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#005A70] bg-white px-4 text-sm font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/50 dark:border-[#33A1A6] dark:bg-transparent dark:text-[#67C6D4] dark:hover:bg-[#005A70]/20"
             >
-              <span aria-hidden="true">🔑</span>
+              <KeyRound aria-hidden="true" className="h-4 w-4" />
               <span>
                 {mostrarAcl
                   ? "Ocultar Control de Acceso (ACL)"
@@ -234,9 +238,9 @@ export function NotaConfidencialCard({
             <button
               type="button"
               onClick={() => void alternarAuditoria()}
-              className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border-[1.5px] border-slate-300 bg-white px-4 text-base font-bold text-slate-800 transition hover:border-brand-petrol hover:text-brand-petrol"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
             >
-              <span aria-hidden="true">📋</span>
+              <ClipboardList aria-hidden="true" className="h-4 w-4" />
               <span>
                 {mostrarAuditoria
                   ? "Ocultar Auditoría Ciega"
@@ -247,29 +251,31 @@ export function NotaConfidencialCard({
 
           {/* Panel ACL */}
           {mostrarAcl ? (
-            <div className="space-y-5 rounded-xl border border-brand-teal/40 bg-teal-50/40 p-5">
+            <div className="space-y-4 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0]/70 p-5 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
               <div>
-                <h4 className="text-lg font-bold text-[#0F172A]">
+                <h4 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                   Personas con acceso activo
                 </h4>
                 {accesosActivos.length === 0 ? (
-                  <p className="mt-1 text-base text-slate-600">
+                  <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
                     Solo vos podés leer esta nota actualmente.
                   </p>
                 ) : (
-                  <ul className="mt-3 space-y-2.5">
+                  <ul className="mt-3 space-y-2">
                     {accesosActivos.map((acc) => (
                       <li
                         key={acc.accesoId}
-                        className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center"
+                        className="flex flex-col justify-between gap-3 rounded-xl border border-[#E6E3DC] bg-white p-3.5 sm:flex-row sm:items-center dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
                       >
                         <div>
-                          <p className="text-base font-bold text-[#0F172A]">
+                          <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                             {acc.destinatarioEmail}
                           </p>
-                          <p className="text-sm text-slate-600">
+                          <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
                             Motivo: {acc.motivo} · Desde{" "}
-                            {formatearFechaHora(acc.fechaOtorgamiento)}
+                            <span className="tabular-nums">
+                              {formatearFechaHora(acc.fechaOtorgamiento)}
+                            </span>
                           </p>
                         </div>
 
@@ -282,9 +288,10 @@ export function NotaConfidencialCard({
                               acc.destinatarioEmail
                             )
                           }
-                          className="min-h-[48px] rounded-xl border-[1.5px] border-red-700 bg-white px-4 text-base font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#FDECEC] px-4 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FAD7D7] disabled:opacity-50 dark:bg-[#3A1E1E] dark:text-[#FCA5A5]"
                         >
-                          Revocar acceso
+                          <X aria-hidden="true" className="h-4 w-4" />
+                          <span>Revocar acceso</span>
                         </button>
                       </li>
                     ))}
@@ -295,7 +302,7 @@ export function NotaConfidencialCard({
               {errorAcl ? (
                 <div
                   role="alert"
-                  className="rounded-xl border border-red-300 bg-red-50 p-3.5 text-base font-semibold text-red-900"
+                  className="rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-sm font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
                 >
                   {errorAcl}
                 </div>
@@ -303,16 +310,16 @@ export function NotaConfidencialCard({
 
               <form
                 onSubmit={(e) => void manejarCompartir(e)}
-                className="space-y-4 border-t border-teal-200/70 pt-4"
+                className="space-y-3.5 border-t border-[#E6E3DC] pt-4 dark:border-[#2B2E2C]"
               >
-                <h4 className="text-lg font-bold text-[#0F172A]">
+                <h4 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                   Otorgar acceso de lectura a otro usuario
                 </h4>
 
                 <div>
                   <label
                     htmlFor={`buscar-usr-${nota.notaId}`}
-                    className="mb-1.5 block text-base font-semibold text-[#0F172A]"
+                    className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
                   >
                     Buscar usuario activo por correo
                   </label>
@@ -322,13 +329,13 @@ export function NotaConfidencialCard({
                     value={busquedaUsuario}
                     onChange={(e) => setBusquedaUsuario(e.target.value)}
                     placeholder="Escribí para filtrar usuarios activos..."
-                    className="min-h-[48px] w-full rounded-xl border-[1.5px] border-slate-400 bg-white px-4 text-base text-[#0F172A]"
+                    className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                   />
                   <select
                     aria-label="Seleccionar usuario activo"
                     value={destinatarioId}
                     onChange={(e) => setDestinatarioId(e.target.value)}
-                    className="mt-2 min-h-[48px] w-full rounded-xl border-[1.5px] border-slate-400 bg-white px-4 text-base text-[#0F172A]"
+                    className="mt-2 min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                   >
                     <option value="">-- Seleccioná un usuario activo --</option>
                     {usuariosDisponibles.map((u) => (
@@ -337,7 +344,7 @@ export function NotaConfidencialCard({
                       </option>
                     ))}
                   </select>
-                  <p className="mt-1.5 text-sm font-medium text-slate-600">
+                  <p className="mt-1.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                     Si la persona aún no tiene usuario en el sistema, habilitalo
                     primero en Gestión de Usuarios.
                   </p>
@@ -346,7 +353,7 @@ export function NotaConfidencialCard({
                 <div>
                   <label
                     htmlFor={`motivo-acl-${nota.notaId}`}
-                    className="mb-1.5 block text-base font-semibold text-[#0F172A]"
+                    className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
                   >
                     Motivo pastoral (obligatorio) *
                   </label>
@@ -356,14 +363,14 @@ export function NotaConfidencialCard({
                     value={motivoCompartir}
                     onChange={(e) => setMotivoCompartir(e.target.value)}
                     placeholder="Ej. Co-consejería matrimonial"
-                    className="min-h-[48px] w-full rounded-xl border-[1.5px] border-slate-400 bg-white px-4 text-base text-[#0F172A]"
+                    className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={procesandoAcl}
-                  className="min-h-[48px] rounded-xl bg-brand-petrol px-5 text-base font-bold text-white transition hover:bg-brand-petrol-dark disabled:opacity-60"
+                  className="min-h-[48px] rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
                 >
                   {procesandoAcl ? "Otorgando acceso..." : "Compartir lectura"}
                 </button>
@@ -373,21 +380,21 @@ export function NotaConfidencialCard({
 
           {/* Visor desplegable de Auditoría Ciega */}
           {mostrarAuditoria ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
-              <h4 className="text-lg font-bold text-[#0F172A]">
+            <div className="rounded-xl border border-[#E6E3DC] bg-[#F7F5F0]/70 p-5 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
+              <h4 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                 Auditoría Ciega de Accesos (RN-06)
               </h4>
-              <p className="mt-1 text-sm text-slate-600">
+              <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
                 Registra quién y cuándo creó, compartió, revocó o leyó esta nota
                 sin guardar jamás su contenido.
               </p>
 
               {cargandoAuditoria ? (
-                <p className="mt-3 text-base text-slate-600">
+                <p className="mt-3 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
                   Cargando auditoría...
                 </p>
               ) : errorAuditoria ? (
-                <p className="mt-3 text-base font-semibold text-red-700">
+                <p className="mt-3 text-sm font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
                   {errorAuditoria}
                 </p>
               ) : (
@@ -395,9 +402,9 @@ export function NotaConfidencialCard({
                   {auditoria.map((ev) => (
                     <li
                       key={ev.id}
-                      className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800"
+                      className="rounded-xl border border-[#E6E3DC] bg-white px-4 py-2.5 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#E5E3DD]"
                     >
-                      <span className="font-bold text-brand-petrol">
+                      <span className="font-semibold text-[#005A70] dark:text-[#67C6D4]">
                         {ETIQUETA_EVENTO_AUDITORIA[ev.tipoEvento] ??
                           ev.tipoEvento}
                       </span>{" "}
@@ -409,9 +416,12 @@ export function NotaConfidencialCard({
                           <strong>{ev.destinatarioEmail}</strong>
                         </>
                       ) : null}{" "}
-                      · {formatearFechaHora(ev.fecha)}
+                      ·{" "}
+                      <span className="tabular-nums">
+                        {formatearFechaHora(ev.fecha)}
+                      </span>
                       {ev.motivoOperacion ? (
-                        <span className="block text-slate-600">
+                        <span className="mt-0.5 block text-[#6E6B63] dark:text-[#9E9B93]">
                           Motivo: {ev.motivoOperacion}
                         </span>
                       ) : null}

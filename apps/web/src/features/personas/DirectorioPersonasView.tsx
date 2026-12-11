@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight, CheckCircle2, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -13,7 +14,7 @@ import { useDebounce } from "../../shared/hooks/useDebounce";
 import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "./estado-badge";
 
 const FILTROS_ESTADO: Array<{ value: EstadoPersonaDto | ""; label: string }> = [
-  { value: "", label: "Todos" },
+  { value: "", label: "Todos los estados" },
   {
     value: "VISITANTE_NUEVO",
     label: ETIQUETA_ESTADO_PERSONA.VISITANTE_NUEVO
@@ -48,6 +49,13 @@ function formatearFechaCorta(iso: string): string {
     month: "short",
     year: "numeric"
   });
+}
+
+function inicialesPersona(nombreCompleto: string): string {
+  const partes = nombreCompleto.trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return "P";
+  if (partes.length === 1) return partes[0]!.slice(0, 2).toUpperCase();
+  return `${partes[0]![0] ?? ""}${partes[partes.length - 1]![0] ?? ""}`.toUpperCase();
 }
 
 export function DirectorioPersonasView() {
@@ -141,145 +149,209 @@ export function DirectorioPersonasView() {
   }, [estadoFiltro, busquedaDebounced]);
 
   return (
-    <div className="space-y-6">
-      <header>
-        <p className="text-sm font-bold uppercase tracking-wider text-brand-petrol dark:text-brand-teal">
-          Congregación
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-[#18181B] dark:text-[#F4F4F5] sm:text-3xl">
-          Directorio de Personas
-        </h1>
-        <p className="mt-1 text-base text-[#57534E] dark:text-stone-300">
-          Buscá por nombre, apellido o teléfono (tolera acentos y errores leves)
-          y filtrá según su etapa espiritual.
-        </p>
+    <div className="space-y-5">
+      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+            Directorio de Personas
+          </h1>
+          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+            Buscá por nombre, apellido o teléfono (tolera acentos y errores
+            leves) y filtrá según etapa espiritual.
+          </p>
+        </div>
+
+        <span className="inline-flex shrink-0 items-center self-start rounded-full bg-[#E6F2F4] px-3 py-1 text-sm font-semibold tabular-nums text-[#005A70] sm:self-center dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+          {cargando
+            ? "Actualizando..."
+            : `${personas.length} persona${personas.length === 1 ? "" : "s"}`}
+        </span>
       </header>
 
-      {/* Buscador debounced (300ms) con botón explícito Limpiar y pills de estado */}
-      <section className="rounded-2xl border border-[#E7E5E0] bg-white p-6 dark:border-[#2E3331] dark:bg-[#1E2120]">
-        <div className="mb-5">
-          <label
-            htmlFor="directorio-busqueda"
-            className="mb-2 block text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]"
-          >
-            Buscar persona
-          </label>
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <input
-              id="directorio-busqueda"
-              type="text"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Ej. Jose, Vani o 3572 15-44..."
-              className="min-h-[52px] flex-1 rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] placeholder:text-stone-400 focus:border-brand-petrol focus:outline-none focus:ring-2 focus:ring-brand-petrol/20 dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
-            />
+      {/* Barra superior de filtros estilo SAAC */}
+      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C] dark:text-[#9E9B93]"
+              />
+              <label htmlFor="directorio-busqueda" className="sr-only">
+                Buscar persona por nombre, apellido o teléfono
+              </label>
+              <input
+                id="directorio-busqueda"
+                type="text"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar persona por nombre, apellido o teléfono..."
+                className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#8E8A82] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              />
+            </div>
+
             {busqueda.length > 0 ? (
               <button
                 type="button"
                 onClick={() => setBusqueda("")}
-                className="inline-flex min-h-[52px] shrink-0 items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-[#E7E5E0] bg-[#F9F7F3] px-5 text-base font-bold text-[#18181B] transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
+                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-base font-medium text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
               >
-                <span aria-hidden="true">✕</span>
+                <X aria-hidden="true" className="h-4 w-4" />
                 <span>Limpiar</span>
               </button>
             ) : null}
           </div>
-          {usandoBusquedaDifusa ? (
-            <p className="mt-2 text-sm font-medium text-brand-petrol dark:text-brand-teal">
-              ✓ Búsqueda inteligente activa (tolera acentos, mayúsculas y
-              errores de tipeo).
-            </p>
-          ) : null}
-        </div>
 
-        <div>
-          <p className="mb-2.5 text-base font-semibold text-[#57534E] dark:text-stone-300">
-            Filtrar por estado espiritual:
-          </p>
-          <div className="flex flex-wrap gap-2.5">
-            {FILTROS_ESTADO.map((filtro) => {
-              const seleccionado = estadoFiltro === filtro.value;
-              return (
-                <button
-                  key={filtro.value || "TODOS"}
-                  type="button"
-                  onClick={() => setEstadoFiltro(filtro.value)}
-                  className={`min-h-[48px] rounded-xl border-[1.5px] px-4 text-base font-bold transition ${
-                    seleccionado
-                      ? "border-brand-petrol bg-brand-petrol text-white"
-                      : "border-[#E7E5E0] bg-[#F9F7F3] text-[#18181B] hover:border-brand-petrol hover:text-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5] dark:hover:border-brand-teal dark:hover:text-brand-teal"
-                  }`}
-                >
+          <div className="flex shrink-0 items-center gap-2.5">
+            <label htmlFor="directorio-estado" className="sr-only">
+              Filtrar por estado espiritual
+            </label>
+            <select
+              id="directorio-estado"
+              value={estadoFiltro}
+              onChange={(e) =>
+                setEstadoFiltro(e.target.value as EstadoPersonaDto | "")
+              }
+              className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-base font-medium text-[#1C1B18] transition hover:bg-[#EAE6DE] focus:border-[#005A70] focus:bg-white focus:outline-none md:w-64 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6]"
+            >
+              {FILTROS_ESTADO.map((filtro) => (
+                <option key={filtro.value || "TODOS"} value={filtro.value}>
                   {filtro.label}
-                </button>
-              );
-            })}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
+
+        {usandoBusquedaDifusa ? (
+          <p className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-medium text-[#005A70] dark:text-[#67C6D4]">
+            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <span>
+              Búsqueda inteligente activa (tolera acentos, mayúsculas y errores
+              de tipeo).
+            </span>
+          </p>
+        ) : null}
       </section>
 
       {error ? (
         <div
           role="alert"
-          className="rounded-xl border border-red-300 bg-red-50 p-5 text-base font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+          className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
         >
           {error}
         </div>
       ) : null}
 
       {cargando ? (
-        <div className="rounded-2xl border border-[#E7E5E0] bg-white p-8 text-lg font-semibold text-[#57534E] dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-stone-300">
+        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
           Buscando personas...
         </div>
       ) : personas.length === 0 ? (
-        <div className="rounded-2xl border border-[#E7E5E0] bg-white p-8 text-center dark:border-[#2E3331] dark:bg-[#1E2120]">
-          <p className="text-xl font-bold text-[#18181B] dark:text-[#F4F4F5]">
+        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-10 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <p className="text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
             No encontramos personas con esos filtros
           </p>
-          <p className="mt-2 text-base text-[#57534E] dark:text-stone-300">
-            Probá limpiando el buscador o seleccionando la opción &ldquo;Todos&rdquo;.
+          <p className="mt-1.5 text-base text-[#6E6B63] dark:text-[#9E9B93]">
+            Probá limpiando el buscador o seleccionando &ldquo;Todos los
+            estados&rdquo;.
           </p>
         </div>
       ) : (
-        <section className="space-y-3">
-          <p className="text-base font-semibold text-[#57534E] dark:text-stone-300">
-            Mostrando {personas.length} persona(s)
-          </p>
+        <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
+                  <th
+                    scope="col"
+                    className="px-5 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                  >
+                    Persona
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                  >
+                    Teléfono / Correo
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                  >
+                    Estado
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-4 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                  >
+                    Primera Visita
+                  </th>
+                  <th
+                    scope="col"
+                    className="px-5 py-3.5 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                  >
+                    Acciones
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                {personas.map((persona) => (
+                  <tr
+                    key={persona.id}
+                    className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+                  >
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <span
+                          aria-hidden="true"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F2EFE9] text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                        >
+                          {inicialesPersona(persona.nombreCompleto)}
+                        </span>
+                        <div className="min-w-0">
+                          <Link
+                            href={`/personas/${persona.id}`}
+                            className="block truncate text-base font-semibold text-[#1C1B18] hover:text-[#005A70] dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
+                          >
+                            {persona.nombreCompleto}
+                          </Link>
+                          {persona.email ? (
+                            <p className="truncate text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                              {persona.email}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    </td>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {personas.map((persona) => (
-              <Link
-                key={persona.id}
-                href={`/personas/${persona.id}`}
-                className="flex flex-col justify-between rounded-2xl border border-[#E7E5E0] bg-white p-5 transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#1E2120] dark:hover:border-brand-teal"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-xl font-bold text-[#18181B] dark:text-[#F4F4F5]">
-                      {persona.nombreCompleto}
-                    </h2>
-                    <p className="mt-1 text-base font-medium text-[#57534E] dark:text-stone-300">
-                      Tel: {persona.telefono}
-                    </p>
-                    {persona.email ? (
-                      <p className="text-base text-[#57534E] dark:text-stone-400">
-                        {persona.email}
+                    <td className="px-4 py-3.5">
+                      <p className="text-base font-medium tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {persona.telefono}
                       </p>
-                    ) : null}
-                  </div>
-                  <EstadoBadge estado={persona.estado} />
-                </div>
+                    </td>
 
-                <div className="mt-4 flex items-center justify-between border-t border-[#E7E5E0] pt-3 text-base text-[#57534E] dark:border-[#2E3331] dark:text-stone-300">
-                  <span>
-                    Primera visita: {formatearFechaCorta(persona.fechaVisita)}
-                  </span>
-                  <span className="font-bold text-brand-petrol dark:text-brand-teal">
-                    Ver ficha →
-                  </span>
-                </div>
-              </Link>
-            ))}
+                    <td className="px-4 py-3.5">
+                      <EstadoBadge estado={persona.estado} />
+                    </td>
+
+                    <td className="px-4 py-3.5 text-base tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                      {formatearFechaCorta(persona.fechaVisita)}
+                    </td>
+
+                    <td className="px-5 py-3.5 text-right">
+                      <Link
+                        href={`/personas/${persona.id}`}
+                        className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+                      >
+                        <span>Ver ficha</span>
+                        <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
       )}

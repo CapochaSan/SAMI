@@ -7,6 +7,7 @@ import {
   CategoriaNotaConfidencialDto,
   PersonaListaItemDto
 } from "../../shared/contracts";
+import { BottomSheet } from "../../shared/ui/BottomSheet";
 
 export interface NuevaNotaConfidencialModalProps {
   abierto: boolean;
@@ -42,7 +43,9 @@ export function NuevaNotaConfidencialModal({
     setError(null);
 
     if (!personaIdEfectivo) {
-      setError("Por favor, seleccioná la persona a la que corresponde la nota.");
+      setError(
+        "Por favor, seleccioná la persona a la que corresponde la nota."
+      );
       return;
     }
 
@@ -78,136 +81,127 @@ export function NuevaNotaConfidencialModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+    <BottomSheet
+      open={abierto}
+      title="Nueva Nota Confidencial (RN-06)"
+      subtitle="Esta nota se cifra con AES-256-GCM antes de guardarse. Solo vos y quienes autorices explícitamente podrán leerla."
+      onClose={onCerrar}
     >
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl sm:p-8">
-        <h2 className="text-2xl font-bold text-[#0F172A]">
-          Nueva Nota Confidencial (RN-06)
-        </h2>
-        <p className="mt-1 text-base text-slate-600">
-          Esta nota se cifra con AES-256-GCM antes de guardarse. Solo vos y
-          quienes autorices explícitamente podrán leerla.
-        </p>
+      {error ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
+        >
+          {error}
+        </div>
+      ) : null}
 
-        {error ? (
-          <div
-            role="alert"
-            className="mt-4 rounded-xl border border-red-300 bg-red-50 p-4 text-base font-semibold text-red-900"
-          >
-            {error}
+      <form onSubmit={(e) => void manejarSubmit(e)} className="space-y-4">
+        {personaFijaId ? (
+          <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] px-4 py-3 text-base font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]">
+            Persona: {personaFijaNombre ?? personaFijaId}
           </div>
-        ) : null}
-
-        <form onSubmit={(e) => void manejarSubmit(e)} className="mt-5 space-y-5">
-          {personaFijaId ? (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-bold text-[#0F172A]">
-              Persona: {personaFijaNombre ?? personaFijaId}
-            </div>
-          ) : (
-            <div>
-              <label
-                htmlFor="nota-persona"
-                className="mb-2 block text-lg font-semibold text-[#0F172A]"
-              >
-                Persona *
-              </label>
-              <select
-                id="nota-persona"
-                value={personaId}
-                onChange={(e) => setPersonaId(e.target.value)}
-                className="min-h-[48px] w-full rounded-xl border-[1.5px] border-slate-400 bg-white px-4 text-lg text-[#0F172A]"
-              >
-                <option value="">-- Seleccioná una persona --</option>
-                {personas.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nombreCompleto}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
+        ) : (
           <div>
             <label
-              htmlFor="nota-categoria"
-              className="mb-2 block text-lg font-semibold text-[#0F172A]"
+              htmlFor="nota-persona"
+              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
-              Categoría
+              Persona *
             </label>
             <select
-              id="nota-categoria"
-              value={categoria}
-              onChange={(e) =>
-                setCategoria(e.target.value as CategoriaNotaConfidencialDto)
-              }
-              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-slate-400 bg-white px-4 text-lg text-[#0F172A]"
+              id="nota-persona"
+              value={personaId}
+              onChange={(e) => setPersonaId(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
             >
-              <option value="CONSEJERIA_PASTORAL">Consejería Pastoral</option>
-              <option value="FAMILIAR">Familiar</option>
-              <option value="SALUD_EMOCIONAL">Salud Emocional</option>
-              <option value="DISCIPLINA_RESTAURACION">
-                Disciplina y Restauración
-              </option>
-              <option value="OTRA">Otra</option>
+              <option value="">-- Seleccioná una persona --</option>
+              {personas.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombreCompleto}
+                </option>
+              ))}
             </select>
           </div>
+        )}
 
-          <div>
-            <label
-              htmlFor="nota-titulo"
-              className="mb-2 block text-lg font-semibold text-[#0F172A]"
-            >
-              Título resumen neutro (opcional)
-            </label>
-            <input
-              id="nota-titulo"
-              type="text"
-              value={tituloResumen}
-              onChange={(e) => setTituloResumen(e.target.value)}
-              placeholder="Ej. Encuentro de consejería #1"
-              className="min-h-[48px] w-full rounded-xl border-[1.5px] border-slate-400 bg-white px-4 text-lg text-[#0F172A]"
-            />
-          </div>
+        <div>
+          <label
+            htmlFor="nota-categoria"
+            className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+          >
+            Categoría
+          </label>
+          <select
+            id="nota-categoria"
+            value={categoria}
+            onChange={(e) =>
+              setCategoria(e.target.value as CategoriaNotaConfidencialDto)
+            }
+            className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+          >
+            <option value="CONSEJERIA_PASTORAL">Consejería Pastoral</option>
+            <option value="FAMILIAR">Familiar</option>
+            <option value="SALUD_EMOCIONAL">Salud Emocional</option>
+            <option value="DISCIPLINA_RESTAURACION">
+              Disciplina y Restauración
+            </option>
+            <option value="OTRA">Otra</option>
+          </select>
+        </div>
 
-          <div>
-            <label
-              htmlFor="nota-contenido"
-              className="mb-2 block text-lg font-semibold text-[#0F172A]"
-            >
-              Contenido confidencial *
-            </label>
-            <textarea
-              id="nota-contenido"
-              rows={5}
-              value={contenido}
-              onChange={(e) => setContenido(e.target.value)}
-              placeholder="Escribí aquí las notas del acompañamiento pastoral..."
-              className="w-full rounded-xl border-[1.5px] border-slate-400 bg-white p-4 text-lg text-[#0F172A]"
-            />
-          </div>
+        <div>
+          <label
+            htmlFor="nota-titulo"
+            className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+          >
+            Título resumen neutro (opcional)
+          </label>
+          <input
+            id="nota-titulo"
+            type="text"
+            value={tituloResumen}
+            onChange={(e) => setTituloResumen(e.target.value)}
+            placeholder="Ej. Encuentro de consejería #1"
+            className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+          />
+        </div>
 
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={onCerrar}
-              disabled={guardando}
-              className="min-h-[48px] rounded-xl border-[1.5px] border-slate-400 px-5 text-base font-bold text-slate-800"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={guardando}
-              className="min-h-[48px] rounded-xl bg-brand-petrol px-6 text-base font-bold text-white hover:bg-brand-petrol-dark disabled:opacity-60"
-            >
-              {guardando ? "Cifrando y guardando..." : "Guardar Nota Cifrada"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div>
+          <label
+            htmlFor="nota-contenido"
+            className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+          >
+            Contenido confidencial *
+          </label>
+          <textarea
+            id="nota-contenido"
+            rows={5}
+            value={contenido}
+            onChange={(e) => setContenido(e.target.value)}
+            placeholder="Escribí aquí las notas del acompañamiento pastoral..."
+            className="w-full rounded-xl border border-transparent bg-[#F2EFE9] p-3.5 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+          />
+        </div>
+
+        <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={onCerrar}
+            disabled={guardando}
+            className="min-h-[48px] rounded-xl bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={guardando}
+            className="min-h-[48px] rounded-xl bg-[#005A70] px-6 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+          >
+            {guardando ? "Cifrando y guardando..." : "Guardar Nota Cifrada"}
+          </button>
+        </div>
+      </form>
+    </BottomSheet>
   );
 }

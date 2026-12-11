@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { ReactNode, useEffect } from "react";
 
 export interface BottomSheetProps {
@@ -10,12 +11,6 @@ export interface BottomSheetProps {
   children: ReactNode;
 }
 
-/**
- * Patrón adaptativo:
- * - Móvil (< 1024px): hoja deslizable inferior con manija táctil.
- * - Desktop (>= 1024px): modal centrado.
- * Backdrop con glassmorphism controlado (backdrop-blur-md); superficie interna 100% sólida.
- */
 export function BottomSheet({
   open,
   title,
@@ -45,30 +40,29 @@ export function BottomSheet({
       role="dialog"
       aria-modal="true"
       aria-labelledby="bottom-sheet-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 backdrop-blur-md lg:items-center lg:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1C1B18]/40 backdrop-blur-md lg:items-center lg:p-6"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
         }
       }}
     >
-      <div className="sami-animate-sheet max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-[#E7E5E0] bg-white p-6 dark:border-[#2E3331] dark:bg-[#1E2120] lg:max-w-xl lg:rounded-2xl lg:p-8">
-        {/* Manija visual móvil */}
+      <div className="sami-animate-sheet max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-[#E6E3DC] bg-white p-6 shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D] lg:max-w-xl lg:rounded-2xl lg:p-7">
         <div
           aria-hidden="true"
-          className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-stone-300 dark:bg-stone-600 lg:hidden"
+          className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#E6E3DC] dark:bg-[#2B2E2C] lg:hidden"
         />
 
-        <div className="mb-5 flex items-start justify-between gap-4">
+        <div className="mb-5 flex items-start justify-between gap-4 border-b border-[#EFECE6] pb-4 dark:border-[#2B2E2C]">
           <div>
             <h2
               id="bottom-sheet-title"
-              className="text-2xl font-bold text-[#18181B] dark:text-[#F4F4F5]"
+              className="text-[20px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]"
             >
               {title}
             </h2>
             {subtitle ? (
-              <p className="mt-1 text-base text-[#57534E] dark:text-stone-300">
+              <p className="mt-1 text-[14px] text-[#6E6B63] dark:text-[#9E9B93]">
                 {subtitle}
               </p>
             ) : null}
@@ -77,9 +71,9 @@ export function BottomSheet({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E7E5E0] px-3.5 text-base font-semibold text-[#57534E] transition hover:bg-stone-100 dark:border-[#2E3331] dark:text-stone-200 dark:hover:bg-stone-800"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-medium text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E312F]"
           >
-            <span aria-hidden="true">✕</span>
+            <X className="h-4 w-4" aria-hidden="true" />
             <span>Cerrar</span>
           </button>
         </div>

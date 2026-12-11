@@ -1,6 +1,7 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
+import { GripVertical, Plus } from "lucide-react";
 import { PersonaListaItemDto } from "../../shared/contracts";
 import { EstadoBadge } from "../personas/estado-badge";
 
@@ -27,49 +28,43 @@ export function DraggablePersonaCard({
     <div
       ref={setNodeRef}
       style={style}
-      className={`rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] p-3.5 transition dark:border-[#2E3331] dark:bg-[#141615] ${
-        isDragging ? "opacity-45 ring-2 ring-brand-petrol" : ""
+      className={`rounded-xl border border-[#EFECE6] bg-[#F7F5F0] px-3.5 py-2.5 transition dark:border-[#2B2E2C] dark:bg-[#242725] ${
+        isDragging ? "opacity-45 ring-2 ring-[#005A70]" : ""
       }`}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <div
           {...listeners}
           {...attributes}
-          className="min-w-0 flex-1 cursor-grab active:cursor-grabbing"
+          className="flex min-w-0 flex-1 cursor-grab items-center gap-2 active:cursor-grabbing"
           title="Arrastrá hacia un ministerio"
         >
-          <div className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="select-none text-base font-bold text-[#57534E] dark:text-stone-400"
-            >
-              ⋮⋮
-            </span>
-            <p className="truncate text-base font-bold text-[#18181B] dark:text-[#F4F4F5]">
+          <GripVertical
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 text-[#78746C]"
+          />
+          <div className="min-w-0">
+            <p className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
               {persona.nombreCompleto}
             </p>
+            <p className="text-[12.5px] text-[#78746C] tabular-nums dark:text-[#9E9B93]">
+              {persona.telefono}
+            </p>
           </div>
-          <p className="mt-0.5 pl-5 text-sm text-[#57534E] dark:text-stone-300">
-            {persona.telefono}
-          </p>
         </div>
 
-        <EstadoBadge estado={persona.estado} />
-      </div>
-
-      {/* Alternativa accesible 1 clic (+30 años / móvil / tablet) */}
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#E7E5E0] pt-2.5 dark:border-[#2E3331]">
-        <span className="text-xs font-medium text-[#57534E] dark:text-stone-400">
-          Arrastrá o usá el botón
-        </span>
         <button
           type="button"
           onClick={() => onAsignarClick(persona)}
-          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-brand-petrol bg-white px-3 text-sm font-bold text-brand-petrol transition hover:bg-brand-petrol hover:text-white dark:border-brand-teal dark:bg-[#1E2120] dark:text-brand-teal dark:hover:bg-brand-teal dark:hover:text-[#141615]"
+          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 text-[12.5px] font-semibold text-[#1C1B18] border border-[#E6E3DC] transition hover:border-[#005A70] hover:text-[#005A70] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
         >
-          <span aria-hidden="true">✚</span>
-          <span>Asignar a...</span>
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Asignar</span>
         </button>
+      </div>
+
+      <div className="mt-2 pl-6">
+        <EstadoBadge estado={persona.estado} />
       </div>
     </div>
   );

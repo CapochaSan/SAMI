@@ -3,76 +3,62 @@
 import { useState } from "react";
 
 export interface BrandLogoProps {
-  variant?: "circular" | "horizontal";
+  variant?: "sidebar" | "login" | "circular" | "horizontal";
   theme?: "light" | "dark" | "auto";
 }
 
-export function BrandLogo({
-  variant = "horizontal",
-  theme = "auto"
-}: BrandLogoProps) {
-  const [imageError, setImageError] = useState(false);
+/**
+ * Emblema institucional calco de SAAC:
+ * Cuadrado redondeado en Teal Petróleo (#005A70) con isotipo blanco de "Río de Vida".
+ */
+export function BrandLogo({ variant = "sidebar" }: BrandLogoProps) {
+  const [imgError, setImgError] = useState(false);
 
-  const src =
-    variant === "circular"
-      ? "/images/logo-riodevida-circular.png"
-      : "/images/logo-riodevida-horizontal.png";
-
-  const titleColor =
-    theme === "dark"
-      ? "text-white"
-      : theme === "light"
-        ? "text-[#005A70]"
-        : "text-[#005A70] dark:text-[#F4F4F5]";
-
-  const subtitleColor =
-    theme === "dark"
-      ? "text-white/85"
-      : theme === "light"
-        ? "text-[#57534E]"
-        : "text-[#57534E] dark:text-stone-300";
-
-  if (!imageError) {
+  if (variant === "login" || variant === "horizontal") {
     return (
-      <div className="flex items-center gap-3">
-        <img
-          src={src}
-          alt="Iglesia Río de Vida (Río II)"
-          onError={() => setImageError(true)}
-          className={
-            variant === "circular"
-              ? "h-11 w-11 rounded-full object-cover ring-2 ring-brand-teal/60"
-              : "h-12 w-auto max-w-[220px] object-contain"
-          }
-        />
-        {variant === "circular" ? (
-          <div className="leading-tight">
-            <p className={`text-lg font-bold tracking-tight ${titleColor}`}>
-              Río de Vida
-            </p>
-            <p className={`text-sm font-medium ${subtitleColor}`}>
-              SAMI · Río II
-            </p>
-          </div>
-        ) : null}
+      <div className="flex flex-col items-center text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#005A70] p-2 shadow-saac">
+          {!imgError ? (
+            <img
+              src="/images/logo-riodevida-blanco.png"
+              alt="Iglesia Río de Vida"
+              onError={() => setImgError(true)}
+              className="h-full w-full object-contain"
+            />
+          ) : (
+            <span className="text-lg font-bold text-white">RV</span>
+          )}
+        </div>
+        <h1 className="mt-4 text-[24px] font-bold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+          SAMI · Río de Vida
+        </h1>
+        <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+          Software de Administración de Miembros para Iglesias
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="flex items-center gap-3">
-      <div
-        aria-hidden="true"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-petrol text-base font-extrabold text-white ring-2 ring-brand-teal/70"
-      >
-        RV
+    <div className="flex items-center gap-2.5">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#005A70] p-1.5">
+        {!imgError ? (
+          <img
+            src="/images/logo-riodevida-blanco.png"
+            alt="SAMI · Iglesia Río de Vida"
+            onError={() => setImgError(true)}
+            className="h-full w-full object-contain"
+          />
+        ) : (
+          <span className="text-xs font-bold text-white">RV</span>
+        )}
       </div>
-      <div className="leading-tight">
-        <p className={`text-lg font-extrabold tracking-tight ${titleColor}`}>
-          Iglesia Río de Vida
+      <div className="min-w-0 leading-tight">
+        <p className="truncate text-[15px] font-bold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+          SAMI
         </p>
-        <p className={`text-sm font-medium ${subtitleColor}`}>
-          SAMI · Río II
+        <p className="truncate text-[12px] font-medium text-[#78746C] dark:text-[#9E9B93]">
+          Iglesia Río de Vida
         </p>
       </div>
     </div>

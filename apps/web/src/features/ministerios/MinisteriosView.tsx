@@ -448,33 +448,18 @@ export function MinisteriosView() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <p className="text-sm font-bold uppercase tracking-wider text-brand-petrol dark:text-brand-teal">
-            Tablero de Equipos · RN-03
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-[#18181B] dark:text-[#F4F4F5] sm:text-3xl">
-            Ministerios y Equipos de Servicio
+          <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+            Ministerios y Equipos
           </h1>
-          <p className="mt-1 text-base text-[#57534E] dark:text-stone-300">
-            Arrastrá personas desde Disponibles hacia Titular o Servidores, o
-            usá los botones de 1 clic en cualquier dispositivo.
+          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+            Organizá titulares y servidores arrastrando personas o con los
+            botones de 1 clic (RN-03)
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setErrorAsignar(null);
-              setMostrarAsignar(true);
-            }}
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-brand-petrol px-5 text-base font-bold text-white transition hover:bg-brand-petrol-dark"
-          >
-            <span aria-hidden="true">✚</span>
-            <span>Asignar Integrante</span>
-          </button>
-
+        <div className="flex flex-wrap gap-2.5">
           {esAdmin ? (
             <button
               type="button"
@@ -482,34 +467,44 @@ export function MinisteriosView() {
                 setErrorCrear(null);
                 setMostrarCrear(true);
               }}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-[1.5px] border-brand-petrol bg-white px-5 text-base font-bold text-brand-petrol transition hover:bg-brand-petrol/5 dark:border-brand-teal dark:bg-[#1E2120] dark:text-brand-teal"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
-              <span aria-hidden="true">✦</span>
-              <span>Crear Ministerio</span>
+              <span>+ Nuevo Ministerio</span>
             </button>
           ) : null}
+
+          <button
+            type="button"
+            onClick={() => {
+              setErrorAsignar(null);
+              setMostrarAsignar(true);
+            }}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+          >
+            <span>+ Asignar Integrante</span>
+          </button>
         </div>
       </header>
 
       {confirmacion ? (
         <div
           role="status"
-          className="rounded-2xl border-2 border-emerald-600 bg-emerald-50 p-4 text-base font-bold text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+          className="rounded-xl bg-[#E6F2F4] px-4 py-3 text-sm font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]"
         >
-          ✓ {confirmacion}
+          {confirmacion}
         </div>
       ) : null}
 
       {avisoRN03 ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-brand-amber bg-amber-50 p-4 text-base font-semibold text-amber-950 dark:bg-amber-950/40 dark:text-amber-200"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FEF3E6] px-4 py-3 text-sm font-semibold text-[#B45309] dark:bg-amber-950/50 dark:text-amber-200"
         >
-          <p>⚠ {avisoRN03}</p>
+          <p>{avisoRN03}</p>
           <button
             type="button"
             onClick={() => setAvisoRN03(null)}
-            className="inline-flex min-h-[40px] items-center rounded-lg border border-amber-400 px-3 text-sm font-bold"
+            className="inline-flex h-8 items-center rounded-lg bg-white/80 px-3 text-xs font-semibold text-[#B45309]"
           >
             Entendido
           </button>
@@ -519,14 +514,14 @@ export function MinisteriosView() {
       {errorGeneral ? (
         <div
           role="alert"
-          className="rounded-2xl border border-red-300 bg-red-50 p-5 text-base font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+          className="rounded-xl bg-[#FDECEC] p-4 text-sm font-semibold text-[#B91C1C]"
         >
           {errorGeneral}
         </div>
       ) : null}
 
       {cargando ? (
-        <div className="rounded-2xl border border-[#E7E5E0] bg-white p-8 text-lg font-semibold text-[#57534E] dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-stone-300">
+        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
           Cargando tablero de ministerios...
         </div>
       ) : (
@@ -535,22 +530,19 @@ export function MinisteriosView() {
           onDragStart={manejarDragStart}
           onDragEnd={(e) => void manejarDragEnd(e)}
         >
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-            {/* Columna izquierda: Personas Disponibles */}
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+            {/* Columna izquierda: Personas Disponibles estilo SAAC */}
             <aside className="xl:col-span-4">
-              <div className="sticky top-24 rounded-2xl border border-[#E7E5E0] bg-white p-5 dark:border-[#2E3331] dark:bg-[#1E2120]">
-                <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="sticky top-20 rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                <div className="mb-3 flex items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-xl font-bold text-[#18181B] dark:text-[#F4F4F5]">
-                      Personas Disponibles
+                    <h2 className="text-[12px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                      DISPONIBLES ({personasDisponibles.length})
                     </h2>
-                    <p className="text-sm text-[#57534E] dark:text-stone-300">
-                      Arrastrá o tocá &ldquo;Asignar a...&rdquo;
+                    <p className="text-[13px] text-[#6E6B63] dark:text-[#9E9B93]">
+                      Arrastrá hacia un equipo o tocá Asignar
                     </p>
                   </div>
-                  <span className="rounded-full bg-brand-petrol/10 px-3 py-1 text-sm font-bold text-brand-petrol dark:bg-brand-teal/20 dark:text-brand-teal">
-                    {personasDisponibles.length}
-                  </span>
                 </div>
 
                 {/* Buscador debounced 300ms + botón Limpiar */}
@@ -559,17 +551,16 @@ export function MinisteriosView() {
                     type="text"
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
-                    placeholder="Buscar por nombre o teléfono..."
+                    placeholder="Buscar persona por nombre o teléfono..."
                     aria-label="Buscar persona disponible"
-                    className="min-h-[48px] flex-1 rounded-xl border-[1.5px] border-stone-300 bg-[#F9F7F3] px-3.5 text-base text-[#18181B] focus:border-brand-petrol focus:bg-white focus:outline-none dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+                    className="min-h-[44px] flex-1 rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-[15px] text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
                   />
                   {busqueda.length > 0 ? (
                     <button
                       type="button"
                       onClick={() => setBusqueda("")}
-                      className="inline-flex min-h-[48px] items-center gap-1 rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] px-3 text-sm font-bold text-[#18181B] dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
                     >
-                      <span aria-hidden="true">✕</span>
                       <span>Limpiar</span>
                     </button>
                   ) : null}
@@ -584,10 +575,10 @@ export function MinisteriosView() {
                         key={f.value || "TODOS"}
                         type="button"
                         onClick={() => setFiltroEstado(f.value)}
-                        className={`min-h-[38px] rounded-lg border px-2.5 text-xs font-bold transition ${
+                        className={`min-h-[34px] rounded-lg px-2.5 text-[12px] font-semibold transition ${
                           activo
-                            ? "border-brand-petrol bg-brand-petrol text-white"
-                            : "border-[#E7E5E0] bg-[#F9F7F3] text-[#57534E] hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:text-stone-300"
+                            ? "bg-[#005A70] text-white"
+                            : "bg-[#F5F3EE] text-[#6E6B63] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#9E9B93]"
                         }`}
                       >
                         {f.label}
