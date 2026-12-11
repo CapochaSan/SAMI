@@ -41,6 +41,17 @@ export class PrismaSeguimientoRepository implements ISeguimientoRepository {
     return registros.map((r) => SeguimientoMapper.aDominio(r));
   }
 
+  public async listarPorPersonas(personaIds: string[]): Promise<Seguimiento[]> {
+    if (personaIds.length === 0) {
+      return [];
+    }
+    const registros = await this.prisma.seguimientoOperativo.findMany({
+      where: { personaId: { in: personaIds } },
+      orderBy: { fecha: "asc" }
+    });
+    return registros.map((r) => SeguimientoMapper.aDominio(r));
+  }
+
   public async listarPendientes(): Promise<Seguimiento[]> {
     const registros = await this.prisma.seguimientoOperativo.findMany({
       where: { estadoTarea: EstadoTareaSeguimientoDb.PENDIENTE },

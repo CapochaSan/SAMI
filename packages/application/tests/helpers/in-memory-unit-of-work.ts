@@ -89,6 +89,11 @@ export class InMemorySeguimientoRepository implements ISeguimientoRepository {
     );
   }
 
+  public async listarPorPersonas(personaIds: string[]): Promise<Seguimiento[]> {
+    const ids = new Set(personaIds);
+    return [...this.seguimientos.values()].filter((s) => ids.has(s.personaId));
+  }
+
   public async listarPendientes(): Promise<Seguimiento[]> {
     return [...this.seguimientos.values()].filter((s) => !s.completado);
   }

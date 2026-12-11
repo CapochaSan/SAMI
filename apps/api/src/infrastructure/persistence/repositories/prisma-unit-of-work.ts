@@ -20,17 +20,23 @@ export class PrismaUnitOfWork implements IUnitOfWork {
   public async runInTransaction<T>(
     work: (repos: TransactionalRepositories) => Promise<T>
   ): Promise<T> {
-    return this.prisma.$transaction(async (tx) => {
-      const repos: TransactionalRepositories = {
-        personaRepository: new PrismaPersonaRepository(tx),
-        ministerioRepository: new PrismaMinisterioRepository(tx),
-        seguimientoRepository: new PrismaSeguimientoRepository(tx),
-        usuarioRepository: new PrismaUsuarioRepository(tx),
-        notasPastorales: new PrismaNotaPastoralRepository(tx),
-        grupoFamiliarRepository: new PrismaGrupoFamiliarRepository(tx)
-      };
+    return this.prisma.$transaction(
+      async (tx) => {
+        const repos: TransactionalRepositories = {
+          personaRepository: new PrismaPersonaRepository(tx),
+          ministerioRepository: new PrismaMinisterioRepository(tx),
+          seguimientoRepository: new PrismaSeguimientoRepository(tx),
+          usuarioRepository: new PrismaUsuarioRepository(tx),
+          notasPastorales: new PrismaNotaPastoralRepository(tx),
+          grupoFamiliarRepository: new PrismaGrupoFamiliarRepository(tx)
+        };
 
-      return work(repos);
-    });
+        return work(repos);
+      },
+      {
+        maxWait: 10_000,
+        timeout: 15_000
+      }
+    );
   }
 }

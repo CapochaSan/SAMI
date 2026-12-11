@@ -149,6 +149,12 @@ class InMemoryStore implements TransactionalRepositories {
     buscarPorId: async (id) => this.seguimientos.get(id) ?? null,
     listarPorPersona: async (personaId) =>
       [...this.seguimientos.values()].filter((s) => s.personaId === personaId),
+    listarPorPersonas: async (personaIds) => {
+      const ids = new Set(personaIds);
+      return [...this.seguimientos.values()].filter((s) =>
+        ids.has(s.personaId)
+      );
+    },
     listarPendientes: async () =>
       [...this.seguimientos.values()].filter((s) => !s.completado)
   };

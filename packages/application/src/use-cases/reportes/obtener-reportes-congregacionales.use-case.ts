@@ -260,18 +260,18 @@ export class ObtenerReportesCongregacionalesUseCase
       }
 
       // Contar pases a INACTIVO desde seguimientos operativos RN-04 (nunca RN-06)
-      const seguimientosPorPersona = await Promise.all(
-        personas.map((p) => repos.seguimientoRepository.listarPorPersona(p.id))
-      );
-      for (const lista of seguimientosPorPersona) {
-        for (const seg of lista) {
-          if (
-            seg.estadoNuevo === EstadoPersona.INACTIVO &&
-            enPeriodo(seg.fecha)
-          ) {
-            const bInactivo = mapaMeses.get(claveMes(seg.fecha));
-            if (bInactivo) bInactivo.pasesInactivo += 1;
-          }
+      // Una sola consulta por lote evita N+1 y timeouts de transacción en DB remota.
+      const todosSeguimientos =
+        await repos.seguimientoRepository.listarPorPersonas(
+          personas.map((p) => p.id)
+        );
+      for (const seg of todosSeguimientos) {
+        if (
+          seg.estadoNuevo === EstadoPersona.INACTIVO &&
+          enPeriodo(seg.fecha)
+        ) {
+          const bInactivo = mapaMeses.get(claveMes(seg.fecha));
+          if (bInactivo) bInactivo.pasesInactivo += 1;
         }
       }
 

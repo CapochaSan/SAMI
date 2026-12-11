@@ -224,15 +224,22 @@ export class ExportarReporteUseCase
 
         if (tipo === "seguimiento") {
           const filas: string[][] = [];
-          const seguimientosPorPersona = await Promise.all(
-            personas.map((p) =>
-              repos.seguimientoRepository.listarPorPersona(p.id)
-            )
-          );
+          const todosSeguimientos =
+            await repos.seguimientoRepository.listarPorPersonas(
+              personas.map((p) => p.id)
+            );
+          const seguimientosPorPersonaId = new Map<
+            string,
+            typeof todosSeguimientos
+          >();
+          for (const seg of todosSeguimientos) {
+            const lista = seguimientosPorPersonaId.get(seg.personaId) ?? [];
+            lista.push(seg);
+            seguimientosPorPersonaId.set(seg.personaId, lista);
+          }
 
-          for (let idx = 0; idx < personas.length; idx += 1) {
-            const persona = personas[idx]!;
-            const lista = seguimientosPorPersona[idx] ?? [];
+          for (const persona of personas) {
+            const lista = seguimientosPorPersonaId.get(persona.id) ?? [];
             for (const seg of lista) {
               if (desde && seg.fecha < desde) continue;
               if (hasta && seg.fecha > hasta) continue;
