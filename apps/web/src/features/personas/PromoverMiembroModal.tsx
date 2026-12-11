@@ -48,7 +48,7 @@ export function PromoverMiembroModal({
       tipoIncorporacion,
       fechaBautismo: fechaBautismo
         ? new Date(`${fechaBautismo}T12:00:00.000Z`)
-        : undefined,
+        : null,
       iglesiaOrigen:
         tipoIncorporacion === "TRASLADO_CERTIFICADO" ? iglesiaOrigen : null,
       notaPastoral
@@ -71,7 +71,9 @@ export function PromoverMiembroModal({
     try {
       const resultado = await samiWebApi.promoverAMiembro(personaId, {
         tipoIncorporacion: validacion.data.tipoIncorporacion,
-        fechaBautismo: validacion.data.fechaBautismo.toISOString(),
+        fechaBautismo: validacion.data.fechaBautismo
+          ? validacion.data.fechaBautismo.toISOString()
+          : null,
         iglesiaOrigen:
           validacion.data.tipoIncorporacion === "TRASLADO_CERTIFICADO"
             ? validacion.data.iglesiaOrigen ?? null
@@ -149,13 +151,13 @@ export function PromoverMiembroModal({
           </div>
         </div>
 
-        {/* Fecha de bautismo */}
+        {/* Fecha de bautismo (opcional) */}
         <div>
           <label
             htmlFor="promover-fecha-bautismo"
             className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
           >
-            Fecha de bautismo *
+            Fecha de bautismo (opcional)
           </label>
           <input
             id="promover-fecha-bautismo"
@@ -164,6 +166,10 @@ export function PromoverMiembroModal({
             onChange={(e) => setFechaBautismo(e.target.value)}
             className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
           />
+          <p className="mt-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+            Podés dejar este campo vacío si se bautizó hace tiempo y no recuerda
+            la fecha exacta.
+          </p>
           {errores["fechaBautismo"] ? (
             <p className="mt-1 text-sm font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
               {errores["fechaBautismo"]}

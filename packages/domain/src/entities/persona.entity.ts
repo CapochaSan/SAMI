@@ -55,7 +55,17 @@ export interface PersonaProps {
   bautismoAprobadoPorId?: string | null;
   tipoIncorporacion?: TipoIncorporacion | null;
   iglesiaOrigen?: string | null;
+  eliminado?: boolean;
+  motivoEliminacion?: string | null;
+  eliminadoPorId?: string | null;
+  fechaEliminacion?: Date | null;
   historialSeguimientos?: Seguimiento[];
+}
+
+export interface SolicitudEliminarPorError {
+  actorId: string;
+  motivo: string;
+  fecha?: Date;
 }
 
 export interface SolicitudActualizarDatosPersonales {
@@ -83,13 +93,13 @@ export interface SolicitudTransicionEstado {
   autorId: string;
   nota: string;
   fecha?: Date;
-  fechaBautismo?: Date;
+  fechaBautismo?: Date | null;
   bautismoAprobadoPorId?: string;
 }
 
 export interface SolicitudPromocionMiembro {
   tipoIncorporacion: TipoIncorporacion;
-  fechaBautismo: Date;
+  fechaBautismo?: Date | null;
   aprobadorId: string;
   notaPastoral: string;
   iglesiaOrigen?: string | null;
@@ -124,6 +134,10 @@ export class Persona {
   private _bautismoAprobadoPorId: string | null;
   private _tipoIncorporacion: TipoIncorporacion | null;
   private _iglesiaOrigen: string | null;
+  private _eliminado: boolean;
+  private _motivoEliminacion: string | null;
+  private _eliminadoPorId: string | null;
+  private _fechaEliminacion: Date | null;
   private readonly _historialSeguimientos: Seguimiento[];
 
   constructor(props: PersonaProps) {
@@ -180,6 +194,12 @@ export class Persona {
     this._bautismoAprobadoPorId = props.bautismoAprobadoPorId?.trim() || null;
     this._tipoIncorporacion = props.tipoIncorporacion ?? null;
     this._iglesiaOrigen = props.iglesiaOrigen?.trim() || null;
+    this._eliminado = props.eliminado ?? false;
+    this._motivoEliminacion = props.motivoEliminacion?.trim() || null;
+    this._eliminadoPorId = props.eliminadoPorId?.trim() || null;
+    this._fechaEliminacion = props.fechaEliminacion
+      ? new Date(props.fechaEliminacion.getTime())
+      : null;
     this._historialSeguimientos = props.historialSeguimientos
       ? [...props.historialSeguimientos]
       : [];
@@ -249,6 +269,65 @@ export class Persona {
 
   public get iglesiaOrigen(): string | null {
     return this._iglesiaOrigen;
+  }
+
+  public get eliminado(): boolean {
+    return this._eliminado;
+  }
+
+  public get motivoEliminacion(): string | null {
+    return this._motivoEliminacion;
+  }
+
+  public get eliminadoPorId(): string | null {
+    return this._eliminadoPorId;
+  }
+
+  public get fechaEliminacion(): Date | null {
+    return this._fechaEliminacion
+      ? new Date(this._fechaEliminacion.getTime())
+      : null;
+  }
+
+  public marcarEliminadaPorError(
+    solicitud: SolicitudEliminarPorError
+  ): Seguimiento {
+    if (this._eliminado) {
+      throw new DomainError(
+        "PERSONA_INVALIDA",
+        "Este registro ya fue eliminado anteriormente."
+      );
+    }
+
+    const motivoLimpio = solicitud.motivo?.trim() ?? "";
+    if (motivoLimpio.length < 5) {
+      throw new BusinessRuleViolationError(
+        "RN-04",
+        "AUDITORIA_TRANSICION_REQUERIDA",
+        "Para eliminar un registro por error es obligatorio escribir una nota explicando el motivo (al menos 5 caracteres)."
+      );
+    }
+
+    const fecha = solicitud.fecha ?? new Date();
+    this._eliminado = true;
+    this._motivoEliminacion = motivoLimpio;
+    this._eliminadoPorId = solicitud.actorId.trim();
+    this._fechaEliminacion = new Date(fecha.getTime());
+
+    const seguimiento = new Seguimiento({
+      personaId: this.id,
+      tipo: TipoSeguimiento.ACTUALIZACION_DATOS,
+      fecha,
+      autorId: solicitud.actorId.trim(),
+      nota: `Registro eliminado por error: ${motivoLimpio}`,
+      estadoAnterior: this.estado,
+      estadoNuevo: this.estado,
+      completado: true,
+      fechaCompletado: fecha
+    });
+
+    this._historialSeguimientos.push(seguimiento);
+    return seguimiento;
   }
 
   public get historialSeguimientos(): readonly Seguimiento[] {

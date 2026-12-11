@@ -226,6 +226,21 @@ export class Usuario {
     this._rol = nuevoRol;
   }
 
+  public actualizarHabilitacionPastoral(esAncianoOPastor: boolean): void {
+    this._esAncianoOPastor = esAncianoOPastor;
+  }
+
+  public actualizarPasswordHash(nuevoHash: string): void {
+    const limpio = nuevoHash?.trim() ?? "";
+    if (!limpio) {
+      throw new DomainError(
+        "USUARIO_INVALIDO",
+        "La contraseña protegida del usuario no puede estar vacía."
+      );
+    }
+    this._passwordHash = limpio;
+  }
+
   public vincularPersona(personaId: string | null): void {
     this._personaId = personaId?.trim() || null;
   }

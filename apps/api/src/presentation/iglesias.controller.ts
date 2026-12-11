@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Inject,
   Param,
+  Patch,
   Post,
   UseGuards
 } from "@nestjs/common";
@@ -17,6 +18,7 @@ import {
 } from "@nestjs/swagger";
 import {
   AceptarInvitacionUseCase,
+  AdministrarUsuarioUseCase,
   InicializarNuevaIglesiaUseCase,
   InvitarUsuarioAIglesiaUseCase,
   IUsuarioRepository,
@@ -25,12 +27,18 @@ import {
 import {
   AceptarInvitacionDto,
   AceptarInvitacionSchema,
+  ActualizarRolUsuarioDto,
+  ActualizarRolUsuarioSchema,
   AuthResponseDto,
+  CambiarEstadoUsuarioDto,
+  CambiarEstadoUsuarioSchema,
   CrearInvitacionDto,
   CrearInvitacionSchema,
   InicializarIglesiaDto,
   InicializarIglesiaSchema,
   InvitacionResumenDto,
+  ResetearPasswordUsuarioDto,
+  ResetearPasswordUsuarioSchema,
   RolSistema
 } from "@sami/contracts";
 import {
@@ -64,6 +72,8 @@ export class IglesiasController {
     private readonly aceptarUseCase: AceptarInvitacionUseCase,
     @Inject(RevocarInvitacionUseCase)
     private readonly revocarUseCase: RevocarInvitacionUseCase,
+    @Inject(AdministrarUsuarioUseCase)
+    private readonly administrarUsuarioUseCase: AdministrarUsuarioUseCase,
     @Inject(INVITACION_REPOSITORY)
     private readonly invitacionRepository: IInvitacionIglesiaRepository,
     @Inject(IGLESIA_REPOSITORY)
@@ -154,18 +164,21 @@ export class IglesiasController {
     @CurrentUser() usuario: AuthenticatedUser
   ) {
     const iglesiaId = usuario.iglesiaId!;
-    const [invitaciones, usuariosActivos, iglesia] = await Promise.all([
+    const [invitaciones, usuariosIglesiaLista, iglesia] = await Promise.all([
       this.invitacionRepository.listarPorIglesia(iglesiaId),
-      this.usuarioRepository.listarActivos(),
+      this.usuarioRepository.listarPorIglesia
+        ? this.usuarioRepository.listarPorIglesia(iglesiaId)
+        : this.usuarioRepository.listarActivos(),
       this.iglesiaRepository.buscarPorId(iglesiaId)
     ]);
 
-    const usuariosDeIglesia = usuariosActivos
+    const usuariosDeIglesia = usuariosIglesiaLista
       .filter((u) => u.iglesiaId === iglesiaId)
       .map((u) => ({
         id: u.id,
         email: u.email.valor,
         rol: u.rol,
+        activo: u.activo,
         esAncianoOPastor: u.esAncianoOPastor,
         proveedorAuth: u.proveedorAuth,
         personaId: u.personaId,
@@ -236,6 +249,65 @@ export class IglesiasController {
     return this.revocarUseCase.ejecutar({
       actorUsuarioId: usuario.userId,
       invitacionId
+    });
+  }
+
+  @Post("usuarios/:id/reset-password")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary: "Resetear contraseña de un usuario (solo ADMIN_PASTOR)"
+  })
+  public async resetearPasswordUsuario(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") objetivoUsuarioId: string,
+    @Body(new ZodValidationPipe(ResetearPasswordUsuarioSchema))
+    body: ResetearPasswordUsuarioDto
+  ) {
+    return this.administrarUsuarioUseCase.resetearPassword({
+      actorUsuarioId: usuario.userId,
+      objetivoUsuarioId,
+      nuevaPassword: body.nuevaPassword
+    });
+  }
+
+  @Patch("usuarios/:id/estado")
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary: "Activar o desactivar un usuario (solo ADMIN_PASTOR)"
+  })
+  public async cambiarEstadoUsuario(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") objetivoUsuarioId: string,
+    @Body(new ZodValidationPipe(CambiarEstadoUsuarioSchema))
+    body: CambiarEstadoUsuarioDto
+  ) {
+    return this.administrarUsuarioUseCase.cambiarEstado({
+      actorUsuarioId: usuario.userId,
+      objetivoUsuarioId,
+      activo: body.activo
+    });
+  }
+
+  @Patch("usuarios/:id/rol")
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary: "Asignar o cambiar rol y permisos pastorales (solo ADMIN_PASTOR)"
+  })
+  public async actualizarRolUsuario(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") objetivoUsuarioId: string,
+    @Body(new ZodValidationPipe(ActualizarRolUsuarioSchema))
+    body: ActualizarRolUsuarioDto
+  ) {
+    return this.administrarUsuarioUseCase.actualizarRol({
+      actorUsuarioId: usuario.userId,
+      objetivoUsuarioId,
+      rol: body.rol,
+      esAncianoOPastor: body.esAncianoOPastor
     });
   }
 }

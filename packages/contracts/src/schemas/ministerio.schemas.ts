@@ -12,7 +12,32 @@ export const CrearMinisterioSchema = z.object({
     .max(500, "La descripción no puede superar los 500 caracteres.")
     .optional()
     .default(""),
-  esSensible: z.boolean().optional().default(false)
+  esSensible: z.boolean().optional().default(false),
+  colorAcento: z
+    .string()
+    .trim()
+    .regex(/^#[0-9A-Fa-f]{6}$/, "El color debe ser un código hexadecimal válido (ej. #005A70).")
+    .optional()
+    .default("#005A70"),
+  logoUrl: z
+    .union([
+      z
+        .string()
+        .trim()
+        .max(250000, "La imagen del logo es demasiado pesada. Probá con una más liviana.")
+        .refine(
+          (val) =>
+            val.startsWith("https://") ||
+            val.startsWith("http://") ||
+            val.startsWith("/") ||
+            val.startsWith("data:image/"),
+          "El logo debe ser una imagen cargada o una URL válida (https://...)."
+        ),
+      z.literal(""),
+      z.null()
+    ])
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null))
 });
 
 export type CrearMinisterioDto = z.infer<typeof CrearMinisterioSchema>;
@@ -29,7 +54,31 @@ export const ActualizarMinisterioSchema = z.object({
     .trim()
     .max(500, "La descripción no puede superar los 500 caracteres.")
     .optional(),
-  esSensible: z.boolean().optional()
+  esSensible: z.boolean().optional(),
+  colorAcento: z
+    .string()
+    .trim()
+    .regex(/^#[0-9A-Fa-f]{6}$/, "El color debe ser un código hexadecimal válido (ej. #005A70).")
+    .optional(),
+  logoUrl: z
+    .union([
+      z
+        .string()
+        .trim()
+        .max(250000, "La imagen del logo es demasiado pesada. Probá con una más liviana.")
+        .refine(
+          (val) =>
+            val.startsWith("https://") ||
+            val.startsWith("http://") ||
+            val.startsWith("/") ||
+            val.startsWith("data:image/"),
+          "El logo debe ser una imagen cargada o una URL válida (https://...)."
+        ),
+      z.literal(""),
+      z.null()
+    ])
+    .optional()
+    .transform((v) => (v === "" ? null : v))
 });
 
 export type ActualizarMinisterioDto = z.infer<typeof ActualizarMinisterioSchema>;

@@ -37,35 +37,39 @@ export class PrismaPersonaRepository implements IPersonaRepository {
         fechaBautismo: data.fechaBautismo,
         bautismoAprobadoPorId: data.bautismoAprobadoPorId,
         tipoIncorporacion: data.tipoIncorporacion,
-        iglesiaOrigen: data.iglesiaOrigen
+        iglesiaOrigen: data.iglesiaOrigen,
+        eliminado: data.eliminado,
+        motivoEliminacion: data.motivoEliminacion,
+        eliminadoPorId: data.eliminadoPorId,
+        fechaEliminacion: data.fechaEliminacion
       }
     });
   }
 
   public async buscarPorId(id: string): Promise<Persona | null> {
-    const registro = await this.prisma.personaRecord.findUnique({
-      where: { id }
+    const registro = await this.prisma.personaRecord.findFirst({
+      where: { id, eliminado: false }
     });
     return registro ? PersonaMapper.aDominio(registro) : null;
   }
 
   public async buscarPorTelefono(telefono: Telefono): Promise<Persona | null> {
     const registro = await this.prisma.personaRecord.findFirst({
-      where: { telefonoNormalizado: telefono.valor }
+      where: { telefonoNormalizado: telefono.valor, eliminado: false }
     });
     return registro ? PersonaMapper.aDominio(registro) : null;
   }
 
   public async buscarPorEmail(email: Email): Promise<Persona | null> {
-    const registro = await this.prisma.personaRecord.findUnique({
-      where: { email: email.valor }
+    const registro = await this.prisma.personaRecord.findFirst({
+      where: { email: email.valor, eliminado: false }
     });
     return registro ? PersonaMapper.aDominio(registro) : null;
   }
 
   public async listarPorEstado(estado: EstadoPersona): Promise<Persona[]> {
     const registros = await this.prisma.personaRecord.findMany({
-      where: { estado: estado as EstadoPersonaDb },
+      where: { estado: estado as EstadoPersonaDb, eliminado: false },
       orderBy: { creadoEn: "desc" }
     });
     return registros.map((r) => PersonaMapper.aDominio(r));
@@ -73,6 +77,7 @@ export class PrismaPersonaRepository implements IPersonaRepository {
 
   public async listarTodas(): Promise<Persona[]> {
     const registros = await this.prisma.personaRecord.findMany({
+      where: { eliminado: false },
       orderBy: { creadoEn: "desc" }
     });
     return registros.map((r) => PersonaMapper.aDominio(r));
@@ -129,7 +134,7 @@ export class PrismaPersonaRepository implements IPersonaRepository {
           ${puntajeTelefono}
         )::double precision AS relevancia
       FROM public.personas p, q
-      WHERE (
+      WHERE p.eliminado = false AND (
         public.immutable_unaccent(lower(p.nombre || ' ' || p.apellido)) LIKE '%' || q.norm || '%'
         OR similarity(public.immutable_unaccent(lower(p.nombre)), q.norm) > 0.25
         OR similarity(public.immutable_unaccent(lower(p.apellido)), q.norm) > 0.25

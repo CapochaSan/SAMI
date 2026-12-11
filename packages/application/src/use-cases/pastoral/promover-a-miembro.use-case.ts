@@ -70,7 +70,7 @@ export class PromoverAMiembroUseCase
 
       const seguimientoAuditado = persona.promoverAMiembro({
         tipoIncorporacion: entrada.tipoIncorporacion as TipoIncorporacion,
-        fechaBautismo: entrada.fechaBautismo,
+        fechaBautismo: entrada.fechaBautismo ?? null,
         iglesiaOrigen: entrada.iglesiaOrigen ?? null,
         aprobadorId: aprobador.id,
         notaPastoral: entrada.notaPastoral,
@@ -86,7 +86,7 @@ export class PromoverAMiembroUseCase
         estadoAnterior,
         estadoNuevo: persona.estado,
         tipoIncorporacion: entrada.tipoIncorporacion,
-        fechaBautismo: persona.fechaBautismo!.toISOString(),
+        fechaBautismo: persona.fechaBautismo?.toISOString() ?? null,
         iglesiaOrigen: persona.iglesiaOrigen,
         aprobadorUsuarioId: aprobador.id,
         seguimientoId: seguimientoAuditado.id,

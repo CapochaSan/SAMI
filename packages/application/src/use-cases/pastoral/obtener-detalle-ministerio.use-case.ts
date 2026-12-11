@@ -123,6 +123,8 @@ export class ObtenerDetalleMinisterioUseCase
       descripcion: ministerio.descripcion,
       activo: ministerio.activo,
       esSensible: ministerio.esSensible,
+      colorAcento: ministerio.colorAcento,
+      logoUrl: ministerio.logoUrl,
       kpis: {
         totalTitulares: titulares.length,
         totalServidores: servidores.length,

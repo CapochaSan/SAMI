@@ -52,6 +52,8 @@ export interface MinisterioProps {
   descripcion?: string;
   activo?: boolean;
   esSensible?: boolean;
+  colorAcento?: string | null;
+  logoUrl?: string | null;
   titularId?: string | null;
   titularEsExcepcionAdmin?: boolean;
   excepcionAprobadaPorAdminId?: string | null;
@@ -71,6 +73,8 @@ export class Ministerio {
   private _descripcion: string;
   private _activo: boolean;
   private _esSensible: boolean;
+  private _colorAcento: string;
+  private _logoUrl: string | null;
   private _titularId: string | null;
   private _titularEsExcepcionAdmin: boolean;
   private _excepcionAprobadaPorAdminId: string | null;
@@ -90,6 +94,8 @@ export class Ministerio {
     this._descripcion = props.descripcion?.trim() ?? "";
     this._activo = props.activo ?? true;
     this._esSensible = props.esSensible ?? false;
+    this._colorAcento = props.colorAcento?.trim() || "#005A70";
+    this._logoUrl = props.logoUrl?.trim() || null;
     this._titularId = props.titularId?.trim() || null;
     this._titularEsExcepcionAdmin = props.titularEsExcepcionAdmin ?? false;
     this._excepcionAprobadaPorAdminId =
@@ -117,6 +123,14 @@ export class Ministerio {
 
   public get esSensible(): boolean {
     return this._esSensible;
+  }
+
+  public get colorAcento(): string {
+    return this._colorAcento;
+  }
+
+  public get logoUrl(): string | null {
+    return this._logoUrl;
   }
 
   public get titularId(): string | null {
@@ -161,6 +175,8 @@ export class Ministerio {
     nombre?: string;
     descripcion?: string;
     esSensible?: boolean;
+    colorAcento?: string | null;
+    logoUrl?: string | null;
   }): void {
     if (datos.nombre !== undefined) {
       const nombreLimpio = datos.nombre.trim();
@@ -179,6 +195,14 @@ export class Ministerio {
 
     if (datos.esSensible !== undefined) {
       this._esSensible = datos.esSensible;
+    }
+
+    if (datos.colorAcento !== undefined) {
+      this._colorAcento = datos.colorAcento?.trim() || "#005A70";
+    }
+
+    if (datos.logoUrl !== undefined) {
+      this._logoUrl = datos.logoUrl?.trim() || null;
     }
   }
 

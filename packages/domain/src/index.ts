@@ -56,6 +56,7 @@ export type {
   PersonaProps,
   SolicitudActualizarDatosPersonales,
   SolicitudAvanzarEtapa,
+  SolicitudEliminarPorError,
   SolicitudPromocionMiembro,
   SolicitudReactivacion,
   SolicitudTransicionEstado,
@@ -121,7 +122,9 @@ export type { NotaPastoralConfidencialProps } from "./entities/nota-pastoral-con
 // Factories (Patrón Factory)
 export { PersonaFactory } from "./factories/persona.factory";
 export type {
+  AltaMiembroDirectoParams,
   AltaVisitanteNuevoParams,
+  ResultadoAltaMiembroDirecto,
   ResultadoAltaVisitanteNuevo
 } from "./factories/persona.factory";
 export { MinisterioFactory } from "./factories/ministerio.factory";

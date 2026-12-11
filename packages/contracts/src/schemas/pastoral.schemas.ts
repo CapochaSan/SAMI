@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { EstadoPersonaSchema, SexoDto } from "./persona.schemas";
+import {
+  EstadoCivilSchema,
+  EstadoPersonaSchema,
+  SexoDto,
+  SexoSchema
+} from "./persona.schemas";
 
 export const TipoIncorporacionSchema = z.enum(
   ["BAUTISMO_LOCAL", "TRASLADO_CERTIFICADO"],
@@ -125,11 +130,18 @@ export const PromoverAMiembroSchema = z
         "Se requiere identificar al Pastor o Líder que aprueba la membresía."
       ),
     tipoIncorporacion: TipoIncorporacionSchema,
-    fechaBautismo: z.coerce.date({
-      errorMap: () => ({
-        message: "Por favor, ingresá una fecha de bautismo válida."
-      })
-    }),
+    fechaBautismo: z
+      .union([
+        z.coerce.date({
+          errorMap: () => ({
+            message: "Por favor, ingresá una fecha de bautismo válida."
+          })
+        }),
+        z.literal(""),
+        z.null()
+      ])
+      .optional()
+      .transform((v) => (v === "" || v === undefined ? null : v)),
     iglesiaOrigen: z
       .string()
       .trim()
@@ -171,7 +183,7 @@ export const PromoverAMiembroOutputSchema = z.object({
   estadoAnterior: EstadoPersonaSchema,
   estadoNuevo: EstadoPersonaSchema,
   tipoIncorporacion: TipoIncorporacionSchema,
-  fechaBautismo: z.string(),
+  fechaBautismo: z.string().nullable(),
   iglesiaOrigen: z.string().nullable(),
   aprobadorUsuarioId: z.string(),
   seguimientoId: z.string(),
@@ -348,6 +360,8 @@ export interface DetalleMinisterioOutput {
   descripcion: string;
   activo: boolean;
   esSensible: boolean;
+  colorAcento: string;
+  logoUrl: string | null;
   kpis: {
     totalTitulares: number;
     totalServidores: number;
@@ -360,3 +374,120 @@ export interface DetalleMinisterioOutput {
   asistentes: IntegranteDetalleMinisterioDto[];
   cumpleanosDelMes: CumpleaneroMinisterioDto[];
 }
+
+export const RegistrarMiembroDirectoSchema = z
+  .object({
+    nombre: z
+      .string({ required_error: "Por favor, ingresá el nombre del miembro." })
+      .trim()
+      .min(1, "Por favor, ingresá el nombre del miembro.")
+      .max(100),
+    apellido: z
+      .string({ required_error: "Por favor, ingresá el apellido del miembro." })
+      .trim()
+      .min(1, "Por favor, ingresá el apellido del miembro.")
+      .max(100),
+    telefono: z
+      .string({ required_error: "Por favor, ingresá un número de teléfono." })
+      .trim()
+      .min(7, "El número de teléfono es demasiado corto.")
+      .max(25, "El número de teléfono es demasiado largo.")
+      .regex(
+        /^\+?[\d\s\-().]+$/,
+        "El teléfono solo puede contener dígitos y símbolos de formato."
+      ),
+    email: z
+      .union([
+        z
+          .string()
+          .trim()
+          .email("El correo electrónico ingresado no tiene un formato válido."),
+        z.literal("")
+      ])
+      .optional()
+      .nullable()
+      .transform((val) => (val && val.length > 0 ? val.toLowerCase() : null)),
+    fechaNacimiento: z
+      .union([z.coerce.date(), z.literal(""), z.null()])
+      .optional()
+      .transform((v) => (v === "" || v === undefined ? null : v)),
+    sexo: z
+      .union([SexoSchema, z.literal(""), z.null()])
+      .optional()
+      .transform((v) => (v === "" || v === undefined ? null : v)),
+    estadoCivil: z
+      .union([EstadoCivilSchema, z.literal(""), z.null()])
+      .optional()
+      .transform((v) => (v === "" || v === undefined ? null : v)),
+    tipoIncorporacion: TipoIncorporacionSchema.default("BAUTISMO_LOCAL"),
+    fechaBautismo: z
+      .union([
+        z.coerce.date({
+          errorMap: () => ({
+            message: "La fecha de bautismo indicada no es válida."
+          })
+        }),
+        z.literal(""),
+        z.null()
+      ])
+      .optional()
+      .transform((v) => (v === "" || v === undefined ? null : v)),
+    iglesiaOrigen: z.string().trim().max(150).optional().nullable(),
+    notaPastoral: z
+      .string()
+      .trim()
+      .max(1000)
+      .optional()
+      .default("Miembro bautizado cargado directamente en el sistema."),
+    aprobadorUsuarioId: z
+      .string({
+        required_error: "Se requiere identificar al Pastor o Líder que aprueba."
+      })
+      .trim()
+      .min(1)
+  })
+  .superRefine((datos, ctx) => {
+    if (
+      datos.tipoIncorporacion === "TRASLADO_CERTIFICADO" &&
+      (!datos.iglesiaOrigen || datos.iglesiaOrigen.trim().length === 0)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["iglesiaOrigen"],
+        message:
+          "Cuando la incorporación es por traslado certificado, debés indicar el nombre de la iglesia de origen."
+      });
+    }
+  });
+
+export type RegistrarMiembroDirectoInput = z.infer<
+  typeof RegistrarMiembroDirectoSchema
+>;
+
+export interface RegistrarMiembroDirectoOutput {
+  personaId: string;
+  nombreCompleto: string;
+  telefonoNormalizado: string;
+  estado: "MIEMBRO_BAUTIZADO";
+  fechaBautismo: string | null;
+  seguimientoId: string;
+  mensaje: string;
+}
+
+export const EliminarPersonaPorErrorSchema = z.object({
+  motivo: z
+    .string({
+      required_error:
+        "Para eliminar un registro por error debés escribir el motivo."
+    })
+    .trim()
+    .min(
+      5,
+      "Escribí una nota clara explicando el motivo de eliminación (al menos 5 caracteres)."
+    )
+    .max(500, "La nota no puede superar los 500 caracteres.")
+});
+
+export type EliminarPersonaPorErrorDto = z.infer<
+  typeof EliminarPersonaPorErrorSchema
+>;

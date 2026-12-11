@@ -37,11 +37,12 @@ const MESES_CORTOS = [
 ];
 
 const ETIQUETA_CATEGORIA_ETARIA: Record<string, string> = {
-  [CategoriaEtaria.NINO]: "Niños (0-12)",
-  [CategoriaEtaria.ADOLESCENTE]: "Adolescentes (13-17)",
-  [CategoriaEtaria.JOVEN]: "Jóvenes (18-29)",
-  [CategoriaEtaria.ADULTO]: "Adultos (30-59)",
-  [CategoriaEtaria.ADULTO_MAYOR]: "Adultos Mayores (60+)",
+  [CategoriaEtaria.NINO]: "Niños (0–11)",
+  [CategoriaEtaria.ADOLESCENTE]: "Adolescentes (12–17)",
+  [CategoriaEtaria.JOVEN]: "Jóvenes (18–29)",
+  [CategoriaEtaria.ADULTO_JOVEN]: "Adultos Jóvenes (30–44)",
+  [CategoriaEtaria.ADULTO]: "Adultos (45–64)",
+  [CategoriaEtaria.ADULTO_MAYOR]: "Adultos Mayores (65+)",
   SIN_FECHA: "Sin fecha registrada"
 };
 
@@ -266,6 +267,7 @@ export class ObtenerReportesCongregacionalesUseCase
         [CategoriaEtaria.NINO, 0],
         [CategoriaEtaria.ADOLESCENTE, 0],
         [CategoriaEtaria.JOVEN, 0],
+        [CategoriaEtaria.ADULTO_JOVEN, 0],
         [CategoriaEtaria.ADULTO, 0],
         [CategoriaEtaria.ADULTO_MAYOR, 0],
         ["SIN_FECHA", 0]
@@ -287,22 +289,31 @@ export class ObtenerReportesCongregacionalesUseCase
         })
       );
 
-      // 5. Serie Capacidad por Ministerio (Titulares vs Servidores)
+      // 5. Serie Capacidad por Ministerio (Equipo Líderes+Colaboradores vs Asistentes)
       const capacidadMinisterios = ministerios.map((min) => {
         const activos = min.integrantes.filter((i) => i.activa);
         const titulares = activos.filter(
           (i) => i.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER
         ).length;
         const servidores = activos.filter(
-          (i) => i.rolEnMinisterio !== RolEnMinisterio.TITULAR_LIDER
+          (i) => i.rolEnMinisterio === RolEnMinisterio.SERVIDOR_COLABORADOR
         ).length;
+        const asistentes = activos.filter(
+          (i) => i.rolEnMinisterio === RolEnMinisterio.ASISTENTE_MINISTERIO
+        ).length;
+        const equipoServidor = titulares + servidores;
+        const ratioAsistentesPorLider =
+          equipoServidor > 0 ? redondear(asistentes / equipoServidor) : null;
         return {
           ministerioId: min.id,
           nombre: min.nombre,
           esSensible: min.esSensible,
           titulares,
           servidores,
-          total: titulares + servidores
+          asistentes,
+          equipoServidor,
+          ratioAsistentesPorLider,
+          total: titulares + servidores + asistentes
         };
       });
 

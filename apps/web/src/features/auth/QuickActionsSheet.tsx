@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Award,
   BarChart3,
   Check,
   Lock,
@@ -13,8 +14,12 @@ import { FormEvent, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  EstadoCivilDto,
+  RegistrarMiembroDirectoSchema,
   RegistrarVisitanteSchema,
   RolSistema,
+  SexoDto,
+  TipoIncorporacionDto,
   UsuarioPerfilDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
@@ -23,7 +28,7 @@ import { CelebrationFeedback } from "../../shared/ui/CelebrationFeedback";
 export interface QuickActionsSheetProps {
   open: boolean;
   usuario: UsuarioPerfilDto;
-  initialMode?: "menu" | "visitante";
+  initialMode?: "menu" | "visitante" | "miembro";
   onClose: () => void;
 }
 
@@ -34,12 +39,25 @@ export function QuickActionsSheet({
   onClose
 }: QuickActionsSheetProps) {
   const router = useRouter();
-  const [modo, setModo] = useState<"menu" | "visitante">(initialMode);
+  const [modo, setModo] = useState<"menu" | "visitante" | "miembro">(
+    initialMode
+  );
   const [nombre, setNombre] = useState("");
   const [apellido, setApellido] = useState("");
   const [telefono, setTelefono] = useState("");
   const [email, setEmail] = useState("");
   const [mostrarOpcional, setMostrarOpcional] = useState(false);
+
+  // Campos extra para alta directa de Miembro Bautizado
+  const [fechaNacimiento, setFechaNacimiento] = useState("");
+  const [sexo, setSexo] = useState<SexoDto | "">("");
+  const [estadoCivil, setEstadoCivil] = useState<EstadoCivilDto | "">("");
+  const [tipoIncorporacion, setTipoIncorporacion] =
+    useState<TipoIncorporacionDto>("BAUTISMO_LOCAL");
+  const [fechaBautismo, setFechaBautismo] = useState("");
+  const [iglesiaOrigen, setIglesiaOrigen] = useState("");
+  const [notaPastoral, setNotaPastoral] = useState("");
+
   const [enviando, setEnviando] = useState(false);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [celebracion, setCelebracion] = useState<string | null>(null);
@@ -54,6 +72,22 @@ export function QuickActionsSheet({
   const esLiderOPastor =
     usuario.rol === RolSistema.ADMIN_PASTOR ||
     usuario.rol === RolSistema.LIDER_MINISTERIO;
+
+  function limpiarCampos() {
+    setNombre("");
+    setApellido("");
+    setTelefono("");
+    setEmail("");
+    setMostrarOpcional(false);
+    setFechaNacimiento("");
+    setSexo("");
+    setEstadoCivil("");
+    setTipoIncorporacion("BAUTISMO_LOCAL");
+    setFechaBautismo("");
+    setIglesiaOrigen("");
+    setNotaPastoral("");
+    setErrorForm(null);
+  }
 
   function cerrarYResetear() {
     setModo("menu");
@@ -97,11 +131,7 @@ export function QuickActionsSheet({
         ? `¡Qué alegría! ${resultado.nombreCompleto} ya estaba registrado. Sumamos su visita de hoy.`
         : `¡Listo! Registramos a ${resultado.nombreCompleto} y avisamos al equipo de bienvenida.`;
 
-      setNombre("");
-      setApellido("");
-      setTelefono("");
-      setEmail("");
-      setMostrarOpcional(false);
+      limpiarCampos();
       setModo("menu");
       onClose();
       setCelebracion(mensaje);
@@ -117,6 +147,93 @@ export function QuickActionsSheet({
     }
   }
 
+  async function manejarAltaMiembroDirecto(event: FormEvent) {
+    event.preventDefault();
+    setErrorForm(null);
+
+    const payload = {
+      nombre: nombre.trim(),
+      apellido: apellido.trim(),
+      telefono: telefono.trim(),
+      email: email.trim().length > 0 ? email.trim() : null,
+      fechaNacimiento: fechaNacimiento
+        ? new Date(`${fechaNacimiento}T12:00:00.000Z`)
+        : null,
+      sexo: sexo || null,
+      estadoCivil: estadoCivil || null,
+      tipoIncorporacion,
+      fechaBautismo: fechaBautismo
+        ? new Date(`${fechaBautismo}T12:00:00.000Z`)
+        : null,
+      iglesiaOrigen:
+        tipoIncorporacion === "TRASLADO_CERTIFICADO"
+          ? iglesiaOrigen.trim()
+          : null,
+      notaPastoral:
+        notaPastoral.trim() ||
+        "Miembro bautizado cargado directamente en el sistema.",
+      aprobadorUsuarioId: usuario.id
+    };
+
+    const validacion = RegistrarMiembroDirectoSchema.safeParse(payload);
+    if (!validacion.success) {
+      setErrorForm(
+        validacion.error.issues[0]?.message ??
+          "Revisá los datos ingresados del miembro."
+      );
+      return;
+    }
+
+    setEnviando(true);
+    try {
+      const res = await samiWebApi.registrarMiembroDirecto({
+        nombre: validacion.data.nombre,
+        apellido: validacion.data.apellido,
+        telefono: validacion.data.telefono,
+        email: validacion.data.email ?? null,
+        fechaNacimiento: validacion.data.fechaNacimiento
+          ? validacion.data.fechaNacimiento.toISOString()
+          : null,
+        sexo: validacion.data.sexo ?? null,
+        estadoCivil: validacion.data.estadoCivil ?? null,
+        tipoIncorporacion: validacion.data.tipoIncorporacion,
+        fechaBautismo: validacion.data.fechaBautismo
+          ? validacion.data.fechaBautismo.toISOString()
+          : null,
+        iglesiaOrigen: validacion.data.iglesiaOrigen ?? null,
+        notaPastoral: validacion.data.notaPastoral
+      });
+
+      limpiarCampos();
+      setModo("menu");
+      onClose();
+      setCelebracion(res.mensaje);
+      router.refresh();
+    } catch (error) {
+      setErrorForm(
+        error instanceof ApiClientError
+          ? error.message
+          : "No pudimos registrar el miembro en este momento."
+      );
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  const tituloSheet =
+    modo === "menu"
+      ? "Acciones rápidas"
+      : modo === "visitante"
+        ? "Registrar Visitante Nuevo"
+        : "Registrar Miembro Bautizado";
+
+  const subtituloSheet =
+    modo === "menu"
+      ? "Elegí la tarea pastoral que querés realizar ahora."
+      : modo === "visitante"
+        ? "Solo nombre, apellido y teléfono para una recepción ágil."
+        : "Cargá directamente a un miembro ya bautizado que aún no figuraba en SAMI.";
+
   return (
     <>
       <CelebrationFeedback
@@ -127,21 +244,18 @@ export function QuickActionsSheet({
 
       <BottomSheet
         open={open}
-        title={
-          modo === "menu" ? "Acciones rápidas" : "Registrar Visitante Nuevo"
-        }
-        subtitle={
-          modo === "menu"
-            ? "Elegí la tarea pastoral que querés realizar ahora."
-            : "Solo nombre, apellido y teléfono para una recepción ágil."
-        }
+        title={tituloSheet}
+        subtitle={subtituloSheet}
         onClose={cerrarYResetear}
       >
         {modo === "menu" ? (
           <div className="space-y-2.5">
             <button
               type="button"
-              onClick={() => setModo("visitante")}
+              onClick={() => {
+                setErrorForm(null);
+                setModo("visitante");
+              }}
               className="flex min-h-[60px] w-full items-center gap-3.5 rounded-2xl border border-[#EFECE6] bg-[#F7F5F0]/80 px-4 py-3 text-left transition hover:border-[#005A70] dark:border-[#2B2E2C] dark:bg-[#242725] dark:hover:border-[#33A1A6]"
             >
               <span
@@ -155,10 +269,37 @@ export function QuickActionsSheet({
                   Nuevo Visitante
                 </p>
                 <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                  Alta rápida de bienvenida en recepción
+                  Alta rápida de bienvenida en recepción (RN-01)
                 </p>
               </div>
             </button>
+
+            {esLiderOPastor ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorForm(null);
+                  setModo("miembro");
+                }}
+                className="flex min-h-[60px] w-full items-center gap-3.5 rounded-2xl border border-[#EFECE6] bg-[#F7F5F0]/80 px-4 py-3 text-left transition hover:border-[#005A70] dark:border-[#2B2E2C] dark:bg-[#242725] dark:hover:border-[#33A1A6]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                >
+                  <Award className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Registrar Miembro
+                  </p>
+                  <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                    Alta directa como Miembro Bautizado (fecha de bautismo
+                    opcional)
+                  </p>
+                </div>
+              </button>
+            ) : null}
 
             {esLiderOPastor ? (
               <button
@@ -262,7 +403,7 @@ export function QuickActionsSheet({
               </div>
             </button>
           </div>
-        ) : (
+        ) : modo === "visitante" ? (
           <form
             onSubmit={(e) => void manejarAltaVisitante(e)}
             className="space-y-4"
@@ -381,6 +522,256 @@ export function QuickActionsSheet({
                 <Check aria-hidden="true" className="h-4 w-4" />
                 <span>
                   {enviando ? "Guardando..." : "Registrar Visitante"}
+                </span>
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form
+            onSubmit={(e) => void manejarAltaMiembroDirecto(e)}
+            className="space-y-4"
+          >
+            {errorForm ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
+              >
+                {errorForm}
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="miembro-nombre"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Nombre *
+                </label>
+                <input
+                  id="miembro-nombre"
+                  type="text"
+                  required
+                  value={nombre}
+                  onChange={(e) => setNombre(e.target.value)}
+                  placeholder="Ej. Roberto"
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="miembro-apellido"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Apellido *
+                </label>
+                <input
+                  id="miembro-apellido"
+                  type="text"
+                  required
+                  value={apellido}
+                  onChange={(e) => setApellido(e.target.value)}
+                  placeholder="Ej. Lagos"
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="miembro-telefono"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Teléfono celular *
+                </label>
+                <input
+                  id="miembro-telefono"
+                  type="tel"
+                  required
+                  value={telefono}
+                  onChange={(e) => setTelefono(e.target.value)}
+                  placeholder="+54 9 351 555-1234"
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="miembro-email"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Correo electrónico (opcional)
+                </label>
+                <input
+                  id="miembro-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="roberto@ejemplo.com"
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="miembro-nac"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Nacimiento
+                </label>
+                <input
+                  id="miembro-nac"
+                  type="date"
+                  value={fechaNacimiento}
+                  onChange={(e) => setFechaNacimiento(e.target.value)}
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="miembro-sexo"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Sexo
+                </label>
+                <select
+                  id="miembro-sexo"
+                  value={sexo}
+                  onChange={(e) => setSexo(e.target.value as SexoDto | "")}
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Sin especificar</option>
+                  <option value="MASCULINO">Masculino</option>
+                  <option value="FEMENINO">Femenino</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="miembro-ec"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Estado Civil
+                </label>
+                <select
+                  id="miembro-ec"
+                  value={estadoCivil}
+                  onChange={(e) =>
+                    setEstadoCivil(e.target.value as EstadoCivilDto | "")
+                  }
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Sin especificar</option>
+                  <option value="SOLTERO">Soltero/a</option>
+                  <option value="CASADO">Casado/a</option>
+                  <option value="UNION_DE_HECHO">Unión de hecho</option>
+                  <option value="DIVORCIADO">Divorciado/a</option>
+                  <option value="VIUDO">Viudo/a</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="miembro-tipo"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Tipo de incorporación *
+                </label>
+                <select
+                  id="miembro-tipo"
+                  value={tipoIncorporacion}
+                  onChange={(e) =>
+                    setTipoIncorporacion(e.target.value as TipoIncorporacionDto)
+                  }
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="BAUTISMO_LOCAL">Bautismo Local</option>
+                  <option value="TRASLADO_CERTIFICADO">
+                    Traslado Certificado
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="miembro-bautismo"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Fecha de bautismo (opcional)
+                </label>
+                <input
+                  id="miembro-bautismo"
+                  type="date"
+                  value={fechaBautismo}
+                  onChange={(e) => setFechaBautismo(e.target.value)}
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+                <p className="mt-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                  Dejalo vacío si no recuerda la fecha exacta.
+                </p>
+              </div>
+            </div>
+
+            {tipoIncorporacion === "TRASLADO_CERTIFICADO" ? (
+              <div>
+                <label
+                  htmlFor="miembro-iglesia-origen"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Iglesia de origen *
+                </label>
+                <input
+                  id="miembro-iglesia-origen"
+                  type="text"
+                  required
+                  value={iglesiaOrigen}
+                  onChange={(e) => setIglesiaOrigen(e.target.value)}
+                  placeholder="Ej. Iglesia Evangélica Central"
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+            ) : null}
+
+            <div>
+              <label
+                htmlFor="miembro-nota"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Nota pastoral (opcional)
+              </label>
+              <input
+                id="miembro-nota"
+                type="text"
+                value={notaPastoral}
+                onChange={(e) => setNotaPastoral(e.target.value)}
+                placeholder="Ej. Miembro histórico de la congregación"
+                className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse gap-2.5 pt-1 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setModo("menu")}
+                className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                Volver
+              </button>
+              <button
+                type="submit"
+                disabled={enviando}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-6 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+              >
+                <Award aria-hidden="true" className="h-4 w-4" />
+                <span>
+                  {enviando ? "Registrando..." : "Registrar Miembro"}
                 </span>
               </button>
             </div>

@@ -1,4 +1,8 @@
-import { Injectable, Logger } from "@nestjs/common";
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException
+} from "@nestjs/common";
 import {
   CumpleaneroNotificacion,
   DestinatarioNotificacion,
@@ -34,6 +38,33 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
     }
   }
 
+  private async enviarCorreoSeguro(mail: {
+    to: string;
+    subject: string;
+    text: string;
+  }): Promise<void> {
+    if (!this.transporter) return;
+    try {
+      await this.transporter.sendMail({
+        from: this.fromAddress,
+        ...mail
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Error al enviar correo SMTP a ${mail.to}: ${msg}. Verificá SMTP_USER (en Brevo termina en @smtp-brevo.com) y SMTP_PASS (Clave SMTP xsmtpsib-..., no API Key xkeysib-...).`
+      );
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        message:
+          "No pudimos enviar el correo electrónico en este momento. Revisá la configuración SMTP del servidor.",
+        detail: msg.includes("535")
+          ? "Las credenciales SMTP fueron rechazadas por el proveedor (verificá el Login SMTP y la Clave SMTP)."
+          : "Intentá nuevamente en unos minutos."
+      });
+    }
+  }
+
   public async enviarRecordatorioCumpleanos(
     destinatario: DestinatarioNotificacion,
     cumpleanerosDelDia: CumpleaneroNotificacion[]
@@ -66,8 +97,7 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
       return;
     }
 
-    await this.transporter.sendMail({
-      from: this.fromAddress,
+    await this.enviarCorreoSeguro({
       to: destinatario.email,
       subject: asunto,
       text: cuerpoTexto
@@ -98,8 +128,7 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
       return;
     }
 
-    await this.transporter.sendMail({
-      from: this.fromAddress,
+    await this.enviarCorreoSeguro({
       to: emailDestino,
       subject: asunto,
       text: cuerpoTexto
@@ -131,8 +160,7 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
       return;
     }
 
-    await this.transporter.sendMail({
-      from: this.fromAddress,
+    await this.enviarCorreoSeguro({
       to: invitacion.emailDestino,
       subject: asunto,
       text: cuerpoTexto

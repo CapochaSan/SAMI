@@ -149,4 +149,34 @@ describe("Evolución de Dominio: Persona editable, Familias y Ministerios (3 niv
       })
     ).toThrow(BusinessRuleViolationError);
   });
+
+  it("permite crear un miembro bautizado directamente sin fecha de bautismo y eliminarlo por error con nota obligatoria", () => {
+    const { persona } = PersonaFactory.crearMiembroDirecto({
+      nombre: "Roberto",
+      apellido: "Lagos",
+      telefono: "+54 9 351 777-0011",
+      tipoIncorporacion: TipoIncorporacion.BAUTISMO_LOCAL,
+      fechaBautismo: null,
+      aprobadorId: "pastor-1",
+      notaPastoral: "Miembro histórico de la iglesia."
+    });
+
+    expect(persona.estado).toBe(EstadoPersona.MIEMBRO_BAUTIZADO);
+    expect(persona.fechaBautismo).toBeNull();
+
+    expect(() =>
+      persona.marcarEliminadaPorError({
+        actorId: "pastor-1",
+        motivo: "x"
+      })
+    ).toThrow(BusinessRuleViolationError);
+
+    const seg = persona.marcarEliminadaPorError({
+      actorId: "pastor-1",
+      motivo: "Registro duplicado cargado por error."
+    });
+
+    expect(persona.eliminado).toBe(true);
+    expect(seg.nota).toContain("duplicado");
+  });
 });

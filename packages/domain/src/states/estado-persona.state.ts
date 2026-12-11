@@ -27,26 +27,37 @@ function validarRequisitosBautismoRN02(
 ): void {
   const { fechaBautismo, bautismoAprobadoPorId, fechaTransicion } = contexto;
 
-  const tieneFechaValida =
-    fechaBautismo instanceof Date && !Number.isNaN(fechaBautismo.getTime());
   const tieneAprobadorValido =
     typeof bautismoAprobadoPorId === "string" &&
     bautismoAprobadoPorId.trim().length > 0;
 
-  if (!tieneFechaValida || !tieneAprobadorValido) {
+  if (!tieneAprobadorValido) {
     throw new BusinessRuleViolationError(
       "RN-02",
       "BAUTISMO_REQUERIDO",
-      "Para pasar a Miembro Bautizado es obligatorio indicar la fecha de bautismo y el Líder o Pastor que aprueba el registro."
+      "Para pasar a Miembro Bautizado es obligatorio indicar el Líder o Pastor que aprueba el registro."
     );
   }
 
-  if (fechaBautismo.getTime() > fechaTransicion.getTime()) {
-    throw new BusinessRuleViolationError(
-      "RN-02",
-      "BAUTISMO_REQUERIDO",
-      "La fecha de bautismo no puede ser posterior a la fecha del registro."
-    );
+  if (fechaBautismo !== undefined && fechaBautismo !== null) {
+    const tieneFechaValida =
+      fechaBautismo instanceof Date && !Number.isNaN(fechaBautismo.getTime());
+
+    if (!tieneFechaValida) {
+      throw new BusinessRuleViolationError(
+        "RN-02",
+        "BAUTISMO_REQUERIDO",
+        "La fecha de bautismo indicada no es válida."
+      );
+    }
+
+    if (fechaBautismo.getTime() > fechaTransicion.getTime()) {
+      throw new BusinessRuleViolationError(
+        "RN-02",
+        "BAUTISMO_REQUERIDO",
+        "La fecha de bautismo no puede ser posterior a la fecha del registro."
+      );
+    }
   }
 }
 

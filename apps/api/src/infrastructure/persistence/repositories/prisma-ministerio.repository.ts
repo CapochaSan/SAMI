@@ -27,6 +27,8 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
         descripcion: data.descripcion,
         activo: data.activo,
         esSensible: data.esSensible,
+        colorAcento: data.colorAcento,
+        logoUrl: data.logoUrl,
         titularId: data.titularId,
         titularEsExcepcionAdmin: data.titularEsExcepcionAdmin,
         excepcionAprobadaPorAdminId: data.excepcionAprobadaPorAdminId,

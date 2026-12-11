@@ -9,6 +9,7 @@ import {
   useSensor,
   useSensors
 } from "@dnd-kit/core";
+import { Columns3, LayoutGrid, Search, X } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -30,6 +31,7 @@ import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
 import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
 import { DraggablePersonaCard } from "./DraggablePersonaCard";
 import { MinisterioBoardCard } from "./MinisterioBoardCard";
+import { MinisterioResumenCard } from "./MinisterioResumenCard";
 import { evaluarElegibilidadRN03 } from "./rn03-helper";
 
 interface AsignacionRecienteUndo {
@@ -73,6 +75,17 @@ export function MinisteriosView() {
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [avisoRN03, setAvisoRN03] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
+
+  // Modo dual de vista: Portales (grilla compacta escalable) vs Organizar (Drag & Drop enfocado)
+  const [modoVista, setModoVista] = useState<"portales" | "organizar">(
+    "portales"
+  );
+  const [busquedaMinisterio, setBusquedaMinisterio] = useState("");
+  const [filtroTipoMinisterio, setFiltroTipoMinisterio] = useState<
+    "TODOS" | "SENSIBLE" | "APOYO"
+  >("TODOS");
+  const [idsOrganizador, setIdsOrganizador] = useState<string[]>([]);
+  const [verTodosCarrusel, setVerTodosCarrusel] = useState(false);
 
   // Filtros de la columna "Personas Disponibles" (debounce 300ms)
   const [busqueda, setBusqueda] = useState("");
@@ -481,16 +494,57 @@ export function MinisteriosView() {
     }
   }
 
+  const ministeriosFiltradosPortales = useMemo(() => {
+    const q = busquedaMinisterio.trim().toLowerCase();
+    return ministerios.filter((m) => {
+      if (filtroTipoMinisterio === "SENSIBLE" && !m.esSensible) return false;
+      if (filtroTipoMinisterio === "APOYO" && m.esSensible) return false;
+      if (!q) return true;
+      return (
+        m.nombre.toLowerCase().includes(q) ||
+        m.descripcion.toLowerCase().includes(q)
+      );
+    });
+  }, [ministerios, busquedaMinisterio, filtroTipoMinisterio]);
+
+  const ministeriosEnOrganizador = useMemo(() => {
+    if (verTodosCarrusel) return ministerios;
+    const seleccionados = ministerios.filter((m) =>
+      idsOrganizador.includes(m.id)
+    );
+    if (seleccionados.length > 0) return seleccionados;
+    return ministerios.slice(0, 2);
+  }, [ministerios, idsOrganizador, verTodosCarrusel]);
+
+  function alternarMinisterioEnOrganizador(id: string) {
+    setVerTodosCarrusel(false);
+    setIdsOrganizador((prev) => {
+      const base =
+        prev.length > 0 ? prev : ministerios.slice(0, 2).map((m) => m.id);
+      if (base.includes(id)) {
+        const restantes = base.filter((x) => x !== id);
+        return restantes.length > 0 ? restantes : base;
+      }
+      return [...base, id];
+    });
+  }
+
+  function abrirEnOrganizador(ministerioId: string) {
+    setVerTodosCarrusel(false);
+    setIdsOrganizador([ministerioId]);
+    setModoVista("organizar");
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
             Ministerios y Equipos
           </h1>
           <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            Organizá titulares y servidores arrastrando personas o con los
-            botones de 1 clic (RN-03)
+            Explorá tus portales ministeriales u organizá equipos con Drag &amp;
+            Drop y asignación masiva (RN-03)
           </p>
         </div>
 
@@ -520,6 +574,89 @@ export function MinisteriosView() {
           </button>
         </div>
       </header>
+
+      {/* Selector de Vista estilo SAAC: Portales (compacto) vs Organizar Equipos (Drag & Drop) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-2xl border border-[#E6E3DC] bg-white p-1 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <button
+            type="button"
+            onClick={() => setModoVista("portales")}
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${
+              modoVista === "portales"
+                ? "bg-[#005A70] text-white"
+                : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
+            }`}
+          >
+            <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+            <span>Portales ({ministerios.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setModoVista("organizar")}
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${
+              modoVista === "organizar"
+                ? "bg-[#005A70] text-white"
+                : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
+            }`}
+          >
+            <Columns3 className="h-4 w-4" aria-hidden="true" />
+            <span>Organizar Equipos (Drag &amp; Drop)</span>
+          </button>
+        </div>
+
+        {modoVista === "portales" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+              />
+              <input
+                type="text"
+                value={busquedaMinisterio}
+                onChange={(e) => setBusquedaMinisterio(e.target.value)}
+                placeholder="Buscar ministerio..."
+                aria-label="Buscar ministerio por nombre"
+                className="min-h-[42px] w-56 rounded-xl border border-[#E6E3DC] bg-white pl-9 pr-8 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              />
+              {busquedaMinisterio ? (
+                <button
+                  type="button"
+                  onClick={() => setBusquedaMinisterio("")}
+                  aria-label="Limpiar búsqueda de ministerio"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78746C] hover:text-[#1C1B18]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+
+            <div className="inline-flex rounded-xl border border-[#E6E3DC] bg-white p-1 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              {(
+                [
+                  { id: "TODOS", label: "Todos" },
+                  { id: "SENSIBLE", label: "Sensibles" },
+                  { id: "APOYO", label: "Apoyo" }
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFiltroTipoMinisterio(f.id)}
+                  className={`min-h-[34px] rounded-lg px-3 text-xs font-semibold transition ${
+                    filtroTipoMinisterio === f.id
+                      ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                      : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93]"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
 
       {confirmacion ? (
         <div
@@ -576,167 +713,271 @@ export function MinisteriosView() {
 
       {cargando ? (
         <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          Cargando tablero de ministerios...
+          Cargando ministerios...
         </div>
+      ) : modoVista === "portales" ? (
+        ministeriosFiltradosPortales.length === 0 ? (
+          <div className="rounded-2xl border border-[#E6E3DC] bg-white p-10 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              No encontramos ministerios con ese filtro
+            </p>
+            <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+              Probá limpiar la búsqueda o crear un nuevo ministerio.
+            </p>
+          </div>
+        ) : (
+          <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {ministeriosFiltradosPortales.map((min) => (
+              <MinisterioResumenCard
+                key={min.id}
+                ministerio={min}
+                mapaPersonas={mapaPersonas}
+                onSumarClick={(minId) => {
+                  setOmitidosMasivo([]);
+                  setMinisterioMasivoId(minId);
+                }}
+                onOrganizarClick={abrirEnOrganizador}
+              />
+            ))}
+          </section>
+        )
       ) : (
-        <DndContext
-          sensors={sensors}
-          onDragStart={manejarDragStart}
-          onDragEnd={(e) => void manejarDragEnd(e)}
-        >
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-            {/* Columna izquierda: Personas Disponibles estilo SAAC */}
-            <aside className="xl:col-span-4">
-              <div className="sticky top-20 rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-[12px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                      DISPONIBLES ({personasDisponibles.length})
-                    </h2>
-                    <p className="text-[13px] text-[#6E6B63] dark:text-[#9E9B93]">
-                      Arrastrá hacia un equipo o tocá Asignar
-                    </p>
+        <div className="space-y-4">
+          {/* Selector de ministerios en foco dentro del Organizador Drag & Drop */}
+          {ministerios.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E6E3DC] bg-white px-4 py-3 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                En tablero:
+              </span>
+              {ministerios.map((m) => {
+                const activo =
+                  verTodosCarrusel ||
+                  ministeriosEnOrganizador.some((sel) => sel.id === m.id);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => alternarMinisterioEnOrganizador(m.id)}
+                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                      activo && !verTodosCarrusel
+                        ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                        : "border-[#E6E3DC] bg-[#F7F5F0] text-[#6E6B63] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: m.colorAcento || "#005A70" }}
+                    />
+                    <span>{m.nombre}</span>
+                  </button>
+                );
+              })}
+
+              {ministerios.length > 2 ? (
+                <button
+                  type="button"
+                  onClick={() => setVerTodosCarrusel((v) => !v)}
+                  className={`ml-auto inline-flex min-h-[34px] items-center rounded-xl px-3 text-xs font-semibold transition ${
+                    verTodosCarrusel
+                      ? "bg-[#005A70] text-white"
+                      : "bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  }`}
+                >
+                  {verTodosCarrusel
+                    ? "Volver a vista enfocada"
+                    : `Ver todos en carrusel (${ministerios.length})`}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          <DndContext
+            sensors={sensors}
+            onDragStart={manejarDragStart}
+            onDragEnd={(e) => void manejarDragEnd(e)}
+          >
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+              {/* Columna izquierda: Personas Disponibles estilo SAAC */}
+              <aside className="xl:col-span-4">
+                <div className="sticky top-20 rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-[12px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                        DISPONIBLES ({personasDisponibles.length})
+                      </h2>
+                      <p className="text-[13px] text-[#6E6B63] dark:text-[#9E9B93]">
+                        Arrastrá hacia un equipo o tocá Asignar
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Buscador debounced 300ms + botón Limpiar */}
+                  <div className="mb-3 flex gap-2">
+                    <input
+                      type="text"
+                      value={busqueda}
+                      onChange={(e) => setBusqueda(e.target.value)}
+                      placeholder="Buscar persona por nombre o teléfono..."
+                      aria-label="Buscar persona disponible"
+                      className="min-h-[44px] flex-1 rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-[15px] text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    />
+                    {busqueda.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setBusqueda("")}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      >
+                        <span>Limpiar</span>
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {/* Filtros de Edad y Sexo */}
+                  <div className="mb-3 grid grid-cols-3 gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={120}
+                      value={filtroEdadMin}
+                      onChange={(e) => setFiltroEdadMin(e.target.value)}
+                      placeholder="Edad min"
+                      aria-label="Edad desde"
+                      className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2.5 text-sm tabular-nums text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      max={120}
+                      value={filtroEdadMax}
+                      onChange={(e) => setFiltroEdadMax(e.target.value)}
+                      placeholder="Edad max"
+                      aria-label="Edad hasta"
+                      className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2.5 text-sm tabular-nums text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    />
+                    <select
+                      aria-label="Filtrar por sexo"
+                      value={filtroSexo}
+                      onChange={(e) =>
+                        setFiltroSexo(e.target.value as SexoDto | "")
+                      }
+                      className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2 text-xs font-semibold text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    >
+                      <option value="">Sexo: Todos</option>
+                      <option value="MASCULINO">Masculino</option>
+                      <option value="FEMENINO">Femenino</option>
+                    </select>
+                  </div>
+
+                  {/* Filtro de estado */}
+                  <div className="mb-4 flex flex-wrap gap-1.5">
+                    {FILTROS_ESTADO.map((f) => {
+                      const activo = filtroEstado === f.value;
+                      return (
+                        <button
+                          key={f.value || "TODOS"}
+                          type="button"
+                          onClick={() => setFiltroEstado(f.value)}
+                          className={`min-h-[34px] rounded-lg px-2.5 text-[12px] font-semibold transition ${
+                            activo
+                              ? "bg-[#005A70] text-white"
+                              : "bg-[#F5F3EE] text-[#6E6B63] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#9E9B93]"
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Lista scrolleable de tarjetas arrastrables */}
+                  <div className="max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
+                    {personasDisponibles.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-[#E7E5E0] p-5 text-center text-sm text-[#57534E] dark:border-[#2E3331] dark:text-stone-400">
+                        No hay personas con ese filtro.
+                      </p>
+                    ) : (
+                      personasDisponibles.map((persona) => (
+                        <DraggablePersonaCard
+                          key={persona.id}
+                          persona={persona}
+                          onAsignarClick={(p) => {
+                            setAsigPersonaId(p.id);
+                            setAsigExcepcion(false);
+                            setAsigJustificacion("");
+                            setErrorAsignar(null);
+                            setMostrarAsignar(true);
+                          }}
+                        />
+                      ))
+                    )}
                   </div>
                 </div>
+              </aside>
 
-                {/* Buscador debounced 300ms + botón Limpiar */}
-                <div className="mb-3 flex gap-2">
-                  <input
-                    type="text"
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                    placeholder="Buscar persona por nombre o teléfono..."
-                    aria-label="Buscar persona disponible"
-                    className="min-h-[44px] flex-1 rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-[15px] text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  />
-                  {busqueda.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => setBusqueda("")}
-                      className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                    >
-                      <span>Limpiar</span>
-                    </button>
-                  ) : null}
-                </div>
-
-                {/* Filtros de Edad y Sexo */}
-                <div className="mb-3 grid grid-cols-3 gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    max={120}
-                    value={filtroEdadMin}
-                    onChange={(e) => setFiltroEdadMin(e.target.value)}
-                    placeholder="Edad min"
-                    aria-label="Edad desde"
-                    className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2.5 text-sm tabular-nums text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  />
-                  <input
-                    type="number"
-                    min={0}
-                    max={120}
-                    value={filtroEdadMax}
-                    onChange={(e) => setFiltroEdadMax(e.target.value)}
-                    placeholder="Edad max"
-                    aria-label="Edad hasta"
-                    className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2.5 text-sm tabular-nums text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  />
-                  <select
-                    aria-label="Filtrar por sexo"
-                    value={filtroSexo}
-                    onChange={(e) =>
-                      setFiltroSexo(e.target.value as SexoDto | "")
-                    }
-                    className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2 text-xs font-semibold text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+              {/* Columnas de Ministerios en Foco o Carrusel Horizontal */}
+              <section className="xl:col-span-8">
+                {verTodosCarrusel ? (
+                  <div className="flex gap-4 overflow-x-auto pb-3">
+                    {ministeriosEnOrganizador.map((min) => (
+                      <div key={min.id} className="w-[340px] shrink-0">
+                        <MinisterioBoardCard
+                          ministerio={min}
+                          mapaPersonas={mapaPersonas}
+                          quitandoKey={quitandoKey}
+                          onQuitar={(m, pId, pNom) =>
+                            void manejarQuitarIntegrante(m, pId, pNom)
+                          }
+                          onSumarClick={(minId) => {
+                            setOmitidosMasivo([]);
+                            setMinisterioMasivoId(minId);
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div
+                    className={`grid grid-cols-1 gap-5 ${
+                      ministeriosEnOrganizador.length === 1
+                        ? "lg:grid-cols-1"
+                        : "lg:grid-cols-2"
+                    }`}
                   >
-                    <option value="">Sexo: Todos</option>
-                    <option value="MASCULINO">Masculino</option>
-                    <option value="FEMENINO">Femenino</option>
-                  </select>
-                </div>
-
-                {/* Filtro de estado */}
-                <div className="mb-4 flex flex-wrap gap-1.5">
-                  {FILTROS_ESTADO.map((f) => {
-                    const activo = filtroEstado === f.value;
-                    return (
-                      <button
-                        key={f.value || "TODOS"}
-                        type="button"
-                        onClick={() => setFiltroEstado(f.value)}
-                        className={`min-h-[34px] rounded-lg px-2.5 text-[12px] font-semibold transition ${
-                          activo
-                            ? "bg-[#005A70] text-white"
-                            : "bg-[#F5F3EE] text-[#6E6B63] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#9E9B93]"
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Lista scrolleable de tarjetas arrastrables */}
-                <div className="max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
-                  {personasDisponibles.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-[#E7E5E0] p-5 text-center text-sm text-[#57534E] dark:border-[#2E3331] dark:text-stone-400">
-                      No hay personas con ese filtro.
-                    </p>
-                  ) : (
-                    personasDisponibles.map((persona) => (
-                      <DraggablePersonaCard
-                        key={persona.id}
-                        persona={persona}
-                        onAsignarClick={(p) => {
-                          setAsigPersonaId(p.id);
-                          setAsigExcepcion(false);
-                          setAsigJustificacion("");
-                          setErrorAsignar(null);
-                          setMostrarAsignar(true);
+                    {ministeriosEnOrganizador.map((min) => (
+                      <MinisterioBoardCard
+                        key={min.id}
+                        ministerio={min}
+                        mapaPersonas={mapaPersonas}
+                        quitandoKey={quitandoKey}
+                        onQuitar={(m, pId, pNom) =>
+                          void manejarQuitarIntegrante(m, pId, pNom)
+                        }
+                        onSumarClick={(minId) => {
+                          setOmitidosMasivo([]);
+                          setMinisterioMasivoId(minId);
                         }}
                       />
-                    ))
-                  )}
-                </div>
-              </div>
-            </aside>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
 
-            {/* Columnas de Ministerios Activos */}
-            <section className="xl:col-span-8">
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                {ministerios.map((min) => (
-                  <MinisterioBoardCard
-                    key={min.id}
-                    ministerio={min}
-                    mapaPersonas={mapaPersonas}
-                    quitandoKey={quitandoKey}
-                    onQuitar={(m, pId, pNom) =>
-                      void manejarQuitarIntegrante(m, pId, pNom)
-                    }
-                    onSumarClick={(minId) => {
-                      setOmitidosMasivo([]);
-                      setMinisterioMasivoId(minId);
-                    }}
-                  />
-                ))}
-              </div>
-            </section>
-          </div>
-
-          <DragOverlay>
-            {personaArrastrada ? (
-              <div className="w-72 rounded-xl border-2 border-brand-petrol bg-white p-3.5 shadow-2xl dark:border-brand-teal dark:bg-[#1E2120]">
-                <p className="text-base font-bold text-[#18181B] dark:text-[#F4F4F5]">
-                  ⋮⋮ {personaArrastrada.nombreCompleto}
-                </p>
-                <div className="mt-1">
-                  <EstadoBadge estado={personaArrastrada.estado} />
+            <DragOverlay>
+              {personaArrastrada ? (
+                <div className="w-72 rounded-xl border-2 border-[#005A70] bg-white p-3.5 shadow-2xl dark:border-[#67C6D4] dark:bg-[#1C1E1D]">
+                  <p className="text-base font-bold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    ⋮⋮ {personaArrastrada.nombreCompleto}
+                  </p>
+                  <div className="mt-1">
+                    <EstadoBadge estado={personaArrastrada.estado} />
+                  </div>
                 </div>
-              </div>
-            ) : null}
-          </DragOverlay>
-        </DndContext>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+        </div>
       )}
 
       {/* BottomSheet de Excepción Autorizada al soltar (Drop) */}

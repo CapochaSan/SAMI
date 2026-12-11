@@ -28,10 +28,12 @@ import {
   ProcesarRecordatoriosCumpleanosOutput,
   PromoverAMiembroOutput,
   RegistrarContactoOperativoOutput,
+  RegistrarMiembroDirectoOutput,
   RegistrarVisitanteOutput,
   ReportesCongregacionalesResponseDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnMinisterioDto,
+  RolSistema,
   SexoDto,
   TipoIncorporacionDto,
   TipoReporteExportableDto,
@@ -59,7 +61,7 @@ function esSesionDemo(): boolean {
 
 export interface PromoverMiembroWebPayload {
   tipoIncorporacion: TipoIncorporacionDto;
-  fechaBautismo: string;
+  fechaBautismo?: string | null;
   iglesiaOrigen?: string | null;
   notaPastoral: string;
 }
@@ -142,6 +144,7 @@ export const samiWebApi = {
       id: string;
       email: string;
       rol: string;
+      activo: boolean;
       esAncianoOPastor: boolean;
       proveedorAuth: string;
       personaId: string | null;
@@ -151,6 +154,39 @@ export const samiWebApi = {
   }> {
     return webApiRequest("/iglesias/invitaciones", {
       method: "GET",
+      requireAuth: true
+    });
+  },
+
+  resetearPasswordUsuario(
+    usuarioId: string,
+    nuevaPassword: string
+  ): Promise<{ id: string; email: string; mensaje: string }> {
+    return webApiRequest(`/iglesias/usuarios/${usuarioId}/reset-password`, {
+      method: "POST",
+      body: { nuevaPassword },
+      requireAuth: true
+    });
+  },
+
+  cambiarEstadoUsuario(
+    usuarioId: string,
+    activo: boolean
+  ): Promise<{ id: string; activo: boolean; mensaje: string }> {
+    return webApiRequest(`/iglesias/usuarios/${usuarioId}/estado`, {
+      method: "PATCH",
+      body: { activo },
+      requireAuth: true
+    });
+  },
+
+  actualizarRolUsuario(
+    usuarioId: string,
+    payload: { rol: RolSistema; esAncianoOPastor?: boolean }
+  ): Promise<{ id: string; rol: string; esAncianoOPastor: boolean; mensaje: string }> {
+    return webApiRequest(`/iglesias/usuarios/${usuarioId}/rol`, {
+      method: "PATCH",
+      body: payload,
       requireAuth: true
     });
   },
@@ -380,6 +416,49 @@ export const samiWebApi = {
     return webApiRequest(`/personas/${personaId}/familia`, {
       method: "POST",
       body: payload,
+      requireAuth: true
+    });
+  },
+
+  registrarMiembroDirecto(payload: {
+    nombre: string;
+    apellido: string;
+    telefono: string;
+    email?: string | null;
+    fechaNacimiento?: string | null;
+    sexo?: SexoDto | null;
+    estadoCivil?: string | null;
+    tipoIncorporacion: TipoIncorporacionDto;
+    fechaBautismo?: string | null;
+    iglesiaOrigen?: string | null;
+    notaPastoral?: string;
+  }): Promise<RegistrarMiembroDirectoOutput> {
+    if (esSesionDemo()) {
+      const nombreCompleto = `${payload.nombre} ${payload.apellido}`.trim();
+      return Promise.resolve({
+        personaId: `demo-miembro-${Date.now()}`,
+        nombreCompleto,
+        telefonoNormalizado: payload.telefono,
+        estado: "MIEMBRO_BAUTIZADO",
+        fechaBautismo: payload.fechaBautismo ?? null,
+        seguimientoId: `demo-seg-${Date.now()}`,
+        mensaje: `¡Miembro registrado en modo demostración! ${nombreCompleto} ya figura como Miembro Bautizado.`
+      });
+    }
+    return webApiRequest<RegistrarMiembroDirectoOutput>("/personas/miembros", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarPersonaPorError(
+    personaId: string,
+    motivo: string
+  ): Promise<{ personaId: string; nombreCompleto: string; mensaje: string }> {
+    return webApiRequest(`/personas/${personaId}`, {
+      method: "DELETE",
+      body: { motivo },
       requireAuth: true
     });
   },

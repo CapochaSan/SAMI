@@ -137,6 +137,10 @@ model PersonaRecord {
   bautismoAprobadoPorId String?              @map("bautismo_aprobado_por_id") @db.VarChar(64)
   tipoIncorporacion     TipoIncorporacionDb? @map("tipo_incorporacion")
   iglesiaOrigen         String?              @map("iglesia_origen") @db.VarChar(150)
+  eliminado             Boolean              @default(false)
+  motivoEliminacion     String?              @map("motivo_eliminacion") @db.Text
+  eliminadoPorId        String?              @map("eliminado_por_id") @db.VarChar(64)
+  fechaEliminacion      DateTime?            @map("fecha_eliminacion")
   creadoEn              DateTime             @default(now()) @map("creado_en")
   actualizadoEn         DateTime             @updatedAt @map("actualizado_en")
 
@@ -149,6 +153,7 @@ model PersonaRecord {
 
   @@index([estado])
   @@index([sexo])
+  @@index([eliminado])
   @@index([telefonoNormalizado])
   @@map("personas")
 }
@@ -253,6 +258,8 @@ model MinisterioRecord {
   descripcion                 String                       @default("") @db.Text
   activo                      Boolean                      @default(true)
   esSensible                  Boolean                      @default(false) @map("es_sensible")
+  colorAcento                 String                       @default("#005A70") @map("color_acento") @db.VarChar(16)
+  logoUrl                     String?                      @map("logo_url") @db.VarChar(500)
   titularId                   String?                      @map("titular_id")
   titularEsExcepcionAdmin     Boolean                      @default(false) @map("titular_es_excepcion_admin")
   excepcionAprobadaPorAdminId String?                      @map("excepcion_aprobada_por_admin_id") @db.VarChar(64)

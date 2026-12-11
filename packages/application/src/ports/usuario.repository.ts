@@ -7,4 +7,5 @@ export interface IUsuarioRepository {
   buscarPorGoogleSub?(googleSub: string): Promise<Usuario | null>;
   buscarPorPersonaId(personaId: string): Promise<Usuario | null>;
   listarActivos(): Promise<Usuario[]>;
+  listarPorIglesia?(iglesiaId: string): Promise<Usuario[]>;
 }

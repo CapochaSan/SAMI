@@ -66,4 +66,12 @@ export class PrismaUsuarioRepository implements IUsuarioRepository {
     });
     return registros.map((r) => UsuarioMapper.aDominio(r));
   }
+
+  public async listarPorIglesia(iglesiaId: string): Promise<Usuario[]> {
+    const registros = await this.prisma.usuarioRecord.findMany({
+      where: { iglesiaId },
+      orderBy: { email: "asc" }
+    });
+    return registros.map((r) => UsuarioMapper.aDominio(r));
+  }
 }

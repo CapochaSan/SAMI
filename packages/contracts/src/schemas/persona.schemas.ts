@@ -174,14 +174,6 @@ export const TransicionarEstadoPersonaSchema = z
   })
   .superRefine((datos, ctx) => {
     if (datos.destino === "MIEMBRO_BAUTIZADO") {
-      if (!datos.fechaBautismo) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["fechaBautismo"],
-          message:
-            "Para registrar a una persona como Miembro Bautizado debés indicar la fecha de bautismo."
-        });
-      }
       if (
         !datos.bautismoAprobadoPorId ||
         datos.bautismoAprobadoPorId.trim().length === 0

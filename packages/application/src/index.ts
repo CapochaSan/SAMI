@@ -77,6 +77,12 @@ export type {
 export { AsignarIntegrantesMasivoUseCase } from "./use-cases/pastoral/asignar-integrantes-masivo.use-case";
 export { ObtenerDetalleMinisterioUseCase } from "./use-cases/pastoral/obtener-detalle-ministerio.use-case";
 export type { ObtenerDetalleMinisterioInput } from "./use-cases/pastoral/obtener-detalle-ministerio.use-case";
+export { RegistrarMiembroDirectoUseCase } from "./use-cases/pastoral/registrar-miembro-directo.use-case";
+export { EliminarPersonaPorErrorUseCase } from "./use-cases/pastoral/eliminar-persona-por-error.use-case";
+export type {
+  EliminarPersonaPorErrorInput,
+  EliminarPersonaPorErrorOutput
+} from "./use-cases/pastoral/eliminar-persona-por-error.use-case";
 
 // Use cases - Confidencialidad y Secreto Pastoral (RN-06 - ACL individual revocable)
 export { CrearNotaPastoralConfidencialUseCase } from "./use-cases/confidencialidad/crear-nota-pastoral-confidencial.use-case";
@@ -134,3 +140,5 @@ export { RegistrarUsuarioUseCase } from "./use-cases/auth/registrar-usuario.use-
 export type { RegistrarUsuarioInput } from "./use-cases/auth/registrar-usuario.use-case";
 export { ObtenerPerfilUsuarioUseCase } from "./use-cases/auth/obtener-perfil-usuario.use-case";
 export type { ObtenerPerfilUsuarioInput } from "./use-cases/auth/obtener-perfil-usuario.use-case";
+export { AdministrarUsuarioUseCase } from "./use-cases/auth/administrar-usuario.use-case";
+export type { AdministrarUsuarioResultado } from "./use-cases/auth/administrar-usuario.use-case";

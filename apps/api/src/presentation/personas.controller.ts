@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -22,19 +23,24 @@ import {
 import {
   ActualizarDatosPersonaUseCase,
   AvanzarEtapaPersonaUseCase,
+  EliminarPersonaPorErrorUseCase,
   GestionarGrupoFamiliarUseCase,
   hidratarGrupoFamiliar,
   PromoverAMiembroUseCase,
+  RegistrarMiembroDirectoUseCase,
   RegistrarVisitanteUseCase
 } from "@sami/application";
 import {
   ActualizarPersonaSchema,
   AvanzarEtapaPersonaSchema,
+  EliminarPersonaPorErrorSchema,
   EstadoPersonaSchema,
   FiltrosPersonaQuerySchema,
   GestionarFamiliaSchema,
   PromoverAMiembroOutput,
   PromoverAMiembroSchema,
+  RegistrarMiembroDirectoOutput,
+  RegistrarMiembroDirectoSchema,
   RegistrarVisitanteOutput,
   RegistrarVisitanteSchema,
   RolSistema
@@ -98,6 +104,10 @@ export class PersonasController {
   constructor(
     @Inject(RegistrarVisitanteUseCase)
     private readonly registrarVisitanteUseCase: RegistrarVisitanteUseCase,
+    @Inject(RegistrarMiembroDirectoUseCase)
+    private readonly registrarMiembroDirectoUseCase: RegistrarMiembroDirectoUseCase,
+    @Inject(EliminarPersonaPorErrorUseCase)
+    private readonly eliminarPersonaPorErrorUseCase: EliminarPersonaPorErrorUseCase,
     @Inject(PromoverAMiembroUseCase)
     private readonly promoverAMiembroUseCase: PromoverAMiembroUseCase,
     @Inject(ActualizarDatosPersonaUseCase)
@@ -142,6 +152,25 @@ export class PersonasController {
       autorId: usuario.userId
     });
     return this.registrarVisitanteUseCase.ejecutar(datos);
+  }
+
+  @Post("miembros")
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({
+    summary: "Alta directa de Miembro Bautizado",
+    description:
+      "Registra directamente una persona que ya es miembro bautizado (con fecha de bautismo opcional si no la recuerda)."
+  })
+  public async registrarMiembroDirecto(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ): Promise<RegistrarMiembroDirectoOutput> {
+    const datos = validarConZod(RegistrarMiembroDirectoSchema, {
+      ...body,
+      aprobadorUsuarioId: usuario.userId
+    });
+    return this.registrarMiembroDirectoUseCase.ejecutar(datos);
   }
 
   @Get()
@@ -376,5 +405,26 @@ export class PersonasController {
       aprobadorUsuarioId: usuario.userId
     });
     return this.promoverAMiembroUseCase.ejecutar(datos);
+  }
+
+  @Delete(":id")
+  @HttpCode(HttpStatus.OK)
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary: "Eliminar registro de persona cargada por error (solo ADMIN_PASTOR)",
+    description:
+      "Realiza baja lógica auditada con nota obligatoria de justificación, liberando asignaciones activas."
+  })
+  public async eliminarPorError(
+    @Param("id") personaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(EliminarPersonaPorErrorSchema, body);
+    return this.eliminarPersonaPorErrorUseCase.ejecutar({
+      personaId,
+      actorUsuarioId: usuario.userId,
+      motivo: datos.motivo
+    });
   }
 }

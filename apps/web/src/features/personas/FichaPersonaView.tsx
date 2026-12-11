@@ -9,17 +9,21 @@ import {
   Lock,
   MessageCircle,
   Pencil,
+  Trash2,
   Users
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  EliminarPersonaPorErrorSchema,
   PersonaDetalleDto,
   PromoverAMiembroOutput,
   RolSistema
 } from "../../shared/contracts";
+import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { CelebrationFeedback } from "../../shared/ui/CelebrationFeedback";
 import { useAuth } from "../auth/AuthContext";
 import { registrarPersonaReciente } from "../busqueda/recientes-storage";
@@ -71,11 +75,16 @@ function formatearFecha(iso: string | null): string {
 
 export function FichaPersonaView({ personaId }: { personaId: string }) {
   const { usuario } = useAuth();
+  const router = useRouter();
   const [persona, setPersona] = useState<PersonaDetalleDto | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [modalEditarAbierto, setModalEditarAbierto] = useState(false);
+  const [modalEliminarAbierto, setModalEliminarAbierto] = useState(false);
+  const [motivoEliminacion, setMotivoEliminacion] = useState("");
+  const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
+  const [eliminando, setEliminando] = useState(false);
   const [avanzandoEtapa, setAvanzandoEtapa] = useState(false);
   const [mensajeConfirmacion, setMensajeConfirmacion] = useState<string | null>(
     null
@@ -164,6 +173,40 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       );
     } finally {
       setAvanzandoEtapa(false);
+    }
+  }
+
+  async function manejarEliminarPorError(e: FormEvent) {
+    e.preventDefault();
+    if (!persona) return;
+    setErrorEliminar(null);
+
+    const validacion = EliminarPersonaPorErrorSchema.safeParse({
+      motivo: motivoEliminacion
+    });
+    if (!validacion.success) {
+      setErrorEliminar(
+        validacion.error.issues[0]?.message ??
+          "Escribí el motivo de eliminación (al menos 5 caracteres)."
+      );
+      return;
+    }
+
+    setEliminando(true);
+    try {
+      await samiWebApi.eliminarPersonaPorError(
+        persona.id,
+        validacion.data.motivo
+      );
+      router.replace("/personas");
+    } catch (err) {
+      setErrorEliminar(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos eliminar el registro en este momento."
+      );
+    } finally {
+      setEliminando(false);
     }
   }
 
@@ -352,6 +395,21 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
               />
               <span>Contactar por WhatsApp</span>
             </a>
+
+            {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorEliminar(null);
+                  setMotivoEliminacion("");
+                  setModalEliminarAbierto(true);
+                }}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#FDECEC] px-4 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FAD7D7] dark:bg-[#3A1E1E] dark:text-[#FCA5A5]"
+              >
+                <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Eliminar registro por error</span>
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -574,6 +632,72 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         onCerrar={() => setModalAbierto(false)}
         onExito={manejarPromocionExitosa}
       />
+
+      <BottomSheet
+        open={modalEliminarAbierto}
+        title="Eliminar registro por error"
+        subtitle={`Esta acción quitará a ${persona.nombreCompleto} del directorio, ministerios y estadísticas, dejando constancia auditada (RN-04).`}
+        onClose={() => setModalEliminarAbierto(false)}
+      >
+        <form
+          onSubmit={(e) => void manejarEliminarPorError(e)}
+          className="space-y-4"
+        >
+          {errorEliminar ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-sm font-semibold text-[#B91C1C]"
+            >
+              {errorEliminar}
+            </div>
+          ) : null}
+
+          <div className="rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] p-3.5 text-sm text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]">
+            Usá esta opción únicamente si el registro fue cargado por error o
+            está duplicado. Para miembros que dejaron de asistir, pasalos a
+            estado <strong>Inactivo</strong>.
+          </div>
+
+          <div>
+            <label
+              htmlFor="motivo-eliminacion"
+              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Nota obligatoria de justificación *
+            </label>
+            <textarea
+              id="motivo-eliminacion"
+              rows={3}
+              required
+              value={motivoEliminacion}
+              onChange={(e) => setMotivoEliminacion(e.target.value)}
+              placeholder="Ej. Persona duplicada por error de tipeo en el teléfono al cargar en recepción."
+              className="w-full rounded-xl border border-transparent bg-[#F2EFE9] p-3.5 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#B91C1C] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={eliminando}
+              onClick={() => setModalEliminarAbierto(false)}
+              className="min-h-[46px] rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={eliminando}
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-5 text-sm font-semibold text-white transition hover:bg-[#991B1B] disabled:opacity-60"
+            >
+              <Trash2 aria-hidden="true" className="h-4 w-4" />
+              <span>
+                {eliminando ? "Eliminando..." : "Confirmar Eliminación"}
+              </span>
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
     </div>
   );
 }

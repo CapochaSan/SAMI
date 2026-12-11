@@ -2,8 +2,11 @@
 
 import {
   CheckCircle2,
+  KeyRound,
   Mail,
+  Power,
   Search,
+  Shield,
   ShieldCheck,
   UserPlus,
   X
@@ -15,9 +18,31 @@ import {
   CrearInvitacionSchema,
   InvitacionResumenDto,
   PersonaListaItemDto,
+  ResetearPasswordUsuarioSchema,
   RolSistema
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import {
+  compareSortable,
+  nextSortState,
+  SortableHeader,
+  SortState
+} from "../../shared/ui/SortableHeader";
+import { useAuth } from "../auth/AuthContext";
+
+interface UsuarioTablaItem {
+  id: string;
+  email: string;
+  rol: string;
+  activo: boolean;
+  esAncianoOPastor: boolean;
+  proveedorAuth: string;
+  personaId: string | null;
+  creadoEn: string;
+}
+
+type UsuarioSortKey = "email" | "rol" | "proveedor" | "activo";
+type InvitacionSortKey = "email" | "rol" | "estado";
 
 const ETIQUETA_ROL: Record<string, string> = {
   ADMIN_PASTOR: "Pastor / Administrador",
@@ -53,29 +78,31 @@ function badgeEstadoInvitacion(estado: string): string {
 }
 
 export function UsuariosInvitacionesView() {
+  const { usuario: usuarioActual } = useAuth();
   const [iglesiaNombre, setIglesiaNombre] = useState("Iglesia Río de Vida");
-  const [usuarios, setUsuarios] = useState<
-    Array<{
-      id: string;
-      email: string;
-      rol: string;
-      esAncianoOPastor: boolean;
-      proveedorAuth: string;
-      personaId: string | null;
-      creadoEn: string;
-    }>
-  >([]);
+  const [usuarios, setUsuarios] = useState<UsuarioTablaItem[]>([]);
   const [invitaciones, setInvitaciones] = useState<InvitacionResumenDto[]>([]);
   const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
 
   const [cargando, setCargando] = useState(true);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
 
-  // Filtros de tabla
+  // Filtros y ordenamiento
   const [busqueda, setBusqueda] = useState("");
   const [rolFiltro, setRolFiltro] = useState("");
+  const [estadoFiltro, setEstadoFiltro] = useState<"" | "ACTIVO" | "INACTIVO">(
+    ""
+  );
+  const [sortUsuarios, setSortUsuarios] = useState<SortState<UsuarioSortKey>>({
+    key: "email",
+    dir: "asc"
+  });
+  const [sortInv, setSortInv] = useState<SortState<InvitacionSortKey>>({
+    key: "email",
+    dir: "asc"
+  });
 
-  // BottomSheet / Formulario de invitación
+  // BottomSheet Invitar
   const [modalInvitarAbierto, setModalInvitarAbierto] = useState(false);
   const [emailInvitado, setEmailInvitado] = useState("");
   const [rolAsignado, setRolAsignado] = useState<RolSistema>(
@@ -90,6 +117,24 @@ export function UsuariosInvitacionesView() {
   } | null>(null);
   const [errorForm, setErrorForm] = useState<string | null>(null);
   const [revocandoId, setRevocandoId] = useState<string | null>(null);
+
+  // Modales de Administración de Usuario (Rol, Clave, Estado)
+  const [usuarioEditandoRol, setUsuarioEditandoRol] =
+    useState<UsuarioTablaItem | null>(null);
+  const [nuevoRolEdit, setNuevoRolEdit] = useState<RolSistema>(
+    RolSistema.SERVIDOR
+  );
+  const [nuevoEsAnciano, setNuevoEsAnciano] = useState(false);
+  const [guardandoRol, setGuardandoRol] = useState(false);
+
+  const [usuarioResetClave, setUsuarioResetClave] =
+    useState<UsuarioTablaItem | null>(null);
+  const [nuevaClave, setNuevaClave] = useState("");
+  const [errorClave, setErrorClave] = useState<string | null>(null);
+  const [guardandoClave, setGuardandoClave] = useState(false);
+  const [cambiandoEstadoId, setCambiandoEstadoId] = useState<string | null>(
+    null
+  );
 
   const cargarPanel = useCallback(async () => {
     setCargando(true);
@@ -122,19 +167,41 @@ export function UsuariosInvitacionesView() {
 
   const usuariosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return usuarios.filter((u) => {
+    const lista = usuarios.filter((u) => {
       if (rolFiltro && u.rol !== rolFiltro) return false;
+      if (estadoFiltro === "ACTIVO" && !u.activo) return false;
+      if (estadoFiltro === "INACTIVO" && u.activo) return false;
       if (!q) return true;
       return (
         u.email.toLowerCase().includes(q) ||
         (ETIQUETA_ROL[u.rol] ?? u.rol).toLowerCase().includes(q)
       );
     });
-  }, [usuarios, busqueda, rolFiltro]);
+    return [...lista].sort((a, b) => {
+      switch (sortUsuarios.key) {
+        case "email":
+          return compareSortable(a.email, b.email, sortUsuarios.dir);
+        case "rol":
+          return compareSortable(
+            ETIQUETA_ROL[a.rol] ?? a.rol,
+            ETIQUETA_ROL[b.rol] ?? b.rol,
+            sortUsuarios.dir
+          );
+        case "proveedor":
+          return compareSortable(
+            a.proveedorAuth,
+            b.proveedorAuth,
+            sortUsuarios.dir
+          );
+        case "activo":
+          return compareSortable(a.activo, b.activo, sortUsuarios.dir);
+      }
+    });
+  }, [usuarios, busqueda, rolFiltro, estadoFiltro, sortUsuarios]);
 
   const invitacionesFiltradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return invitaciones.filter((inv) => {
+    const lista = invitaciones.filter((inv) => {
       if (rolFiltro && inv.rolAsignado !== rolFiltro) return false;
       if (!q) return true;
       return (
@@ -142,7 +209,21 @@ export function UsuariosInvitacionesView() {
         inv.token.toLowerCase().includes(q)
       );
     });
-  }, [invitaciones, busqueda, rolFiltro]);
+    return [...lista].sort((a, b) => {
+      switch (sortInv.key) {
+        case "email":
+          return compareSortable(a.emailInvitado, b.emailInvitado, sortInv.dir);
+        case "rol":
+          return compareSortable(
+            ETIQUETA_ROL[a.rolAsignado] ?? a.rolAsignado,
+            ETIQUETA_ROL[b.rolAsignado] ?? b.rolAsignado,
+            sortInv.dir
+          );
+        case "estado":
+          return compareSortable(a.estado, b.estado, sortInv.dir);
+      }
+    });
+  }, [invitaciones, busqueda, rolFiltro, sortInv]);
 
   async function manejarCrearInvitacion(e: FormEvent) {
     e.preventDefault();
@@ -202,6 +283,84 @@ export function UsuariosInvitacionesView() {
     }
   }
 
+  async function manejarGuardarRol(e: FormEvent) {
+    e.preventDefault();
+    if (!usuarioEditandoRol) return;
+    setGuardandoRol(true);
+    setErrorGeneral(null);
+    try {
+      const res = await samiWebApi.actualizarRolUsuario(usuarioEditandoRol.id, {
+        rol: nuevoRolEdit,
+        esAncianoOPastor: nuevoEsAnciano
+      });
+      setUsuarioEditandoRol(null);
+      setConfirmacion({ mensaje: res.mensaje });
+      await cargarPanel();
+    } catch (err) {
+      setErrorGeneral(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar los permisos del usuario."
+      );
+    } finally {
+      setGuardandoRol(false);
+    }
+  }
+
+  async function manejarResetearClave(e: FormEvent) {
+    e.preventDefault();
+    if (!usuarioResetClave) return;
+    setErrorClave(null);
+
+    const validacion = ResetearPasswordUsuarioSchema.safeParse({
+      nuevaPassword: nuevaClave
+    });
+    if (!validacion.success) {
+      setErrorClave(
+        validacion.error.issues[0]?.message ??
+          "La contraseña debe tener al menos 8 caracteres."
+      );
+      return;
+    }
+
+    setGuardandoClave(true);
+    try {
+      const res = await samiWebApi.resetearPasswordUsuario(
+        usuarioResetClave.id,
+        validacion.data.nuevaPassword
+      );
+      setUsuarioResetClave(null);
+      setNuevaClave("");
+      setConfirmacion({ mensaje: res.mensaje });
+    } catch (err) {
+      setErrorClave(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos resetear la contraseña."
+      );
+    } finally {
+      setGuardandoClave(false);
+    }
+  }
+
+  async function manejarCambiarEstado(u: UsuarioTablaItem) {
+    setCambiandoEstadoId(u.id);
+    setErrorGeneral(null);
+    try {
+      const res = await samiWebApi.cambiarEstadoUsuario(u.id, !u.activo);
+      setConfirmacion({ mensaje: res.mensaje });
+      await cargarPanel();
+    } catch (err) {
+      setErrorGeneral(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos cambiar el estado del usuario."
+      );
+    } finally {
+      setCambiandoEstadoId(null);
+    }
+  }
+
   return (
     <div className="space-y-5">
       {/* Encabezado estilo SAAC */}
@@ -211,8 +370,8 @@ export function UsuariosInvitacionesView() {
             Administración de Usuarios e Invitaciones
           </h1>
           <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            {iglesiaNombre} · Gestión de cuentas activas, matriz de permisos
-            RBAC e invitaciones.
+            {iglesiaNombre} · Gestión de cuentas, roles RBAC, claves y estado de
+            acceso.
           </p>
         </div>
 
@@ -245,10 +404,7 @@ export function UsuariosInvitacionesView() {
         >
           <div className="flex items-start justify-between gap-3">
             <p className="flex items-center gap-2 text-base font-semibold">
-              <CheckCircle2
-                aria-hidden="true"
-                className="h-5 w-5 shrink-0"
-              />
+              <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
               <span>{confirmacion.mensaje}</span>
             </p>
             <button
@@ -290,7 +446,7 @@ export function UsuariosInvitacionesView() {
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 placeholder="Buscar usuario o invitación por correo..."
-                className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#8E8A82] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+                className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#8E8A82] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
               />
             </div>
 
@@ -298,7 +454,7 @@ export function UsuariosInvitacionesView() {
               <button
                 type="button"
                 onClick={() => setBusqueda("")}
-                className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-base font-medium text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
               >
                 <X aria-hidden="true" className="h-4 w-4" />
                 <span>Limpiar</span>
@@ -306,15 +462,12 @@ export function UsuariosInvitacionesView() {
             ) : null}
           </div>
 
-          <div className="shrink-0">
-            <label htmlFor="usuarios-filtro-rol" className="sr-only">
-              Filtrar por rol
-            </label>
+          <div className="flex flex-wrap gap-2.5">
             <select
-              id="usuarios-filtro-rol"
+              aria-label="Filtrar por rol"
               value={rolFiltro}
               onChange={(e) => setRolFiltro(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-base font-medium text-[#1C1B18] transition hover:bg-[#EAE6DE] focus:border-[#005A70] focus:bg-white focus:outline-none md:w-56 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="min-h-[46px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3.5 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
               <option value="">Todos los roles</option>
               <option value={RolSistema.ADMIN_PASTOR}>
@@ -326,19 +479,35 @@ export function UsuariosInvitacionesView() {
               <option value={RolSistema.SERVIDOR}>Servidor</option>
               <option value={RolSistema.MIEMBRO}>Miembro</option>
             </select>
+
+            <select
+              aria-label="Filtrar por estado"
+              value={estadoFiltro}
+              onChange={(e) =>
+                setEstadoFiltro(
+                  e.target.value as "" | "ACTIVO" | "INACTIVO"
+                )
+              }
+              className="min-h-[46px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3.5 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <option value="">Todos los estados</option>
+              <option value="ACTIVO">Activos</option>
+              <option value="INACTIVO">Inactivos</option>
+            </select>
           </div>
         </div>
       </section>
 
-      {/* Tabla principal de Usuarios Activos estilo SAAC */}
+      {/* Tabla principal de Usuarios estilo SAAC */}
       <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
         <div className="flex items-center justify-between border-b border-[#EFECE6] px-5 py-4 dark:border-[#2B2E2C]">
           <div>
             <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-              Usuarios Activos ({usuariosFiltrados.length})
+              Usuarios de la Congregación ({usuariosFiltrados.length})
             </h2>
             <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
-              Cuentas habilitadas con acceso vigente a {iglesiaNombre}.
+              Podés modificar roles, resetear contraseñas o activar/desactivar
+              cuentas.
             </p>
           </div>
         </div>
@@ -353,80 +522,180 @@ export function UsuariosInvitacionesView() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left">
+            <table className="w-full min-w-[760px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
-                  <th
-                    scope="col"
-                    className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-                  >
-                    Usuario
+                  <th scope="col" className="px-5 py-3">
+                    <SortableHeader
+                      label="Usuario"
+                      sortKey="email"
+                      currentSort={sortUsuarios}
+                      onSort={(k) =>
+                        setSortUsuarios((prev) => nextSortState(prev, k))
+                      }
+                    />
                   </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-                  >
-                    Permisos / Roles
+                  <th scope="col" className="px-4 py-3">
+                    <SortableHeader
+                      label="Permisos / Roles"
+                      sortKey="rol"
+                      currentSort={sortUsuarios}
+                      onSort={(k) =>
+                        setSortUsuarios((prev) => nextSortState(prev, k))
+                      }
+                    />
                   </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-                  >
-                    Acceso
+                  <th scope="col" className="px-4 py-3">
+                    <SortableHeader
+                      label="Acceso"
+                      sortKey="proveedor"
+                      currentSort={sortUsuarios}
+                      onSort={(k) =>
+                        setSortUsuarios((prev) => nextSortState(prev, k))
+                      }
+                    />
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    <SortableHeader
+                      label="Estado"
+                      sortKey="activo"
+                      currentSort={sortUsuarios}
+                      onSort={(k) =>
+                        setSortUsuarios((prev) => nextSortState(prev, k))
+                      }
+                    />
                   </th>
                   <th
                     scope="col"
                     className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
                   >
-                    Estado
+                    Acciones
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-                {usuariosFiltrados.map((u) => (
-                  <tr
-                    key={u.id}
-                    className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
-                  >
-                    <td className="px-5 py-3.5">
-                      <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {u.email}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeRolEstilo(u.rol)}`}
-                        >
-                          {ETIQUETA_ROL[u.rol] ?? u.rol}
-                        </span>
-                        {u.esAncianoOPastor ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
-                            <ShieldCheck
-                              aria-hidden="true"
-                              className="h-3.5 w-3.5"
-                            />
-                            <span>Consejería RN-06</span>
+                {usuariosFiltrados.map((u) => {
+                  const esYo = usuarioActual?.id === u.id;
+                  return (
+                    <tr
+                      key={u.id}
+                      className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+                    >
+                      <td className="px-5 py-3.5">
+                        <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {u.email}
+                          {esYo ? (
+                            <span className="ml-2 text-xs font-medium text-[#78746C]">
+                              (Vos)
+                            </span>
+                          ) : null}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeRolEstilo(u.rol)}`}
+                          >
+                            {ETIQUETA_ROL[u.rol] ?? u.rol}
                           </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                      {u.proveedorAuth === "GOOGLE"
-                        ? "Google OAuth"
-                        : "Correo y contraseña"}
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-1.5 rounded-full bg-[#005A70] dark:bg-[#7DD3DF]"
-                        />
-                        <span>Activo</span>
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                          {u.esAncianoOPastor ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+                              <ShieldCheck
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5"
+                              />
+                              <span>Consejería RN-06</span>
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                        {u.proveedorAuth === "GOOGLE"
+                          ? "Google OAuth"
+                          : "Correo y clave"}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {u.activo ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 rounded-full bg-[#005A70] dark:bg-[#7DD3DF]"
+                            />
+                            <span>Activo</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDECEC] px-2.5 py-0.5 text-xs font-semibold text-[#B91C1C] dark:bg-[#3A1E1E] dark:text-[#FCA5A5]">
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 rounded-full bg-[#B91C1C]"
+                            />
+                            <span>Inactivo</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUsuarioEditandoRol(u);
+                              setNuevoRolEdit(u.rol as RolSistema);
+                              setNuevoEsAnciano(u.esAncianoOPastor);
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          >
+                            <Shield
+                              aria-hidden="true"
+                              className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]"
+                            />
+                            <span>Rol</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUsuarioResetClave(u);
+                              setNuevaClave("");
+                              setErrorClave(null);
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          >
+                            <KeyRound
+                              aria-hidden="true"
+                              className="h-3.5 w-3.5 text-[#B45309] dark:text-[#FCD39D]"
+                            />
+                            <span>Clave</span>
+                          </button>
+
+                          {!esYo ? (
+                            <button
+                              type="button"
+                              disabled={cambiandoEstadoId === u.id}
+                              onClick={() => void manejarCambiarEstado(u)}
+                              className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl px-3 text-xs font-semibold transition disabled:opacity-50 ${
+                                u.activo
+                                  ? "bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
+                                  : "bg-[#E6F2F4] text-[#005A70] hover:bg-[#D4E9ED] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                              }`}
+                            >
+                              <Power
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5"
+                              />
+                              <span>
+                                {cambiandoEstadoId === u.id
+                                  ? "..."
+                                  : u.activo
+                                    ? "Desactivar"
+                                    : "Activar"}
+                              </span>
+                            </button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -458,17 +727,25 @@ export function UsuariosInvitacionesView() {
             <table className="w-full min-w-[680px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
-                  <th
-                    scope="col"
-                    className="px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-                  >
-                    Correo Invitado
+                  <th scope="col" className="px-5 py-3">
+                    <SortableHeader
+                      label="Correo Invitado"
+                      sortKey="email"
+                      currentSort={sortInv}
+                      onSort={(k) =>
+                        setSortInv((prev) => nextSortState(prev, k))
+                      }
+                    />
                   </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-                  >
-                    Rol Asignado
+                  <th scope="col" className="px-4 py-3">
+                    <SortableHeader
+                      label="Rol Asignado"
+                      sortKey="rol"
+                      currentSort={sortInv}
+                      onSort={(k) =>
+                        setSortInv((prev) => nextSortState(prev, k))
+                      }
+                    />
                   </th>
                   <th
                     scope="col"
@@ -476,11 +753,15 @@ export function UsuariosInvitacionesView() {
                   >
                     Código
                   </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-                  >
-                    Estado
+                  <th scope="col" className="px-4 py-3">
+                    <SortableHeader
+                      label="Estado"
+                      sortKey="estado"
+                      currentSort={sortInv}
+                      onSort={(k) =>
+                        setSortInv((prev) => nextSortState(prev, k))
+                      }
+                    />
                   </th>
                   <th
                     scope="col"
@@ -524,9 +805,9 @@ export function UsuariosInvitacionesView() {
                           type="button"
                           disabled={revocandoId === inv.id}
                           onClick={() => void manejarRevocar(inv)}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
                         >
-                          <X aria-hidden="true" className="h-4 w-4" />
+                          <X aria-hidden="true" className="h-3.5 w-3.5" />
                           <span>
                             {revocandoId === inv.id
                               ? "Revocando..."
@@ -557,7 +838,7 @@ export function UsuariosInvitacionesView() {
         {errorForm ? (
           <div
             role="alert"
-            className="mb-4 rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
+            className="mb-4 rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-base font-medium text-[#B91C1C]"
           >
             {errorForm}
           </div>
@@ -581,7 +862,7 @@ export function UsuariosInvitacionesView() {
               value={emailInvitado}
               onChange={(e) => setEmailInvitado(e.target.value)}
               placeholder="lider@ejemplo.com"
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
           </div>
 
@@ -596,7 +877,7 @@ export function UsuariosInvitacionesView() {
               id="inv-rol"
               value={rolAsignado}
               onChange={(e) => setRolAsignado(e.target.value as RolSistema)}
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
               <option value={RolSistema.LIDER_MINISTERIO}>
                 Líder de Ministerio
@@ -622,7 +903,7 @@ export function UsuariosInvitacionesView() {
               id="inv-persona"
               value={personaIdOpcional}
               onChange={(e) => setPersonaIdOpcional(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
               <option value="">-- Sin vincular a una ficha --</option>
               {personas.map((p) => (
@@ -637,17 +918,164 @@ export function UsuariosInvitacionesView() {
             <button
               type="button"
               onClick={() => setModalInvitarAbierto(false)}
-              className="min-h-[48px] rounded-xl bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="min-h-[48px] rounded-xl bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={enviando}
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-6 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-6 text-base font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
             >
               <Mail aria-hidden="true" className="h-4 w-4" />
               <span>{enviando ? "Enviando..." : "Enviar Invitación"}</span>
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* BottomSheet: Editar Rol y Permisos */}
+      <BottomSheet
+        open={Boolean(usuarioEditandoRol)}
+        title="Asignar o cambiar rol"
+        subtitle={usuarioEditandoRol?.email}
+        onClose={() => setUsuarioEditandoRol(null)}
+      >
+        <form
+          onSubmit={(e) => void manejarGuardarRol(e)}
+          className="space-y-4"
+        >
+          <div>
+            <label
+              htmlFor="edit-usr-rol"
+              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Rol del sistema *
+            </label>
+            <select
+              id="edit-usr-rol"
+              value={nuevoRolEdit}
+              onChange={(e) => setNuevoRolEdit(e.target.value as RolSistema)}
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <option value={RolSistema.ADMIN_PASTOR}>
+                Pastor / Administrador
+              </option>
+              <option value={RolSistema.LIDER_MINISTERIO}>
+                Líder de Ministerio
+              </option>
+              <option value={RolSistema.SERVIDOR}>Servidor de Recepción</option>
+              <option value={RolSistema.MIEMBRO}>
+                Miembro (sin acceso al portal MVP)
+              </option>
+            </select>
+          </div>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+            <input
+              type="checkbox"
+              checked={nuevoEsAnciano}
+              onChange={(e) => setNuevoEsAnciano(e.target.checked)}
+              className="mt-1 h-5 w-5 accent-[#005A70]"
+            />
+            <span className="text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+              <strong>Habilitar para Consejería Confidencial (RN-06):</strong>{" "}
+              permite crear notas cifradas propias y compartirlas selectivamente
+              (Anciano / Pastor).
+            </span>
+          </label>
+
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setUsuarioEditandoRol(null)}
+              className="min-h-[46px] rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoRol}
+              className="min-h-[46px] rounded-xl bg-[#005A70] px-6 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoRol ? "Guardando..." : "Guardar Permisos"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* BottomSheet: Resetear Contraseña */}
+      <BottomSheet
+        open={Boolean(usuarioResetClave)}
+        title="Resetear contraseña"
+        subtitle={
+          usuarioResetClave
+            ? `Asigná una nueva contraseña temporal para ${usuarioResetClave.email}.`
+            : undefined
+        }
+        onClose={() => setUsuarioResetClave(null)}
+      >
+        <form
+          onSubmit={(e) => void manejarResetearClave(e)}
+          className="space-y-4"
+        >
+          {errorClave ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-sm font-semibold text-[#B91C1C]"
+            >
+              {errorClave}
+            </div>
+          ) : null}
+
+          <div>
+            <label
+              htmlFor="reset-nueva-clave"
+              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Nueva contraseña temporal (mín. 8 caracteres) *
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="reset-nueva-clave"
+                type="text"
+                required
+                minLength={8}
+                value={nuevaClave}
+                onChange={(e) => setNuevaClave(e.target.value)}
+                placeholder="Ej. RioDeVida2026!"
+                className="min-h-[48px] flex-1 rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const sufijo = Math.floor(1000 + Math.random() * 9000);
+                  setNuevaClave(`SamiRdv${sufijo}!`);
+                }}
+                className="min-h-[48px] shrink-0 rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                Sugerir
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setUsuarioResetClave(null)}
+              className="min-h-[46px] rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoClave}
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-6 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              <KeyRound aria-hidden="true" className="h-4 w-4" />
+              <span>
+                {guardandoClave ? "Actualizando..." : "Confirmar Nueva Clave"}
+              </span>
             </button>
           </div>
         </form>

@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Lock, Mail, User, UserPlus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -25,6 +25,17 @@ declare global {
             client_id: string;
             callback: (resp: { credential?: string }) => void;
           }) => void;
+          renderButton: (
+            parent: HTMLElement,
+            options: {
+              theme?: "outline" | "filled_blue" | "filled_black";
+              size?: "large" | "medium" | "small";
+              shape?: "rectangular" | "pill" | "circle" | "square";
+              text?: "signin_with" | "signup_with" | "continue_with" | "signin";
+              locale?: string;
+              width?: number;
+            }
+          ) => void;
           prompt: () => void;
         };
       };
@@ -50,6 +61,28 @@ export function LoginView() {
     detail?: string;
   } | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [googleListo, setGoogleListo] = useState(false);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ?? "";
+
+  const procesarCredencialGoogle = useCallback(
+    (credential: string) => {
+      setErrorGeneral(null);
+      setEnviando(true);
+      void samiWebApi
+        .loginConGoogle(credential)
+        .then((authRes) => aplicarSesionAuth(authRes, true))
+        .catch((err) => {
+          setErrorGeneral(
+            err instanceof ApiClientError
+              ? { message: err.message, detail: err.detail || undefined }
+              : { message: "No pudimos validar tu sesión con Google." }
+          );
+        })
+        .finally(() => setEnviando(false));
+    },
+    [aplicarSesionAuth]
+  );
 
   useEffect(() => {
     if (usuario) {
@@ -65,17 +98,58 @@ export function LoginView() {
   }, [usuario, router, tokenInvitacionUrl, aplicarSesionAuth]);
 
   useEffect(() => {
-    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
-    if (!clientId || typeof window === "undefined") return;
-    if (document.getElementById("google-gsi-script")) return;
+    if (!googleClientId || typeof window === "undefined") return;
+    if (modo !== "login") return;
 
-    const script = document.createElement("script");
-    script.id = "google-gsi-script";
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.defer = true;
-    document.head.appendChild(script);
-  }, []);
+    const inicializarYRenderizar = () => {
+      const gsi = window.google?.accounts?.id;
+      const contenedor = googleBtnRef.current;
+      if (!gsi || !contenedor) return;
+
+      gsi.initialize({
+        client_id: googleClientId,
+        callback: (resp) => {
+          if (resp.credential) {
+            procesarCredencialGoogle(resp.credential);
+          }
+        }
+      });
+
+      contenedor.innerHTML = "";
+      gsi.renderButton(contenedor, {
+        theme: "outline",
+        size: "large",
+        shape: "pill",
+        text: "continue_with",
+        locale: "es",
+        width: 340
+      });
+      setGoogleListo(true);
+    };
+
+    if (window.google?.accounts?.id) {
+      inicializarYRenderizar();
+      return;
+    }
+
+    let script = document.getElementById(
+      "google-gsi-script"
+    ) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement("script");
+      script.id = "google-gsi-script";
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+
+    const onLoad = () => inicializarYRenderizar();
+    script.addEventListener("load", onLoad);
+    return () => {
+      script?.removeEventListener("load", onLoad);
+    };
+  }, [googleClientId, modo, procesarCredencialGoogle]);
 
   async function manejarLogin(event: FormEvent) {
     event.preventDefault();
@@ -181,34 +255,33 @@ export function LoginView() {
 
   function manejarContinuarConGoogle() {
     setErrorGeneral(null);
-    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
 
-    if (!clientId || !window.google?.accounts?.id) {
+    if (!googleClientId) {
       setErrorGeneral({
         message:
-          "El acceso con Google todavía no tiene un GOOGLE_CLIENT_ID configurado en este entorno.",
+          "El acceso con Google todavía no está activo en el cliente web.",
         detail:
-          "Configurá NEXT_PUBLIC_GOOGLE_CLIENT_ID en apps/web/.env.local y GOOGLE_CLIENT_ID en apps/api/.env, o creá tu cuenta con correo."
+          "Agregá NEXT_PUBLIC_GOOGLE_CLIENT_ID en apps/web/.env (o .env.local) y reiniciá el servidor de apps/web para que tome la variable."
+      });
+      return;
+    }
+
+    if (!window.google?.accounts?.id) {
+      setErrorGeneral({
+        message:
+          "No pudimos cargar el botón de inicio de sesión de Google.",
+        detail:
+          "Revisá tu conexión a internet o si un bloqueador de anuncios está impidiendo cargar accounts.google.com, y volvé a recargar la página."
       });
       return;
     }
 
     window.google.accounts.id.initialize({
-      client_id: clientId,
+      client_id: googleClientId,
       callback: (resp) => {
-        if (!resp.credential) return;
-        setEnviando(true);
-        void samiWebApi
-          .loginConGoogle(resp.credential)
-          .then((authRes) => aplicarSesionAuth(authRes, true))
-          .catch((err) => {
-            setErrorGeneral(
-              err instanceof ApiClientError
-                ? { message: err.message, detail: err.detail || undefined }
-                : { message: "No pudimos validar tu sesión con Google." }
-            );
-          })
-          .finally(() => setEnviando(false));
+        if (resp.credential) {
+          procesarCredencialGoogle(resp.credential);
+        }
       }
     });
 
@@ -346,20 +419,33 @@ export function LoginView() {
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={enviando}
-              onClick={manejarContinuarConGoogle}
-              className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-full border border-[#E6E3DC] bg-white px-5 text-base font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E312F]"
-            >
-              <span
-                aria-hidden="true"
-                className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F2EFE9] text-sm font-bold text-[#005A70] dark:bg-[#1C1E1D] dark:text-[#67C6D4]"
-              >
-                G
-              </span>
-              <span>Iniciar sesión con Google</span>
-            </button>
+            <div className="flex flex-col items-center gap-2">
+              {googleClientId ? (
+                <div
+                  ref={googleBtnRef}
+                  className={`flex min-h-[44px] w-full items-center justify-center ${
+                    googleListo ? "" : "hidden"
+                  }`}
+                />
+              ) : null}
+
+              {!googleListo ? (
+                <button
+                  type="button"
+                  disabled={enviando}
+                  onClick={manejarContinuarConGoogle}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-full border border-[#E6E3DC] bg-white px-5 text-base font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E312F]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F2EFE9] text-sm font-bold text-[#005A70] dark:bg-[#1C1E1D] dark:text-[#67C6D4]"
+                  >
+                    G
+                  </span>
+                  <span>Iniciar sesión con Google</span>
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : modo === "registro_email" ? (
           <form

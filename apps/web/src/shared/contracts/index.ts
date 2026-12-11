@@ -4,6 +4,7 @@ import {
   ActualizarMinisterioSchema,
   ActualizarPersonaDto,
   ActualizarPersonaSchema,
+  ActualizarRolUsuarioSchema,
   AsignacionMasivaMinisterioOutput,
   AsignarAMinisterioOutput,
   AsignarAMinisterioSchema,
@@ -14,6 +15,7 @@ import {
   BandejaSeguimientoItemDto,
   BusquedaGlobalQuerySchema,
   BusquedaGlobalResponseDto,
+  CambiarEstadoUsuarioSchema,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
   CompartirNotaPastoralOutput,
@@ -27,6 +29,7 @@ import {
   CumpleaneroMinisterioDto,
   DashboardResumenOutput,
   DetalleMinisterioOutput,
+  EliminarPersonaPorErrorSchema,
   EstadoCivilDto,
   EstadoInvitacionDto,
   EstadoPersonaDto,
@@ -49,9 +52,12 @@ import {
   PromoverAMiembroOutput,
   PromoverAMiembroSchema,
   RegistrarContactoOperativoOutput,
+  RegistrarMiembroDirectoOutput,
+  RegistrarMiembroDirectoSchema,
   RegistrarVisitanteOutput,
   RegistrarVisitanteSchema,
   ReportesCongregacionalesResponseDto,
+  ResetearPasswordUsuarioSchema,
   ResultadoBusquedaMinisterioDto,
   ResultadoBusquedaPersonaDto,
   RevocarAccesoNotaPastoralOutput,
@@ -69,19 +75,24 @@ import {
 export {
   ActualizarMinisterioSchema,
   ActualizarPersonaSchema,
+  ActualizarRolUsuarioSchema,
   AsignarAMinisterioSchema,
   AvanzarEtapaPersonaSchema,
   BusquedaGlobalQuerySchema,
+  CambiarEstadoUsuarioSchema,
   CompartirNotaPastoralSchema,
   CrearInvitacionSchema,
   CrearMinisterioSchema,
   CrearNotaConfidencialSchema,
+  EliminarPersonaPorErrorSchema,
   EstadoPersonaSchema,
   GestionarFamiliaSchema,
   InicializarIglesiaSchema,
   LoginRequestSchema,
   PromoverAMiembroSchema,
+  RegistrarMiembroDirectoSchema,
   RegistrarVisitanteSchema,
+  ResetearPasswordUsuarioSchema,
   RolSistema,
   SolicitarCodigoRegistroSchema,
   VerificarCodigoYCrearUsuarioSchema
@@ -124,6 +135,7 @@ export type {
   ProcesarRecordatoriosCumpleanosOutput,
   PromoverAMiembroOutput,
   RegistrarContactoOperativoOutput,
+  RegistrarMiembroDirectoOutput,
   RegistrarVisitanteOutput,
   ReportesCongregacionalesResponseDto,
   ResultadoBusquedaMinisterioDto,
@@ -210,6 +222,8 @@ export interface MinisterioWebItemDto {
   descripcion: string;
   activo: boolean;
   esSensible: boolean;
+  colorAcento?: string;
+  logoUrl?: string | null;
   titularId: string | null;
   integrantesActivos: Array<{
     personaId: string;

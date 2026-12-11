@@ -120,6 +120,8 @@ export interface ProtectedShellProps {
   rolesPermitidos?: RolSistema[];
 }
 
+const cacheNotasCompartidasPorUsuario = new Map<string, boolean>();
+
 export function ProtectedShell({
   children,
   rolesPermitidos
@@ -130,7 +132,9 @@ export function ProtectedShell({
   const pathname = usePathname();
   const router = useRouter();
 
-  const [tieneNotasCompartidas, setTieneNotasCompartidas] = useState(false);
+  const [tieneNotasCompartidas, setTieneNotasCompartidas] = useState(() =>
+    usuario ? (cacheNotasCompartidasPorUsuario.get(usuario.id) ?? false) : false
+  );
   const [accionesAbiertas, setAccionesAbiertas] = useState(false);
   const [modoAcciones, setModoAcciones] = useState<"menu" | "visitante">(
     "menu"
@@ -161,12 +165,23 @@ export function ProtectedShell({
       return;
     }
 
+    if (cacheNotasCompartidasPorUsuario.has(usuario.id)) {
+      setTieneNotasCompartidas(
+        cacheNotasCompartidasPorUsuario.get(usuario.id) ?? false
+      );
+      return;
+    }
+
     let activo = true;
     async function verificarNotasCompartidas() {
       try {
         const res = await samiWebApi.listarMisNotasConfidenciales();
+        const tiene = res.compartidasConmigo.length > 0;
+        if (usuario) {
+          cacheNotasCompartidasPorUsuario.set(usuario.id, tiene);
+        }
         if (activo) {
-          setTieneNotasCompartidas(res.compartidasConmigo.length > 0);
+          setTieneNotasCompartidas(tiene);
         }
       } catch {
         if (activo) setTieneNotasCompartidas(false);
@@ -239,7 +254,7 @@ export function ProtectedShell({
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F5F0] text-[#1C1B18] dark:bg-[#141514] dark:text-[#F3F2EE] lg:flex-row">
       {/* Sidebar Izquierdo SAAC (240px, #F7F5F0 con borde #E6E3DC) */}
-      <aside className="hidden w-[240px] shrink-0 flex-col justify-between border-r border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-4 dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex">
+      <aside className="hidden w-[240px] shrink-0 flex-col justify-between border-r border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-4 print:hidden dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex">
         <div>
           <div className="px-2 pb-5 pt-1">
             <BrandLogo variant="sidebar" />
@@ -254,6 +269,7 @@ export function ProtectedShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={true}
                   className={`flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] transition ${
                     activo
                       ? "bg-[#005A70] font-semibold text-white"
@@ -330,7 +346,7 @@ export function ProtectedShell({
       {/* Columna principal */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Topbar SAAC (56px, #F7F5F0/85 backdrop-blur-md) */}
-        <header className="sticky top-0 z-20 flex h-[56px] items-center justify-between gap-3 border-b border-[#E6E3DC] bg-[#F7F5F0]/85 px-4 backdrop-blur-md dark:border-[#2B2E2C] dark:bg-[#141514]/85 lg:px-7">
+        <header className="sticky top-0 z-20 flex h-[56px] items-center justify-between gap-3 border-b border-[#E6E3DC] bg-[#F7F5F0]/85 px-4 backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#141514]/85 lg:px-7">
           {/* Izquierda: Logo en móvil / Píldora Iglesia + Nuevo Visitante en desktop */}
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="lg:hidden">
@@ -402,9 +418,11 @@ export function ProtectedShell({
         </header>
 
         {/* Contenido principal */}
-        <main className="flex-1 px-4 py-6 pb-32 sm:px-6 lg:px-8 lg:py-7 lg:pb-12">
-          <div className="mx-auto max-w-[1160px]">
-            <DemoTutorialBanner />
+        <main className="flex-1 px-4 py-6 pb-32 print:p-0 print:pb-0 sm:px-6 lg:px-8 lg:py-7 lg:pb-12">
+          <div className="mx-auto max-w-[1160px] print:max-w-none">
+            <div className="print:hidden">
+              <DemoTutorialBanner />
+            </div>
             {children}
           </div>
         </main>
@@ -418,7 +436,7 @@ export function ProtectedShell({
           setAccionesAbiertas(true);
         }}
         aria-label="Abrir acciones rápidas"
-        className="fixed bottom-24 right-4 z-30 inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-md transition hover:bg-[#004657] lg:bottom-6 lg:right-6"
+        className="fixed bottom-24 right-4 z-30 inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-md transition hover:bg-[#004657] print:hidden lg:bottom-6 lg:right-6"
       >
         <Plus className="h-5 w-5" aria-hidden="true" />
         <span>Nuevo</span>
@@ -427,7 +445,7 @@ export function ProtectedShell({
       {/* Bottom Tab Bar flotante móvil (< 1024px) */}
       <nav
         aria-label="Navegación móvil"
-        className="fixed bottom-3 left-3 right-3 z-30 flex items-center justify-around gap-1 rounded-2xl border border-[#E6E3DC] bg-white/85 p-1.5 shadow-md backdrop-blur-md dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/85 lg:hidden"
+        className="fixed bottom-3 left-3 right-3 z-30 flex items-center justify-around gap-1 rounded-2xl border border-[#E6E3DC] bg-white/85 p-1.5 shadow-md backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/85 lg:hidden"
       >
         {itemsBottomBar.map((item) => {
           const activo =

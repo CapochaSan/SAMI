@@ -99,6 +99,9 @@ export const ReporteCapacidadMinisterioItemSchema = z.object({
   esSensible: z.boolean(),
   titulares: z.number().int().nonnegative(),
   servidores: z.number().int().nonnegative(),
+  asistentes: z.number().int().nonnegative(),
+  equipoServidor: z.number().int().nonnegative(),
+  ratioAsistentesPorLider: z.number().nullable(),
   total: z.number().int().nonnegative()
 });
 

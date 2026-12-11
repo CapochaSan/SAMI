@@ -61,6 +61,8 @@ function serializarMinisterio(ministerio: Ministerio) {
     descripcion: ministerio.descripcion,
     activo: ministerio.activo,
     esSensible: ministerio.esSensible,
+    colorAcento: ministerio.colorAcento,
+    logoUrl: ministerio.logoUrl,
     titularId: ministerio.titularId,
     titularesIds: ministerio.titularesIds,
     integrantesActivos: ministerio.integrantes
@@ -158,6 +160,10 @@ export class MinisteriosController {
       nombre: datos.nombre,
       descripcion: datos.descripcion,
       esSensible: datos.esSensible
+    });
+    ministerio.actualizarInformacion({
+      colorAcento: datos.colorAcento,
+      logoUrl: datos.logoUrl
     });
 
     await this.ministerioRepository.guardar(ministerio);

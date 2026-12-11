@@ -12,11 +12,15 @@ import {
 } from "@sami/domain";
 import {
   ActualizarDatosPersonaUseCase,
+  AdministrarUsuarioUseCase,
   AsignarIntegrantesMasivoUseCase,
   AvanzarEtapaPersonaUseCase,
+  EliminarPersonaPorErrorUseCase,
   GestionarGrupoFamiliarUseCase,
-  ObtenerDetalleMinisterioUseCase
+  ObtenerDetalleMinisterioUseCase,
+  RegistrarMiembroDirectoUseCase
 } from "../../src";
+import { FakePasswordHasher } from "../helpers/in-memory-auth.fakes";
 import { FakeUnitOfWork } from "../helpers/in-memory-unit-of-work";
 
 describe("Casos de uso evolución Personas, Familias y Ministerios (3 niveles)", () => {
@@ -186,5 +190,82 @@ describe("Casos de uso evolución Personas, Familias y Ministerios (3 niveles)",
     expect(detalle.kpis.totalAsistentes).toBe(1);
     expect(detalle.kpis.totalCumpleanosDelMes).toBe(1);
     expect(detalle.cumpleanosDelMes[0]?.esHoy).toBe(true);
+  });
+
+  it("registra un miembro bautizado directamente sin fecha de bautismo y permite eliminarlo por error con nota obligatoria", async () => {
+    const { uow, pastor } = await prepararEscenario();
+    const altaMiembroUC = new RegistrarMiembroDirectoUseCase(uow);
+    const eliminarUC = new EliminarPersonaPorErrorUseCase(uow);
+
+    const creado = await altaMiembroUC.ejecutar({
+      nombre: "Esteban",
+      apellido: "Ríos",
+      telefono: "+54 9 351 888-1000",
+      tipoIncorporacion: "BAUTISMO_LOCAL",
+      fechaBautismo: null,
+      notaPastoral: "Bautizado en 2010, fecha exacta no recordada.",
+      aprobadorUsuarioId: pastor.id
+    });
+
+    expect(creado.estado).toBe("MIEMBRO_BAUTIZADO");
+    expect(creado.fechaBautismo).toBeNull();
+
+    const eliminado = await eliminarUC.ejecutar({
+      personaId: creado.personaId,
+      actorUsuarioId: pastor.id,
+      motivo: "Se cargó por error con otro apellido."
+    });
+
+    expect(eliminado.personaId).toBe(creado.personaId);
+    const recargada = await uow.repos.personaRepository.buscarPorId(
+      creado.personaId
+    );
+    expect(recargada?.eliminado).toBe(true);
+  });
+
+  it("permite a ADMIN_PASTOR resetear contraseña, desactivar y cambiar rol de otro usuario", async () => {
+    const { uow, pastor } = await prepararEscenario();
+    const hasher = new FakePasswordHasher();
+    const otro = new Usuario({
+      id: "user-servidor-1",
+      email: "servidor@riodevida.org",
+      passwordHash: await hasher.hash("claveInicial123"),
+      rol: RolSistema.SERVIDOR,
+      activo: true
+    });
+    await uow.repos.usuarioRepository.guardar(otro);
+
+    const adminUC = new AdministrarUsuarioUseCase(
+      uow.repos.usuarioRepository,
+      hasher
+    );
+
+    await adminUC.resetearPassword({
+      actorUsuarioId: pastor.id,
+      objetivoUsuarioId: otro.id,
+      nuevaPassword: "NuevaClave2026!"
+    });
+    const actualizado1 = await uow.repos.usuarioRepository.buscarPorId(otro.id);
+    expect(
+      await hasher.comparar("NuevaClave2026!", actualizado1!.passwordHash)
+    ).toBe(true);
+
+    await adminUC.actualizarRol({
+      actorUsuarioId: pastor.id,
+      objetivoUsuarioId: otro.id,
+      rol: RolSistema.LIDER_MINISTERIO,
+      esAncianoOPastor: true
+    });
+    const actualizado2 = await uow.repos.usuarioRepository.buscarPorId(otro.id);
+    expect(actualizado2?.rol).toBe(RolSistema.LIDER_MINISTERIO);
+    expect(actualizado2?.esAncianoOPastor).toBe(true);
+
+    await adminUC.cambiarEstado({
+      actorUsuarioId: pastor.id,
+      objetivoUsuarioId: otro.id,
+      activo: false
+    });
+    const actualizado3 = await uow.repos.usuarioRepository.buscarPorId(otro.id);
+    expect(actualizado3?.activo).toBe(false);
   });
 });

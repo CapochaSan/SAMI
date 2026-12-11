@@ -36,6 +36,7 @@ import {
 } from "../src/infrastructure/auth/auth.tokens";
 import { DomainExceptionFilter } from "../src/infrastructure/http/domain-exception.filter";
 import {
+  GRUPO_FAMILIAR_REPOSITORY,
   MINISTERIO_REPOSITORY,
   NOTA_PASTORAL_REPOSITORY,
   SEGUIMIENTO_REPOSITORY,
@@ -276,7 +277,14 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
         .overrideProvider(SEGUIMIENTO_REPOSITORY)
         .useValue(memoryStore.seguimientoRepository)
         .overrideProvider(NOTA_PASTORAL_REPOSITORY)
-        .useValue(memoryStore.notasPastorales);
+        .useValue(memoryStore.notasPastorales)
+        .overrideProvider(GRUPO_FAMILIAR_REPOSITORY)
+        .useValue({
+          guardar: async () => undefined,
+          buscarPorId: async () => null,
+          buscarPorPersonaId: async () => null,
+          eliminar: async () => undefined
+        });
     }
 
     const moduleRef = await builder.compile();

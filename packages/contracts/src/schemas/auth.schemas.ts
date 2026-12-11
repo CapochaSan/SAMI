@@ -114,3 +114,35 @@ export interface JwtPayload {
   iat?: number;
   exp?: number;
 }
+
+export const ResetearPasswordUsuarioSchema = z.object({
+  nuevaPassword: z
+    .string({
+      required_error: "Por favor, ingresá la nueva contraseña temporal."
+    })
+    .min(8, "La contraseña debe tener al menos 8 caracteres.")
+    .max(128, "La contraseña no puede superar los 128 caracteres.")
+});
+
+export type ResetearPasswordUsuarioDto = z.infer<
+  typeof ResetearPasswordUsuarioSchema
+>;
+
+export const CambiarEstadoUsuarioSchema = z.object({
+  activo: z.boolean({
+    required_error: "Debés indicar si la cuenta quedará activa o inactiva."
+  })
+});
+
+export type CambiarEstadoUsuarioDto = z.infer<
+  typeof CambiarEstadoUsuarioSchema
+>;
+
+export const ActualizarRolUsuarioSchema = z.object({
+  rol: RolSistemaSchema,
+  esAncianoOPastor: z.boolean().optional()
+});
+
+export type ActualizarRolUsuarioDto = z.infer<
+  typeof ActualizarRolUsuarioSchema
+>;

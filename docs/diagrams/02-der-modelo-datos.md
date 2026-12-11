@@ -42,6 +42,10 @@ erDiagram
         varchar bautismo_aprobado_por_id
         enum tipo_incorporacion
         varchar iglesia_origen
+        boolean eliminado
+        text motivo_eliminacion
+        varchar eliminado_por_id
+        timestamp fecha_eliminacion
         timestamp creado_en
         timestamp actualizado_en
     }
@@ -64,6 +68,8 @@ erDiagram
         text descripcion
         boolean activo
         boolean es_sensible
+        varchar color_acento
+        varchar logo_url
         uuid titular_id FK
         boolean titular_es_excepcion_admin
         varchar excepcion_aprobada_por_admin_id

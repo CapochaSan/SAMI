@@ -1,11 +1,47 @@
 import "reflect-metadata";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { NestFactory } from "@nestjs/core";
+import { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
 import { DomainExceptionFilter } from "./infrastructure/http/domain-exception.filter";
 
+function cargarArchivoEnvLocal(): void {
+  const candidatos = [
+    resolve(process.cwd(), ".env"),
+    resolve(__dirname, "..", ".env")
+  ];
+  for (const ruta of candidatos) {
+    if (!existsSync(ruta)) continue;
+    const contenido = readFileSync(ruta, "utf8");
+    for (const lineaCruda of contenido.split(/\r?\n/)) {
+      const linea = lineaCruda.trim();
+      if (!linea || linea.startsWith("#")) continue;
+      const idx = linea.indexOf("=");
+      if (idx <= 0) continue;
+      const clave = linea.slice(0, idx).trim();
+      let valor = linea.slice(idx + 1).trim();
+      if (
+        (valor.startsWith('"') && valor.endsWith('"')) ||
+        (valor.startsWith("'") && valor.endsWith("'"))
+      ) {
+        valor = valor.slice(1, -1);
+      }
+      if (process.env[clave] === undefined) {
+        process.env[clave] = valor;
+      }
+    }
+    break;
+  }
+}
+
+cargarArchivoEnvLocal();
+
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.useBodyParser("json", { limit: "1mb" });
+  app.useBodyParser("urlencoded", { extended: true, limit: "1mb" });
   app.enableCors({
     origin: process.env["CORS_ORIGIN"] ?? true,
     credentials: true

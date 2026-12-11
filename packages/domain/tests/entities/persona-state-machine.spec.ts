@@ -171,19 +171,18 @@ describe("Entidad Persona y Máquina de Estados (Patrón State + Factory)", () =
   });
 
   describe("RN-02: Requisitos obligatorios para MIEMBRO_BAUTIZADO", () => {
-    it("bloquea la transición si falta la fecha de bautismo", () => {
+    it("permite la transición sin fecha de bautismo si se cuenta con el Líder/Pastor aprobador", () => {
       const persona = crearPersonaEnEstado(EstadoPersona.EN_DISCIPULADO);
 
-      expect(() =>
-        persona.transicionarEstado({
-          destino: EstadoPersona.MIEMBRO_BAUTIZADO,
-          autorId: "pastor-1",
-          nota: "Intento sin fecha de bautismo.",
-          bautismoAprobadoPorId: "pastor-1"
-        })
-      ).toThrowError(BusinessRuleViolationError);
+      persona.transicionarEstado({
+        destino: EstadoPersona.MIEMBRO_BAUTIZADO,
+        autorId: "pastor-1",
+        nota: "Bautizado hace varios años, fecha exacta desconocida.",
+        bautismoAprobadoPorId: "pastor-1"
+      });
 
-      expect(persona.estado).toBe(EstadoPersona.EN_DISCIPULADO);
+      expect(persona.estado).toBe(EstadoPersona.MIEMBRO_BAUTIZADO);
+      expect(persona.fechaBautismo).toBeNull();
     });
 
     it("bloquea la transición si falta el ID del Líder/Pastor aprobador", () => {

@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import {
   AceptarInvitacionUseCase,
   ActualizarDatosPersonaUseCase,
+  AdministrarUsuarioUseCase,
   AsignarAMinisterioUseCase,
   AsignarIntegrantesMasivoUseCase,
   AvanzarEtapaPersonaUseCase,
@@ -11,12 +12,14 @@ import {
   ConsultarNotasConfidencialesPersonaUseCase,
   CrearNotaPastoralConfidencialUseCase,
   DesasignarDeMinisterioUseCase,
+  EliminarPersonaPorErrorUseCase,
   ExportarReporteUseCase,
   GestionarGrupoFamiliarUseCase,
   ICipherService,
   InicializarNuevaIglesiaUseCase,
   INotificationStrategy,
   InvitarUsuarioAIglesiaUseCase,
+  IPasswordHasher,
   IReporteFormatter,
   ITokenService,
   IUnitOfWork,
@@ -29,6 +32,7 @@ import {
   ProcesarRecordatoriosCumpleanosUseCase,
   PromoverAMiembroUseCase,
   RegistrarContactoOperativoUseCase,
+  RegistrarMiembroDirectoUseCase,
   RegistrarVisitanteUseCase,
   RevocarAccesoNotaPastoralUseCase,
   RevocarInvitacionUseCase
@@ -43,6 +47,7 @@ import { AuthModule } from "../infrastructure/auth/auth.module";
 import {
   IGLESIA_REPOSITORY,
   INVITACION_REPOSITORY,
+  PASSWORD_HASHER,
   PERSONA_REPOSITORY,
   TOKEN_SERVICE,
   USUARIO_REPOSITORY
@@ -176,6 +181,24 @@ import { SeguimientosController } from "./seguimientos.controller";
       provide: RegistrarVisitanteUseCase,
       useFactory: (uow: IUnitOfWork) => new RegistrarVisitanteUseCase(uow),
       inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: RegistrarMiembroDirectoUseCase,
+      useFactory: (uow: IUnitOfWork) => new RegistrarMiembroDirectoUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: EliminarPersonaPorErrorUseCase,
+      useFactory: (uow: IUnitOfWork) => new EliminarPersonaPorErrorUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: AdministrarUsuarioUseCase,
+      useFactory: (
+        usuarioRepo: IUsuarioRepository,
+        passwordHasher: IPasswordHasher
+      ) => new AdministrarUsuarioUseCase(usuarioRepo, passwordHasher),
+      inject: [USUARIO_REPOSITORY, PASSWORD_HASHER]
     },
     {
       provide: PromoverAMiembroUseCase,

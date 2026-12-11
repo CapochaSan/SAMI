@@ -335,9 +335,9 @@ export const DEMO_REPORTES: ReportesCongregacionalesResponseDto = {
     { categoria: "SIN_FECHA", etiqueta: "Sin fecha registrada", cantidad: 1, porcentaje: 12.5 }
   ],
   capacidadMinisterios: [
-    { ministerioId: "demo-m-1", nombre: "Ministerio de Niños", esSensible: true, titulares: 1, servidores: 1, total: 2 },
-    { ministerioId: "demo-m-2", nombre: "Alabanza y Sonido", esSensible: false, titulares: 1, servidores: 0, total: 1 },
-    { ministerioId: "demo-m-3", nombre: "Recepción y Bienvenida", esSensible: false, titulares: 0, servidores: 1, total: 1 }
+    { ministerioId: "demo-m-1", nombre: "Ministerio de Niños", esSensible: true, titulares: 1, servidores: 1, asistentes: 12, equipoServidor: 2, ratioAsistentesPorLider: 6, total: 14 },
+    { ministerioId: "demo-m-2", nombre: "Alabanza y Sonido", esSensible: false, titulares: 1, servidores: 0, asistentes: 4, equipoServidor: 1, ratioAsistentesPorLider: 4, total: 5 },
+    { ministerioId: "demo-m-3", nombre: "Recepción y Bienvenida", esSensible: false, titulares: 0, servidores: 1, asistentes: 8, equipoServidor: 1, ratioAsistentesPorLider: 8, total: 9 }
   ]
 };
 
@@ -431,6 +431,8 @@ export function obtenerDemoMinisterioDetalle(
     descripcion: min.descripcion,
     activo: min.activo,
     esSensible: min.esSensible,
+    colorAcento: min.colorAcento ?? "#005A70",
+    logoUrl: min.logoUrl ?? null,
     kpis: {
       totalTitulares: titulares.length,
       totalServidores: servidores.length,

@@ -55,8 +55,32 @@ export function obtenerSesionWeb(): WebSession | null {
   }
 }
 
+const GET_CACHE_TTL_MS = 25_000;
+
+interface CacheEntry {
+  data: unknown;
+  expiresAt: number;
+}
+
+const getResponseCache = new Map<string, CacheEntry>();
+const inFlightGetRequests = new Map<string, Promise<unknown>>();
+
+function esRutaConfidencialONoCacheable(path: string): boolean {
+  return (
+    path.startsWith("/notas-confidenciales") ||
+    path.startsWith("/auth/") ||
+    path.startsWith("/busqueda")
+  );
+}
+
+export function invalidarCacheLecturaWeb(): void {
+  getResponseCache.clear();
+}
+
 export function limpiarSesionWeb(): void {
   if (typeof window === "undefined") return;
+  getResponseCache.clear();
+  inFlightGetRequests.clear();
   window.localStorage.removeItem(STORAGE_KEY);
   document.cookie = `${COOKIE_NAME}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`;
 }
@@ -74,82 +98,130 @@ export interface WebRequestOptions {
   body?: unknown;
   requireAuth?: boolean;
   signal?: AbortSignal;
+  bypassCache?: boolean;
 }
 
 export async function webApiRequest<TResponse>(
   path: string,
   options: WebRequestOptions = {}
 ): Promise<TResponse> {
-  const { method = "GET", body, requireAuth = true, signal } = options;
-  const headers: Record<string, string> = {
-    Accept: "application/json"
-  };
+  const {
+    method = "GET",
+    body,
+    requireAuth = true,
+    signal,
+    bypassCache = false
+  } = options;
 
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
+  const session = requireAuth ? obtenerSesionWeb() : null;
+  const cacheable =
+    method === "GET" &&
+    !bypassCache &&
+    !signal &&
+    !esRutaConfidencialONoCacheable(path);
+  const cacheKey = cacheable
+    ? `${session?.usuario.id ?? "anon"}:${path}`
+    : null;
+
+  if (cacheKey) {
+    const cached = getResponseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as TResponse;
+    }
+    const existing = inFlightGetRequests.get(cacheKey);
+    if (existing) {
+      return existing as Promise<TResponse>;
+    }
+  } else if (method !== "GET") {
+    // Cualquier mutación limpia el caché GET para reflejar cambios al instante
+    getResponseCache.clear();
   }
 
-  if (requireAuth) {
-    const session = obtenerSesionWeb();
-    if (session?.accessToken) {
+  const ejecutarFetch = async (): Promise<TResponse> => {
+    const headers: Record<string, string> = {
+      Accept: "application/json"
+    };
+
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    if (requireAuth && session?.accessToken) {
       headers["Authorization"] = `Bearer ${session.accessToken}`;
     }
-  }
 
-  let response: Response;
-  try {
-    response = await fetch(`${getApiBaseUrl()}${path}`, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal
+    let response: Response;
+    try {
+      response = await fetch(`${getApiBaseUrl()}${path}`, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal
+      });
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "name" in error &&
+        (error as { name?: string }).name === "AbortError"
+      ) {
+        throw error;
+      }
+      throw new ApiClientError(
+        0,
+        "No pudimos conectarnos con el servidor de SAMI.",
+        "Verificá que la API esté activa o revisá tu conexión a internet."
+      );
+    }
+
+    let parsed: unknown = null;
+    try {
+      parsed = await response.json();
+    } catch {
+      parsed = null;
+    }
+
+    if (!response.ok) {
+      const payload = (parsed ?? {}) as {
+        statusCode?: number;
+        message?: string;
+        detail?: string;
+      };
+      const statusCode = payload.statusCode ?? response.status;
+      const message =
+        typeof payload.message === "string" && payload.message.trim().length > 0
+          ? payload.message
+          : "Ocurrió un inconveniente al completar la operación.";
+      const detail = typeof payload.detail === "string" ? payload.detail : "";
+
+      if (statusCode === 401 && requireAuth) {
+        limpiarSesionWeb();
+        onSessionExpiredHandler?.(MENSAJE_SESION_VENCIDA);
+        throw new ApiClientError(401, MENSAJE_SESION_VENCIDA, detail);
+      }
+
+      throw new ApiClientError(statusCode, message, detail);
+    }
+
+    if (cacheKey) {
+      getResponseCache.set(cacheKey, {
+        data: parsed,
+        expiresAt: Date.now() + GET_CACHE_TTL_MS
+      });
+    }
+
+    return parsed as TResponse;
+  };
+
+  if (cacheKey) {
+    const promise = ejecutarFetch().finally(() => {
+      inFlightGetRequests.delete(cacheKey);
     });
-  } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "name" in error &&
-      (error as { name?: string }).name === "AbortError"
-    ) {
-      throw error;
-    }
-    throw new ApiClientError(
-      0,
-      "No pudimos conectarnos con el servidor de SAMI.",
-      "Verificá que la API esté activa o revisá tu conexión a internet."
-    );
+    inFlightGetRequests.set(cacheKey, promise);
+    return promise;
   }
 
-  let parsed: unknown = null;
-  try {
-    parsed = await response.json();
-  } catch {
-    parsed = null;
-  }
-
-  if (!response.ok) {
-    const payload = (parsed ?? {}) as {
-      statusCode?: number;
-      message?: string;
-      detail?: string;
-    };
-    const statusCode = payload.statusCode ?? response.status;
-    const message =
-      typeof payload.message === "string" && payload.message.trim().length > 0
-        ? payload.message
-        : "Ocurrió un inconveniente al completar la operación.";
-    const detail = typeof payload.detail === "string" ? payload.detail : "";
-
-    if (statusCode === 401 && requireAuth) {
-      limpiarSesionWeb();
-      onSessionExpiredHandler?.(MENSAJE_SESION_VENCIDA);
-      throw new ApiClientError(401, MENSAJE_SESION_VENCIDA, detail);
-    }
-
-    throw new ApiClientError(statusCode, message, detail);
-  }
-
-  return parsed as TResponse;
+  return ejecutarFetch();
 }
 
 export async function webApiDownload(

@@ -34,7 +34,11 @@ export class PersonaMapper {
       bautismoAprobadoPorId: registro.bautismoAprobadoPorId,
       tipoIncorporacion:
         (registro.tipoIncorporacion as TipoIncorporacion | null) ?? null,
-      iglesiaOrigen: registro.iglesiaOrigen
+      iglesiaOrigen: registro.iglesiaOrigen,
+      eliminado: registro.eliminado,
+      motivoEliminacion: registro.motivoEliminacion,
+      eliminadoPorId: registro.eliminadoPorId,
+      fechaEliminacion: registro.fechaEliminacion
     });
   }
 
@@ -44,7 +48,7 @@ export class PersonaMapper {
       nombre: persona.nombre,
       apellido: persona.apellido,
       telefonoNormalizado: persona.telefono.valor,
-      email: persona.email?.valor ?? null,
+      email: persona.eliminado ? null : (persona.email?.valor ?? null),
       fechaVisita: persona.fechaVisita,
       fechaNacimiento: persona.fechaNacimiento,
       sexo: (persona.sexo as SexoDb | null) ?? null,
@@ -55,7 +59,11 @@ export class PersonaMapper {
       bautismoAprobadoPorId: persona.bautismoAprobadoPorId,
       tipoIncorporacion:
         (persona.tipoIncorporacion as TipoIncorporacionDb | null) ?? null,
-      iglesiaOrigen: persona.iglesiaOrigen
+      iglesiaOrigen: persona.iglesiaOrigen,
+      eliminado: persona.eliminado,
+      motivoEliminacion: persona.motivoEliminacion,
+      eliminadoPorId: persona.eliminadoPorId,
+      fechaEliminacion: persona.fechaEliminacion
     };
   }
 }

@@ -5,7 +5,9 @@ import {
   Cake,
   FileSpreadsheet,
   FileText,
+  Printer,
   TrendingUp,
+  Users,
   X
 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
@@ -177,9 +179,45 @@ export function ReportesView() {
     }
   }
 
+  function manejarExportarVistaPdf() {
+    window.print();
+  }
+
   return (
     <div className="space-y-5">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      {/* Encabezado institucional exclusivo para impresión / PDF visual exacto */}
+      <div className="hidden items-center justify-between border-b border-[#E6E3DC] pb-4 print:flex">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#005A70]">
+            SAMI · IGLESIA RÍO DE VIDA (RÍO II)
+          </p>
+          <h1 className="mt-0.5 text-[22px] font-bold tracking-tight text-[#1C1B18]">
+            Reporte Estadístico Congregacional
+          </h1>
+          <p className="text-sm text-[#6E6B63]">
+            {desde || hasta
+              ? `Período analizado: ${desde || "Inicio"} a ${hasta || "Hoy"}`
+              : "Resumen general acumulado y evolución de últimos 6 meses"}
+            {reporte?.alcance === "MINISTERIOS_ASIGNADOS"
+              ? " · Alcance: Tus ministerios"
+              : " · Alcance: Toda la congregación"}
+          </p>
+        </div>
+        <div className="text-right text-xs text-[#6E6B63] tabular-nums">
+          <p className="font-semibold text-[#1C1B18]">Documento oficial SAMI</p>
+          <p>
+            Emitido:{" "}
+            {new Date().toLocaleDateString("es-AR", {
+              day: "2-digit",
+              month: "2-digit",
+              year: "numeric"
+            })}
+          </p>
+          <p>Sin notas confidenciales (RN-06)</p>
+        </div>
+      </div>
+
+      <header className="flex flex-col justify-between gap-4 print:hidden sm:flex-row sm:items-end">
         <div>
           <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
             <BarChart3 className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
@@ -248,10 +286,21 @@ export function ReportesView() {
       </header>
 
       {/* Centro de Exportación Oficial (1 clic) - estilo SAAC */}
-      <BentoCard>
-        <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-          CENTRO DE EXPORTACIÓN OFICIAL (1 CLIC) · SIN NOTAS CONFIDENCIALES RN-06
-        </p>
+      <BentoCard className="print:hidden">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+            CENTRO DE EXPORTACIÓN OFICIAL (1 CLIC) · SIN NOTAS CONFIDENCIALES RN-06
+          </p>
+          <button
+            type="button"
+            disabled={cargando || !reporte}
+            onClick={manejarExportarVistaPdf}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#005A70] bg-[#E6F2F4] px-4 text-sm font-semibold text-[#005A70] transition hover:bg-[#005A70] hover:text-white disabled:opacity-50 dark:border-[#67C6D4] dark:bg-[#005A70]/25 dark:text-[#7DD3DF] dark:hover:bg-[#005A70] dark:hover:text-white"
+          >
+            <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Exportar Vista Actual (PDF)</span>
+          </button>
+        </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
           {BOTONES_EXPORTACION.map((btn) => {
             const cargandoBtn = exportandoId === btn.id;
@@ -319,7 +368,7 @@ export function ReportesView() {
       ) : (
         <>
           {/* Franja de Progreso Global + 4 KPIs sólidos estilo SAAC */}
-          <BentoCard>
+          <BentoCard className="sami-print-card">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
@@ -408,7 +457,7 @@ export function ReportesView() {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* 1. Embudo Horizontal */}
             <BentoCard
-              className="lg:col-span-6"
+              className="sami-print-card lg:col-span-6"
               title="Embudo Espiritual"
               subtitle="Cantidad y proporción por etapa congregacional"
             >
@@ -472,7 +521,7 @@ export function ReportesView() {
 
             {/* 2. Distribución Etaria (Dona con Total al centro y leyenda lateral derecha estilo SAAC) */}
             <BentoCard
-              className="lg:col-span-6"
+              className="sami-print-card lg:col-span-6"
               title="Distribución Etaria"
               subtitle="Segmentación de personas activas por rango de edad"
             >
@@ -550,7 +599,7 @@ export function ReportesView() {
 
             {/* 3. Evolución Mensual (6 meses) */}
             <BentoCard
-              className="lg:col-span-6"
+              className="sami-print-card lg:col-span-6"
               title="Evolución Mensual (6 meses)"
               subtitle="Altas de visitantes, bautismos/incorporaciones y pases a inactivo"
             >
@@ -628,9 +677,9 @@ export function ReportesView() {
 
             {/* 4. Capacidad por Ministerio (Barras Apiladas) */}
             <BentoCard
-              className="lg:col-span-6"
+              className="sami-print-card lg:col-span-6"
               title="Capacidad por Ministerio"
-              subtitle="Titulares/Líderes frente a Servidores de Equipo"
+              subtitle="Titulares/Líderes frente a Servidores y Colaboradores"
             >
               {reporte.capacidadMinisterios.length === 0 ? (
                 <p className="rounded-xl bg-[#F5F3EE] p-6 text-center text-sm text-[#6E6B63] dark:bg-[#242725]">
@@ -678,15 +727,115 @@ export function ReportesView() {
                           <strong className="text-[#005A70] dark:text-[#67C6D4]">
                             {min.titulares} tit.
                           </strong>{" "}
-                          · {min.servidores} serv. ·{" "}
-                          <strong className="text-[#1C1B18] dark:text-[#F3F2EE]">
-                            {min.total} total
-                          </strong>
+                          · {min.servidores} colab. · {min.asistentes} asist.
                         </span>
                       </div>
                     ))}
                   </div>
                 </>
+              )}
+            </BentoCard>
+
+            {/* 5. Cobertura por Ministerio: Líderes + Colaboradores vs. Asistentes */}
+            <BentoCard
+              className="sami-print-card lg:col-span-12"
+              title="Cobertura por Ministerio: Equipo vs. Asistentes"
+              subtitle="Comparativa entre Líderes + Colaboradores y las personas a las que acompañan en cada ministerio"
+            >
+              {reporte.capacidadMinisterios.length === 0 ? (
+                <p className="rounded-xl bg-[#F5F3EE] p-6 text-center text-sm text-[#6E6B63] dark:bg-[#242725]">
+                  No hay ministerios activos en este alcance.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                  <div className="lg:col-span-7">
+                    <div className="h-64 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={reporte.capacidadMinisterios}
+                          margin={{ top: 8, right: 16, left: -8, bottom: 4 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke="#EFECE6" />
+                          <XAxis dataKey="nombre" tick={{ fontSize: 12 }} />
+                          <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
+                          <Tooltip />
+                          <Bar
+                            dataKey="equipoServidor"
+                            name="Líderes + Colaboradores"
+                            fill="#005A70"
+                            radius={[5, 5, 0, 0]}
+                          />
+                          <Bar
+                            dataKey="asistentes"
+                            name="Asistentes"
+                            fill="#33A1A6"
+                            radius={[5, 5, 0, 0]}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-4 text-[13px] text-[#6E6B63] dark:text-[#9E9B93]">
+                      <span className="inline-flex items-center gap-2 font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                        <span
+                          aria-hidden="true"
+                          className="h-2.5 w-2.5 rounded-full bg-[#005A70]"
+                        />
+                        Líderes + Colaboradores (Equipo)
+                      </span>
+                      <span className="inline-flex items-center gap-2 font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                        <span
+                          aria-hidden="true"
+                          className="h-2.5 w-2.5 rounded-full bg-[#33A1A6]"
+                        />
+                        Asistentes acompañados
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5 lg:col-span-5">
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                      <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>PROPORCIÓN PROMEDIO DE ACOMPAÑAMIENTO</span>
+                    </p>
+                    <div className="space-y-2.5">
+                      {reporte.capacidadMinisterios.map((min) => (
+                        <div
+                          key={min.ministerioId}
+                          className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {min.nombre}
+                            </span>
+                            <span className="shrink-0 text-xs font-semibold tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                              {min.equipoServidor} equipo · {min.asistentes} asist.
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-[13.5px] text-[#57534E] dark:text-[#C8C4BC]">
+                            {min.equipoServidor > 0 ? (
+                              <>
+                                Un líder/colaborador abarca en promedio{" "}
+                                <strong className="font-bold text-[#005A70] tabular-nums dark:text-[#67C6D4]">
+                                  {min.ratioAsistentesPorLider ?? 0}
+                                </strong>{" "}
+                                asistente
+                                {min.ratioAsistentesPorLider === 1 ? "" : "s"}.
+                              </>
+                            ) : min.asistentes > 0 ? (
+                              <span className="font-semibold text-[#B45309] dark:text-[#FCD39D]">
+                                Sin líderes asignados todavía ({min.asistentes}{" "}
+                                asistentes registrados).
+                              </span>
+                            ) : (
+                              <span>Todavía sin integrantes cargados.</span>
+                            )}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               )}
             </BentoCard>
           </div>
