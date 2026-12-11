@@ -12,7 +12,8 @@ import {
 import {
   ArchivoExportadoReporte,
   DocumentoReporteExportable,
-  IReporteFormatter
+  IReporteFormatter,
+  SeccionReporteExportable
 } from "../../ports/reporte-formatter.port";
 import { IUnitOfWork } from "../../ports/unit-of-work.port";
 import { UseCase } from "../../use-case.interface";
@@ -115,7 +116,7 @@ export class ExportarReporteUseCase
             fechaGeneracion: ahora,
             columnas: [
               "Nombre Completo",
-              "Estado Espiritual",
+              "Vínculo en la Iglesia",
               "Teléfono",
               "Correo Electrónico",
               "Primera Visita",
@@ -137,35 +138,73 @@ export class ExportarReporteUseCase
         }
 
         if (tipo === "ministerios") {
-          const filas: string[][] = [];
-          for (const min of ministerios) {
-            const activos = min.integrantes.filter((i) => i.activa);
-            if (activos.length === 0) {
-              filas.push([
-                min.nombre,
-                min.esSensible ? "Sensible" : "Apoyo",
-                "(Sin integrantes asignados)",
-                "-",
-                "-",
-                "-"
-              ]);
-            } else {
-              for (const integrante of activos) {
-                const persona = mapaPersonas.get(integrante.personaId);
-                filas.push([
-                  min.nombre,
-                  min.esSensible ? "Sensible" : "Apoyo",
-                  persona?.nombreCompleto ?? integrante.personaId,
-                  integrante.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER
-                    ? "Titular / Líder"
-                    : "Servidor de Equipo",
-                  persona?.telefono.valor ?? "-",
-                  integrante.esExcepcionAutorizada
-                    ? "Sí (Excepción Admin)"
-                    : "No"
-                ]);
-              }
+          const ordenRol = (rol: RolEnMinisterio): number => {
+            if (rol === RolEnMinisterio.TITULAR_LIDER) return 0;
+            if (rol === RolEnMinisterio.SERVIDOR_COLABORADOR) return 1;
+            return 2;
+          };
+          const etiquetaRol = (rol: RolEnMinisterio): string => {
+            if (rol === RolEnMinisterio.TITULAR_LIDER) return "Titular / Líder";
+            if (rol === RolEnMinisterio.ASISTENTE_MINISTERIO) {
+              return "Asistente";
             }
+            return "Colaborador / Servidor";
+          };
+
+          const filas: string[][] = [];
+          const secciones: SeccionReporteExportable[] = [];
+          let totalIntegrantes = 0;
+
+          for (const min of ministerios) {
+            const activos = min.integrantes
+              .filter((i) => i.activa)
+              .sort((a, b) => {
+                const diffRol =
+                  ordenRol(a.rolEnMinisterio) - ordenRol(b.rolEnMinisterio);
+                if (diffRol !== 0) return diffRol;
+                const nomA = mapaPersonas.get(a.personaId)?.nombreCompleto ?? "";
+                const nomB = mapaPersonas.get(b.personaId)?.nombreCompleto ?? "";
+                return nomA.localeCompare(nomB, "es");
+              });
+
+            const titulares = activos.filter(
+              (i) => i.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER
+            ).length;
+            const colaboradores = activos.filter(
+              (i) => i.rolEnMinisterio === RolEnMinisterio.SERVIDOR_COLABORADOR
+            ).length;
+            const asistentes = activos.filter(
+              (i) => i.rolEnMinisterio === RolEnMinisterio.ASISTENTE_MINISTERIO
+            ).length;
+
+            totalIntegrantes += activos.length;
+
+            const filasSeccion: string[][] = activos.map((integrante) => {
+              const persona = mapaPersonas.get(integrante.personaId);
+              const nombrePersona =
+                persona?.nombreCompleto ?? integrante.personaId;
+              const rolTexto = etiquetaRol(integrante.rolEnMinisterio);
+              const telefono = persona?.telefono.valor ?? "-";
+
+              filas.push([min.nombre, nombrePersona, rolTexto, telefono]);
+              return [nombrePersona, rolTexto, telefono];
+            });
+
+            if (activos.length === 0) {
+              filas.push([min.nombre, "(Sin integrantes asignados)", "-", "-"]);
+            }
+
+            secciones.push({
+              titulo: min.nombre,
+              subtitulo: `${titulares} titular(es) · ${colaboradores} colaborador(es) · ${asistentes} asistente(s)`,
+              badge: min.esSensible ? "Ministerio Sensible" : "Área de Apoyo",
+              colorAcento: min.colorAcento || "#005A70",
+              logoUrl: min.logoUrl ?? null,
+              columnas: ["Integrante", "Rol en el Equipo", "Teléfono"],
+              proporcionesColumnas: [0.44, 0.3, 0.26],
+              filas: filasSeccion,
+              mensajeVacio: "Sin integrantes asignados actualmente."
+            });
           }
 
           return {
@@ -173,18 +212,12 @@ export class ExportarReporteUseCase
             subtitulo: `Iglesia Río de Vida (Río II) · Alcance: ${etiquetaAlcance}`,
             nombreArchivoBase: `SAMI-Nomina-Ministerios-${sufijoFecha}`,
             fechaGeneracion: ahora,
-            columnas: [
-              "Ministerio",
-              "Tipo",
-              "Integrante",
-              "Rol en Equipo",
-              "Teléfono",
-              "Excepción RN-03"
-            ],
+            columnas: ["Ministerio", "Integrante", "Rol en el Equipo", "Teléfono"],
             filas,
+            secciones,
             resumen: [
               `Ministerios activos incluidos: ${ministerios.length}`,
-              `Asignaciones listadas: ${filas.length}`
+              `Integrantes activos listados: ${totalIntegrantes}`
             ]
           };
         }
@@ -261,8 +294,9 @@ export class ExportarReporteUseCase
             "Nombre Completo",
             "Edad que Cumple",
             "Teléfono",
-            "Estado Espiritual"
+            "Vínculo en la Iglesia"
           ],
+          proporcionesColumnas: [0.18, 0.28, 0.14, 0.2, 0.2],
           filas: cumpleaneros.map((p) => {
             const nac = p.fechaNacimiento!;
             const edadQueCumple = Math.max(

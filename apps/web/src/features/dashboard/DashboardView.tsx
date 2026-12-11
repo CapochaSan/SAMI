@@ -369,7 +369,7 @@ export function DashboardView() {
             className="lg:col-span-12"
             icon={<Users className="h-4 w-4" />}
             title="Recorrido Congregacional"
-            subtitle="Distribución actual de personas activas por etapa espiritual"
+            subtitle="Distribución actual de personas activas según su vínculo en la iglesia"
             action={
               <Link
                 href="/personas"

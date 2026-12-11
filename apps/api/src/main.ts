@@ -6,6 +6,10 @@ import { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
 import { DomainExceptionFilter } from "./infrastructure/http/domain-exception.filter";
+import {
+  authRateLimitMiddleware,
+  securityHeadersAndHttpsMiddleware
+} from "./infrastructure/http/security-and-rate-limit.middleware";
 
 function cargarArchivoEnvLocal(): void {
   const candidatos = [
@@ -40,6 +44,10 @@ cargarArchivoEnvLocal();
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.set("trust proxy", 1);
+  app.disable("x-powered-by");
+  app.use(securityHeadersAndHttpsMiddleware);
+  app.use(authRateLimitMiddleware);
   app.useBodyParser("json", { limit: "1mb" });
   app.useBodyParser("urlencoded", { extended: true, limit: "1mb" });
   app.enableCors({
@@ -49,17 +57,22 @@ async function bootstrap(): Promise<void> {
   app.setGlobalPrefix("api/v1");
   app.useGlobalFilters(new DomainExceptionFilter());
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle("SAMI API")
-    .setDescription(
-      "API del Software de Administración de Miembros para Iglesias (SAMI)"
-    )
-    .setVersion("1.0")
-    .addBearerAuth()
-    .build();
+  if (
+    process.env["NODE_ENV"] !== "production" ||
+    process.env["ENABLE_SWAGGER"] === "true"
+  ) {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle("SAMI API")
+      .setDescription(
+        "API del Software de Administración de Miembros para Iglesias (SAMI)"
+      )
+      .setVersion("1.0")
+      .addBearerAuth()
+      .build();
 
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup("api/docs", app, document);
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup("api/docs", app, document);
+  }
 
   const port = Number(process.env["API_PORT"] ?? 3001);
   await app.listen(port);

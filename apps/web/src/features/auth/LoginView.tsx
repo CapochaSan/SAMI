@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, Lock, Mail, User, UserPlus } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -581,6 +582,24 @@ export function LoginView() {
         Acompañá a cada persona de tu congregación con orden, cercanía y cuidado
         pastoral.
       </p>
+      <nav
+        aria-label="Enlaces legales"
+        className="mt-3 flex items-center justify-center gap-3 text-xs text-[#78746C] dark:text-[#9E9B93]"
+      >
+        <Link
+          href="/privacidad"
+          className="transition hover:text-[#005A70] hover:underline dark:hover:text-[#67C6D4]"
+        >
+          Política de Privacidad
+        </Link>
+        <span aria-hidden="true">·</span>
+        <Link
+          href="/terminos"
+          className="transition hover:text-[#005A70] hover:underline dark:hover:text-[#67C6D4]"
+        >
+          Términos y Condiciones
+        </Link>
+      </nav>
       <div className="mt-5 w-full max-w-[320px]">
         <NativityEasterEgg compact />
       </div>

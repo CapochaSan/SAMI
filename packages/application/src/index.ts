@@ -26,7 +26,8 @@ export type {
 export type {
   ArchivoExportadoReporte,
   DocumentoReporteExportable,
-  IReporteFormatter
+  IReporteFormatter,
+  SeccionReporteExportable
 } from "./ports/reporte-formatter.port";
 
 // Use cases - Reportes Estadísticos y Exportación (Bloque 4C)

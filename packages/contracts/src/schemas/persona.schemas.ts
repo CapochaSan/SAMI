@@ -299,7 +299,7 @@ export const AvanzarEtapaPersonaSchema = z.object({
   destino: z.enum(["ASISTENTE_RECURRENTE", "EN_DISCIPULADO"], {
     errorMap: () => ({
       message:
-        "La etapa espiritual intermedia debe ser Asistente Recurrente o En Discipulado."
+        "La etapa de integración debe ser Asistente Recurrente o En Discipulado."
     })
   }),
   nota: z

@@ -389,7 +389,9 @@ export function ConfiguracionView() {
                       >
                         <img
                           src={opt.src}
-                          alt={opt.nombre}
+                          alt={`Vista previa logo de barra lateral: ${opt.nombre}`}
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-contain"
                         />
                       </div>
@@ -434,7 +436,9 @@ export function ConfiguracionView() {
                         >
                           <img
                             src={opt.src}
-                            alt={opt.nombre}
+                            alt={`Vista previa logo de login: ${opt.nombre}`}
+                            loading="lazy"
+                            decoding="async"
                             className="h-full w-full object-contain"
                           />
                         </div>

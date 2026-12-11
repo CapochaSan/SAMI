@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -36,6 +37,7 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
@@ -46,8 +48,26 @@ import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
 @UseGuards(JwtAuthGuard, RolesGuard, IglesiaActivaGuard)
 export class AgendaController {
   constructor(
-    @Inject(AgendaService) private readonly agendaService: AgendaService
+    @Inject(AgendaService) private readonly agendaService: AgendaService,
+    @Inject(PermisosMinisterioService)
+    private readonly permisosMinisterioService: PermisosMinisterioService
   ) {}
+
+  private async asegurarPermisoGestionMinisterio(
+    user: AuthenticatedUser,
+    ministerioId?: string | null
+  ): Promise<void> {
+    if (!ministerioId) return;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(user);
+    if (!alcance.puedeGestionar(ministerioId)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          "No tenés permisos de gestión sobre el ministerio seleccionado."
+      });
+    }
+  }
 
   private asegurarIglesia(user: AuthenticatedUser): string {
     if (!user.iglesiaId) {
@@ -95,6 +115,7 @@ export class AgendaController {
     body: CrearCronogramaDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    await this.asegurarPermisoGestionMinisterio(user, body.ministerioId);
     return this.agendaService.crearCronograma({
       iglesiaId: this.asegurarIglesia(user),
       actorId: user.userId,
@@ -146,6 +167,7 @@ export class AgendaController {
     body: SuscribirMinisterioCronogramaDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    await this.asegurarPermisoGestionMinisterio(user, body.ministerioId);
     return this.agendaService.suscribirMinisterio({
       cronogramaId,
       iglesiaId: this.asegurarIglesia(user),
@@ -164,6 +186,7 @@ export class AgendaController {
     @Param("ministerioId") ministerioId: string,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    await this.asegurarPermisoGestionMinisterio(user, ministerioId);
     return this.agendaService.desuscribirMinisterio({
       cronogramaId,
       ministerioId,
@@ -183,6 +206,7 @@ export class AgendaController {
     body: CrearReunionAgendaDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    await this.asegurarPermisoGestionMinisterio(user, body.ministerioId);
     return this.agendaService.crearReunion({
       iglesiaId: this.asegurarIglesia(user),
       actorId: user.userId,

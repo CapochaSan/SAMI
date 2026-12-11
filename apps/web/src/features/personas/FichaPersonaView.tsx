@@ -38,7 +38,7 @@ import { PromoverMiembroModal } from "./PromoverMiembroModal";
 const ETIQUETA_TIPO_SEGUIMIENTO: Record<string, string> = {
   SEGUIMIENTO_INICIAL: "Seguimiento inicial de bienvenida",
   REINGRESO_VISITA: "Nueva visita / reingreso",
-  CAMBIO_ESTADO: "Cambio de etapa espiritual",
+  CAMBIO_ESTADO: "Cambio de vínculo en la iglesia",
   ASIGNACION_MINISTERIO: "Asignación a ministerio",
   CONTACTO_PASTORAL: "Contacto pastoral operativo",
   REACTIVACION: "Reactivación pastoral",
@@ -221,7 +221,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       setError(
         err instanceof ApiClientError
           ? err.message
-          : "No pudimos actualizar la etapa espiritual."
+          : "No pudimos actualizar la etapa de integración."
       );
     } finally {
       setAvanzandoEtapa(false);
@@ -497,7 +497,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]">
             <div>
               <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                Avance de Etapa Espiritual
+                Proceso de Integración
               </p>
               <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                 Actualizá el proceso de integración o promovelo directamente a

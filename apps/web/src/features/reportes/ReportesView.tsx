@@ -508,7 +508,7 @@ export function ReportesView() {
             <BentoCard
               className="sami-print-card lg:col-span-6"
               title="Etapas de la Congregación"
-              subtitle="Cantidad y proporción de personas por etapa espiritual"
+              subtitle="Cantidad y proporción de personas según su vínculo en la iglesia"
             >
               <div className="h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">

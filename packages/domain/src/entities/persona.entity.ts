@@ -553,7 +553,7 @@ export class Persona {
 
     const notaFinal =
       solicitud.nota?.trim() ||
-      `Actualización de etapa espiritual registrada desde la ficha de ${this.nombreCompleto}.`;
+      `Actualización de vínculo congregacional registrada desde la ficha de ${this.nombreCompleto}.`;
 
     return this.transicionarEstado({
       destino: solicitud.destino,

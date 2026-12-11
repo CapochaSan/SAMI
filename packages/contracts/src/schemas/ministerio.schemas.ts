@@ -1,5 +1,101 @@
 import { z } from "zod";
 
+const REGEX_DATA_URI_IMAGEN_SEGURA =
+  /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/;
+
+const BASE64_ALFABETO =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/**
+ * Decodifica los primeros bytes de un payload Base64 en TS puro (sin dependencias DOM/Node)
+ * para validar la firma binaria (magic bytes) de imágenes PNG/JPEG/WebP y bloquear webshells/SVG.
+ */
+function decodificarPrimerosBytesBase64(b64: string): number[] {
+  const limpio = b64.slice(0, 24).replace(/=+$/, "");
+  const bytes: number[] = [];
+  let acum = 0;
+  let bits = 0;
+
+  for (let i = 0; i < limpio.length; i += 1) {
+    const val = BASE64_ALFABETO.indexOf(limpio[i]!);
+    if (val < 0) return [];
+    acum = (acum << 6) | val;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((acum >> bits) & 0xff);
+    }
+  }
+  return bytes;
+}
+
+function validarMagicBytesImagenBase64(
+  tipo: string,
+  base64Payload: string
+): boolean {
+  const bytes = decodificarPrimerosBytesBase64(base64Payload);
+
+  if (tipo === "png") {
+    return (
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47
+    );
+  }
+  if (tipo === "jpeg") {
+    return (
+      bytes.length >= 3 &&
+      bytes[0] === 0xff &&
+      bytes[1] === 0xd8 &&
+      bytes[2] === 0xff
+    );
+  }
+  if (tipo === "webp") {
+    // RIFF....WEBP
+    return (
+      bytes.length >= 12 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  return false;
+}
+
+function esLogoUrlSeguro(val: string): boolean {
+  if (val.startsWith("data:")) {
+    const match = REGEX_DATA_URI_IMAGEN_SEGURA.exec(val);
+    if (!match || !match[1] || !match[2]) return false;
+    return validarMagicBytesImagenBase64(match[1], match[2]);
+  }
+  if (val.startsWith("/images/")) {
+    return !val.includes("..") && /^\/images\/[A-Za-z0-9._\-/]+$/.test(val);
+  }
+  if (val.startsWith("https://")) {
+    return /^https:\/\/[^\s"'<>`]+$/.test(val);
+  }
+  return false;
+}
+
+const LogoUrlSeguroSchema = z
+  .string()
+  .trim()
+  .max(
+    250000,
+    "La imagen del logo es demasiado pesada. Probá con una más liviana."
+  )
+  .refine(
+    esLogoUrlSeguro,
+    "El logo debe ser una imagen PNG, JPG o WebP válida, o una URL segura (https://...)."
+  );
+
 export const CrearMinisterioSchema = z.object({
   nombre: z
     .string({ required_error: "Por favor, ingresá el nombre del ministerio." })
@@ -21,22 +117,7 @@ export const CrearMinisterioSchema = z.object({
     .optional()
     .default("#005A70"),
   logoUrl: z
-    .union([
-      z
-        .string()
-        .trim()
-        .max(250000, "La imagen del logo es demasiado pesada. Probá con una más liviana.")
-        .refine(
-          (val) =>
-            val.startsWith("https://") ||
-            val.startsWith("http://") ||
-            val.startsWith("/") ||
-            val.startsWith("data:image/"),
-          "El logo debe ser una imagen cargada o una URL válida (https://...)."
-        ),
-      z.literal(""),
-      z.null()
-    ])
+    .union([LogoUrlSeguroSchema, z.literal(""), z.null()])
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null))
 });
@@ -63,22 +144,7 @@ export const ActualizarMinisterioSchema = z.object({
     .regex(/^#[0-9A-Fa-f]{6}$/, "El color debe ser un código hexadecimal válido (ej. #005A70).")
     .optional(),
   logoUrl: z
-    .union([
-      z
-        .string()
-        .trim()
-        .max(250000, "La imagen del logo es demasiado pesada. Probá con una más liviana.")
-        .refine(
-          (val) =>
-            val.startsWith("https://") ||
-            val.startsWith("http://") ||
-            val.startsWith("/") ||
-            val.startsWith("data:image/"),
-          "El logo debe ser una imagen cargada o una URL válida (https://...)."
-        ),
-      z.literal(""),
-      z.null()
-    ])
+    .union([LogoUrlSeguroSchema, z.literal(""), z.null()])
     .optional()
     .transform((v) => (v === "" ? null : v))
 });

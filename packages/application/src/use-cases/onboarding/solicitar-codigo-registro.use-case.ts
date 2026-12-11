@@ -24,7 +24,26 @@ export interface SolicitarCodigoRegistroOutput {
 const MINUTOS_VALIDEZ = 15;
 const MAX_SOLICITUDES_VENTANA = 3;
 
+interface GlobalConCrypto {
+  crypto?: {
+    getRandomValues?: (array: Uint32Array) => Uint32Array;
+  };
+}
+
 function generarCodigo6Digitos(): string {
+  const webCrypto = (globalThis as unknown as GlobalConCrypto).crypto;
+  if (webCrypto?.getRandomValues) {
+    // Muestreo sin sesgo (rejection sampling) sobre CSPRNG de 32 bits para 100000..999999
+    const rango = 900000;
+    const limite = Math.floor(0x100000000 / rango) * rango;
+    const buf = new Uint32Array(1);
+    let valor = 0;
+    do {
+      webCrypto.getRandomValues(buf);
+      valor = buf[0] ?? 0;
+    } while (valor >= limite);
+    return String(100000 + (valor % rango));
+  }
   const num = Math.floor(100000 + Math.random() * 900000);
   return String(num);
 }

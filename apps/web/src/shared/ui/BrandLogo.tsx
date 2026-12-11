@@ -34,7 +34,8 @@ export function BrandLogo({ variant = "sidebar" }: BrandLogoProps) {
             {!imgError ? (
               <img
                 src={option.src}
-                alt="Iglesia Río de Vida"
+                alt={`Emblema de Iglesia Río de Vida (${option.nombre})`}
+                decoding="async"
                 onError={() => setImgError(true)}
                 className="h-full w-full object-contain"
               />
@@ -47,7 +48,8 @@ export function BrandLogo({ variant = "sidebar" }: BrandLogoProps) {
             {!imgError ? (
               <img
                 src={option.src}
-                alt="Iglesia Río de Vida"
+                alt={`Logo circular de Iglesia Río de Vida (${option.nombre})`}
+                decoding="async"
                 onError={() => setImgError(true)}
                 className="h-full w-full object-cover"
               />
@@ -62,7 +64,8 @@ export function BrandLogo({ variant = "sidebar" }: BrandLogoProps) {
             {!imgError ? (
               <img
                 src={option.src}
-                alt="Iglesia Río de Vida"
+                alt={`Logo horizontal de Iglesia Río de Vida (${option.nombre})`}
+                decoding="async"
                 onError={() => setImgError(true)}
                 className="h-full max-w-[200px] object-contain"
               />
@@ -91,7 +94,8 @@ export function BrandLogo({ variant = "sidebar" }: BrandLogoProps) {
           {!imgError ? (
             <img
               src={option.src}
-              alt="SAMI · Iglesia Río de Vida"
+              alt={`Emblema institucional SAMI · Iglesia Río de Vida (${option.nombre})`}
+              decoding="async"
               onError={() => setImgError(true)}
               className="h-full w-full object-contain"
             />
@@ -104,7 +108,8 @@ export function BrandLogo({ variant = "sidebar" }: BrandLogoProps) {
           {!imgError ? (
             <img
               src={option.src}
-              alt="SAMI · Iglesia Río de Vida"
+              alt={`Logo circular SAMI · Iglesia Río de Vida (${option.nombre})`}
+              decoding="async"
               onError={() => setImgError(true)}
               className="h-full w-full object-cover"
             />
@@ -119,7 +124,8 @@ export function BrandLogo({ variant = "sidebar" }: BrandLogoProps) {
           {!imgError ? (
             <img
               src={option.src}
-              alt="SAMI · Iglesia Río de Vida"
+              alt={`Emblema institucional SAMI · Iglesia Río de Vida (${option.nombre})`}
+              decoding="async"
               onError={() => setImgError(true)}
               className="h-full w-full object-contain"
             />

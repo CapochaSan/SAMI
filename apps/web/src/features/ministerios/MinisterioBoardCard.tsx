@@ -256,7 +256,9 @@ export function MinisterioBoardCard({
               {ministerio.logoUrl ? (
                 <img
                   src={ministerio.logoUrl}
-                  alt={`Logo de ${ministerio.nombre}`}
+                  alt={`Logo del ministerio ${ministerio.nombre}`}
+                  loading="lazy"
+                  decoding="async"
                   className="h-10 w-10 shrink-0 rounded-xl border border-[#E6E3DC] object-cover dark:border-[#2B2E2C]"
                 />
               ) : (

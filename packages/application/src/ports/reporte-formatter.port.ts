@@ -1,12 +1,26 @@
 import { FormatoReporteExportableDto } from "@sami/contracts";
 
+export interface SeccionReporteExportable {
+  titulo: string;
+  subtitulo?: string;
+  badge?: string;
+  colorAcento?: string;
+  logoUrl?: string | null;
+  columnas: string[];
+  proporcionesColumnas?: number[];
+  filas: string[][];
+  mensajeVacio?: string;
+}
+
 export interface DocumentoReporteExportable {
   titulo: string;
   subtitulo: string;
   nombreArchivoBase: string;
   fechaGeneracion: Date;
   columnas: string[];
+  proporcionesColumnas?: number[];
   filas: string[][];
+  secciones?: SeccionReporteExportable[];
   resumen: string[];
 }
 

@@ -79,7 +79,7 @@ function comprimirImagenLogoLocal(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error("No pudimos procesar la imagen seleccionada."));
       img.onload = () => {
-        const size = 256;
+        const size = 192;
         const canvas = document.createElement("canvas");
         canvas.width = size;
         canvas.height = size;
@@ -88,18 +88,18 @@ function comprimirImagenLogoLocal(file: File): Promise<string> {
           reject(new Error("Tu navegador no pudo preparar la vista previa."));
           return;
         }
-        // Recorte cuadrado centrado (cover) manteniendo proporción
+        // Recorte cuadrado centrado (cover) manteniendo proporción en PNG para compatibilidad total (web + PDF)
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
         ctx.clearRect(0, 0, size, size);
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
 
-        const webp = canvas.toDataURL("image/webp", 0.85);
-        if (webp.startsWith("data:image/webp")) {
-          resolve(webp);
+        const png = canvas.toDataURL("image/png");
+        if (png.length <= 220000) {
+          resolve(png);
         } else {
-          resolve(canvas.toDataURL("image/png"));
+          resolve(canvas.toDataURL("image/jpeg", 0.88));
         }
       };
       img.src = String(reader.result ?? "");
@@ -390,7 +390,8 @@ export function DetalleMinisterioView({
             {detalle.logoUrl && !logoConError ? (
               <img
                 src={detalle.logoUrl}
-                alt={`Logo de ${detalle.nombre}`}
+                alt={`Logo del ministerio ${detalle.nombre}`}
+                decoding="async"
                 onError={() => setLogoConError(true)}
                 className="h-14 w-14 shrink-0 rounded-2xl border border-[#E6E3DC] object-cover dark:border-[#2B2E2C]"
               />
@@ -918,7 +919,8 @@ export function DetalleMinisterioView({
                 {editLogoUrl ? (
                   <img
                     src={editLogoUrl}
-                    alt="Vista previa del logo"
+                    alt={`Vista previa del logo de ${editNombre || "ministerio"}`}
+                    decoding="async"
                     className="h-12 w-12 shrink-0 rounded-xl border border-[#E6E3DC] bg-white object-cover dark:border-[#2B2E2C]"
                   />
                 ) : (

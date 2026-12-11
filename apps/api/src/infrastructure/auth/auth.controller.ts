@@ -48,6 +48,7 @@ import {
   UsuarioPerfilSwaggerDto
 } from "./auth.swagger.dto";
 import { CurrentUser } from "./current-user.decorator";
+import { IglesiaActivaGuard } from "./iglesia-activa.guard";
 import { JwtAuthGuard } from "./jwt-auth.guard";
 import { AuthenticatedUser } from "./jwt.strategy";
 import { Roles } from "./roles.decorator";
@@ -217,14 +218,17 @@ export class AuthController {
   }
 
   @Get("usuarios-activos")
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: "Listar usuarios activos del sistema (para selector de ACL RN-06)",
+    summary: "Listar usuarios activos de la iglesia (para selector de ACL RN-06)",
     description:
-      "Devuelve únicamente identificador, correo y rol de usuarios activos para otorgar accesos compartidos."
+      "Devuelve únicamente identificador, correo y rol de usuarios activos de la misma iglesia."
   })
-  public async listarUsuariosActivos(): Promise<
+  public async listarUsuariosActivos(
+    @CurrentUser() usuarioActual: AuthenticatedUser
+  ): Promise<
     Array<{
       id: string;
       email: string;
@@ -233,11 +237,16 @@ export class AuthController {
     }>
   > {
     const usuarios = await this.usuarioRepository.listarActivos();
-    return usuarios.map((u) => ({
-      id: u.id,
-      email: u.email.valor,
-      rol: u.rol,
-      esAncianoOPastor: u.esAncianoOPastor
-    }));
+    return usuarios
+      .filter(
+        (u) =>
+          !usuarioActual.iglesiaId || u.iglesiaId === usuarioActual.iglesiaId
+      )
+      .map((u) => ({
+        id: u.id,
+        email: u.email.valor,
+        rol: u.rol,
+        esAncianoOPastor: u.esAncianoOPastor
+      }));
   }
 }

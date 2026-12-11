@@ -5,6 +5,7 @@ import { AuthProvider } from "../features/auth/AuthContext";
 import { DemoModeProvider } from "../features/demo/DemoModeContext";
 import { PwaProvider } from "../shared/pwa/PwaProvider";
 import { ThemeProvider } from "../shared/theme/ThemeProvider";
+import { CookieNoticeBanner } from "../shared/ui/CookieNoticeBanner";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -14,10 +15,41 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap"
 });
 
+const APP_URL =
+  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
+  "https://sami.iglesiariodevida.org";
+
 export const metadata: Metadata = {
-  title: "SAMI · Iglesia Río de Vida (Río II)",
+  metadataBase: new URL(APP_URL),
+  title: {
+    default: "SAMI · Iglesia Río de Vida (Río II)",
+    template: "%s · SAMI · Iglesia Río de Vida"
+  },
   description:
-    "Software de Administración de Miembros para Iglesias — Portal Pastoral de Iglesia Río de Vida (Río II)",
+    "Software de Administración de Miembros para Iglesias (SAMI) de Iglesia Río de Vida (Río II): directorio congregacional, familias, ministerios, agenda, reportes y acompañamiento pastoral.",
+  keywords: [
+    "SAMI",
+    "Iglesia Río de Vida",
+    "Río Segundo",
+    "gestión de iglesias",
+    "administración de miembros",
+    "ministerios",
+    "acompañamiento pastoral"
+  ],
+  applicationName: "SAMI · Iglesia Río de Vida",
+  openGraph: {
+    type: "website",
+    locale: "es_AR",
+    url: APP_URL,
+    siteName: "SAMI · Iglesia Río de Vida (Río II)",
+    title: "SAMI · Iglesia Río de Vida (Río II)",
+    description:
+      "Portal pastoral de Iglesia Río de Vida (Río II) para acompañar personas, familias y ministerios con orden y cuidado."
+  },
+  robots: {
+    index: true,
+    follow: true
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
@@ -86,6 +118,7 @@ export default function RootLayout({
           <AuthProvider>
             <ThemeProvider>
               <DemoModeProvider>{children}</DemoModeProvider>
+              <CookieNoticeBanner />
             </ThemeProvider>
           </AuthProvider>
         </PwaProvider>

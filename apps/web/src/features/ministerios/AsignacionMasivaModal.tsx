@@ -195,7 +195,7 @@ export function AsignacionMasivaModal({
     <BottomSheet
       open={abierto}
       title={`Agregar integrantes · ${ministerioNombre}`}
-      subtitle="Filtrá por edad, sexo, etapa espiritual o participación en ministerios y asigná en un paso."
+      subtitle="Filtrá por edad, sexo, vínculo en la iglesia o participación en ministerios y asigná en un paso."
       onClose={onCerrar}
       closeOnBackdropClick={false}
     >

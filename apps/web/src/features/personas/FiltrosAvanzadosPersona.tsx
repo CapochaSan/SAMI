@@ -188,7 +188,7 @@ export function FiltrosAvanzadosModal({
     <BottomSheet
       open={abierto}
       title="Filtros de Búsqueda"
-      subtitle="Combiná criterios demográficos, etapa espiritual y participación en ministerios."
+      subtitle="Combiná criterios demográficos, vínculo en la iglesia y participación en ministerios."
       onClose={onCerrar}
     >
       <div className="space-y-4">
@@ -198,7 +198,7 @@ export function FiltrosAvanzadosModal({
               htmlFor="filtro-av-estado"
               className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
-              Etapa espiritual
+              Vínculo en la iglesia
             </label>
             <select
               id="filtro-av-estado"

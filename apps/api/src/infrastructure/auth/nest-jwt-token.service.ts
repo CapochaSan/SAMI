@@ -4,8 +4,8 @@ import { ITokenService, ParTokens, TokenPayload } from "@sami/application";
 import { JwtPayload } from "@sami/contracts";
 import { CredencialesInvalidasError } from "@sami/domain";
 
-const DEFAULT_ACCESS_EXPIRES_IN_SECONDS = 900; // 15 minutos
-const DEFAULT_REFRESH_EXPIRES_IN_SECONDS = 604800; // 7 días
+const DEFAULT_ACCESS_EXPIRES_IN_SECONDS = 604800; // 7 días (evita cierres de sesión frecuentes)
+const DEFAULT_REFRESH_EXPIRES_IN_SECONDS = 2592000; // 30 días
 
 @Injectable()
 export class NestJwtTokenService implements ITokenService {
@@ -15,11 +15,20 @@ export class NestJwtTokenService implements ITokenService {
   private readonly refreshExpiresInSeconds: number;
 
   constructor(@Inject(JwtService) private readonly jwtService: JwtService) {
+    const esProd = process.env["NODE_ENV"] === "production";
+    const envAccess = process.env["JWT_SECRET"];
+    const envRefresh = process.env["JWT_REFRESH_SECRET"];
+
+    if (esProd && (!envAccess || envAccess.length < 32)) {
+      throw new Error(
+        "Seguridad: En producción JWT_SECRET es obligatorio y debe tener al menos 32 caracteres."
+      );
+    }
+
     this.accessSecret =
-      process.env["JWT_SECRET"] ?? "sami-dev-jwt-secret-cambiar-en-produccion";
+      envAccess ?? "sami-dev-jwt-secret-cambiar-en-produccion";
     this.refreshSecret =
-      process.env["JWT_REFRESH_SECRET"] ??
-      "sami-dev-refresh-secret-cambiar-en-produccion";
+      envRefresh ?? "sami-dev-refresh-secret-cambiar-en-produccion";
 
     const accessEnv = Number(process.env["JWT_ACCESS_EXPIRES_IN_SECONDS"]);
     const refreshEnv = Number(process.env["JWT_REFRESH_EXPIRES_IN_SECONDS"]);

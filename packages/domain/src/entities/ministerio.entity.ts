@@ -286,7 +286,7 @@ export class Ministerio {
           rolNormalizado === RolEnMinisterio.TITULAR_LIDER
             ? "Titular / Líder"
             : "Servidor / Colaborador"
-        } en "${this._nombre}". Podés sumarla como Asistente del Ministerio o actualizar primero su etapa espiritual.`
+        } en "${this._nombre}". Podés sumarla como Asistente del Ministerio o actualizar primero su vínculo de membresía.`
       );
     }
 

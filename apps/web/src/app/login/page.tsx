@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LoginView } from "../../features/auth/LoginView";
+
+export const metadata: Metadata = {
+  title: "Iniciar Sesión",
+  description:
+    "Ingresá al portal pastoral SAMI de Iglesia Río de Vida (Río II) con tu correo o cuenta de Google."
+};
 
 export default function LoginPage() {
   return (

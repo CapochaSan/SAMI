@@ -202,7 +202,7 @@ export class AvanzarEtapaPersonaUseCase
       }
       if (!ROLES_ETAPA_ESPIRITUAL.includes(actor.rol)) {
         throw new PermisoDenegadoError(
-          "Solo Pastores/Administradores o Líderes de Ministerio pueden actualizar la etapa espiritual."
+          "Solo Pastores/Administradores o Líderes de Ministerio pueden actualizar el vínculo en la iglesia."
         );
       }
 
