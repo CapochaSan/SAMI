@@ -1,7 +1,9 @@
 import {
   CredencialesInvalidasError,
   Email,
+  EstadoVinculacion,
   InvalidValueObjectError,
+  ProveedorAuth,
   RolSistema
 } from "@sami/domain";
 import { IPasswordHasher } from "../../ports/password-hasher.port";
@@ -21,6 +23,9 @@ export interface UsuarioAutenticadoResumen {
   activo: boolean;
   esAncianoOPastor: boolean;
   personaId: string | null;
+  iglesiaId: string | null;
+  proveedorAuth: ProveedorAuth;
+  estadoVinculacion: EstadoVinculacion;
 }
 
 export interface LoginOutput {
@@ -72,7 +77,9 @@ export class LoginUseCase implements UseCase<LoginInput, LoginOutput> {
       sub: usuario.id,
       email: usuario.email.valor,
       rol: usuario.rol,
-      personaId: usuario.personaId
+      personaId: usuario.personaId,
+      iglesiaId: usuario.iglesiaId,
+      estadoVinculacion: usuario.estadoVinculacion
     });
 
     return {
@@ -85,7 +92,10 @@ export class LoginUseCase implements UseCase<LoginInput, LoginOutput> {
         rol: usuario.rol,
         activo: usuario.activo,
         esAncianoOPastor: usuario.esAncianoOPastor,
-        personaId: usuario.personaId
+        personaId: usuario.personaId,
+        iglesiaId: usuario.iglesiaId,
+        proveedorAuth: usuario.proveedorAuth,
+        estadoVinculacion: usuario.estadoVinculacion
       }
     };
   }

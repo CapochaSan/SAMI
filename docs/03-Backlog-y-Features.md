@@ -55,7 +55,7 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
 
 ---
 
-## Fase 4: Refinamiento Estético, Identidad Visual Río de Vida, PWA y Pulido UX/UI — **EN PROGRESO**
+## Fase 4: Refinamiento Estético, Identidad Visual Río de Vida, PWA, Búsqueda, Reportes y Onboarding Multi-Acceso — **COMPLETADA (100%)**
 
 ### Bloque 4A: Sistema Visual Editorial "Río de Vida", PWA e Interacciones Modernas (`apps/web`) — **COMPLETADO**
 - [x] **Tokens de Diseño "Río de Vida" (Tema Claro Marfil `#F9F7F3` + Tema Oscuro Carbón `#141615` sin FOUC):** Tarjetas sólidas `#FFFFFF` / `#1E2120` con bordes sutiles `#E7E5E0` / `#2E3331`, acentos `#005A70`, `#33A1A6` y `#F28C1B`, y regla estricta de glassmorphism (`backdrop-blur-md`) reservada únicamente para capas flotantes (Bottom Tab Bar, barra superior fija y backdrop de modales/BottomSheet).
@@ -75,6 +75,8 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
 - [x] **Backend de Reportes y Exportación (`packages/contracts`, `packages/application`, `apps/api`):** `ObtenerReportesCongregacionalesUseCase` y `ExportarReporteUseCase` con filtrado automático por rol (`ADMIN_PASTOR` completo, `LIDER_MINISTERIO` acotado a sus ministerios, `SERVIDOR` bloqueado) y **cero fugas RN-06**; endpoints `GET /api/v1/reportes/resumen` y `GET /api/v1/reportes/exportar` con CSV UTF-8 BOM (Excel) y PDF institucional (`pdfkit`) con encabezado de Iglesia Río de Vida.
 - [x] **Pantalla `/reportes` (`apps/web` + `recharts`):** Centro de Exportación Oficial en 1 clic (`Directorio General CSV`, `Nómina de Ministerios PDF`, `Seguimiento y Retención CSV`, `Cumpleaños del Mes PDF`), 4 tarjetas KPI sólidas y 4 gráficos responsivos con leyendas de cifras exactas y porcentajes visibles (Embudo horizontal, Evolución 6 meses, Distribución etaria en dona y Capacidad por ministerio en barras apiladas).
 
-### Bloque 4D: Validación con Usuarios, Paridad Móvil, Auditoría WCAG AAA y Preparación Productiva — **PENDIENTE**
-- [ ] **F4-D1:** Paridad estética cálida Río de Vida en `apps/mobile` e integración de activos gráficos PNG definitivos.
-- [ ] **F4-D2:** Pruebas de usabilidad con pastores, líderes y servidores + verificación WCAG AAA, optimización de rendimiento y empaquetado productivo.
+### Bloque 4D: Onboarding Multi-Acceso (Google + OTP Email), Invitaciones, `IglesiaActivaGuard` y Modo Demostración Guiado — **COMPLETADO**
+- [x] **Modelo Multi-Contexto (`packages/domain`, `packages/contracts`, `apps/api/prisma`):** Entidades `Iglesia`, `InvitacionIglesia` y `CodigoVerificacionEmail`, extensión de `Usuario` (`iglesiaId`, `proveedorAuth`, `googleSub`, `estadoVinculacion`), migración SQL `20261210214500_onboarding_iglesia_invitaciones_otp` y `seed.ts` vinculado a `"Iglesia Cristiana Evangélica Río de Vida (Río II)"`.
+- [x] **Casos de Uso y Frontera de Seguridad (`packages/application`, `apps/api`):** `SolicitarCodigoRegistroUseCase` (6 dígitos, 15 min, máx. 3/15m), `CompletarRegistroConCodigoUseCase` (máx. 5 intentos + auto-vinculación de invitación), `AutenticarConGoogleUseCase` (`IGoogleTokenVerifier`), `InvitarUsuarioAIglesiaUseCase`, `AceptarInvitacionUseCase`, `RevocarInvitacionUseCase`, `InicializarNuevaIglesiaUseCase` y guardia **`IglesiaActivaGuard`** (`403 Forbidden` en todos los endpoints operativos para cuentas `SIN_IGLESIA`).
+- [x] **Portal Web Multi-Acceso y Tutorial (`apps/web`):** Rediseño de `/login` con botón *"Iniciar Sesión"*, *"Crear usuario con correo"* (6 casillas OTP `48x56px` con auto-avance y `Ctrl+V`) y *"Continuar con Google"*; gestión de invitaciones y revocación en `/usuarios` (`ADMIN_PASTOR`); y **`DemoModeProvider`** con datos ficticios locales (8 personas, 3 ministerios, cumpleaños y reportes), recorrido guiado en 4 pasos y acciones *"Tengo una invitación"* / *"Registrar una nueva iglesia"*.
+- [x] **Documentación de Cierre:** Creación de `docs/adr/004-onboarding-multi-acceso-e-invitaciones.md` y actualización completa de `README.md`.

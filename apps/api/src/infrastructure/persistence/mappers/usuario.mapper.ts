@@ -1,5 +1,16 @@
-import { RolSistemaDb, UsuarioRecord } from "@prisma/client";
-import { Email, RolSistema, Usuario } from "@sami/domain";
+import {
+  EstadoVinculacionDb,
+  ProveedorAuthDb,
+  RolSistemaDb,
+  UsuarioRecord
+} from "@prisma/client";
+import {
+  Email,
+  EstadoVinculacion,
+  ProveedorAuth,
+  RolSistema,
+  Usuario
+} from "@sami/domain";
 
 export class UsuarioMapper {
   public static aDominio(registro: UsuarioRecord): Usuario {
@@ -11,6 +22,10 @@ export class UsuarioMapper {
       activo: registro.activo,
       esAncianoOPastor: registro.esAncianoOPastor,
       personaId: registro.personaId,
+      iglesiaId: registro.iglesiaId,
+      proveedorAuth: registro.proveedorAuth as ProveedorAuth,
+      googleSub: registro.googleSub,
+      estadoVinculacion: registro.estadoVinculacion as EstadoVinculacion,
       creadoEn: registro.creadoEn
     });
   }
@@ -23,7 +38,11 @@ export class UsuarioMapper {
       rol: usuario.rol as RolSistemaDb,
       activo: usuario.activo,
       esAncianoOPastor: usuario.esAncianoOPastor,
-      personaId: usuario.personaId
+      personaId: usuario.personaId,
+      iglesiaId: usuario.iglesiaId,
+      proveedorAuth: usuario.proveedorAuth as ProveedorAuthDb,
+      googleSub: usuario.googleSub,
+      estadoVinculacion: usuario.estadoVinculacion as EstadoVinculacionDb
     };
   }
 }

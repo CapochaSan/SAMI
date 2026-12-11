@@ -7,6 +7,21 @@ import { generarIdDominio } from "../shared/id-generator";
 import { Email } from "../value-objects/email.vo";
 import { RolSistema } from "./rol-sistema.enum";
 
+export const ProveedorAuth = {
+  LOCAL: "LOCAL",
+  GOOGLE: "GOOGLE"
+} as const;
+
+export type ProveedorAuth = (typeof ProveedorAuth)[keyof typeof ProveedorAuth];
+
+export const EstadoVinculacion = {
+  SIN_IGLESIA: "SIN_IGLESIA",
+  ACTIVO_EN_IGLESIA: "ACTIVO_EN_IGLESIA"
+} as const;
+
+export type EstadoVinculacion =
+  (typeof EstadoVinculacion)[keyof typeof EstadoVinculacion];
+
 export interface UsuarioProps {
   id?: string;
   email: Email;
@@ -15,6 +30,10 @@ export interface UsuarioProps {
   activo?: boolean;
   esAncianoOPastor?: boolean;
   personaId?: string | null;
+  iglesiaId?: string | null;
+  proveedorAuth?: ProveedorAuth;
+  googleSub?: string | null;
+  estadoVinculacion?: EstadoVinculacion;
   creadoEn?: Date;
 }
 
@@ -26,10 +45,19 @@ export class Usuario {
   private _activo: boolean;
   private _esAncianoOPastor: boolean;
   private _personaId: string | null;
+  private _iglesiaId: string | null;
+  private _proveedorAuth: ProveedorAuth;
+  private _googleSub: string | null;
+  private _estadoVinculacion: EstadoVinculacion;
   public readonly creadoEn: Date;
 
   constructor(props: UsuarioProps) {
-    if (!props.passwordHash || props.passwordHash.trim().length === 0) {
+    const proveedor = props.proveedorAuth ?? ProveedorAuth.LOCAL;
+
+    if (
+      proveedor === ProveedorAuth.LOCAL &&
+      (!props.passwordHash || props.passwordHash.trim().length === 0)
+    ) {
       throw new DomainError(
         "USUARIO_INVALIDO",
         "La contraseña protegida del usuario es obligatoria."
@@ -54,13 +82,23 @@ export class Usuario {
       );
     }
 
+    const iglesiaNormalizada = props.iglesiaId?.trim() || null;
+
     this.id = props.id?.trim() || generarIdDominio();
     this._email = props.email;
-    this._passwordHash = props.passwordHash;
+    this._passwordHash = props.passwordHash || "GOOGLE_OAUTH_SIN_PASSWORD";
     this._rol = props.rol;
     this._activo = props.activo ?? true;
     this._esAncianoOPastor = props.esAncianoOPastor ?? false;
     this._personaId = props.personaId?.trim() || null;
+    this._iglesiaId = iglesiaNormalizada;
+    this._proveedorAuth = proveedor;
+    this._googleSub = props.googleSub?.trim() || null;
+    this._estadoVinculacion =
+      props.estadoVinculacion ??
+      (iglesiaNormalizada
+        ? EstadoVinculacion.ACTIVO_EN_IGLESIA
+        : EstadoVinculacion.SIN_IGLESIA);
     this.creadoEn = props.creadoEn
       ? new Date(props.creadoEn.getTime())
       : new Date();
@@ -90,6 +128,22 @@ export class Usuario {
     return this._personaId;
   }
 
+  public get iglesiaId(): string | null {
+    return this._iglesiaId;
+  }
+
+  public get proveedorAuth(): ProveedorAuth {
+    return this._proveedorAuth;
+  }
+
+  public get googleSub(): string | null {
+    return this._googleSub;
+  }
+
+  public get estadoVinculacion(): EstadoVinculacion {
+    return this._estadoVinculacion;
+  }
+
   public puedeIniciarSesion(): boolean {
     return this._activo && this._rol !== RolSistema.MIEMBRO;
   }
@@ -114,6 +168,44 @@ export class Usuario {
 
   public esAdminPastor(): boolean {
     return this._rol === RolSistema.ADMIN_PASTOR;
+  }
+
+  public tieneIglesiaActiva(): boolean {
+    return (
+      this._estadoVinculacion === EstadoVinculacion.ACTIVO_EN_IGLESIA &&
+      this._iglesiaId !== null
+    );
+  }
+
+  public vincularAIglesia(params: {
+    iglesiaId: string;
+    rol: RolSistema;
+    personaId?: string | null;
+    esAncianoOPastor?: boolean;
+  }): void {
+    const idLimpio = params.iglesiaId.trim();
+    if (!idLimpio) {
+      throw new DomainError(
+        "USUARIO_INVALIDO",
+        "Se requiere un identificador de iglesia válido para vincular la cuenta."
+      );
+    }
+    this._iglesiaId = idLimpio;
+    this._rol = params.rol;
+    this._estadoVinculacion = EstadoVinculacion.ACTIVO_EN_IGLESIA;
+    if (params.personaId !== undefined) {
+      this._personaId = params.personaId?.trim() || null;
+    }
+    if (params.esAncianoOPastor !== undefined) {
+      this._esAncianoOPastor = params.esAncianoOPastor;
+    }
+  }
+
+  public vincularGoogle(googleSub: string): void {
+    const limpio = googleSub.trim();
+    if (limpio) {
+      this._googleSub = limpio;
+    }
   }
 
   public desactivar(): void {

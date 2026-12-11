@@ -1,10 +1,12 @@
-import { RolSistema } from "@sami/domain";
+import { EstadoVinculacion, RolSistema } from "@sami/domain";
 
 export interface TokenPayload {
   sub: string;
   email: string;
   rol: RolSistema;
   personaId: string | null;
+  iglesiaId?: string | null;
+  estadoVinculacion?: EstadoVinculacion;
 }
 
 export interface ParTokens {

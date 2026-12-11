@@ -16,8 +16,13 @@ export type { ICipherService } from "./ports/cipher-service.port";
 export type {
   CumpleaneroNotificacion,
   DestinatarioNotificacion,
-  INotificationStrategy
+  INotificationStrategy,
+  InvitacionNotificacion
 } from "./ports/notification-strategy.port";
+export type {
+  GoogleUsuarioVerificado,
+  IGoogleTokenVerifier
+} from "./ports/google-token-verifier.port";
 export type {
   ArchivoExportadoReporte,
   DocumentoReporteExportable,
@@ -71,6 +76,31 @@ export type {
 } from "./use-cases/transicionar-estado-persona.use-case";
 export { AsignarTitularMinisterioUseCase } from "./use-cases/asignar-titular-ministerio.use-case";
 export type { AsignarTitularMinisterioInput } from "./use-cases/asignar-titular-ministerio.use-case";
+
+// Use cases - Onboarding Multi-Acceso, Invitaciones e Iglesia (Bloque 4D)
+export { SolicitarCodigoRegistroUseCase } from "./use-cases/onboarding/solicitar-codigo-registro.use-case";
+export type {
+  SolicitarCodigoRegistroInput,
+  SolicitarCodigoRegistroOutput
+} from "./use-cases/onboarding/solicitar-codigo-registro.use-case";
+export { CompletarRegistroConCodigoUseCase } from "./use-cases/onboarding/completar-registro-con-codigo.use-case";
+export type { CompletarRegistroConCodigoInput } from "./use-cases/onboarding/completar-registro-con-codigo.use-case";
+export { AutenticarConGoogleUseCase } from "./use-cases/onboarding/autenticar-con-google.use-case";
+export type { AutenticarConGoogleInput } from "./use-cases/onboarding/autenticar-con-google.use-case";
+export { InvitarUsuarioAIglesiaUseCase } from "./use-cases/onboarding/invitar-usuario-a-iglesia.use-case";
+export type { InvitarUsuarioAIglesiaInput } from "./use-cases/onboarding/invitar-usuario-a-iglesia.use-case";
+export { AceptarInvitacionUseCase } from "./use-cases/onboarding/aceptar-invitacion.use-case";
+export type { AceptarInvitacionInput } from "./use-cases/onboarding/aceptar-invitacion.use-case";
+export { RevocarInvitacionUseCase } from "./use-cases/onboarding/revocar-invitacion.use-case";
+export type {
+  RevocarInvitacionInput,
+  RevocarInvitacionOutput
+} from "./use-cases/onboarding/revocar-invitacion.use-case";
+export { InicializarNuevaIglesiaUseCase } from "./use-cases/onboarding/inicializar-nueva-iglesia.use-case";
+export type {
+  InicializarNuevaIglesiaInput,
+  InicializarNuevaIglesiaOutput
+} from "./use-cases/onboarding/inicializar-nueva-iglesia.use-case";
 
 // Use cases - Autenticación y Usuarios (RBAC)
 export { LoginUseCase } from "./use-cases/auth/login.use-case";

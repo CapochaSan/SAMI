@@ -53,13 +53,18 @@ describe("LoginUseCase", () => {
       rol: RolSistema.LIDER_MINISTERIO,
       activo: true,
       esAncianoOPastor: false,
-      personaId: "persona-42"
+      personaId: "persona-42",
+      iglesiaId: null,
+      proveedorAuth: "LOCAL",
+      estadoVinculacion: "SIN_IGLESIA"
     });
     expect(tokenService.ultimoPayloadEmitido).toEqual({
       sub: "usr-lider-1",
       email: "lider@iglesia.org",
       rol: RolSistema.LIDER_MINISTERIO,
-      personaId: "persona-42"
+      personaId: "persona-42",
+      iglesiaId: null,
+      estadoVinculacion: "SIN_IGLESIA"
     });
   });
 

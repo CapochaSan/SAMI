@@ -9,6 +9,7 @@ import { useTheme } from "../../shared/theme/ThemeProvider";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { GlobalSearchModal } from "../busqueda/GlobalSearchModal";
+import { DemoTutorialBanner, useDemoMode } from "../demo/DemoModeContext";
 import { useAuth } from "./AuthContext";
 import { QuickActionsSheet } from "./QuickActionsSheet";
 
@@ -60,6 +61,12 @@ const NAV_ITEMS: NavItem[] = [
     roles: [RolSistema.ADMIN_PASTOR]
   },
   {
+    href: "/usuarios",
+    label: "Usuarios",
+    icon: "🔑",
+    roles: [RolSistema.ADMIN_PASTOR]
+  },
+  {
     href: "/configuracion",
     label: "Configuración",
     shortLabel: "Ajustes",
@@ -95,6 +102,7 @@ export function ProtectedShell({
   rolesPermitidos
 }: ProtectedShellProps) {
   const { usuario, cargando, logout } = useAuth();
+  const { isDemoMode } = useDemoMode();
   const { theme, toggleTheme } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
@@ -154,7 +162,11 @@ export function ProtectedShell({
     );
   }
 
-  if (rolesPermitidos && !rolesPermitidos.includes(usuario.rol)) {
+  if (
+    rolesPermitidos &&
+    !rolesPermitidos.includes(usuario.rol) &&
+    !(isDemoMode && pathname !== "/usuarios")
+  ) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F9F7F3] p-6 dark:bg-[#141615]">
         <div className="max-w-lg rounded-2xl border border-red-200 bg-white p-8 dark:border-red-900 dark:bg-[#1E2120]">
@@ -180,6 +192,15 @@ export function ProtectedShell({
     Boolean(usuario.esAncianoOPastor) || tieneNotasCompartidas;
 
   const itemsVisibles = NAV_ITEMS.filter((item) => {
+    if (isDemoMode) {
+      return (
+        item.href === "/dashboard" ||
+        item.href === "/personas" ||
+        item.href === "/ministerios" ||
+        item.href === "/reportes" ||
+        item.href === "/configuracion"
+      );
+    }
     if (item.href === "/consejeria") {
       return puedeVerConsejeria;
     }
@@ -315,7 +336,10 @@ export function ProtectedShell({
 
         {/* Contenido principal */}
         <main className="flex-1 px-4 py-6 pb-32 sm:px-6 lg:px-8 lg:py-8 lg:pb-10">
-          <div className="mx-auto max-w-6xl">{children}</div>
+          <div className="mx-auto max-w-6xl">
+            <DemoTutorialBanner />
+            {children}
+          </div>
         </main>
       </div>
 

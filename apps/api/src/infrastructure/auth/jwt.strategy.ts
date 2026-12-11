@@ -1,6 +1,6 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { PassportStrategy } from "@nestjs/passport";
-import { JwtPayload, RolSistema } from "@sami/contracts";
+import { EstadoVinculacionDto, JwtPayload, RolSistema } from "@sami/contracts";
 import { ExtractJwt, Strategy } from "passport-jwt";
 
 export interface AuthenticatedUser {
@@ -8,6 +8,8 @@ export interface AuthenticatedUser {
   email: string;
   rol: RolSistema;
   personaId: string | null;
+  iglesiaId: string | null;
+  estadoVinculacion: EstadoVinculacionDto;
 }
 
 @Injectable()
@@ -30,11 +32,18 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
       });
     }
 
+    const iglesiaId = payload.iglesiaId ?? null;
+    const estadoVinculacion: EstadoVinculacionDto =
+      payload.estadoVinculacion ??
+      (iglesiaId ? "ACTIVO_EN_IGLESIA" : "SIN_IGLESIA");
+
     return {
       userId: payload.sub,
       email: payload.email,
       rol: payload.rol,
-      personaId: payload.personaId ?? null
+      personaId: payload.personaId ?? null,
+      iglesiaId,
+      estadoVinculacion
     };
   }
 }

@@ -1,7 +1,9 @@
 import {
   EstadoPersonaDb,
   EstadoTareaSeguimientoDb,
+  EstadoVinculacionDb,
   PrismaClient,
+  ProveedorAuthDb,
   RolSistemaDb,
   TipoSeguimientoDb
 } from "@prisma/client";
@@ -25,45 +27,80 @@ async function main(): Promise<void> {
     bcrypt.hash("ServidorSami2026!", BCRYPT_SALT_ROUNDS)
   ]);
 
+  // 0. Iglesia principal (idempotente)
+  const iglesiaPrincipal = await prisma.iglesiaRecord.upsert({
+    where: { id: "iglesia-rio-de-vida-rio-ii" },
+    update: {
+      nombre: "Iglesia Cristiana Evangélica Río de Vida (Río II)",
+      localidad: "Río Segundo, Córdoba",
+      activo: true
+    },
+    create: {
+      id: "iglesia-rio-de-vida-rio-ii",
+      nombre: "Iglesia Cristiana Evangélica Río de Vida (Río II)",
+      localidad: "Río Segundo, Córdoba",
+      activo: true
+    }
+  });
+
   // 1. Pastor / Anciano (ADMIN_PASTOR con habilitación pastoral esAncianoOPastor = true)
   const pastor = await prisma.usuarioRecord.upsert({
     where: { email: adminEmail },
-    update: { esAncianoOPastor: true },
+    update: {
+      esAncianoOPastor: true,
+      iglesiaId: iglesiaPrincipal.id,
+      estadoVinculacion: EstadoVinculacionDb.ACTIVO_EN_IGLESIA
+    },
     create: {
       email: adminEmail,
       passwordHash: adminHash,
       rol: RolSistemaDb.ADMIN_PASTOR,
       activo: true,
       esAncianoOPastor: true,
-      personaId: null
+      personaId: null,
+      iglesiaId: iglesiaPrincipal.id,
+      proveedorAuth: ProveedorAuthDb.LOCAL,
+      estadoVinculacion: EstadoVinculacionDb.ACTIVO_EN_IGLESIA
     }
   });
 
   // 2. Líder de Ministerio
   const lider = await prisma.usuarioRecord.upsert({
     where: { email: "lider@sami.local" },
-    update: {},
+    update: {
+      iglesiaId: iglesiaPrincipal.id,
+      estadoVinculacion: EstadoVinculacionDb.ACTIVO_EN_IGLESIA
+    },
     create: {
       email: "lider@sami.local",
       passwordHash: liderHash,
       rol: RolSistemaDb.LIDER_MINISTERIO,
       activo: true,
       esAncianoOPastor: false,
-      personaId: null
+      personaId: null,
+      iglesiaId: iglesiaPrincipal.id,
+      proveedorAuth: ProveedorAuthDb.LOCAL,
+      estadoVinculacion: EstadoVinculacionDb.ACTIVO_EN_IGLESIA
     }
   });
 
   // 3. Servidor de Recepción
   const servidor = await prisma.usuarioRecord.upsert({
     where: { email: "servidor@sami.local" },
-    update: {},
+    update: {
+      iglesiaId: iglesiaPrincipal.id,
+      estadoVinculacion: EstadoVinculacionDb.ACTIVO_EN_IGLESIA
+    },
     create: {
       email: "servidor@sami.local",
       passwordHash: servidorHash,
       rol: RolSistemaDb.SERVIDOR,
       activo: true,
       esAncianoOPastor: false,
-      personaId: null
+      personaId: null,
+      iglesiaId: iglesiaPrincipal.id,
+      proveedorAuth: ProveedorAuthDb.LOCAL,
+      estadoVinculacion: EstadoVinculacionDb.ACTIVO_EN_IGLESIA
     }
   });
 

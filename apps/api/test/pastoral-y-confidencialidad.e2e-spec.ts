@@ -11,6 +11,7 @@ import {
   AuditoriaAccesoConfidencial,
   Email,
   EstadoPersona,
+  EstadoVinculacion,
   IMinisterioRepository,
   INotaPastoralRepository,
   ISeguimientoRepository,
@@ -297,35 +298,45 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
         passwordHash: hash,
         rol: RolSistema.ADMIN_PASTOR,
         activo: true,
-        esAncianoOPastor: true
+        esAncianoOPastor: true,
+        iglesiaId: "iglesia-rio-de-vida-rio-ii",
+        estadoVinculacion: EstadoVinculacion.ACTIVO_EN_IGLESIA
       }),
       new Usuario({
         email: Email.crear(pastorBEmail),
         passwordHash: hash,
         rol: RolSistema.ADMIN_PASTOR,
         activo: true,
-        esAncianoOPastor: true
+        esAncianoOPastor: true,
+        iglesiaId: "iglesia-rio-de-vida-rio-ii",
+        estadoVinculacion: EstadoVinculacion.ACTIVO_EN_IGLESIA
       }),
       new Usuario({
         email: Email.crear(adminTecEmail),
         passwordHash: hash,
         rol: RolSistema.ADMIN_PASTOR,
         activo: true,
-        esAncianoOPastor: false
+        esAncianoOPastor: false,
+        iglesiaId: "iglesia-rio-de-vida-rio-ii",
+        estadoVinculacion: EstadoVinculacion.ACTIVO_EN_IGLESIA
       }),
       new Usuario({
         email: Email.crear(liderEmail),
         passwordHash: hash,
         rol: RolSistema.LIDER_MINISTERIO,
         activo: true,
-        esAncianoOPastor: false
+        esAncianoOPastor: false,
+        iglesiaId: "iglesia-rio-de-vida-rio-ii",
+        estadoVinculacion: EstadoVinculacion.ACTIVO_EN_IGLESIA
       }),
       new Usuario({
         email: Email.crear(servidorEmail),
         passwordHash: hash,
         rol: RolSistema.SERVIDOR,
         activo: true,
-        esAncianoOPastor: false
+        esAncianoOPastor: false,
+        iglesiaId: "iglesia-rio-de-vida-rio-ii",
+        estadoVinculacion: EstadoVinculacion.ACTIVO_EN_IGLESIA
       })
     ];
 
@@ -365,6 +376,9 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
         });
       }
       if (createdUserIds.length > 0) {
+        await prisma.invitacionIglesiaRecord.deleteMany({
+          where: { invitadoPorUsuarioId: { in: createdUserIds } }
+        });
         await prisma.usuarioRecord.deleteMany({
           where: { id: { in: createdUserIds } }
         });
@@ -777,5 +791,101 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
     expect((resPdf.body as Buffer).subarray(0, 5).toString("ascii")).toBe(
       "%PDF-"
     );
+  });
+
+  it("Flujo 5 E2E (Bloque 4D): IglesiaActivaGuard bloquea usuarios SIN_IGLESIA con 403 y la aceptación de invitación habilita el acceso", async () => {
+    const tokenPastorA = await loginComo(pastorAEmail);
+    const emailSinIglesia = `nuevo.tutorial.${sufijo}@e2e.sami.local`;
+    const hash = await bcrypt.hash(passwordTest, 8);
+
+    // Crear usuario SIN_IGLESIA (como tras alta abierta sin invitación)
+    const usuarioSinIglesia = new Usuario({
+      email: Email.crear(emailSinIglesia),
+      passwordHash: hash,
+      rol: RolSistema.SERVIDOR,
+      activo: true,
+      iglesiaId: null,
+      estadoVinculacion: EstadoVinculacion.SIN_IGLESIA
+    });
+
+    if (usandoPostgresReal && prisma) {
+      await prisma.usuarioRecord.create({
+        data: {
+          id: usuarioSinIglesia.id,
+          email: usuarioSinIglesia.email.valor,
+          passwordHash: usuarioSinIglesia.passwordHash,
+          rol: "SERVIDOR",
+          activo: true,
+          esAncianoOPastor: false,
+          iglesiaId: null,
+          proveedorAuth: "LOCAL",
+          estadoVinculacion: "SIN_IGLESIA"
+        }
+      });
+      createdUserIds.push(usuarioSinIglesia.id);
+    } else {
+      return;
+    }
+
+    // 1. Login del usuario SIN_IGLESIA funciona (para entrar a Modo Demostración)
+    const tokenSinIglesia = await loginComo(emailSinIglesia);
+
+    // 2. IglesiaActivaGuard bloquea con 403 todos los endpoints operativos reales
+    const resPersonas403 = await request(app.getHttpServer())
+      .get("/api/v1/personas")
+      .set("Authorization", `Bearer ${tokenSinIglesia}`)
+      .expect(403);
+    expect(resPersonas403.body).toEqual(
+      expect.objectContaining({
+        statusCode: 403,
+        message: "Tu cuenta aún no está vinculada a una iglesia."
+      })
+    );
+
+    await request(app.getHttpServer())
+      .get("/api/v1/ministerios")
+      .set("Authorization", `Bearer ${tokenSinIglesia}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get("/api/v1/busqueda")
+      .query({ q: "Jose" })
+      .set("Authorization", `Bearer ${tokenSinIglesia}`)
+      .expect(403);
+
+    // 3. Pastor A envía invitación para ese correo
+    const resInv = await request(app.getHttpServer())
+      .post("/api/v1/iglesias/invitaciones")
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .send({
+        emailInvitado: emailSinIglesia,
+        rolAsignado: "LIDER_MINISTERIO"
+      })
+      .expect(201);
+
+    const tokenInvitacion = (resInv.body as { token: string }).token;
+    expect(tokenInvitacion).toBeTruthy();
+
+    // 4. Usuario SIN_IGLESIA acepta la invitación -> recibe nuevo JWT activo
+    const resAceptar = await request(app.getHttpServer())
+      .post("/api/v1/iglesias/invitaciones/aceptar")
+      .set("Authorization", `Bearer ${tokenSinIglesia}`)
+      .send({ token: tokenInvitacion })
+      .expect(200);
+
+    const nuevoJwt = (
+      resAceptar.body as {
+        accessToken: string;
+        usuario: { estadoVinculacion: string; rol: string };
+      }
+    );
+    expect(nuevoJwt.usuario.estadoVinculacion).toBe("ACTIVO_EN_IGLESIA");
+    expect(nuevoJwt.usuario.rol).toBe("LIDER_MINISTERIO");
+
+    // 5. Con el nuevo JWT ya accede normalmente a /personas -> 200 OK
+    await request(app.getHttpServer())
+      .get("/api/v1/personas")
+      .set("Authorization", `Bearer ${nuevoJwt.accessToken}`)
+      .expect(200);
   });
 });

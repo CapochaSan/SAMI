@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import {
+  AceptarInvitacionUseCase,
   AsignarAMinisterioUseCase,
   BuscarGlobalUseCase,
   CompartirNotaPastoralUseCase,
@@ -9,9 +10,13 @@ import {
   DesasignarDeMinisterioUseCase,
   ExportarReporteUseCase,
   ICipherService,
+  InicializarNuevaIglesiaUseCase,
   INotificationStrategy,
+  InvitarUsuarioAIglesiaUseCase,
   IReporteFormatter,
+  ITokenService,
   IUnitOfWork,
+  IUsuarioRepository,
   ListarBandejaSeguimientoUseCase,
   ListarNotasConfidencialesUsuarioUseCase,
   ObtenerReportesCongregacionalesUseCase,
@@ -20,11 +25,23 @@ import {
   PromoverAMiembroUseCase,
   RegistrarContactoOperativoUseCase,
   RegistrarVisitanteUseCase,
-  RevocarAccesoNotaPastoralUseCase
+  RevocarAccesoNotaPastoralUseCase,
+  RevocarInvitacionUseCase
 } from "@sami/application";
-import { IMinisterioRepository, IPersonaRepository } from "@sami/domain";
+import {
+  IIglesiaRepository,
+  IInvitacionIglesiaRepository,
+  IMinisterioRepository,
+  IPersonaRepository
+} from "@sami/domain";
 import { AuthModule } from "../infrastructure/auth/auth.module";
-import { PERSONA_REPOSITORY } from "../infrastructure/auth/auth.tokens";
+import {
+  IGLESIA_REPOSITORY,
+  INVITACION_REPOSITORY,
+  PERSONA_REPOSITORY,
+  TOKEN_SERVICE,
+  USUARIO_REPOSITORY
+} from "../infrastructure/auth/auth.tokens";
 import { CumpleanosDailyCron } from "../infrastructure/notifications/cumpleanos-daily.cron";
 import { SmtpEmailNotificationStrategy } from "../infrastructure/notifications/smtp-email-notification.strategy";
 import {
@@ -44,6 +61,7 @@ import { PrismaUnitOfWork } from "../infrastructure/persistence/repositories/pri
 import { Aes256GcmCipherService } from "../infrastructure/security/aes-256-gcm-cipher.service";
 import { BusquedaController } from "./busqueda.controller";
 import { DashboardController } from "./dashboard.controller";
+import { IglesiasController } from "./iglesias.controller";
 import { MinisteriosController } from "./ministerios.controller";
 import { NotasConfidencialesController } from "./notas-confidenciales.controller";
 import { PersonasController } from "./personas.controller";
@@ -55,6 +73,7 @@ import { SeguimientosController } from "./seguimientos.controller";
   controllers: [
     BusquedaController,
     DashboardController,
+    IglesiasController,
     PersonasController,
     ReportesController,
     MinisteriosController,
@@ -144,6 +163,61 @@ import { SeguimientosController } from "./seguimientos.controller";
       useFactory: (uow: IUnitOfWork, formatter: IReporteFormatter) =>
         new ExportarReporteUseCase(uow, formatter),
       inject: [UNIT_OF_WORK, REPORTE_FORMATTER]
+    },
+    {
+      provide: InicializarNuevaIglesiaUseCase,
+      useFactory: (
+        usuarioRepo: IUsuarioRepository,
+        iglesiaRepo: IIglesiaRepository,
+        tokenService: ITokenService
+      ) =>
+        new InicializarNuevaIglesiaUseCase(
+          usuarioRepo,
+          iglesiaRepo,
+          tokenService
+        ),
+      inject: [USUARIO_REPOSITORY, IGLESIA_REPOSITORY, TOKEN_SERVICE]
+    },
+    {
+      provide: InvitarUsuarioAIglesiaUseCase,
+      useFactory: (
+        usuarioRepo: IUsuarioRepository,
+        iglesiaRepo: IIglesiaRepository,
+        invRepo: IInvitacionIglesiaRepository,
+        personaRepo: IPersonaRepository,
+        notif: INotificationStrategy
+      ) =>
+        new InvitarUsuarioAIglesiaUseCase(
+          usuarioRepo,
+          iglesiaRepo,
+          invRepo,
+          personaRepo,
+          notif
+        ),
+      inject: [
+        USUARIO_REPOSITORY,
+        IGLESIA_REPOSITORY,
+        INVITACION_REPOSITORY,
+        PERSONA_REPOSITORY,
+        NOTIFICATION_STRATEGY
+      ]
+    },
+    {
+      provide: AceptarInvitacionUseCase,
+      useFactory: (
+        usuarioRepo: IUsuarioRepository,
+        invRepo: IInvitacionIglesiaRepository,
+        tokenService: ITokenService
+      ) => new AceptarInvitacionUseCase(usuarioRepo, invRepo, tokenService),
+      inject: [USUARIO_REPOSITORY, INVITACION_REPOSITORY, TOKEN_SERVICE]
+    },
+    {
+      provide: RevocarInvitacionUseCase,
+      useFactory: (
+        usuarioRepo: IUsuarioRepository,
+        invRepo: IInvitacionIglesiaRepository
+      ) => new RevocarInvitacionUseCase(usuarioRepo, invRepo),
+      inject: [USUARIO_REPOSITORY, INVITACION_REPOSITORY]
     },
     {
       provide: ListarBandejaSeguimientoUseCase,

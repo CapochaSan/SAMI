@@ -2,7 +2,8 @@ import { Injectable, Logger } from "@nestjs/common";
 import {
   CumpleaneroNotificacion,
   DestinatarioNotificacion,
-  INotificationStrategy
+  INotificationStrategy,
+  InvitacionNotificacion
 } from "@sami/application";
 import * as nodemailer from "nodemailer";
 
@@ -68,6 +69,71 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
     await this.transporter.sendMail({
       from: this.fromAddress,
       to: destinatario.email,
+      subject: asunto,
+      text: cuerpoTexto
+    });
+  }
+
+  public async enviarCodigoVerificacionEmail(
+    emailDestino: string,
+    codigo: string,
+    minutosValidez: number
+  ): Promise<void> {
+    const asunto = `Tu código de verificación de SAMI: ${codigo}`;
+    const cuerpoTexto = [
+      "Hola,",
+      "",
+      `Tu código de 6 dígitos para crear tu cuenta en SAMI es: ${codigo}`,
+      "",
+      `Este código tiene validez durante ${minutosValidez} minutos.`,
+      "",
+      "Si no solicitaste este código, podés ignorar este mensaje.",
+      "SAMI · Iglesia Río de Vida (Río II)"
+    ].join("\n");
+
+    if (!this.transporter) {
+      this.logger.log(
+        `[MODO PREVIEW SIN SMTP_HOST] OTP Para: ${emailDestino} | Código: ${codigo} (válido ${minutosValidez} min)`
+      );
+      return;
+    }
+
+    await this.transporter.sendMail({
+      from: this.fromAddress,
+      to: emailDestino,
+      subject: asunto,
+      text: cuerpoTexto
+    });
+  }
+
+  public async enviarInvitacionIglesia(
+    invitacion: InvitacionNotificacion
+  ): Promise<void> {
+    const asunto = `Invitación a sumarte a ${invitacion.nombreIglesia} en SAMI`;
+    const cuerpoTexto = [
+      "Hola,",
+      "",
+      `Fuiste invitado a participar en "${invitacion.nombreIglesia}" dentro de SAMI con el rol ${invitacion.rolAsignado}.`,
+      "",
+      `Ingresá desde este enlace para aceptar tu invitación:`,
+      invitacion.enlaceAceptacion,
+      "",
+      `También podés ingresar tu código de invitación manualmente: ${invitacion.token}`,
+      "",
+      "Bendiciones,",
+      "SAMI · Iglesia Río de Vida (Río II)"
+    ].join("\n");
+
+    if (!this.transporter) {
+      this.logger.log(
+        `[MODO PREVIEW SIN SMTP_HOST] Invitación Para: ${invitacion.emailDestino} | Iglesia: ${invitacion.nombreIglesia} | Token: ${invitacion.token} | Enlace: ${invitacion.enlaceAceptacion}`
+      );
+      return;
+    }
+
+    await this.transporter.sendMail({
+      from: this.fromAddress,
+      to: invitacion.emailDestino,
       subject: asunto,
       text: cuerpoTexto
     });

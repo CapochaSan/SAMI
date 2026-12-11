@@ -101,7 +101,10 @@ export class RegistrarUsuarioUseCase
       rol: usuario.rol,
       activo: usuario.activo,
       esAncianoOPastor: usuario.esAncianoOPastor,
-      personaId: usuario.personaId
+      personaId: usuario.personaId,
+      iglesiaId: usuario.iglesiaId,
+      proveedorAuth: usuario.proveedorAuth,
+      estadoVinculacion: usuario.estadoVinculacion
     };
   }
 }

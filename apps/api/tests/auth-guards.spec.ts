@@ -13,6 +13,7 @@ import {
   UsuarioInactivoError
 } from "@sami/domain";
 import { describe, expect, it, vi } from "vitest";
+import { IglesiaActivaGuard } from "../src/infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../src/infrastructure/auth/jwt-auth.guard";
 import { RolesGuard } from "../src/infrastructure/auth/roles.guard";
 import { DomainExceptionFilter } from "../src/infrastructure/http/domain-exception.filter";
@@ -92,6 +93,48 @@ describe("Guards RBAC y Filtro de Errores HTTP (+30 UX en español)", () => {
         );
         expect(respuesta.detail.length).toBeGreaterThan(0);
       }
+    });
+  });
+
+  describe("IglesiaActivaGuard", () => {
+    it("permite acceso cuando estadoVinculacion es ACTIVO_EN_IGLESIA con iglesiaId", () => {
+      const guard = new IglesiaActivaGuard();
+      const ctx = {
+        switchToHttp: () => ({
+          getRequest: () => ({
+            user: {
+              userId: "usr-1",
+              email: "pastor@riodevida.org",
+              rol: RolSistema.ADMIN_PASTOR,
+              personaId: null,
+              iglesiaId: "ig-1",
+              estadoVinculacion: "ACTIVO_EN_IGLESIA"
+            }
+          })
+        })
+      } as unknown as ExecutionContext;
+
+      expect(guard.canActivate(ctx)).toBe(true);
+    });
+
+    it("bloquea con 403 Forbidden en español cuando estadoVinculacion es SIN_IGLESIA", () => {
+      const guard = new IglesiaActivaGuard();
+      const ctx = {
+        switchToHttp: () => ({
+          getRequest: () => ({
+            user: {
+              userId: "usr-2",
+              email: "tutorial@gmail.com",
+              rol: RolSistema.SERVIDOR,
+              personaId: null,
+              iglesiaId: null,
+              estadoVinculacion: "SIN_IGLESIA"
+            }
+          })
+        })
+      } as unknown as ExecutionContext;
+
+      expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
     });
   });
 

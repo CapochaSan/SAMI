@@ -35,11 +35,18 @@ export class NestJwtTokenService implements ITokenService {
   }
 
   public async generarTokens(payload: TokenPayload): Promise<ParTokens> {
+    const iglesiaId = payload.iglesiaId ?? null;
+    const estadoVinculacion =
+      payload.estadoVinculacion ??
+      (iglesiaId ? "ACTIVO_EN_IGLESIA" : "SIN_IGLESIA");
+
     const accessPayload: JwtPayload = {
       sub: payload.sub,
       email: payload.email,
       rol: payload.rol,
       personaId: payload.personaId,
+      iglesiaId,
+      estadoVinculacion,
       tipo: "access"
     };
 
@@ -48,6 +55,8 @@ export class NestJwtTokenService implements ITokenService {
       email: payload.email,
       rol: payload.rol,
       personaId: payload.personaId,
+      iglesiaId,
+      estadoVinculacion,
       tipo: "refresh"
     };
 
@@ -88,7 +97,9 @@ export class NestJwtTokenService implements ITokenService {
         sub: decodificado.sub,
         email: decodificado.email,
         rol: decodificado.rol,
-        personaId: decodificado.personaId
+        personaId: decodificado.personaId,
+        iglesiaId: decodificado.iglesiaId ?? null,
+        estadoVinculacion: decodificado.estadoVinculacion
       };
     } catch {
       throw new CredencialesInvalidasError(

@@ -18,6 +18,7 @@ import {
   RolSistema
 } from "@sami/contracts";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
+import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { Roles } from "../infrastructure/auth/roles.decorator";
@@ -25,7 +26,7 @@ import { RolesGuard } from "../infrastructure/auth/roles.guard";
 
 @ApiTags("Tablero Pastoral")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
 @Controller("dashboard")
 export class DashboardController {
   constructor(

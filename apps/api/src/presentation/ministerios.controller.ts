@@ -35,6 +35,7 @@ import {
   MinisterioFactory
 } from "@sami/domain";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
+import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { Roles } from "../infrastructure/auth/roles.decorator";
@@ -67,7 +68,7 @@ function serializarMinisterio(ministerio: Ministerio) {
 
 @ApiTags("Ministerios y Equipos")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
 @Controller("ministerios")
 export class MinisteriosController {
   constructor(

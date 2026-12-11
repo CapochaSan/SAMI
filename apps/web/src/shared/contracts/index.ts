@@ -12,14 +12,19 @@ import {
   CompartirNotaPastoralOutput,
   CompartirNotaPastoralSchema,
   ConsultarNotasConfidencialesPersonaOutput,
+  CrearInvitacionSchema,
   CrearMinisterioSchema,
   CrearNotaConfidencialOutput,
   CrearNotaConfidencialSchema,
   CumpleaneroDelMesDto,
   DashboardResumenOutput,
+  EstadoInvitacionDto,
   EstadoPersonaDto,
   EstadoPersonaSchema,
+  EstadoVinculacionDto,
   FormatoReporteExportableDto,
+  InicializarIglesiaSchema,
+  InvitacionResumenDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
@@ -37,22 +42,28 @@ import {
   RevocarAccesoNotaPastoralOutput,
   RolEnMinisterioDto,
   RolSistema,
+  SolicitarCodigoRegistroSchema,
   TipoIncorporacionDto,
   TipoReporteExportableDto,
-  UsuarioPerfilDto
+  UsuarioPerfilDto,
+  VerificarCodigoYCrearUsuarioSchema
 } from "@sami/contracts";
 
 export {
   AsignarAMinisterioSchema,
   BusquedaGlobalQuerySchema,
   CompartirNotaPastoralSchema,
+  CrearInvitacionSchema,
   CrearMinisterioSchema,
   CrearNotaConfidencialSchema,
   EstadoPersonaSchema,
+  InicializarIglesiaSchema,
   LoginRequestSchema,
   PromoverAMiembroSchema,
   RegistrarVisitanteSchema,
-  RolSistema
+  RolSistema,
+  SolicitarCodigoRegistroSchema,
+  VerificarCodigoYCrearUsuarioSchema
 };
 
 export type {
@@ -69,8 +80,11 @@ export type {
   CrearNotaConfidencialOutput,
   CumpleaneroDelMesDto,
   DashboardResumenOutput,
+  EstadoInvitacionDto,
   EstadoPersonaDto,
+  EstadoVinculacionDto,
   FormatoReporteExportableDto,
+  InvitacionResumenDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,

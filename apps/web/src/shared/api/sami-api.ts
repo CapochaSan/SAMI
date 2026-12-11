@@ -11,6 +11,7 @@ import {
   DashboardResumenOutput,
   EstadoPersonaDto,
   FormatoReporteExportableDto,
+  InvitacionResumenDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
@@ -29,7 +30,23 @@ import {
   UsuarioActivoItemDto,
   UsuarioPerfilDto
 } from "../contracts";
-import { webApiDownload, webApiRequest } from "./http-client";
+import {
+  DEMO_BANDEJA,
+  DEMO_DASHBOARD,
+  DEMO_MINISTERIOS,
+  DEMO_PERSONAS,
+  DEMO_REPORTES,
+  obtenerDemoPersonaDetalle
+} from "../../features/demo/demo-data";
+import {
+  obtenerSesionWeb,
+  webApiDownload,
+  webApiRequest
+} from "./http-client";
+
+function esSesionDemo(): boolean {
+  return obtenerSesionWeb()?.usuario?.estadoVinculacion === "SIN_IGLESIA";
+}
 
 export interface PromoverMiembroWebPayload {
   tipoIncorporacion: TipoIncorporacionDto;
@@ -44,6 +61,111 @@ export const samiWebApi = {
       method: "POST",
       body: payload,
       requireAuth: false
+    });
+  },
+
+  solicitarCodigoRegistro(email: string): Promise<{
+    email: string;
+    expiraEnMinutos: number;
+    mensaje: string;
+  }> {
+    return webApiRequest("/auth/codigo/solicitar", {
+      method: "POST",
+      body: { email },
+      requireAuth: false
+    });
+  },
+
+  verificarCodigoYCrearUsuario(payload: {
+    email: string;
+    codigo: string;
+    password: string;
+  }): Promise<AuthResponseDto> {
+    return webApiRequest<AuthResponseDto>("/auth/codigo/verificar", {
+      method: "POST",
+      body: payload,
+      requireAuth: false
+    });
+  },
+
+  loginConGoogle(idToken: string): Promise<AuthResponseDto> {
+    return webApiRequest<AuthResponseDto>("/auth/google", {
+      method: "POST",
+      body: { idToken },
+      requireAuth: false
+    });
+  },
+
+  // --- Iglesias e Invitaciones (Bloque 4D) ---
+  inicializarIglesia(payload: {
+    nombre: string;
+    localidad?: string;
+  }): Promise<
+    AuthResponseDto & {
+      iglesia: { id: string; nombre: string; localidad: string };
+    }
+  > {
+    return webApiRequest("/iglesias/inicializar", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  listarMisInvitacionesPendientes(): Promise<InvitacionResumenDto[]> {
+    return webApiRequest<InvitacionResumenDto[]>(
+      "/iglesias/invitaciones/pendientes-mias",
+      { method: "GET", requireAuth: true }
+    );
+  },
+
+  aceptarInvitacion(token: string): Promise<AuthResponseDto> {
+    return webApiRequest<AuthResponseDto>("/iglesias/invitaciones/aceptar", {
+      method: "POST",
+      body: { token },
+      requireAuth: true
+    });
+  },
+
+  obtenerPanelUsuariosEInvitaciones(): Promise<{
+    iglesia: { id: string; nombre: string; localidad: string } | null;
+    usuarios: Array<{
+      id: string;
+      email: string;
+      rol: string;
+      esAncianoOPastor: boolean;
+      proveedorAuth: string;
+      personaId: string | null;
+      creadoEn: string;
+    }>;
+    invitaciones: InvitacionResumenDto[];
+  }> {
+    return webApiRequest("/iglesias/invitaciones", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearInvitacion(payload: {
+    emailInvitado: string;
+    rolAsignado: string;
+    personaIdOpcional?: string | null;
+  }): Promise<InvitacionResumenDto> {
+    return webApiRequest<InvitacionResumenDto>("/iglesias/invitaciones", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  revocarInvitacion(invitacionId: string): Promise<{
+    invitacionId: string;
+    estado: string;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/iglesias/invitaciones/${invitacionId}`, {
+      method: "DELETE",
+      requireAuth: true
     });
   },
 
@@ -62,6 +184,9 @@ export const samiWebApi = {
   },
 
   obtenerResumenDashboard(): Promise<DashboardResumenOutput> {
+    if (esSesionDemo()) {
+      return Promise.resolve(DEMO_DASHBOARD);
+    }
     return webApiRequest<DashboardResumenOutput>("/dashboard/resumen", {
       method: "GET",
       requireAuth: true
@@ -83,6 +208,18 @@ export const samiWebApi = {
     q?: string;
     signal?: AbortSignal;
   }): Promise<{ total: number; items: PersonaListaItemDto[] }> {
+    if (esSesionDemo()) {
+      const q = (filtros?.q ?? "").trim().toLowerCase();
+      const items = DEMO_PERSONAS.filter((p) => {
+        if (filtros?.estado && p.estado !== filtros.estado) return false;
+        if (!q) return true;
+        return (
+          p.nombreCompleto.toLowerCase().includes(q) ||
+          p.telefono.includes(q)
+        );
+      });
+      return Promise.resolve({ total: items.length, items });
+    }
     const params = new URLSearchParams();
     if (filtros?.estado) params.set("estado", filtros.estado);
     if (filtros?.q && filtros.q.trim().length > 0) {
@@ -101,6 +238,48 @@ export const samiWebApi = {
     estado?: EstadoPersonaDto | "";
     signal?: AbortSignal;
   }): Promise<BusquedaGlobalResponseDto> {
+    if (esSesionDemo()) {
+      const norm = (s: string) =>
+        s
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase();
+      const q = norm(params.q.trim());
+      const personas = DEMO_PERSONAS.filter(
+        (p) =>
+          (!params.estado || p.estado === params.estado) &&
+          (norm(p.nombreCompleto).includes(q) ||
+            p.telefono.includes(params.q.replace(/\D/g, "") || "___"))
+      ).map((p) => ({
+        id: p.id,
+        nombre: p.nombre,
+        apellido: p.apellido,
+        nombreCompleto: p.nombreCompleto,
+        telefono: p.telefono,
+        email: p.email,
+        estado: p.estado,
+        fechaVisita: p.fechaVisita,
+        relevancia: 0.9
+      }));
+      const ministerios = params.estado
+        ? []
+        : DEMO_MINISTERIOS.filter((m) => norm(m.nombre).includes(q)).map(
+            (m) => ({
+              id: m.id,
+              nombre: m.nombre,
+              descripcion: m.descripcion,
+              esSensible: m.esSensible,
+              cantidadIntegrantes: m.integrantesActivos.length,
+              relevancia: 0.9
+            })
+          );
+      return Promise.resolve({
+        termino: params.q.trim(),
+        total: personas.length + ministerios.length,
+        personas,
+        ministerios
+      });
+    }
     const search = new URLSearchParams();
     search.set("q", params.q.trim());
     if (params.limite) search.set("limite", String(params.limite));
@@ -112,6 +291,9 @@ export const samiWebApi = {
   },
 
   obtenerPersonaDetalle(id: string): Promise<PersonaDetalleDto> {
+    if (esSesionDemo()) {
+      return Promise.resolve(obtenerDemoPersonaDetalle(id));
+    }
     return webApiRequest<PersonaDetalleDto>(`/personas/${id}`, {
       method: "GET",
       requireAuth: true
@@ -133,6 +315,12 @@ export const samiWebApi = {
   },
 
   listarBandejaSeguimiento(): Promise<ListarBandejaSeguimientoOutput> {
+    if (esSesionDemo()) {
+      return Promise.resolve({
+        totalPendientes: DEMO_BANDEJA.length,
+        items: DEMO_BANDEJA
+      });
+    }
     return webApiRequest<ListarBandejaSeguimientoOutput>(
       "/seguimientos/bandeja",
       {
@@ -176,6 +364,12 @@ export const samiWebApi = {
 
   // --- Ministerios (RN-03) ---
   listarMinisterios(): Promise<{ total: number; items: MinisterioWebItemDto[] }> {
+    if (esSesionDemo()) {
+      return Promise.resolve({
+        total: DEMO_MINISTERIOS.length,
+        items: DEMO_MINISTERIOS
+      });
+    }
     return webApiRequest<{ total: number; items: MinisterioWebItemDto[] }>(
       "/ministerios",
       { method: "GET", requireAuth: true }
@@ -238,6 +432,9 @@ export const samiWebApi = {
     desde?: string;
     hasta?: string;
   }): Promise<ReportesCongregacionalesResponseDto> {
+    if (esSesionDemo()) {
+      return Promise.resolve(DEMO_REPORTES);
+    }
     const params = new URLSearchParams();
     if (filtros?.desde) params.set("desde", filtros.desde);
     if (filtros?.hasta) params.set("hasta", filtros.hasta);
@@ -264,6 +461,9 @@ export const samiWebApi = {
 
   // --- Consejería Confidencial (RN-06) ---
   listarMisNotasConfidenciales(): Promise<ListarNotasConfidencialesUsuarioOutput> {
+    if (esSesionDemo()) {
+      return Promise.resolve({ misNotas: [], compartidasConmigo: [] });
+    }
     return webApiRequest<ListarNotasConfidencialesUsuarioOutput>(
       "/notas-confidenciales/mias",
       { method: "GET", requireAuth: true }

@@ -16,19 +16,28 @@ import {
   ApiTags
 } from "@nestjs/swagger";
 import {
+  AutenticarConGoogleUseCase,
+  CompletarRegistroConCodigoUseCase,
   IUsuarioRepository,
   LoginUseCase,
   ObtenerPerfilUsuarioUseCase,
-  RegistrarUsuarioUseCase
+  RegistrarUsuarioUseCase,
+  SolicitarCodigoRegistroUseCase
 } from "@sami/application";
 import {
   AuthResponseDto,
   CreateUsuarioDto,
   CreateUsuarioSchema,
+  LoginGoogleDto,
+  LoginGoogleSchema,
   LoginRequestDto,
   LoginRequestSchema,
   RolSistema,
-  UsuarioPerfilDto
+  SolicitarCodigoRegistroDto,
+  SolicitarCodigoRegistroSchema,
+  UsuarioPerfilDto,
+  VerificarCodigoYCrearUsuarioDto,
+  VerificarCodigoYCrearUsuarioSchema
 } from "@sami/contracts";
 import { ZodValidationPipe } from "../http/zod-validation.pipe";
 import { USUARIO_REPOSITORY } from "./auth.tokens";
@@ -54,6 +63,12 @@ export class AuthController {
     private readonly registrarUsuarioUseCase: RegistrarUsuarioUseCase,
     @Inject(ObtenerPerfilUsuarioUseCase)
     private readonly obtenerPerfilUsuarioUseCase: ObtenerPerfilUsuarioUseCase,
+    @Inject(SolicitarCodigoRegistroUseCase)
+    private readonly solicitarCodigoUseCase: SolicitarCodigoRegistroUseCase,
+    @Inject(CompletarRegistroConCodigoUseCase)
+    private readonly completarCodigoUseCase: CompletarRegistroConCodigoUseCase,
+    @Inject(AutenticarConGoogleUseCase)
+    private readonly autenticarGoogleUseCase: AutenticarConGoogleUseCase,
     @Inject(USUARIO_REPOSITORY)
     private readonly usuarioRepository: IUsuarioRepository
   ) {}
@@ -87,6 +102,51 @@ export class AuthController {
       email: body.email,
       password: body.password
     });
+  }
+
+  @Post("codigo/solicitar")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Solicitar código OTP de 6 dígitos por correo para crear cuenta",
+    description:
+      "Envía un código numérico de 6 dígitos válido por 15 minutos (máximo 3 solicitudes cada 15 minutos por correo)."
+  })
+  public async solicitarCodigo(
+    @Body(new ZodValidationPipe(SolicitarCodigoRegistroSchema))
+    body: SolicitarCodigoRegistroDto
+  ) {
+    return this.solicitarCodigoUseCase.ejecutar({ email: body.email });
+  }
+
+  @Post("codigo/verificar")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: "Verificar código OTP de 6 dígitos y crear cuenta",
+    description:
+      "Crea la cuenta en estado SIN_IGLESIA (o la vincula automáticamente si existe una invitación pendiente) y devuelve JWT."
+  })
+  public async verificarCodigo(
+    @Body(new ZodValidationPipe(VerificarCodigoYCrearUsuarioSchema))
+    body: VerificarCodigoYCrearUsuarioDto
+  ): Promise<AuthResponseDto> {
+    return this.completarCodigoUseCase.ejecutar({
+      email: body.email,
+      codigo: body.codigo,
+      password: body.password
+    });
+  }
+
+  @Post("google")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Iniciar sesión o registrarse con Google (OAuth 2.0 ID Token)",
+    description:
+      "Valida el ID Token de Google, busca o crea la cuenta (vinculando invitaciones pendientes si existen) y devuelve JWT."
+  })
+  public async loginGoogle(
+    @Body(new ZodValidationPipe(LoginGoogleSchema)) body: LoginGoogleDto
+  ): Promise<AuthResponseDto> {
+    return this.autenticarGoogleUseCase.ejecutar({ idToken: body.idToken });
   }
 
   @Post("register")

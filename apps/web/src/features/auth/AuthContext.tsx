@@ -19,7 +19,11 @@ import {
   registerWebSessionExpiredHandler
 } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
-import { LoginRequestSchema, UsuarioPerfilDto } from "../../shared/contracts";
+import {
+  AuthResponseDto,
+  LoginRequestSchema,
+  UsuarioPerfilDto
+} from "../../shared/contracts";
 
 export interface WebAuthContextValue {
   usuario: UsuarioPerfilDto | null;
@@ -27,6 +31,7 @@ export interface WebAuthContextValue {
   avisoSesion: string | null;
   limpiarAvisoSesion: () => void;
   login: (email: string, password: string) => Promise<void>;
+  aplicarSesionAuth: (respuesta: AuthResponseDto, redirigir?: boolean) => void;
   logout: (aviso?: string) => void;
 }
 
@@ -91,6 +96,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const aplicarSesionAuth = useCallback(
+    (respuesta: AuthResponseDto, redirigir = true) => {
+      guardarSesionWeb({
+        accessToken: respuesta.accessToken,
+        refreshToken: respuesta.refreshToken,
+        usuario: respuesta.usuario
+      });
+      setAvisoSesion(null);
+      setUsuario(respuesta.usuario);
+      if (redirigir) {
+        router.replace("/dashboard");
+      }
+    },
+    [router]
+  );
+
   const login = useCallback(
     async (email: string, password: string) => {
       const validacion = LoginRequestSchema.safeParse({ email, password });
@@ -103,16 +124,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const respuesta = await samiWebApi.login(validacion.data);
-      guardarSesionWeb({
-        accessToken: respuesta.accessToken,
-        refreshToken: respuesta.refreshToken,
-        usuario: respuesta.usuario
-      });
-      setAvisoSesion(null);
-      setUsuario(respuesta.usuario);
-      router.replace("/dashboard");
+      aplicarSesionAuth(respuesta, true);
     },
-    [router]
+    [aplicarSesionAuth]
   );
 
   const limpiarAvisoSesion = useCallback(() => setAvisoSesion(null), []);
@@ -124,9 +138,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       avisoSesion,
       limpiarAvisoSesion,
       login,
+      aplicarSesionAuth,
       logout
     }),
-    [usuario, cargando, avisoSesion, limpiarAvisoSesion, login, logout]
+    [
+      usuario,
+      cargando,
+      avisoSesion,
+      limpiarAvisoSesion,
+      login,
+      aplicarSesionAuth,
+      logout
+    ]
   );
 
   return (

@@ -28,6 +28,7 @@ import {
   RolSistema
 } from "@sami/contracts";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
+import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { Roles } from "../infrastructure/auth/roles.decorator";
@@ -37,7 +38,7 @@ import { RegistrarContactoSwaggerDto } from "./swagger.dtos";
 
 @ApiTags("Seguimiento Pastoral Operativo (RN-04)")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
 @Controller("seguimientos")
 export class SeguimientosController {
   constructor(

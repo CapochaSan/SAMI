@@ -37,6 +37,7 @@ import {
   RevocarAccesoNotaPastoralSchema
 } from "@sami/contracts";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
+import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
@@ -48,7 +49,7 @@ import {
 
 @ApiTags("Confidencialidad y Secreto Pastoral (RN-06)")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, IglesiaActivaGuard)
 @Controller("notas-confidenciales")
 export class NotasConfidencialesController {
   constructor(

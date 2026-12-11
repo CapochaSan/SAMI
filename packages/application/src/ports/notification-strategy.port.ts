@@ -13,6 +13,14 @@ export interface CumpleaneroNotificacion {
   edadQueCumple: number;
 }
 
+export interface InvitacionNotificacion {
+  emailDestino: string;
+  nombreIglesia: string;
+  rolAsignado: string;
+  token: string;
+  enlaceAceptacion: string;
+}
+
 /**
  * Patrón Strategy: abstrae el canal de envío de notificaciones pastorales
  * (SMTP email, modo preview en consola, WhatsApp futuro, etc.) sin acoplar
@@ -23,4 +31,12 @@ export interface INotificationStrategy {
     destinatario: DestinatarioNotificacion,
     cumpleanerosDelDia: CumpleaneroNotificacion[]
   ): Promise<void>;
+
+  enviarCodigoVerificacionEmail?(
+    emailDestino: string,
+    codigo: string,
+    minutosValidez: number
+  ): Promise<void>;
+
+  enviarInvitacionIglesia?(invitacion: InvitacionNotificacion): Promise<void>;
 }

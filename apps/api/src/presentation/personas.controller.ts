@@ -41,6 +41,7 @@ import {
 } from "@sami/domain";
 import { PERSONA_REPOSITORY } from "../infrastructure/auth/auth.tokens";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
+import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { Roles } from "../infrastructure/auth/roles.decorator";
@@ -79,7 +80,7 @@ function serializarPersona(persona: Persona) {
 
 @ApiTags("Personas y Membresía")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
 @Controller("personas")
 export class PersonasController {
   constructor(

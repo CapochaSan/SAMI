@@ -68,8 +68,24 @@ export {
   ROLES_CON_ACCESO_MVP,
   RolSistema
 } from "./entities/rol-sistema.enum";
-export { Usuario } from "./entities/usuario.entity";
+export {
+  EstadoVinculacion,
+  ProveedorAuth,
+  Usuario
+} from "./entities/usuario.entity";
 export type { UsuarioProps } from "./entities/usuario.entity";
+export { Iglesia } from "./entities/iglesia.entity";
+export type { IglesiaProps } from "./entities/iglesia.entity";
+export {
+  EstadoInvitacion,
+  InvitacionIglesia
+} from "./entities/invitacion-iglesia.entity";
+export type { InvitacionIglesiaProps } from "./entities/invitacion-iglesia.entity";
+export {
+  CodigoVerificacionEmail,
+  MAX_INTENTOS_CODIGO_VERIFICACION
+} from "./entities/codigo-verificacion-email.entity";
+export type { CodigoVerificacionEmailProps } from "./entities/codigo-verificacion-email.entity";
 export { AccesoCompartido } from "./entities/acceso-compartido.entity";
 export type { AccesoCompartidoProps } from "./entities/acceso-compartido.entity";
 export {
@@ -105,6 +121,11 @@ export type {
 } from "./ports/ministerio.repository";
 export type { ISeguimientoRepository } from "./ports/seguimiento.repository";
 export type { INotaPastoralRepository } from "./ports/nota-pastoral.repository";
+export type {
+  ICodigoVerificacionRepository,
+  IIglesiaRepository,
+  IInvitacionIglesiaRepository
+} from "./ports/onboarding.repositories";
 
 // Shared utilities
 export { generarIdDominio } from "./shared/id-generator";

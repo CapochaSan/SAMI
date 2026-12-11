@@ -71,13 +71,25 @@ export const CreateUsuarioSchema = z.object({
 
 export type CreateUsuarioDto = z.infer<typeof CreateUsuarioSchema>;
 
+export const ProveedorAuthSchema = z.enum(["LOCAL", "GOOGLE"]);
+export type ProveedorAuthDto = z.infer<typeof ProveedorAuthSchema>;
+
+export const EstadoVinculacionSchema = z.enum([
+  "SIN_IGLESIA",
+  "ACTIVO_EN_IGLESIA"
+]);
+export type EstadoVinculacionDto = z.infer<typeof EstadoVinculacionSchema>;
+
 export const UsuarioPerfilSchema = z.object({
   id: z.string(),
   email: z.string().email(),
   rol: RolSistemaSchema,
   activo: z.boolean(),
   esAncianoOPastor: z.boolean().optional().default(false),
-  personaId: z.string().nullable()
+  personaId: z.string().nullable(),
+  iglesiaId: z.string().nullable().optional().default(null),
+  proveedorAuth: ProveedorAuthSchema.optional().default("LOCAL"),
+  estadoVinculacion: EstadoVinculacionSchema.optional().default("SIN_IGLESIA")
 });
 
 export type UsuarioPerfilDto = z.infer<typeof UsuarioPerfilSchema>;
@@ -96,6 +108,8 @@ export interface JwtPayload {
   email: string;
   rol: RolSistema;
   personaId: string | null;
+  iglesiaId: string | null;
+  estadoVinculacion: EstadoVinculacionDto;
   tipo?: "access" | "refresh";
   iat?: number;
   exp?: number;

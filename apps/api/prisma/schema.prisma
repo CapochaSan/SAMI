@@ -67,6 +67,38 @@ enum TipoEventoAuditoriaConfidencialDb {
   LECTURA_CONSULTADA
 }
 
+enum ProveedorAuthDb {
+  LOCAL
+  GOOGLE
+}
+
+enum EstadoVinculacionDb {
+  SIN_IGLESIA
+  ACTIVO_EN_IGLESIA
+}
+
+enum EstadoInvitacionDb {
+  PENDIENTE
+  ACEPTADA
+  REVOCADA
+  EXPIRADA
+}
+
+model IglesiaRecord {
+  id            String   @id @default(uuid())
+  nombre        String   @db.VarChar(160)
+  localidad     String   @default("") @db.VarChar(120)
+  activo        Boolean  @default(true)
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  usuarios     UsuarioRecord[]
+  invitaciones InvitacionIglesiaRecord[]
+
+  @@index([activo])
+  @@map("iglesias")
+}
+
 model PersonaRecord {
   id                    String               @id @default(uuid())
   nombre                String               @db.VarChar(100)
@@ -96,17 +128,23 @@ model PersonaRecord {
 }
 
 model UsuarioRecord {
-  id               String         @id @default(uuid())
-  email            String         @unique @db.VarChar(254)
-  passwordHash     String         @map("password_hash") @db.VarChar(255)
-  rol              RolSistemaDb
-  activo           Boolean        @default(true)
-  esAncianoOPastor Boolean        @default(false) @map("es_anciano_o_pastor")
-  personaId        String?        @unique @map("persona_id")
-  creadoEn         DateTime       @default(now()) @map("creado_en")
-  actualizadoEn    DateTime       @updatedAt @map("actualizado_en")
+  id                String              @id @default(uuid())
+  email             String              @unique @db.VarChar(254)
+  passwordHash      String              @map("password_hash") @db.VarChar(255)
+  rol               RolSistemaDb
+  activo            Boolean             @default(true)
+  esAncianoOPastor  Boolean             @default(false) @map("es_anciano_o_pastor")
+  personaId         String?             @unique @map("persona_id")
+  iglesiaId         String?             @map("iglesia_id")
+  proveedorAuth     ProveedorAuthDb     @default(LOCAL) @map("proveedor_auth")
+  googleSub         String?             @unique @map("google_sub") @db.VarChar(255)
+  estadoVinculacion EstadoVinculacionDb @default(SIN_IGLESIA) @map("estado_vinculacion")
+  creadoEn          DateTime            @default(now()) @map("creado_en")
+  actualizadoEn     DateTime            @updatedAt @map("actualizado_en")
 
+  iglesia                      IglesiaRecord?                @relation(fields: [iglesiaId], references: [id], onDelete: SetNull)
   persona                      PersonaRecord?                @relation(fields: [personaId], references: [id], onDelete: SetNull)
+  invitacionesEmitidas         InvitacionIglesiaRecord[]     @relation("InvitacionEmitidaPor")
   notasConfidencialesAutor     NotaPastoralConfidencial[]    @relation("NotaConfidencialAutor")
   accesosRecibidosNota         AccesoCompartidoNota[]        @relation("AccesoNotaDestinatario")
   accesosOtorgadosNota         AccesoCompartidoNota[]        @relation("AccesoNotaOtorgante")
@@ -116,7 +154,43 @@ model UsuarioRecord {
   @@index([rol])
   @@index([activo])
   @@index([esAncianoOPastor])
+  @@index([iglesiaId])
+  @@index([estadoVinculacion])
   @@map("usuarios")
+}
+
+model InvitacionIglesiaRecord {
+  id                   String             @id @default(uuid())
+  emailInvitado        String             @map("email_invitado") @db.VarChar(254)
+  iglesiaId            String             @map("iglesia_id")
+  rolAsignado          RolSistemaDb       @map("rol_asignado")
+  personaIdOpcional    String?            @map("persona_id_opcional")
+  invitadoPorUsuarioId String             @map("invitado_por_usuario_id")
+  token                String             @unique @db.VarChar(128)
+  estado               EstadoInvitacionDb @default(PENDIENTE)
+  fechaExpiracion      DateTime           @map("fecha_expiracion")
+  creadoEn             DateTime           @default(now()) @map("creado_en")
+
+  iglesia     IglesiaRecord @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
+  invitadoPor UsuarioRecord @relation("InvitacionEmitidaPor", fields: [invitadoPorUsuarioId], references: [id], onDelete: Restrict)
+
+  @@index([emailInvitado, estado])
+  @@index([iglesiaId, estado])
+  @@map("invitaciones_iglesia")
+}
+
+model CodigoVerificacionEmailRecord {
+  id         String   @id @default(uuid())
+  email      String   @db.VarChar(254)
+  codigoHash String   @map("codigo_hash") @db.VarChar(255)
+  expiracion DateTime
+  intentos   Int      @default(0)
+  usado      Boolean  @default(false)
+  creadoEn   DateTime @default(now()) @map("creado_en")
+
+  @@index([email, creadoEn])
+  @@index([email, usado])
+  @@map("codigos_verificacion_email")
 }
 
 model MinisterioRecord {

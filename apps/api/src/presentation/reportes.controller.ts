@@ -29,6 +29,7 @@ interface HttpDownloadResponse {
   send(body: Buffer): unknown;
 }
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
+import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { Roles } from "../infrastructure/auth/roles.decorator";
@@ -37,7 +38,7 @@ import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
 
 @ApiTags("Reportes y Exportación")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
 @Controller("reportes")
 export class ReportesController {
   constructor(

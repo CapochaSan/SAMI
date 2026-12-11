@@ -22,7 +22,11 @@ export class PrismaUsuarioRepository implements IUsuarioRepository {
         rol: data.rol,
         activo: data.activo,
         esAncianoOPastor: data.esAncianoOPastor,
-        personaId: data.personaId
+        personaId: data.personaId,
+        iglesiaId: data.iglesiaId,
+        proveedorAuth: data.proveedorAuth,
+        googleSub: data.googleSub,
+        estadoVinculacion: data.estadoVinculacion
       }
     });
   }
@@ -37,6 +41,13 @@ export class PrismaUsuarioRepository implements IUsuarioRepository {
   public async buscarPorEmail(email: Email): Promise<Usuario | null> {
     const registro = await this.prisma.usuarioRecord.findUnique({
       where: { email: email.valor }
+    });
+    return registro ? UsuarioMapper.aDominio(registro) : null;
+  }
+
+  public async buscarPorGoogleSub(googleSub: string): Promise<Usuario | null> {
+    const registro = await this.prisma.usuarioRecord.findUnique({
+      where: { googleSub }
     });
     return registro ? UsuarioMapper.aDominio(registro) : null;
   }

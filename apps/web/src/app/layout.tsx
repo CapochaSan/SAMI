@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AuthProvider } from "../features/auth/AuthContext";
+import { DemoModeProvider } from "../features/demo/DemoModeContext";
 import { PwaProvider } from "../shared/pwa/PwaProvider";
 import { ThemeProvider } from "../shared/theme/ThemeProvider";
 import "./globals.css";
@@ -59,7 +60,9 @@ export default function RootLayout({
       <body className="min-h-screen bg-[#F9F7F3] text-base text-[#18181B] antialiased dark:bg-[#141615] dark:text-[#F4F4F5]">
         <ThemeProvider>
           <PwaProvider>
-            <AuthProvider>{children}</AuthProvider>
+            <AuthProvider>
+              <DemoModeProvider>{children}</DemoModeProvider>
+            </AuthProvider>
           </PwaProvider>
         </ThemeProvider>
       </body>
