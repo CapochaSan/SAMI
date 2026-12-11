@@ -89,8 +89,8 @@ export class AsignarAMinisterioSwaggerDto {
   public personaId!: string;
 
   @ApiProperty({
-    enum: ["TITULAR_LIDER", "SERVIDOR_EQUIPO"],
-    example: "SERVIDOR_EQUIPO"
+    enum: ["TITULAR_LIDER", "SERVIDOR_COLABORADOR", "ASISTENTE_MINISTERIO"],
+    example: "SERVIDOR_COLABORADOR"
   })
   public rolEnMinisterio!: string;
 

@@ -10,6 +10,8 @@ Modelo relacional completo de **SAMI** correspondiente a las **Fases 1 y 2**, im
 erDiagram
     PERSONA ||--o| USUARIO : "vinculo_opcional_1_a_1"
     PERSONA ||--o{ SEGUIMIENTO_OPERATIVO : "posee_historial_rn04"
+    PERSONA ||--o{ INTEGRANTE_FAMILIA : "pertenece_a"
+    GRUPO_FAMILIAR ||--o{ INTEGRANTE_FAMILIA : "agrupa_vinculos"
     PERSONA ||--o{ MINISTERIO : "es_titular_de"
     PERSONA ||--o{ ASIGNACION_MINISTERIO : "participa_en"
     MINISTERIO ||--o{ ASIGNACION_MINISTERIO : "integra_equipo"
@@ -32,6 +34,8 @@ erDiagram
         varchar email UK
         timestamp fecha_visita
         date fecha_nacimiento
+        enum sexo
+        enum estado_civil
         enum estado
         enum estado_previo
         date fecha_bautismo
@@ -128,6 +132,22 @@ erDiagram
         timestamp fecha_evento
         text motivo_operacion
     }
+
+    GRUPO_FAMILIAR {
+        uuid id PK
+        varchar apellido_familia
+        text notas
+        timestamp creado_en
+        timestamp actualizado_en
+    }
+
+    INTEGRANTE_FAMILIA {
+        uuid id PK
+        uuid grupo_familiar_id FK
+        uuid persona_id FK
+        enum rol_familiar
+        timestamp fecha_vinculacion
+    }
 ```
 
 ---
@@ -136,10 +156,12 @@ erDiagram
 
 | Tabla PostgreSQL | Modelo Prisma | Propósito e Índices Clave |
 | :--- | :--- | :--- |
-| `personas` | `PersonaRecord` | Ficha pastoral y ciclo de vida (`estado`, `estado_previo`, bautismo/traslado RN-02). Índices en `estado` y `telefono_normalizado` (detección de reingreso RN-01). |
+| `personas` | `PersonaRecord` | Ficha pastoral y ciclo de vida (`estado`, `estado_previo`, `sexo`, `estado_civil`, bautismo/traslado RN-02). Índices en `estado`, `sexo` y `telefono_normalizado` (detección de reingreso RN-01). |
+| `grupos_familiares` | `GrupoFamiliarRecord` | Núcleos familiares identificados por `apellido_familia` y notas pastorales de hogar. |
+| `integrantes_familia` | `IntegranteFamiliaRecord` | Vínculos de personas dentro de un grupo familiar con `rol_familiar` (`PADRE`, `MADRE`, `HIJO`, `INTEGRANTE`) y restricción única `(grupo_familiar_id, persona_id)`. |
 | `usuarios` | `UsuarioRecord` | Identidad de autenticación JWT + RBAC (`rol`, `activo`, `es_anciano_o_pastor`) con relación 1:1 opcional a `personas` (`persona_id` único y nullable). |
 | `ministerios` | `MinisterioRecord` | Equipos ministeriales, marca de sensibilidad (`es_sensible`), titularidad y metadatos de excepción administrativa (RN-03). |
-| `asignaciones_ministerio` | `AsignacionMinisterioRecord` | Participación histórica y activa de personas en ministerios (`TITULAR_LIDER` / `SERVIDOR_EQUIPO`), soporte de excepciones autorizadas y baja lógica (`activa`). |
+| `asignaciones_ministerio` | `AsignacionMinisterioRecord` | Participación histórica y activa de personas en ministerios con 3 niveles (`TITULAR_LIDER` múltiple / `SERVIDOR_COLABORADOR` / `ASISTENTE_MINISTERIO`), soporte de excepciones autorizadas y baja lógica (`activa`). |
 | `seguimientos_operativos` | `SeguimientoOperativo` | **Auditoría y tareas operativas públicas (RN-04).** Registra bienvenidas pendientes, reingresos en puerta, cambios de estado y asignaciones ministeriales. Indexada por `persona_id`, `estado_tarea` y `fecha`. |
 | `notas_pastorales_confidenciales` | `NotaPastoralConfidencial` | **Bóveda de secreto pastoral (RN-06).** Almacena únicamente `contenido_cifrado` (cifrado vía `ICipherService` antes de persistir). Indexada por `persona_id` y `autor_usuario_id`. |
 | `accesos_compartidos_nota` | `AccesoCompartidoNota` | **ACL individual revocable por nota (RN-06).** Controla quién puede leer además del autor. Nunca se elimina físicamente: la revocación marca `activo = false` y sella `fecha_revocacion`. Índice compuesto `[nota_id, usuario_destinatario_id, activo]`. |

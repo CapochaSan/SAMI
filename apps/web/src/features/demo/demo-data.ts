@@ -1,6 +1,7 @@
 import {
   BandejaSeguimientoItemDto,
   DashboardResumenOutput,
+  DetalleMinisterioOutput,
   MinisterioWebItemDto,
   PersonaDetalleDto,
   PersonaListaItemDto,
@@ -189,7 +190,7 @@ export const DEMO_MINISTERIOS: MinisterioWebItemDto[] = [
       },
       {
         personaId: "demo-p-3",
-        rolEnMinisterio: "SERVIDOR_EQUIPO",
+        rolEnMinisterio: "SERVIDOR_COLABORADOR",
         esExcepcionAutorizada: false,
         fechaAsignacion: "2026-05-01T10:00:00.000Z"
       }
@@ -221,7 +222,7 @@ export const DEMO_MINISTERIOS: MinisterioWebItemDto[] = [
     integrantesActivos: [
       {
         personaId: "demo-p-6",
-        rolEnMinisterio: "SERVIDOR_EQUIPO",
+        rolEnMinisterio: "SERVIDOR_COLABORADOR",
         esExcepcionAutorizada: true,
         fechaAsignacion: "2026-11-01T10:00:00.000Z"
       }
@@ -370,5 +371,76 @@ export function obtenerDemoPersonaDetalle(id: string): PersonaDetalleDto {
           base.estado !== "VISITANTE_NUEVO" ? base.fechaVisita : null
       }
     ]
+  };
+}
+
+export function obtenerDemoMinisterioDetalle(
+  ministerioId: string
+): DetalleMinisterioOutput {
+  const min =
+    DEMO_MINISTERIOS.find((m) => m.id === ministerioId) ?? DEMO_MINISTERIOS[0]!;
+  const mapaPersonas = new Map(DEMO_PERSONAS.map((p) => [p.id, p]));
+
+  const titulares: DetalleMinisterioOutput["titulares"] = [];
+  const servidores: DetalleMinisterioOutput["servidores"] = [];
+  const asistentes: DetalleMinisterioOutput["asistentes"] = [];
+  const cumpleanosDelMes: DetalleMinisterioOutput["cumpleanosDelMes"] = [];
+
+  for (const asig of min.integrantesActivos) {
+    const p = mapaPersonas.get(asig.personaId);
+    if (!p) continue;
+    const item = {
+      personaId: p.id,
+      nombreCompleto: p.nombreCompleto,
+      telefono: p.telefono,
+      email: p.email,
+      estado: p.estado,
+      sexo: p.sexo ?? null,
+      edad: p.edad,
+      fechaNacimiento: p.fechaNacimiento,
+      rolEnMinisterio: asig.rolEnMinisterio,
+      esExcepcionAutorizada: asig.esExcepcionAutorizada,
+      justificacionExcepcion: null,
+      fechaAsignacion: asig.fechaAsignacion
+    };
+
+    if (asig.rolEnMinisterio === "TITULAR_LIDER") titulares.push(item);
+    else if (asig.rolEnMinisterio === "SERVIDOR_COLABORADOR")
+      servidores.push(item);
+    else asistentes.push(item);
+
+    if (p.fechaNacimiento) {
+      const f = new Date(p.fechaNacimiento);
+      if (f.getMonth() === MES_ACTUAL) {
+        cumpleanosDelMes.push({
+          personaId: p.id,
+          nombreCompleto: p.nombreCompleto,
+          telefono: p.telefono,
+          diaDelMes: f.getDate(),
+          edadQueCumple: Math.max(0, HOY.getFullYear() - f.getFullYear()),
+          esHoy: f.getDate() === DIA_HOY,
+          rolEnMinisterio: asig.rolEnMinisterio
+        });
+      }
+    }
+  }
+
+  return {
+    id: min.id,
+    nombre: min.nombre,
+    descripcion: min.descripcion,
+    activo: min.activo,
+    esSensible: min.esSensible,
+    kpis: {
+      totalTitulares: titulares.length,
+      totalServidores: servidores.length,
+      totalAsistentes: asistentes.length,
+      totalIntegrantes: titulares.length + servidores.length + asistentes.length,
+      totalCumpleanosDelMes: cumpleanosDelMes.length
+    },
+    titulares,
+    servidores,
+    asistentes,
+    cumpleanosDelMes
   };
 }

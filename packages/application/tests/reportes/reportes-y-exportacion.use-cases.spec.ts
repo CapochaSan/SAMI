@@ -113,7 +113,7 @@ describe("Reportes Estadísticos, Exportación y Baja Lógica Ministerial (Bloqu
       asignadoPorId: adminUser.id
     });
     minAlabanza.incorporarMiembro(miembro, {
-      rolEnMinisterio: RolEnMinisterio.SERVIDOR_EQUIPO,
+      rolEnMinisterio: RolEnMinisterio.SERVIDOR_COLABORADOR,
       asignadoPorId: adminUser.id
     });
 

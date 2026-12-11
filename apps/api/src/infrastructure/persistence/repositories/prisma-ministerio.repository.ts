@@ -102,7 +102,21 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
 
   public async listarPorTitular(titularId: string): Promise<Ministerio[]> {
     const registros = await this.prisma.ministerioRecord.findMany({
-      where: { titularId, activo: true },
+      where: {
+        activo: true,
+        OR: [
+          { titularId },
+          {
+            asignaciones: {
+              some: {
+                personaId: titularId,
+                activa: true,
+                rolEnMinisterio: RolEnMinisterioDb.TITULAR_LIDER
+              }
+            }
+          }
+        ]
+      },
       include: { asignaciones: true },
       orderBy: { nombre: "asc" }
     });

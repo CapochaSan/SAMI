@@ -10,7 +10,7 @@ export interface ResultadoEvaluacionRN03 {
 }
 
 /**
- * Validación orientativa en UI de RN-03 para feedback inmediato en español natural.
+ * Validación orientativa en UI de RN-03 para los 3 niveles de rol en Ministerios.
  * La validación autoritativa siempre se ejecuta en @sami/domain / apps/api.
  */
 export function evaluarElegibilidadRN03(
@@ -29,11 +29,24 @@ export function evaluarElegibilidadRN03(
     };
   }
 
-  if (persona.estado === "VISITANTE_NUEVO" || persona.estado === "INACTIVO") {
+  if (persona.estado === "INACTIVO") {
+    return {
+      tipo: "BLOQUEADO",
+      mensaje: `${persona.nombreCompleto} figura en estado Inactivo. Reactivalo pastoralmente antes de asignarlo a un ministerio.`
+    };
+  }
+
+  // Nivel 3: ASISTENTE_MINISTERIO no requiere bautismo (admite cualquier estado activo)
+  if (rol === "ASISTENTE_MINISTERIO") {
+    return { tipo: "PERMITIDO", mensaje: null };
+  }
+
+  // Nivel 1 y 2 bloquean VISITANTE_NUEVO
+  if (persona.estado === "VISITANTE_NUEVO") {
     return {
       tipo: "BLOQUEADO",
       mensaje:
-        "No se puede asignar: la persona debe avanzar al menos a Asistente Recurrente o Miembro Bautizado según su rol."
+        "Para ser Titular/Líder o Servidor/Colaborador la persona debe avanzar al menos a Asistente Recurrente o Miembro Bautizado. Podés sumarla como Asistente del Ministerio."
     };
   }
 
@@ -46,13 +59,6 @@ export function evaluarElegibilidadRN03(
   }
 
   // ASISTENTE_RECURRENTE o EN_DISCIPULADO
-  if (ministerio.esSensible) {
-    return {
-      tipo: "BLOQUEADO",
-      mensaje: `"${ministerio.nombre}" es un Ministerio Sensible y exige que cada integrante sea Miembro Bautizado o Líder Activo, sin excepciones (RN-03).`
-    };
-  }
-
   if (rol === "TITULAR_LIDER") {
     return {
       tipo: "BLOQUEADO",
@@ -61,15 +67,22 @@ export function evaluarElegibilidadRN03(
     };
   }
 
+  if (ministerio.esSensible) {
+    return {
+      tipo: "BLOQUEADO",
+      mensaje: `"${ministerio.nombre}" es un Ministerio Sensible y exige que los Servidores / Colaboradores sean Miembro Bautizado o Líder Activo, sin excepciones (RN-03).`
+    };
+  }
+
   if (esAdmin) {
     return {
       tipo: "REQUIERE_EXCEPCION_ADMIN",
-      mensaje: `${persona.nombreCompleto} aún no es Miembro Bautizado. Como Pastor/Administrador podés autorizar su ingreso a "${ministerio.nombre}" escribiendo una justificación.`
+      mensaje: `${persona.nombreCompleto} aún no es Miembro Bautizado. Como Pastor/Administrador podés autorizar su ingreso como Servidor / Colaborador en "${ministerio.nombre}" escribiendo una justificación.`
     };
   }
 
   return {
     tipo: "BLOQUEADO",
-    mensaje: `${persona.nombreCompleto} aún no es Miembro Bautizado. Sumar personas a un Área de Apoyo sin membresía requiere aprobación de excepción por un Pastor o Administrador (RN-03).`
+    mensaje: `${persona.nombreCompleto} aún no es Miembro Bautizado. Sumar Servidores / Colaboradores sin membresía requiere aprobación de excepción por un Pastor o Administrador (RN-03), o bien asignarlo como Asistente del Ministerio.`
   };
 }

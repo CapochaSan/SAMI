@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { IUnitOfWork, TransactionalRepositories } from "@sami/application";
 import { PrismaService } from "../../prisma/prisma.service";
+import { PrismaGrupoFamiliarRepository } from "./prisma-grupo-familiar.repository";
 import { PrismaMinisterioRepository } from "./prisma-ministerio.repository";
 import { PrismaNotaPastoralRepository } from "./prisma-nota-pastoral.repository";
 import { PrismaPersonaRepository } from "./prisma-persona.repository";
@@ -25,7 +26,8 @@ export class PrismaUnitOfWork implements IUnitOfWork {
         ministerioRepository: new PrismaMinisterioRepository(tx),
         seguimientoRepository: new PrismaSeguimientoRepository(tx),
         usuarioRepository: new PrismaUsuarioRepository(tx),
-        notasPastorales: new PrismaNotaPastoralRepository(tx)
+        notasPastorales: new PrismaNotaPastoralRepository(tx),
+        grupoFamiliarRepository: new PrismaGrupoFamiliarRepository(tx)
       };
 
       return work(repos);

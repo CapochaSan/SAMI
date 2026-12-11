@@ -6,7 +6,7 @@ import {
   AsignacionMinisterio,
   Ministerio,
   MinisterioFactory,
-  RolEnMinisterio
+  normalizarRolEnMinisterio
 } from "@sami/domain";
 
 export type MinisterioConAsignacionesRecord = MinisterioRecord & {
@@ -21,7 +21,7 @@ export class MinisterioMapper {
       (a) => ({
         personaId: a.personaId,
         ministerioId: a.ministerioId,
-        rolEnMinisterio: a.rolEnMinisterio as RolEnMinisterio,
+        rolEnMinisterio: normalizarRolEnMinisterio(a.rolEnMinisterio),
         fechaAsignacion: a.fechaAsignacion,
         asignadoPorId: a.asignadoPorId,
         esExcepcionAutorizada: a.esExcepcionAutorizada,

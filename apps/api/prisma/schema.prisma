@@ -27,7 +27,28 @@ enum TipoIncorporacionDb {
 
 enum RolEnMinisterioDb {
   TITULAR_LIDER
-  SERVIDOR_EQUIPO
+  SERVIDOR_COLABORADOR
+  ASISTENTE_MINISTERIO
+}
+
+enum SexoDb {
+  MASCULINO
+  FEMENINO
+}
+
+enum EstadoCivilDb {
+  SOLTERO
+  CASADO
+  VIUDO
+  DIVORCIADO
+  UNION_DE_HECHO
+}
+
+enum RolFamiliarDb {
+  PADRE
+  MADRE
+  HIJO
+  INTEGRANTE
 }
 
 enum TipoSeguimientoDb {
@@ -37,6 +58,7 @@ enum TipoSeguimientoDb {
   ASIGNACION_MINISTERIO
   CONTACTO_PASTORAL
   REACTIVACION
+  ACTUALIZACION_DATOS
 }
 
 enum EstadoTareaSeguimientoDb {
@@ -107,6 +129,8 @@ model PersonaRecord {
   email                 String?              @unique @db.VarChar(254)
   fechaVisita           DateTime             @map("fecha_visita")
   fechaNacimiento       DateTime?            @map("fecha_nacimiento") @db.Date
+  sexo                  SexoDb?
+  estadoCivil           EstadoCivilDb?       @map("estado_civil")
   estado                EstadoPersonaDb      @default(VISITANTE_NUEVO)
   estadoPrevio          EstadoPersonaDb?     @map("estado_previo")
   fechaBautismo         DateTime?            @map("fecha_bautismo") @db.Date
@@ -120,11 +144,41 @@ model PersonaRecord {
   ministeriosTitular     MinisterioRecord[]           @relation("MinisterioTitular")
   asignacionesMinisterio AsignacionMinisterioRecord[]
   notasConfidenciales    NotaPastoralConfidencial[]
+  integrantesFamilia     IntegranteFamiliaRecord[]
   usuario                UsuarioRecord?
 
   @@index([estado])
+  @@index([sexo])
   @@index([telefonoNormalizado])
   @@map("personas")
+}
+
+model GrupoFamiliarRecord {
+  id              String                    @id @default(uuid())
+  apellidoFamilia String                    @map("apellido_familia") @db.VarChar(120)
+  notas           String?                   @db.Text
+  creadoEn        DateTime                  @default(now()) @map("creado_en")
+  actualizadoEn   DateTime                  @updatedAt @map("actualizado_en")
+
+  integrantes     IntegranteFamiliaRecord[]
+
+  @@index([apellidoFamilia])
+  @@map("grupos_familiares")
+}
+
+model IntegranteFamiliaRecord {
+  id               String              @id @default(uuid())
+  grupoFamiliarId  String              @map("grupo_familiar_id")
+  personaId        String              @map("persona_id")
+  rolFamiliar      RolFamiliarDb       @default(INTEGRANTE) @map("rol_familiar")
+  fechaVinculacion DateTime            @default(now()) @map("fecha_vinculacion")
+
+  grupoFamiliar    GrupoFamiliarRecord @relation(fields: [grupoFamiliarId], references: [id], onDelete: Cascade)
+  persona          PersonaRecord       @relation(fields: [personaId], references: [id], onDelete: Cascade)
+
+  @@unique([grupoFamiliarId, personaId])
+  @@index([personaId])
+  @@map("integrantes_familia")
 }
 
 model UsuarioRecord {

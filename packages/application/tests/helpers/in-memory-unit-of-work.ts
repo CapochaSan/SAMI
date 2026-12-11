@@ -1,4 +1,6 @@
 import {
+  GrupoFamiliar,
+  IGrupoFamiliarRepository,
   IMinisterioRepository,
   ISeguimientoRepository,
   Ministerio,
@@ -92,6 +94,39 @@ export class InMemorySeguimientoRepository implements ISeguimientoRepository {
   }
 }
 
+export class InMemoryGrupoFamiliarRepository
+  implements IGrupoFamiliarRepository
+{
+  private readonly grupos = new Map<string, GrupoFamiliar>();
+
+  public async guardar(grupo: GrupoFamiliar): Promise<void> {
+    this.grupos.set(grupo.id, grupo);
+  }
+
+  public async buscarPorId(id: string): Promise<GrupoFamiliar | null> {
+    return this.grupos.get(id) ?? null;
+  }
+
+  public async buscarPorPersonaId(
+    personaId: string
+  ): Promise<GrupoFamiliar | null> {
+    for (const grupo of this.grupos.values()) {
+      if (grupo.tieneIntegrante(personaId)) {
+        return grupo;
+      }
+    }
+    return null;
+  }
+
+  public async listarTodos(): Promise<GrupoFamiliar[]> {
+    return [...this.grupos.values()];
+  }
+
+  public async eliminar(id: string): Promise<void> {
+    this.grupos.delete(id);
+  }
+}
+
 export class FakeUnitOfWork implements IUnitOfWork {
   public transaccionesIniciadas = 0;
   public transaccionesConfirmadas = 0;
@@ -110,7 +145,9 @@ export class FakeUnitOfWork implements IUnitOfWork {
       usuarioRepository:
         repos?.usuarioRepository ?? new InMemoryUsuarioRepository(),
       notasPastorales:
-        repos?.notasPastorales ?? new InMemoryNotaPastoralRepository()
+        repos?.notasPastorales ?? new InMemoryNotaPastoralRepository(),
+      grupoFamiliarRepository:
+        repos?.grupoFamiliarRepository ?? new InMemoryGrupoFamiliarRepository()
     };
   }
 

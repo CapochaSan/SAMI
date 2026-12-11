@@ -30,6 +30,8 @@ export class PrismaPersonaRepository implements IPersonaRepository {
         telefonoNormalizado: data.telefonoNormalizado,
         email: data.email,
         fechaNacimiento: data.fechaNacimiento,
+        sexo: data.sexo,
+        estadoCivil: data.estadoCivil,
         estado: data.estado,
         estadoPrevio: data.estadoPrevio,
         fechaBautismo: data.fechaBautismo,

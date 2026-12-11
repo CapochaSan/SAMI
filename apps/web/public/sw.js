@@ -1,8 +1,8 @@
 // Service Worker ligero para SAMI PWA (Iglesia Río de Vida)
 // Regla de seguridad RN-06: NUNCA cachear rutas confidenciales (/consejeria, /api/v1/notas-confidenciales)
-// ni respuestas de APIs autenticadas. Solo se cachea el shell estático público.
+// ni respuestas de APIs autenticadas. En desarrollo local (localhost) nunca cachear chunks de Next.js.
 
-const CACHE_NAME = "sami-shell-v1";
+const CACHE_NAME = "sami-shell-v2";
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/icons/icon-192x192.png",
@@ -15,6 +15,10 @@ const EXCLUDED_PATH_PREFIXES = [
   "/api/v1/auth",
   "/api/"
 ];
+
+const IS_LOCAL_DEV =
+  self.location.hostname === "localhost" ||
+  self.location.hostname === "127.0.0.1";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -44,19 +48,26 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
-  // Exclusión explícita de seguridad RN-06 y datos dinámicos de API
+  // Exclusión explícita de seguridad RN-06, HMR y datos dinámicos de API
   const isExcluded =
     url.origin !== self.location.origin ||
     EXCLUDED_PATH_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)) ||
-    url.pathname.includes("notas-confidenciales");
+    url.pathname.includes("notas-confidenciales") ||
+    url.pathname.includes("hot-update") ||
+    url.pathname.startsWith("/_next/webpack-hmr");
 
   if (isExcluded) {
     return;
   }
 
-  // Solo cachear recursos estáticos inmutables del shell (_next/static, icons, manifest, images)
+  // En localhost (next dev) los chunks /_next/static/ no tienen hash: nunca cachearlos
+  if (IS_LOCAL_DEV && url.pathname.startsWith("/_next/static/")) {
+    return;
+  }
+
+  // Solo cachear recursos estáticos inmutables del shell (icons, manifest, images y _next/static en producción)
   const isStaticShellAsset =
-    url.pathname.startsWith("/_next/static/") ||
+    (!IS_LOCAL_DEV && url.pathname.startsWith("/_next/static/")) ||
     url.pathname.startsWith("/icons/") ||
     url.pathname.startsWith("/images/") ||
     url.pathname === "/manifest.webmanifest";

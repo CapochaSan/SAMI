@@ -1,6 +1,8 @@
 import {
   CategoriaEtariaDto,
+  EstadoCivilDto,
   EstadoPersonaDto,
+  SexoDto,
   TipoSeguimientoDto
 } from "./schemas/persona.schemas";
 
@@ -13,6 +15,8 @@ export interface PersonaDto {
   email: string | null;
   fechaVisita: string;
   fechaNacimiento: string | null;
+  sexo: SexoDto | null;
+  estadoCivil: EstadoCivilDto | null;
   edad: number | null;
   categoriaEtaria: CategoriaEtariaDto | null;
   estado: EstadoPersonaDto;

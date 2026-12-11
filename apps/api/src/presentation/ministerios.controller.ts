@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Inject,
   Param,
+  Patch,
   Post,
   UseGuards
 } from "@nestjs/common";
@@ -19,13 +20,19 @@ import {
 } from "@nestjs/swagger";
 import {
   AsignarAMinisterioUseCase,
+  AsignarIntegrantesMasivoUseCase,
   DesasignarDeMinisterioOutput,
-  DesasignarDeMinisterioUseCase
+  DesasignarDeMinisterioUseCase,
+  ObtenerDetalleMinisterioUseCase
 } from "@sami/application";
 import {
+  ActualizarMinisterioSchema,
+  AsignacionMasivaMinisterioOutput,
+  AsignacionMasivaMinisterioSchema,
   AsignarAMinisterioOutput,
   AsignarAMinisterioSchema,
   CrearMinisterioSchema,
+  DetalleMinisterioOutput,
   RolSistema
 } from "@sami/contracts";
 import {
@@ -55,6 +62,7 @@ function serializarMinisterio(ministerio: Ministerio) {
     activo: ministerio.activo,
     esSensible: ministerio.esSensible,
     titularId: ministerio.titularId,
+    titularesIds: ministerio.titularesIds,
     integrantesActivos: ministerio.integrantes
       .filter((i) => i.activa)
       .map((i) => ({
@@ -74,8 +82,12 @@ export class MinisteriosController {
   constructor(
     @Inject(AsignarAMinisterioUseCase)
     private readonly asignarAMinisterioUseCase: AsignarAMinisterioUseCase,
+    @Inject(AsignarIntegrantesMasivoUseCase)
+    private readonly asignarIntegrantesMasivoUseCase: AsignarIntegrantesMasivoUseCase,
     @Inject(DesasignarDeMinisterioUseCase)
     private readonly desasignarDeMinisterioUseCase: DesasignarDeMinisterioUseCase,
+    @Inject(ObtenerDetalleMinisterioUseCase)
+    private readonly obtenerDetalleMinisterioUseCase: ObtenerDetalleMinisterioUseCase,
     @Inject(MINISTERIO_REPOSITORY)
     private readonly ministerioRepository: IMinisterioRepository
   ) {}
@@ -89,7 +101,7 @@ export class MinisteriosController {
   @ApiOperation({
     summary: "Listar ministerios activos",
     description:
-      "Devuelve los ministerios activos con su indicador de sensibilidad y sus integrantes actuales."
+      "Devuelve los ministerios activos con su indicador de sensibilidad y sus integrantes actuales en 3 niveles."
   })
   public async listar() {
     const ministerios = await this.ministerioRepository.listarActivos();
@@ -99,13 +111,30 @@ export class MinisteriosController {
     };
   }
 
+  @Get(":id")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Obtener portal de detalle de un ministerio",
+    description:
+      "Devuelve KPIs, listado separado en Titulares/Líderes, Servidores/Colaboradores y Asistentes, y cumpleaños del mes."
+  })
+  public async obtenerDetalle(
+    @Param("id") ministerioId: string
+  ): Promise<DetalleMinisterioOutput> {
+    return this.obtenerDetalleMinisterioUseCase.ejecutar({ ministerioId });
+  }
+
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @Roles(RolSistema.ADMIN_PASTOR)
   @ApiOperation({
     summary: "Crear un nuevo ministerio (solo ADMIN_PASTOR)",
     description:
-      "Crea un ministerio indicando si es sensible (RN-03: ministerios sensibles exigen membresía sin excepciones)."
+      "Crea un ministerio indicando si es sensible (RN-03: ministerios sensibles exigen membresía sin excepciones para líderes y servidores)."
   })
   @ApiBody({ type: CrearMinisterioSwaggerDto })
   @ApiResponse({
@@ -135,13 +164,54 @@ export class MinisteriosController {
     return serializarMinisterio(ministerio);
   }
 
+  @Patch(":id")
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary: "Editar información básica de un ministerio (solo ADMIN_PASTOR)",
+    description:
+      "Permite actualizar nombre, descripción y sensibilidad (RN-03) de un ministerio."
+  })
+  public async actualizar(
+    @Param("id") ministerioId: string,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(ActualizarMinisterioSchema, body);
+    const ministerio =
+      await this.ministerioRepository.buscarPorId(ministerioId);
+    if (!ministerio) {
+      throw new DomainError(
+        "MINISTERIO_NO_ENCONTRADO",
+        "No se encontró el ministerio solicitado."
+      );
+    }
+
+    if (
+      datos.nombre &&
+      datos.nombre.toLowerCase() !== ministerio.nombre.toLowerCase()
+    ) {
+      const duplicado = await this.ministerioRepository.buscarPorNombre(
+        datos.nombre
+      );
+      if (duplicado && duplicado.id !== ministerio.id) {
+        throw new DomainError(
+          "MIEMBRO_MINISTERIO_DUPLICADO",
+          `Ya existe otro ministerio con el nombre "${datos.nombre}".`
+        );
+      }
+    }
+
+    ministerio.actualizarInformacion(datos);
+    await this.ministerioRepository.guardar(ministerio);
+    return serializarMinisterio(ministerio);
+  }
+
   @Post(":id/asignaciones")
   @HttpCode(HttpStatus.CREATED)
   @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
   @ApiOperation({
     summary: "Asignar una persona a un ministerio (RN-03 + RN-04)",
     description:
-      "Incorpora a una persona como Titular/Líder o Servidor de Equipo aplicando RN-03 y control de excepciones."
+      "Incorpora a una persona como Titular/Líder, Servidor/Colaborador o Asistente del Ministerio aplicando RN-03."
   })
   @ApiBody({ type: AsignarAMinisterioSwaggerDto })
   public async asignar(
@@ -155,6 +225,27 @@ export class MinisteriosController {
       actorUsuarioId: usuario.userId
     });
     return this.asignarAMinisterioUseCase.ejecutar(datos);
+  }
+
+  @Post(":id/asignaciones-masivas")
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({
+    summary: "Asignación masiva de integrantes a un ministerio (RN-03 + RN-04)",
+    description:
+      "Incorpora múltiples personas seleccionadas en un rol (Titular/Líder, Servidor/Colaborador o Asistente) dentro de IUnitOfWork, informando asignados y omitidos por RN-03."
+  })
+  public async asignarMasivo(
+    @Param("id") ministerioId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ): Promise<AsignacionMasivaMinisterioOutput> {
+    const datos = validarConZod(AsignacionMasivaMinisterioSchema, {
+      ...body,
+      ministerioId,
+      actorUsuarioId: usuario.userId
+    });
+    return this.asignarIntegrantesMasivoUseCase.ejecutar(datos);
   }
 
   @Delete(":id/asignaciones/:personaId")

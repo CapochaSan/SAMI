@@ -1,7 +1,10 @@
 import { Module } from "@nestjs/common";
 import {
   AceptarInvitacionUseCase,
+  ActualizarDatosPersonaUseCase,
   AsignarAMinisterioUseCase,
+  AsignarIntegrantesMasivoUseCase,
+  AvanzarEtapaPersonaUseCase,
   BuscarGlobalUseCase,
   CompartirNotaPastoralUseCase,
   ConsultarAuditoriaNotaConfidencialUseCase,
@@ -9,6 +12,7 @@ import {
   CrearNotaPastoralConfidencialUseCase,
   DesasignarDeMinisterioUseCase,
   ExportarReporteUseCase,
+  GestionarGrupoFamiliarUseCase,
   ICipherService,
   InicializarNuevaIglesiaUseCase,
   INotificationStrategy,
@@ -19,6 +23,7 @@ import {
   IUsuarioRepository,
   ListarBandejaSeguimientoUseCase,
   ListarNotasConfidencialesUsuarioUseCase,
+  ObtenerDetalleMinisterioUseCase,
   ObtenerReportesCongregacionalesUseCase,
   ObtenerResumenDashboardUseCase,
   ProcesarRecordatoriosCumpleanosUseCase,
@@ -46,6 +51,7 @@ import { CumpleanosDailyCron } from "../infrastructure/notifications/cumpleanos-
 import { SmtpEmailNotificationStrategy } from "../infrastructure/notifications/smtp-email-notification.strategy";
 import {
   CIPHER_SERVICE,
+  GRUPO_FAMILIAR_REPOSITORY,
   MINISTERIO_REPOSITORY,
   NOTA_PASTORAL_REPOSITORY,
   NOTIFICATION_STRATEGY,
@@ -54,6 +60,7 @@ import {
   UNIT_OF_WORK
 } from "../infrastructure/persistence/persistence.tokens";
 import { SamiReporteFormatter } from "../infrastructure/reports/sami-reporte.formatter";
+import { PrismaGrupoFamiliarRepository } from "../infrastructure/persistence/repositories/prisma-grupo-familiar.repository";
 import { PrismaMinisterioRepository } from "../infrastructure/persistence/repositories/prisma-ministerio.repository";
 import { PrismaNotaPastoralRepository } from "../infrastructure/persistence/repositories/prisma-nota-pastoral.repository";
 import { PrismaSeguimientoRepository } from "../infrastructure/persistence/repositories/prisma-seguimiento.repository";
@@ -109,6 +116,39 @@ import { SeguimientosController } from "./seguimientos.controller";
     {
       provide: NOTA_PASTORAL_REPOSITORY,
       useClass: PrismaNotaPastoralRepository
+    },
+    {
+      provide: GRUPO_FAMILIAR_REPOSITORY,
+      useClass: PrismaGrupoFamiliarRepository
+    },
+    {
+      provide: ActualizarDatosPersonaUseCase,
+      useFactory: (uow: IUnitOfWork) => new ActualizarDatosPersonaUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: AvanzarEtapaPersonaUseCase,
+      useFactory: (uow: IUnitOfWork) => new AvanzarEtapaPersonaUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: GestionarGrupoFamiliarUseCase,
+      useFactory: (uow: IUnitOfWork) => new GestionarGrupoFamiliarUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: AsignarIntegrantesMasivoUseCase,
+      useFactory: (uow: IUnitOfWork) =>
+        new AsignarIntegrantesMasivoUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: ObtenerDetalleMinisterioUseCase,
+      useFactory: (
+        ministerioRepo: IMinisterioRepository,
+        personaRepo: IPersonaRepository
+      ) => new ObtenerDetalleMinisterioUseCase(ministerioRepo, personaRepo),
+      inject: [MINISTERIO_REPOSITORY, PERSONA_REPOSITORY]
     },
     {
       provide: BuscarGlobalUseCase,

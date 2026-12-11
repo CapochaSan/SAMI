@@ -114,7 +114,9 @@ export class AsignarAMinisterioUseCase
       const etiquetaRol =
         asignacion.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER
           ? "Titular / Líder"
-          : "Servidor de Equipo";
+          : asignacion.rolEnMinisterio === RolEnMinisterio.SERVIDOR_COLABORADOR
+            ? "Servidor / Colaborador"
+            : "Asistente del Ministerio";
 
       const notaPorDefecto = asignacion.esExcepcionAutorizada
         ? `Asignado/a al ministerio "${ministerio.nombre}" como ${etiquetaRol} mediante excepción autorizada: ${asignacion.justificacionExcepcion}.`

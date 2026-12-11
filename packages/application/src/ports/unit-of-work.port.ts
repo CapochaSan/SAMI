@@ -1,4 +1,5 @@
 import {
+  IGrupoFamiliarRepository,
   IMinisterioRepository,
   INotaPastoralRepository,
   IPersonaRepository,
@@ -12,6 +13,7 @@ export interface TransactionalRepositories {
   seguimientoRepository: ISeguimientoRepository;
   usuarioRepository: IUsuarioRepository;
   notasPastorales: INotaPastoralRepository;
+  grupoFamiliarRepository: IGrupoFamiliarRepository;
 }
 
 /**

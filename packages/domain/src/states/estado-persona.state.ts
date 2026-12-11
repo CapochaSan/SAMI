@@ -105,6 +105,8 @@ export class VisitanteNuevoState extends EstadoPersonaBaseState {
   public override readonly codigo = EstadoPersona.VISITANTE_NUEVO;
   protected override readonly destinosDirectos = [
     EstadoPersona.ASISTENTE_RECURRENTE,
+    EstadoPersona.EN_DISCIPULADO,
+    EstadoPersona.MIEMBRO_BAUTIZADO,
     EstadoPersona.INACTIVO
   ] as const;
 }

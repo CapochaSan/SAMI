@@ -294,7 +294,7 @@ export class ObtenerReportesCongregacionalesUseCase
           (i) => i.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER
         ).length;
         const servidores = activos.filter(
-          (i) => i.rolEnMinisterio === RolEnMinisterio.SERVIDOR_EQUIPO
+          (i) => i.rolEnMinisterio !== RolEnMinisterio.TITULAR_LIDER
         ).length;
         return {
           ministerioId: min.id,

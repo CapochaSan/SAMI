@@ -143,7 +143,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
     expect(seguimientos[0]?.tipo).toBe(TipoSeguimiento.ASIGNACION_MINISTERIO);
   });
 
-  it("permite asignar EN_DISCIPULADO como SERVIDOR_EQUIPO en ministerio NO sensible únicamente con excepción autorizada por ADMIN_PASTOR", async () => {
+  it("permite asignar EN_DISCIPULADO como SERVIDOR_COLABORADOR en ministerio NO sensible únicamente con excepción autorizada por ADMIN_PASTOR", async () => {
     const discipulo = crearPersona("p-disc", EstadoPersona.EN_DISCIPULADO);
     await uow.repos.personaRepository.guardar(discipulo);
 
@@ -153,7 +153,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
         personaId: discipulo.id,
         ministerioId: "min-multimedia",
         actorUsuarioId: "admin-1",
-        rolEnMinisterio: "SERVIDOR_EQUIPO",
+        rolEnMinisterio: "SERVIDOR_COLABORADOR",
         esExcepcionAutorizada: false
       })
     ).rejects.toThrowError(BusinessRuleViolationError);
@@ -163,7 +163,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
       personaId: discipulo.id,
       ministerioId: "min-multimedia",
       actorUsuarioId: "admin-1",
-      rolEnMinisterio: "SERVIDOR_EQUIPO",
+      rolEnMinisterio: "SERVIDOR_COLABORADOR",
       esExcepcionAutorizada: true,
       justificacionExcepcion:
         "Apoya con operación de consola mientras completa el curso de bautismo."
@@ -185,7 +185,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
         personaId: asistente.id,
         ministerioId: "min-multimedia",
         actorUsuarioId: "lider-1",
-        rolEnMinisterio: "SERVIDOR_EQUIPO",
+        rolEnMinisterio: "SERVIDOR_COLABORADOR",
         esExcepcionAutorizada: true,
         justificacionExcepcion: "Intento de excepción desde rol líder."
       })
@@ -201,7 +201,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
         personaId: discipulo.id,
         ministerioId: "min-ninos",
         actorUsuarioId: "admin-1",
-        rolEnMinisterio: "SERVIDOR_EQUIPO",
+        rolEnMinisterio: "SERVIDOR_COLABORADOR",
         esExcepcionAutorizada: true,
         justificacionExcepcion: "Intento sobre ministerio sensible."
       })
@@ -230,7 +230,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
         personaId: visitante.id,
         ministerioId: "min-multimedia",
         actorUsuarioId: "admin-1",
-        rolEnMinisterio: "SERVIDOR_EQUIPO",
+        rolEnMinisterio: "SERVIDOR_COLABORADOR",
         esExcepcionAutorizada: true,
         justificacionExcepcion: "Intento sobre visitante nuevo."
       })
@@ -241,7 +241,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
         personaId: inactivo.id,
         ministerioId: "min-multimedia",
         actorUsuarioId: "admin-1",
-        rolEnMinisterio: "SERVIDOR_EQUIPO",
+        rolEnMinisterio: "SERVIDOR_COLABORADOR",
         esExcepcionAutorizada: true,
         justificacionExcepcion: "Intento sobre persona inactiva."
       })
@@ -256,7 +256,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
       personaId: lider.id,
       ministerioId: "min-ninos",
       actorUsuarioId: "admin-1",
-      rolEnMinisterio: "SERVIDOR_EQUIPO",
+      rolEnMinisterio: "SERVIDOR_COLABORADOR",
       esExcepcionAutorizada: false
     });
 
@@ -265,7 +265,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
         personaId: lider.id,
         ministerioId: "min-ninos",
         actorUsuarioId: "admin-1",
-        rolEnMinisterio: "SERVIDOR_EQUIPO",
+        rolEnMinisterio: "SERVIDOR_COLABORADOR",
         esExcepcionAutorizada: false
       })
     ).rejects.toThrowError(/ya tiene una asignación activa/i);

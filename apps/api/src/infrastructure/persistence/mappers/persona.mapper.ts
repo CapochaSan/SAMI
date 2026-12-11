@@ -1,13 +1,17 @@
 import {
+  EstadoCivilDb,
   EstadoPersonaDb,
   PersonaRecord,
+  SexoDb,
   TipoIncorporacionDb
 } from "@prisma/client";
 import {
   Email,
+  EstadoCivil,
   EstadoPersona,
   Persona,
   PersonaFactory,
+  Sexo,
   Telefono,
   TipoIncorporacion
 } from "@sami/domain";
@@ -22,6 +26,8 @@ export class PersonaMapper {
       email: Email.crearOpcional(registro.email),
       fechaVisita: registro.fechaVisita,
       fechaNacimiento: registro.fechaNacimiento,
+      sexo: (registro.sexo as Sexo | null) ?? null,
+      estadoCivil: (registro.estadoCivil as EstadoCivil | null) ?? null,
       estado: registro.estado as EstadoPersona,
       estadoPrevio: (registro.estadoPrevio as EstadoPersona | null) ?? null,
       fechaBautismo: registro.fechaBautismo,
@@ -41,6 +47,8 @@ export class PersonaMapper {
       email: persona.email?.valor ?? null,
       fechaVisita: persona.fechaVisita,
       fechaNacimiento: persona.fechaNacimiento,
+      sexo: (persona.sexo as SexoDb | null) ?? null,
+      estadoCivil: (persona.estadoCivil as EstadoCivilDb | null) ?? null,
       estado: persona.estado as EstadoPersonaDb,
       estadoPrevio: (persona.estadoPrevio as EstadoPersonaDb | null) ?? null,
       fechaBautismo: persona.fechaBautismo,

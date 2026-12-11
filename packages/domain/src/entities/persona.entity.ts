@@ -22,6 +22,23 @@ export const TipoIncorporacion = {
 export type TipoIncorporacion =
   (typeof TipoIncorporacion)[keyof typeof TipoIncorporacion];
 
+export const Sexo = {
+  MASCULINO: "MASCULINO",
+  FEMENINO: "FEMENINO"
+} as const;
+
+export type Sexo = (typeof Sexo)[keyof typeof Sexo];
+
+export const EstadoCivil = {
+  SOLTERO: "SOLTERO",
+  CASADO: "CASADO",
+  VIUDO: "VIUDO",
+  DIVORCIADO: "DIVORCIADO",
+  UNION_DE_HECHO: "UNION_DE_HECHO"
+} as const;
+
+export type EstadoCivil = (typeof EstadoCivil)[keyof typeof EstadoCivil];
+
 export interface PersonaProps {
   id?: string;
   nombre: string;
@@ -30,6 +47,8 @@ export interface PersonaProps {
   email?: Email | null;
   fechaVisita: Date;
   fechaNacimiento?: Date | null;
+  sexo?: Sexo | null;
+  estadoCivil?: EstadoCivil | null;
   estado?: EstadoPersona;
   estadoPrevio?: EstadoPersona | null;
   fechaBautismo?: Date | null;
@@ -37,6 +56,26 @@ export interface PersonaProps {
   tipoIncorporacion?: TipoIncorporacion | null;
   iglesiaOrigen?: string | null;
   historialSeguimientos?: Seguimiento[];
+}
+
+export interface SolicitudActualizarDatosPersonales {
+  nombre?: string;
+  apellido?: string;
+  telefono?: Telefono;
+  email?: Email | null;
+  fechaNacimiento?: Date | null;
+  sexo?: Sexo | null;
+  estadoCivil?: EstadoCivil | null;
+  autorId: string;
+  nota?: string;
+  fecha?: Date;
+}
+
+export interface SolicitudAvanzarEtapa {
+  destino: EstadoPersona;
+  autorId: string;
+  nota?: string;
+  fecha?: Date;
 }
 
 export interface SolicitudTransicionEstado {
@@ -77,6 +116,8 @@ export class Persona {
   private _email: Email | null;
   public readonly fechaVisita: Date;
   private _fechaNacimiento: Date | null;
+  private _sexo: Sexo | null;
+  private _estadoCivil: EstadoCivil | null;
   private _estadoState: IEstadoPersonaState;
   private _estadoPrevio: EstadoPersona | null;
   private _fechaBautismo: Date | null;
@@ -127,6 +168,8 @@ export class Persona {
     this._fechaNacimiento = props.fechaNacimiento
       ? new Date(props.fechaNacimiento.getTime())
       : null;
+    this._sexo = props.sexo ?? null;
+    this._estadoCivil = props.estadoCivil ?? null;
 
     const estadoInicial = props.estado ?? EstadoPersona.VISITANTE_NUEVO;
     this._estadoState = obtenerEstadoPersonaState(estadoInicial);
@@ -166,6 +209,14 @@ export class Persona {
     return this._fechaNacimiento
       ? new Date(this._fechaNacimiento.getTime())
       : null;
+  }
+
+  public get sexo(): Sexo | null {
+    return this._sexo;
+  }
+
+  public get estadoCivil(): EstadoCivil | null {
+    return this._estadoCivil;
   }
 
   public get rangoEtario(): RangoEtario | null {
@@ -247,6 +298,140 @@ export class Persona {
     }
     RangoEtario.desdeFechaNacimiento(nuevaFechaNacimiento, fechaReferencia);
     this._fechaNacimiento = new Date(nuevaFechaNacimiento.getTime());
+  }
+
+  /**
+   * Actualiza los datos personales editables de la ficha con validaciones de dominio
+   * y genera un registro auditado de trazabilidad operativa (RN-04).
+   */
+  public actualizarDatosPersonales(
+    solicitud: SolicitudActualizarDatosPersonales
+  ): Seguimiento {
+    if (!solicitud.autorId || solicitud.autorId.trim().length === 0) {
+      throw new BusinessRuleViolationError(
+        "RN-04",
+        "AUDITORIA_TRANSICION_REQUERIDA",
+        "Toda actualización de ficha debe registrar el usuario responsable."
+      );
+    }
+
+    const fechaActualizacion = solicitud.fecha ?? new Date();
+    const cambios: string[] = [];
+
+    if (solicitud.nombre !== undefined) {
+      const nombreLimpio = solicitud.nombre.trim();
+      if (nombreLimpio.length === 0) {
+        throw new BusinessRuleViolationError(
+          "RN-01",
+          "PERSONA_INVALIDA",
+          "Por favor, ingresá el nombre de la persona."
+        );
+      }
+      if (nombreLimpio !== this._nombre) {
+        this._nombre = nombreLimpio;
+        cambios.push("nombre");
+      }
+    }
+
+    if (solicitud.apellido !== undefined) {
+      const apellidoLimpio = solicitud.apellido.trim();
+      if (apellidoLimpio.length === 0) {
+        throw new BusinessRuleViolationError(
+          "RN-01",
+          "PERSONA_INVALIDA",
+          "Por favor, ingresá el apellido de la persona."
+        );
+      }
+      if (apellidoLimpio !== this._apellido) {
+        this._apellido = apellidoLimpio;
+        cambios.push("apellido");
+      }
+    }
+
+    if (solicitud.telefono !== undefined) {
+      if (solicitud.telefono.valor !== this._telefono.valor) {
+        this._telefono = solicitud.telefono;
+        cambios.push("teléfono");
+      }
+    }
+
+    if (solicitud.email !== undefined) {
+      const anterior = this._email?.valor ?? null;
+      const nuevo = solicitud.email?.valor ?? null;
+      if (anterior !== nuevo) {
+        this._email = solicitud.email;
+        cambios.push("correo electrónico");
+      }
+    }
+
+    if (solicitud.fechaNacimiento !== undefined) {
+      this.actualizarFechaNacimiento(
+        solicitud.fechaNacimiento,
+        fechaActualizacion
+      );
+      cambios.push("fecha de nacimiento");
+    }
+
+    if (solicitud.sexo !== undefined && solicitud.sexo !== this._sexo) {
+      this._sexo = solicitud.sexo;
+      cambios.push("sexo");
+    }
+
+    if (
+      solicitud.estadoCivil !== undefined &&
+      solicitud.estadoCivil !== this._estadoCivil
+    ) {
+      this._estadoCivil = solicitud.estadoCivil;
+      cambios.push("estado civil");
+    }
+
+    const notaFinal =
+      solicitud.nota?.trim() ||
+      (cambios.length > 0
+        ? `Actualización de datos personales (${cambios.join(", ")}).`
+        : "Revisión y confirmación de datos personales de la ficha.");
+
+    const seguimiento = new Seguimiento({
+      personaId: this.id,
+      tipo: TipoSeguimiento.ACTUALIZACION_DATOS,
+      fecha: fechaActualizacion,
+      autorId: solicitud.autorId.trim(),
+      nota: notaFinal,
+      estadoAnterior: this.estado,
+      estadoNuevo: this.estado,
+      completado: true,
+      fechaCompletado: fechaActualizacion
+    });
+
+    this._historialSeguimientos.push(seguimiento);
+    return seguimiento;
+  }
+
+  /**
+   * Avanza la etapa espiritual intermedia (ej. Visitante Nuevo -> Asistente Recurrente -> En Discipulado)
+   * respetando el Patrón State y generando trazabilidad RN-04.
+   */
+  public avanzarEtapaEspiritual(
+    solicitud: SolicitudAvanzarEtapa
+  ): Seguimiento {
+    if (solicitud.destino === EstadoPersona.MIEMBRO_BAUTIZADO) {
+      throw new BusinessRuleViolationError(
+        "RN-02",
+        "BAUTISMO_REQUERIDO",
+        "Para pasar a Miembro Bautizado usá el flujo oficial de Promoción a Miembro con fecha de bautismo y aprobación."
+      );
+    }
+
+    const notaFinal =
+      solicitud.nota?.trim() ||
+      `Actualización de etapa espiritual registrada desde la ficha de ${this.nombreCompleto}.`;
+
+    return this.transicionarEstado({
+      destino: solicitud.destino,
+      autorId: solicitud.autorId,
+      nota: notaFinal,
+      fecha: solicitud.fecha
+    });
   }
 
   public adjuntarSeguimiento(seguimiento: Seguimiento): void {

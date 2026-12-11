@@ -56,6 +56,27 @@ export { ListarBandejaSeguimientoUseCase } from "./use-cases/pastoral/listar-ban
 export { RegistrarContactoOperativoUseCase } from "./use-cases/pastoral/registrar-contacto-operativo.use-case";
 export { ObtenerResumenDashboardUseCase } from "./use-cases/pastoral/obtener-resumen-dashboard.use-case";
 export type { ObtenerResumenDashboardInput } from "./use-cases/pastoral/obtener-resumen-dashboard.use-case";
+export {
+  ActualizarDatosPersonaUseCase,
+  AvanzarEtapaPersonaUseCase
+} from "./use-cases/pastoral/actualizar-datos-persona.use-case";
+export type {
+  ActualizarDatosPersonaInput,
+  ActualizarDatosPersonaOutput,
+  AvanzarEtapaPersonaInput,
+  AvanzarEtapaPersonaOutput
+} from "./use-cases/pastoral/actualizar-datos-persona.use-case";
+export {
+  GestionarGrupoFamiliarUseCase,
+  hidratarGrupoFamiliar
+} from "./use-cases/pastoral/gestionar-grupo-familiar.use-case";
+export type {
+  GestionarGrupoFamiliarInput,
+  GestionarGrupoFamiliarOutput
+} from "./use-cases/pastoral/gestionar-grupo-familiar.use-case";
+export { AsignarIntegrantesMasivoUseCase } from "./use-cases/pastoral/asignar-integrantes-masivo.use-case";
+export { ObtenerDetalleMinisterioUseCase } from "./use-cases/pastoral/obtener-detalle-ministerio.use-case";
+export type { ObtenerDetalleMinisterioInput } from "./use-cases/pastoral/obtener-detalle-ministerio.use-case";
 
 // Use cases - Confidencialidad y Secreto Pastoral (RN-06 - ACL individual revocable)
 export { CrearNotaPastoralConfidencialUseCase } from "./use-cases/confidencialidad/crear-nota-pastoral-confidencial.use-case";

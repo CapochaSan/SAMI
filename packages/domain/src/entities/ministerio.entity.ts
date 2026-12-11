@@ -8,11 +8,22 @@ import { Persona } from "./persona.entity";
 
 export const RolEnMinisterio = {
   TITULAR_LIDER: "TITULAR_LIDER",
-  SERVIDOR_EQUIPO: "SERVIDOR_EQUIPO"
+  SERVIDOR_COLABORADOR: "SERVIDOR_COLABORADOR",
+  ASISTENTE_MINISTERIO: "ASISTENTE_MINISTERIO"
 } as const;
 
 export type RolEnMinisterio =
   (typeof RolEnMinisterio)[keyof typeof RolEnMinisterio];
+
+export function normalizarRolEnMinisterio(rol: string): RolEnMinisterio {
+  if (rol === "SERVIDOR_EQUIPO" || rol === "SERVIDOR_COLABORADOR") {
+    return RolEnMinisterio.SERVIDOR_COLABORADOR;
+  }
+  if (rol === "ASISTENTE_MINISTERIO") {
+    return RolEnMinisterio.ASISTENTE_MINISTERIO;
+  }
+  return RolEnMinisterio.TITULAR_LIDER;
+}
 
 export interface AsignacionMinisterio {
   readonly personaId: string;
@@ -84,7 +95,12 @@ export class Ministerio {
     this._excepcionAprobadaPorAdminId =
       props.excepcionAprobadaPorAdminId?.trim() || null;
     this._excepcionMotivo = props.excepcionMotivo?.trim() || null;
-    this._integrantes = props.integrantes ? [...props.integrantes] : [];
+    this._integrantes = props.integrantes
+      ? props.integrantes.map((item) => ({
+          ...item,
+          rolEnMinisterio: normalizarRolEnMinisterio(item.rolEnMinisterio)
+        }))
+      : [];
   }
 
   public get nombre(): string {
@@ -105,6 +121,18 @@ export class Ministerio {
 
   public get titularId(): string | null {
     return this._titularId;
+  }
+
+  public get titularesIds(): string[] {
+    const activos = this._integrantes
+      .filter(
+        (a) => a.activa && a.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER
+      )
+      .map((a) => a.personaId);
+    if (this._titularId && !activos.includes(this._titularId)) {
+      activos.unshift(this._titularId);
+    }
+    return activos;
   }
 
   public get titularEsExcepcionAdmin(): boolean {
@@ -129,13 +157,40 @@ export class Ministerio {
     );
   }
 
+  public actualizarInformacion(datos: {
+    nombre?: string;
+    descripcion?: string;
+    esSensible?: boolean;
+  }): void {
+    if (datos.nombre !== undefined) {
+      const nombreLimpio = datos.nombre.trim();
+      if (nombreLimpio.length < 2) {
+        throw new DomainError(
+          "MINISTERIO_INVALIDO",
+          "El nombre del ministerio debe tener al menos 2 caracteres."
+        );
+      }
+      this._nombre = nombreLimpio;
+    }
+
+    if (datos.descripcion !== undefined) {
+      this._descripcion = datos.descripcion.trim();
+    }
+
+    if (datos.esSensible !== undefined) {
+      this._esSensible = datos.esSensible;
+    }
+  }
+
   /**
-   * Política de dominio RN-03 para incorporación de miembros a equipos ministeriales:
-   * - Bloquea siempre VISITANTE_NUEVO e INACTIVO, y asignaciones duplicadas activas.
-   * - Para TITULAR_LIDER o ministerios sensibles (esSensible === true): exige MIEMBRO_BAUTIZADO
-   *   o LIDER_ACTIVO sin excepciones.
-   * - Para SERVIDOR_EQUIPO en ministerios no sensibles: permite ASISTENTE_RECURRENTE o
-   *   EN_DISCIPULADO únicamente con excepción autorizada por un ADMIN_PASTOR y justificación.
+   * Política de dominio RN-03 para incorporación de integrantes con 3 niveles:
+   * - Bloquea siempre ministerios inactivos, asignaciones duplicadas activas y estado INACTIVO.
+   * - ASISTENTE_MINISTERIO: NO exige bautismo; admite cualquier estado activo (incluyendo Visitante Nuevo).
+   * - TITULAR_LIDER: Permite múltiples titulares activos por ministerio; exige MIEMBRO_BAUTIZADO o
+   *   LIDER_ACTIVO sin excepciones.
+   * - SERVIDOR_COLABORADOR: Exige MIEMBRO_BAUTIZADO o LIDER_ACTIVO (en ministerios sensibles sin
+   *   excepciones; en áreas de apoyo admite excepción aprobada por ADMIN_PASTOR para ASISTENTE_RECURRENTE
+   *   o EN_DISCIPULADO con justificación). Bloquea VISITANTE_NUEVO.
    */
   public incorporarMiembro(
     persona: Persona,
@@ -164,41 +219,14 @@ export class Ministerio {
       );
     }
 
-    if (persona.estado === EstadoPersona.VISITANTE_NUEVO) {
-      throw new BusinessRuleViolationError(
-        "RN-03",
-        "TITULAR_MINISTERIO_NO_ELEGIBLE",
-        `Una persona en estado Visitante Nuevo no puede ser asignada todavía al ministerio "${this._nombre}". Primero debe integrarse como Asistente Recurrente.`
-      );
-    }
+    const rolNormalizado = normalizarRolEnMinisterio(solicitud.rolEnMinisterio);
 
-    const requiereMembresiaSinExcepcion =
-      solicitud.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER ||
-      this._esSensible;
-
-    if (requiereMembresiaSinExcepcion) {
-      if (!persona.puedeSerTitularDeMinisterio()) {
-        const motivo = this._esSensible
-          ? `El ministerio "${this._nombre}" es un ministerio sensible y requiere que la persona sea Miembro Bautizado o Líder Activo, sin excepciones.`
-          : `Para ser titular o líder del ministerio "${this._nombre}" es obligatorio tener estado Miembro Bautizado o Líder Activo, sin excepciones.`;
-
-        throw new BusinessRuleViolationError(
-          "RN-03",
-          "TITULAR_MINISTERIO_NO_ELEGIBLE",
-          motivo,
-          {
-            personaId: persona.id,
-            estadoPersona: persona.estado,
-            rolEnMinisterio: solicitud.rolEnMinisterio,
-            esSensible: this._esSensible
-          }
-        );
-      }
-
+    // Nivel 3: ASISTENTE_MINISTERIO (no exige bautismo, admite cualquier estado activo)
+    if (rolNormalizado === RolEnMinisterio.ASISTENTE_MINISTERIO) {
       const asignacion: AsignacionMinisterio = {
         personaId: persona.id,
         ministerioId: this.id,
-        rolEnMinisterio: solicitud.rolEnMinisterio,
+        rolEnMinisterio: RolEnMinisterio.ASISTENTE_MINISTERIO,
         fechaAsignacion: solicitud.fechaAsignacion
           ? new Date(solicitud.fechaAsignacion.getTime())
           : new Date(),
@@ -209,7 +237,62 @@ export class Ministerio {
         activa: true
       };
 
-      if (solicitud.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER) {
+      this._integrantes.push(asignacion);
+      return asignacion;
+    }
+
+    // Nivel 1 y 2 (TITULAR_LIDER y SERVIDOR_COLABORADOR) bloquean VISITANTE_NUEVO
+    if (persona.estado === EstadoPersona.VISITANTE_NUEVO) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "TITULAR_MINISTERIO_NO_ELEGIBLE",
+        `Una persona en estado Visitante Nuevo no puede ser asignada como ${
+          rolNormalizado === RolEnMinisterio.TITULAR_LIDER
+            ? "Titular / Líder"
+            : "Servidor / Colaborador"
+        } en "${this._nombre}". Podés sumarla como Asistente del Ministerio o actualizar primero su etapa espiritual.`
+      );
+    }
+
+    const requiereMembresiaSinExcepcion =
+      rolNormalizado === RolEnMinisterio.TITULAR_LIDER || this._esSensible;
+
+    if (requiereMembresiaSinExcepcion) {
+      if (!persona.puedeSerTitularDeMinisterio()) {
+        const motivo =
+          rolNormalizado === RolEnMinisterio.TITULAR_LIDER
+            ? `Para ser titular o líder del ministerio "${this._nombre}" es obligatorio tener estado Miembro Bautizado o Líder Activo, sin excepciones.`
+            : `El ministerio "${this._nombre}" es un ministerio sensible y requiere que los Servidores / Colaboradores sean Miembro Bautizado o Líder Activo, sin excepciones.`;
+
+        throw new BusinessRuleViolationError(
+          "RN-03",
+          "TITULAR_MINISTERIO_NO_ELEGIBLE",
+          motivo,
+          {
+            personaId: persona.id,
+            estadoPersona: persona.estado,
+            rolEnMinisterio: rolNormalizado,
+            esSensible: this._esSensible
+          }
+        );
+      }
+
+      const asignacion: AsignacionMinisterio = {
+        personaId: persona.id,
+        ministerioId: this.id,
+        rolEnMinisterio: rolNormalizado,
+        fechaAsignacion: solicitud.fechaAsignacion
+          ? new Date(solicitud.fechaAsignacion.getTime())
+          : new Date(),
+        asignadoPorId: solicitud.asignadoPorId.trim(),
+        esExcepcionAutorizada: false,
+        autorizadoPorAdminId: null,
+        justificacionExcepcion: null,
+        activa: true
+      };
+
+      // Múltiples titulares activos permitidos; mantenemos _titularId como referencia del primero activo
+      if (rolNormalizado === RolEnMinisterio.TITULAR_LIDER && !this._titularId) {
         this._titularId = persona.id;
         this._titularEsExcepcionAdmin = false;
         this._excepcionAprobadaPorAdminId = null;
@@ -220,7 +303,7 @@ export class Ministerio {
       return asignacion;
     }
 
-    // SERVIDOR_EQUIPO en ministerio NO sensible
+    // SERVIDOR_COLABORADOR en ministerio NO sensible (Área de Apoyo)
     const esMiembroOLider = persona.puedeSerTitularDeMinisterio();
     const usaExcepcion = Boolean(solicitud.esExcepcionAutorizada);
 
@@ -228,7 +311,7 @@ export class Ministerio {
       throw new BusinessRuleViolationError(
         "RN-03",
         "TITULAR_MINISTERIO_NO_ELEGIBLE",
-        `Para sumar a ${persona.nombreCompleto} al equipo de "${this._nombre}" sin ser aún Miembro Bautizado se requiere una excepción autorizada por un Pastor o Administrador.`,
+        `Para sumar a ${persona.nombreCompleto} como Servidor / Colaborador en "${this._nombre}" sin ser aún Miembro Bautizado se requiere una excepción autorizada por un Pastor o Administrador (o asignarlo como Asistente del Ministerio).`,
         {
           personaId: persona.id,
           estadoPersona: persona.estado
@@ -241,7 +324,8 @@ export class Ministerio {
 
     if (!esMiembroOLider && usaExcepcion) {
       adminIdNormalizado = solicitud.autorizadoPorAdminId?.trim() || null;
-      justificacionNormalizada = solicitud.justificacionExcepcion?.trim() || null;
+      justificacionNormalizada =
+        solicitud.justificacionExcepcion?.trim() || null;
 
       if (!adminIdNormalizado || !justificacionNormalizada) {
         throw new BusinessRuleViolationError(
@@ -255,7 +339,7 @@ export class Ministerio {
     const asignacion: AsignacionMinisterio = {
       personaId: persona.id,
       ministerioId: this.id,
-      rolEnMinisterio: solicitud.rolEnMinisterio,
+      rolEnMinisterio: RolEnMinisterio.SERVIDOR_COLABORADOR,
       fechaAsignacion: solicitud.fechaAsignacion
         ? new Date(solicitud.fechaAsignacion.getTime())
         : new Date(),
@@ -344,7 +428,7 @@ export class Ministerio {
 
   /**
    * Baja lógica de un integrante activo del ministerio (conserva historial).
-   * Si la persona era titular, libera la titularidad.
+   * Si la persona era el titular de referencia, reasigna al siguiente titular activo si existe.
    */
   public desasignarMiembro(personaId: string): AsignacionMinisterio {
     const idx = this._integrantes.findIndex(
@@ -365,7 +449,14 @@ export class Ministerio {
     this._integrantes[idx] = actualizada;
 
     if (this._titularId === personaId) {
-      this.removerTitular();
+      const otroTitular = this._integrantes.find(
+        (a) => a.activa && a.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER
+      );
+      if (otroTitular) {
+        this._titularId = otroTitular.personaId;
+      } else {
+        this.removerTitular();
+      }
     }
 
     return actualizada;

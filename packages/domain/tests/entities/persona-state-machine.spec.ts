@@ -264,24 +264,18 @@ describe("Entidad Persona y Máquina de Estados (Patrón State + Factory)", () =
   });
 
   describe("Transiciones inválidas", () => {
-    it("impide saltar de VISITANTE_NUEVO directamente a EN_DISCIPULADO, MIEMBRO_BAUTIZADO o LIDER_ACTIVO", () => {
+    it("impide saltar de VISITANTE_NUEVO directamente a LIDER_ACTIVO", () => {
       const { persona } = crearVisitanteBase();
 
-      for (const destinoInvalido of [
-        EstadoPersona.EN_DISCIPULADO,
-        EstadoPersona.MIEMBRO_BAUTIZADO,
-        EstadoPersona.LIDER_ACTIVO
-      ]) {
-        expect(() =>
-          persona.transicionarEstado({
-            destino: destinoInvalido,
-            autorId: "lider-1",
-            nota: "Salto no permitido",
-            fechaBautismo: new Date("2026-01-01T00:00:00.000Z"),
-            bautismoAprobadoPorId: "pastor-1"
-          })
-        ).toThrowError(InvalidStateTransitionError);
-      }
+      expect(() =>
+        persona.transicionarEstado({
+          destino: EstadoPersona.LIDER_ACTIVO,
+          autorId: "lider-1",
+          nota: "Salto directo a liderazgo no permitido",
+          fechaBautismo: new Date("2026-01-01T00:00:00.000Z"),
+          bautismoAprobadoPorId: "pastor-1"
+        })
+      ).toThrowError(InvalidStateTransitionError);
     });
 
     it("impide pasar de EN_DISCIPULADO directamente a LIDER_ACTIVO sin ser MIEMBRO_BAUTIZADO", () => {

@@ -20,11 +20,19 @@ import {
   ApiTags
 } from "@nestjs/swagger";
 import {
+  ActualizarDatosPersonaUseCase,
+  AvanzarEtapaPersonaUseCase,
+  GestionarGrupoFamiliarUseCase,
+  hidratarGrupoFamiliar,
   PromoverAMiembroUseCase,
   RegistrarVisitanteUseCase
 } from "@sami/application";
 import {
+  ActualizarPersonaSchema,
+  AvanzarEtapaPersonaSchema,
   EstadoPersonaSchema,
+  FiltrosPersonaQuerySchema,
+  GestionarFamiliaSchema,
   PromoverAMiembroOutput,
   PromoverAMiembroSchema,
   RegistrarVisitanteOutput,
@@ -34,6 +42,7 @@ import {
 import {
   DomainError,
   EstadoPersona,
+  IGrupoFamiliarRepository,
   IMinisterioRepository,
   IPersonaRepository,
   ISeguimientoRepository,
@@ -48,6 +57,7 @@ import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
 import {
+  GRUPO_FAMILIAR_REPOSITORY,
   MINISTERIO_REPOSITORY,
   SEGUIMIENTO_REPOSITORY
 } from "../infrastructure/persistence/persistence.tokens";
@@ -67,6 +77,8 @@ function serializarPersona(persona: Persona) {
     email: persona.email?.valor ?? null,
     fechaVisita: persona.fechaVisita.toISOString(),
     fechaNacimiento: persona.fechaNacimiento?.toISOString() ?? null,
+    sexo: persona.sexo,
+    estadoCivil: persona.estadoCivil,
     edad: rango?.edad ?? null,
     categoriaEtaria: rango?.categoria ?? null,
     estado: persona.estado,
@@ -88,12 +100,20 @@ export class PersonasController {
     private readonly registrarVisitanteUseCase: RegistrarVisitanteUseCase,
     @Inject(PromoverAMiembroUseCase)
     private readonly promoverAMiembroUseCase: PromoverAMiembroUseCase,
+    @Inject(ActualizarDatosPersonaUseCase)
+    private readonly actualizarDatosPersonaUseCase: ActualizarDatosPersonaUseCase,
+    @Inject(AvanzarEtapaPersonaUseCase)
+    private readonly avanzarEtapaPersonaUseCase: AvanzarEtapaPersonaUseCase,
+    @Inject(GestionarGrupoFamiliarUseCase)
+    private readonly gestionarGrupoFamiliarUseCase: GestionarGrupoFamiliarUseCase,
     @Inject(PERSONA_REPOSITORY)
     private readonly personaRepository: IPersonaRepository,
     @Inject(SEGUIMIENTO_REPOSITORY)
     private readonly seguimientoRepository: ISeguimientoRepository,
     @Inject(MINISTERIO_REPOSITORY)
-    private readonly ministerioRepository: IMinisterioRepository
+    private readonly ministerioRepository: IMinisterioRepository,
+    @Inject(GRUPO_FAMILIAR_REPOSITORY)
+    private readonly grupoFamiliarRepository: IGrupoFamiliarRepository
   ) {}
 
   @Post("visitantes")
@@ -133,33 +153,68 @@ export class PersonasController {
   @ApiOperation({
     summary: "Directorio y búsqueda de personas",
     description:
-      "Lista personas registradas con filtro opcional por estado y texto libre (nombre, apellido o teléfono)."
+      "Lista personas registradas con filtros opcionales por estado, texto libre, sexo y rango de edad."
   })
-  @ApiQuery({ name: "estado", required: false, enum: EstadoPersonaSchema.options })
+  @ApiQuery({
+    name: "estado",
+    required: false,
+    enum: EstadoPersonaSchema.options
+  })
   @ApiQuery({ name: "q", required: false, type: String })
+  @ApiQuery({ name: "sexo", required: false, enum: ["MASCULINO", "FEMENINO"] })
+  @ApiQuery({ name: "edadMin", required: false, type: Number })
+  @ApiQuery({ name: "edadMax", required: false, type: Number })
   public async listar(
     @Query("estado") estado?: string,
-    @Query("q") q?: string
+    @Query("q") q?: string,
+    @Query("sexo") sexo?: string,
+    @Query("edadMin") edadMin?: string,
+    @Query("edadMax") edadMax?: string
   ) {
+    const filtros = validarConZod(FiltrosPersonaQuerySchema, {
+      estado: estado?.trim() || undefined,
+      q: q?.trim() || undefined,
+      sexo: sexo?.trim() || undefined,
+      edadMin: edadMin !== undefined && edadMin !== "" ? edadMin : undefined,
+      edadMax: edadMax !== undefined && edadMax !== "" ? edadMax : undefined
+    });
+
     let personas: Persona[];
 
-    if (estado && estado.trim().length > 0) {
-      const estadoValidado = validarConZod(EstadoPersonaSchema, estado.trim());
+    if (filtros.estado) {
       personas = await this.personaRepository.listarPorEstado(
-        estadoValidado as EstadoPersona
+        filtros.estado as EstadoPersona
       );
     } else {
       personas = await this.personaRepository.listarTodas();
     }
 
-    if (q && q.trim().length > 0) {
-      const termino = q.trim().toLowerCase();
+    if (filtros.q) {
+      const termino = filtros.q.toLowerCase();
       personas = personas.filter(
         (p) =>
           p.nombreCompleto.toLowerCase().includes(termino) ||
           p.telefono.valor.toLowerCase().includes(termino) ||
           (p.email?.valor.toLowerCase().includes(termino) ?? false)
       );
+    }
+
+    if (filtros.sexo) {
+      personas = personas.filter((p) => p.sexo === filtros.sexo);
+    }
+
+    if (filtros.edadMin !== undefined || filtros.edadMax !== undefined) {
+      personas = personas.filter((p) => {
+        const edad = p.rangoEtario?.edad;
+        if (edad === undefined || edad === null) return false;
+        if (filtros.edadMin !== undefined && edad < filtros.edadMin) {
+          return false;
+        }
+        if (filtros.edadMax !== undefined && edad > filtros.edadMax) {
+          return false;
+        }
+        return true;
+      });
     }
 
     return {
@@ -177,7 +232,7 @@ export class PersonasController {
   @ApiOperation({
     summary: "Obtener ficha pastoral operativa de una persona",
     description:
-      "Devuelve los datos de la persona y su historial operativo público (RN-04). Nunca expone notas confidenciales RN-06."
+      "Devuelve los datos personales, grupo familiar, ministerios e historial operativo público (RN-04). Nunca expone notas confidenciales RN-06."
   })
   public async obtenerPorId(@Param("id") id: string) {
     const persona = await this.personaRepository.buscarPorId(id);
@@ -188,10 +243,19 @@ export class PersonasController {
       );
     }
 
-    const [seguimientos, ministeriosActivos] = await Promise.all([
-      this.seguimientoRepository.listarPorPersona(persona.id),
-      this.ministerioRepository.listarActivos()
-    ]);
+    const [seguimientos, ministeriosActivos, grupoFamiliar] = await Promise.all(
+      [
+        this.seguimientoRepository.listarPorPersona(persona.id),
+        this.ministerioRepository.listarActivos(),
+        this.grupoFamiliarRepository.buscarPorPersonaId(persona.id)
+      ]
+    );
+
+    const grupoFamiliarDetalle = grupoFamiliar
+      ? await hidratarGrupoFamiliar(grupoFamiliar, {
+          personaRepository: this.personaRepository
+        })
+      : null;
 
     const asignacionesMinisterio = ministeriosActivos.flatMap((ministerio) =>
       ministerio.integrantes
@@ -208,6 +272,7 @@ export class PersonasController {
 
     return {
       ...serializarPersona(persona),
+      grupoFamiliar: grupoFamiliarDetalle,
       asignacionesMinisterio,
       seguimientosOperativos: seguimientos.map((s) => ({
         id: s.id,
@@ -223,12 +288,81 @@ export class PersonasController {
     };
   }
 
+  @Patch(":id")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Actualizar datos personales de una ficha (RN-04)",
+    description:
+      "Actualiza nombre, apellido, teléfono (normalizado), correo, fecha de nacimiento, sexo y estado civil con trazabilidad operativa."
+  })
+  public async actualizarDatos(
+    @Param("id") personaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(ActualizarPersonaSchema, body);
+    return this.actualizarDatosPersonaUseCase.ejecutar({
+      personaId,
+      actorUsuarioId: usuario.userId,
+      datos
+    });
+  }
+
+  @Patch(":id/etapa")
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({
+    summary: "Avanzar etapa espiritual intermedia (RN-04)",
+    description:
+      "Permite avanzar de Visitante Nuevo a Asistente Recurrente o En Discipulado dejando nota auditada."
+  })
+  public async avanzarEtapa(
+    @Param("id") personaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(AvanzarEtapaPersonaSchema, body);
+    return this.avanzarEtapaPersonaUseCase.ejecutar({
+      personaId,
+      actorUsuarioId: usuario.userId,
+      datos
+    });
+  }
+
+  @Post(":id/familia")
+  @HttpCode(HttpStatus.OK)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Gestionar Grupo Familiar de una persona",
+    description:
+      "Permite crear un grupo familiar, renombrarlo, agregar integrantes existentes, cambiar roles o desvincular."
+  })
+  public async gestionarFamilia(
+    @Param("id") personaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const operacion = validarConZod(GestionarFamiliaSchema, body);
+    return this.gestionarGrupoFamiliarUseCase.ejecutar({
+      personaId,
+      actorUsuarioId: usuario.userId,
+      operacion
+    });
+  }
+
   @Patch(":id/promover-miembro")
   @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
   @ApiOperation({
     summary: "Promover a Miembro Bautizado (RN-02 + RN-04)",
     description:
-      "Promueve una persona a membresía oficial validando bautismo local o traslado certificado y guardando nota pastoral auditada."
+      "Promueve una persona a membresía oficial (incluso desde Visitante Nuevo si cumple RN-02) validando bautismo local o traslado certificado y guardando nota pastoral auditada."
   })
   @ApiBody({ type: PromoverAMiembroSwaggerDto })
   public async promoverAMiembro(

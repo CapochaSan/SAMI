@@ -46,15 +46,34 @@ export type {
 } from "./states/estado-persona.state";
 
 // Entities
-export { Persona, TipoIncorporacion } from "./entities/persona.entity";
+export {
+  EstadoCivil,
+  Persona,
+  Sexo,
+  TipoIncorporacion
+} from "./entities/persona.entity";
 export type {
   PersonaProps,
+  SolicitudActualizarDatosPersonales,
+  SolicitudAvanzarEtapa,
   SolicitudPromocionMiembro,
   SolicitudReactivacion,
   SolicitudTransicionEstado,
   SolicitudVisitaExistente
 } from "./entities/persona.entity";
-export { Ministerio, RolEnMinisterio } from "./entities/ministerio.entity";
+export {
+  GrupoFamiliar,
+  RolFamiliar
+} from "./entities/grupo-familiar.entity";
+export type {
+  GrupoFamiliarProps,
+  IntegranteFamilia
+} from "./entities/grupo-familiar.entity";
+export {
+  Ministerio,
+  RolEnMinisterio,
+  normalizarRolEnMinisterio
+} from "./entities/ministerio.entity";
 export type {
   AsignacionMinisterio,
   MinisterioProps,
@@ -119,6 +138,7 @@ export type {
   OpcionesBusquedaDifusaMinisterio,
   ResultadoBusquedaDifusaMinisterio
 } from "./ports/ministerio.repository";
+export type { IGrupoFamiliarRepository } from "./ports/grupo-familiar.repository";
 export type { ISeguimientoRepository } from "./ports/seguimiento.repository";
 export type { INotaPastoralRepository } from "./ports/nota-pastoral.repository";
 export type {

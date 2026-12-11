@@ -1,7 +1,11 @@
 import {
+  ActualizarMinisterioDto,
+  ActualizarPersonaDto,
+  AsignacionMasivaMinisterioOutput,
   AsignarAMinisterioOutput,
   AuditoriaConfidencialItemDto,
   AuthResponseDto,
+  AvanzarEtapaPersonaDto,
   BusquedaGlobalResponseDto,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
@@ -9,8 +13,11 @@ import {
   ConsultarNotasConfidencialesPersonaOutput,
   CrearNotaConfidencialOutput,
   DashboardResumenOutput,
+  DetalleMinisterioOutput,
   EstadoPersonaDto,
   FormatoReporteExportableDto,
+  GestionarFamiliaDto,
+  GrupoFamiliarDetalleDto,
   InvitacionResumenDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
@@ -25,6 +32,7 @@ import {
   ReportesCongregacionalesResponseDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnMinisterioDto,
+  SexoDto,
   TipoIncorporacionDto,
   TipoReporteExportableDto,
   UsuarioActivoItemDto,
@@ -36,6 +44,7 @@ import {
   DEMO_MINISTERIOS,
   DEMO_PERSONAS,
   DEMO_REPORTES,
+  obtenerDemoMinisterioDetalle,
   obtenerDemoPersonaDetalle
 } from "../../features/demo/demo-data";
 import {
@@ -206,12 +215,22 @@ export const samiWebApi = {
   listarPersonas(filtros?: {
     estado?: EstadoPersonaDto | "";
     q?: string;
+    sexo?: SexoDto | "";
+    edadMin?: number;
+    edadMax?: number;
     signal?: AbortSignal;
   }): Promise<{ total: number; items: PersonaListaItemDto[] }> {
     if (esSesionDemo()) {
       const q = (filtros?.q ?? "").trim().toLowerCase();
       const items = DEMO_PERSONAS.filter((p) => {
         if (filtros?.estado && p.estado !== filtros.estado) return false;
+        if (filtros?.sexo && p.sexo !== filtros.sexo) return false;
+        if (filtros?.edadMin !== undefined && (p.edad === null || p.edad < filtros.edadMin)) {
+          return false;
+        }
+        if (filtros?.edadMax !== undefined && (p.edad === null || p.edad > filtros.edadMax)) {
+          return false;
+        }
         if (!q) return true;
         return (
           p.nombreCompleto.toLowerCase().includes(q) ||
@@ -224,6 +243,13 @@ export const samiWebApi = {
     if (filtros?.estado) params.set("estado", filtros.estado);
     if (filtros?.q && filtros.q.trim().length > 0) {
       params.set("q", filtros.q.trim());
+    }
+    if (filtros?.sexo) params.set("sexo", filtros.sexo);
+    if (filtros?.edadMin !== undefined) {
+      params.set("edadMin", String(filtros.edadMin));
+    }
+    if (filtros?.edadMax !== undefined) {
+      params.set("edadMax", String(filtros.edadMax));
     }
     const qs = params.toString();
     return webApiRequest<{ total: number; items: PersonaListaItemDto[] }>(
@@ -314,6 +340,50 @@ export const samiWebApi = {
     );
   },
 
+  actualizarPersona(
+    personaId: string,
+    payload: ActualizarPersonaDto
+  ): Promise<{
+    personaId: string;
+    nombreCompleto: string;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/personas/${personaId}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  avanzarEtapaPersona(
+    personaId: string,
+    payload: AvanzarEtapaPersonaDto
+  ): Promise<{
+    personaId: string;
+    estadoActual: EstadoPersonaDto;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/personas/${personaId}/etapa`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  gestionarFamilia(
+    personaId: string,
+    payload: GestionarFamiliaDto
+  ): Promise<{
+    grupoFamiliar: GrupoFamiliarDetalleDto | null;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/personas/${personaId}/familia`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
   listarBandejaSeguimiento(): Promise<ListarBandejaSeguimientoOutput> {
     if (esSesionDemo()) {
       return Promise.resolve({
@@ -338,6 +408,18 @@ export const samiWebApi = {
     email?: string | null;
     notaVisita?: string;
   }): Promise<RegistrarVisitanteOutput> {
+    if (esSesionDemo()) {
+      const nombreCompleto = `${payload.nombre} ${payload.apellido}`.trim();
+      return Promise.resolve({
+        personaId: `demo-vis-${Date.now()}`,
+        seguimientoId: `demo-seg-${Date.now()}`,
+        nombreCompleto,
+        telefonoNormalizado: payload.telefono,
+        estado: "VISITANTE_NUEVO",
+        esReingresoOExistente: false,
+        mensaje: `Visitante ${nombreCompleto} registrado en modo demostración.`
+      });
+    }
     return webApiRequest<RegistrarVisitanteOutput>("/personas/visitantes", {
       method: "POST",
       body: payload,
@@ -373,6 +455,48 @@ export const samiWebApi = {
     return webApiRequest<{ total: number; items: MinisterioWebItemDto[] }>(
       "/ministerios",
       { method: "GET", requireAuth: true }
+    );
+  },
+
+  obtenerDetalleMinisterio(
+    ministerioId: string
+  ): Promise<DetalleMinisterioOutput> {
+    if (esSesionDemo()) {
+      return Promise.resolve(obtenerDemoMinisterioDetalle(ministerioId));
+    }
+    return webApiRequest<DetalleMinisterioOutput>(
+      `/ministerios/${ministerioId}`,
+      { method: "GET", requireAuth: true }
+    );
+  },
+
+  actualizarMinisterio(
+    ministerioId: string,
+    payload: ActualizarMinisterioDto
+  ): Promise<MinisterioWebItemDto> {
+    return webApiRequest<MinisterioWebItemDto>(`/ministerios/${ministerioId}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  asignarMasivoAMinisterio(
+    ministerioId: string,
+    payload: {
+      personaIds: string[];
+      rolEnMinisterio: RolEnMinisterioDto;
+      esExcepcionAutorizada?: boolean;
+      justificacionExcepcion?: string | null;
+    }
+  ): Promise<AsignacionMasivaMinisterioOutput> {
+    return webApiRequest<AsignacionMasivaMinisterioOutput>(
+      `/ministerios/${ministerioId}/asignaciones-masivas`,
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
     );
   },
 

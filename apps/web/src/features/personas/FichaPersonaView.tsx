@@ -2,11 +2,13 @@
 
 import {
   ArrowLeft,
+  ArrowRight,
   Award,
   CheckCircle2,
   ClipboardList,
   Lock,
   MessageCircle,
+  Pencil,
   Users
 } from "lucide-react";
 import Link from "next/link";
@@ -22,7 +24,9 @@ import { CelebrationFeedback } from "../../shared/ui/CelebrationFeedback";
 import { useAuth } from "../auth/AuthContext";
 import { registrarPersonaReciente } from "../busqueda/recientes-storage";
 import { NotasConfidencialesPersonaPanel } from "../consejeria/NotasConfidencialesPersonaPanel";
+import { EditarPersonaModal } from "./EditarPersonaModal";
 import { EstadoBadge } from "./estado-badge";
+import { GrupoFamiliarCard } from "./GrupoFamiliarCard";
 import { PromoverMiembroModal } from "./PromoverMiembroModal";
 
 const ETIQUETA_TIPO_SEGUIMIENTO: Record<string, string> = {
@@ -31,8 +35,28 @@ const ETIQUETA_TIPO_SEGUIMIENTO: Record<string, string> = {
   CAMBIO_ESTADO: "Cambio de etapa espiritual",
   ASIGNACION_MINISTERIO: "Asignación a ministerio",
   CONTACTO_PASTORAL: "Contacto pastoral operativo",
-  REACTIVACION: "Reactivación pastoral"
+  REACTIVACION: "Reactivación pastoral",
+  ACTUALIZACION_DATOS: "Actualización de datos personales"
 };
+
+const ETIQUETA_SEXO: Record<string, string> = {
+  MASCULINO: "Masculino",
+  FEMENINO: "Femenino"
+};
+
+const ETIQUETA_ESTADO_CIVIL: Record<string, string> = {
+  SOLTERO: "Soltero/a",
+  CASADO: "Casado/a",
+  VIUDO: "Viudo/a",
+  DIVORCIADO: "Divorciado/a",
+  UNION_DE_HECHO: "Unión de hecho"
+};
+
+function etiquetaRolMinisterio(rol: string): string {
+  if (rol === "TITULAR_LIDER") return "Titular / Líder";
+  if (rol === "ASISTENTE_MINISTERIO") return "Asistente del Ministerio";
+  return "Servidor / Colaborador";
+}
 
 function formatearFecha(iso: string | null): string {
   if (!iso) return "No registrada";
@@ -51,6 +75,8 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [modalAbierto, setModalAbierto] = useState(false);
+  const [modalEditarAbierto, setModalEditarAbierto] = useState(false);
+  const [avanzandoEtapa, setAvanzandoEtapa] = useState(false);
   const [mensajeConfirmacion, setMensajeConfirmacion] = useState<string | null>(
     null
   );
@@ -118,6 +144,29 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     void cargarDetalle();
   }
 
+  async function manejarAvanzarEtapa(
+    destino: "ASISTENTE_RECURRENTE" | "EN_DISCIPULADO"
+  ) {
+    if (!persona) return;
+    setAvanzandoEtapa(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.avanzarEtapaPersona(persona.id, {
+        destino
+      });
+      setMensajeConfirmacion(res.mensaje);
+      void cargarDetalle();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar la etapa espiritual."
+      );
+    } finally {
+      setAvanzandoEtapa(false);
+    }
+  }
+
   if (cargando) {
     return (
       <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
@@ -126,14 +175,14 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     );
   }
 
-  if (error || !persona) {
+  if (error && !persona) {
     return (
       <div className="space-y-4">
         <div
           role="alert"
           className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-5 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
         >
-          {error ?? "No se encontró la persona solicitada."}
+          {error}
         </div>
         <Link
           href="/personas"
@@ -145,6 +194,8 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       </div>
     );
   }
+
+  if (!persona) return null;
 
   const rolPuedePromover =
     usuario?.rol === RolSistema.ADMIN_PASTOR ||
@@ -186,10 +237,19 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         </div>
       ) : null}
 
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
+        >
+          {error}
+        </div>
+      ) : null}
+
       {/* Cabecera de ficha */}
       <section className="rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-          <div>
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
+          <div className="flex-1">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
                 {persona.nombreCompleto}
@@ -223,6 +283,23 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                 {formatearFecha(persona.fechaNacimiento)}
                 {persona.edad !== null ? ` (${persona.edad} años)` : ""}
               </p>
+              <p>
+                <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Sexo:
+                </strong>{" "}
+                {persona.sexo
+                  ? ETIQUETA_SEXO[persona.sexo] ?? persona.sexo
+                  : "Sin especificar"}
+              </p>
+              <p>
+                <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Estado Civil:
+                </strong>{" "}
+                {persona.estadoCivil
+                  ? ETIQUETA_ESTADO_CIVIL[persona.estadoCivil] ??
+                    persona.estadoCivil
+                  : "Sin especificar"}
+              </p>
               {persona.fechaBautismo ? (
                 <p className="tabular-nums">
                   <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -242,12 +319,21 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2.5 sm:items-end">
+          <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col lg:items-end">
+            <button
+              type="button"
+              onClick={() => setModalEditarAbierto(true)}
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+            >
+              <Pencil aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+              <span>Editar datos</span>
+            </button>
+
             {mostrarBotonPromover ? (
               <button
                 type="button"
                 onClick={() => setModalAbierto(true)}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657]"
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white transition hover:bg-[#004657]"
               >
                 <Award aria-hidden="true" className="h-4 w-4" />
                 <span>Promover a Miembro Bautizado</span>
@@ -258,13 +344,57 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
               href={`https://wa.me/${digitosTelefono}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
             >
-              <MessageCircle aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+              <MessageCircle
+                aria-hidden="true"
+                className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+              />
               <span>Contactar por WhatsApp</span>
             </a>
           </div>
         </div>
+
+        {/* Avance de Etapa Espiritual Intermedia */}
+        {rolPuedePromover &&
+        (persona.estado === "VISITANTE_NUEVO" ||
+          persona.estado === "ASISTENTE_RECURRENTE") ? (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]">
+            <div>
+              <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Avance de Etapa Espiritual
+              </p>
+              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                Actualizá el proceso de integración o promovelo directamente a
+                Miembro Bautizado si ya cumple RN-02.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {persona.estado === "VISITANTE_NUEVO" ? (
+                <button
+                  type="button"
+                  disabled={avanzandoEtapa}
+                  onClick={() =>
+                    void manejarAvanzarEtapa("ASISTENTE_RECURRENTE")
+                  }
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] disabled:opacity-50 dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <span>Pasar a Asistente Recurrente</span>
+                  <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={avanzandoEtapa}
+                onClick={() => void manejarAvanzarEtapa("EN_DISCIPULADO")}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] disabled:opacity-50 dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <span>Pasar a En Discipulado</span>
+                <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       {/* Pestañas Ficha Operativa vs Consejería Confidencial (RN-06) */}
@@ -304,6 +434,17 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         />
       ) : (
         <>
+          {/* Grupo Familiar */}
+          <GrupoFamiliarCard
+            personaId={persona.id}
+            personaApellido={persona.apellido}
+            grupoFamiliar={persona.grupoFamiliar ?? null}
+            onActualizado={(msg) => {
+              setMensajeConfirmacion(msg);
+              void cargarDetalle();
+            }}
+          />
+
           {/* Asignaciones a Ministerios */}
           <section className="rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
             <div className="mb-4 flex items-center gap-2.5">
@@ -331,9 +472,10 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {persona.asignacionesMinisterio.map((asig) => (
-                  <div
+                  <Link
                     key={asig.ministerioId}
-                    className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                    href={`/ministerios/${asig.ministerioId}`}
+                    className="block rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 transition hover:border-[#005A70] dark:border-[#2B2E2C] dark:bg-[#242725]/70 dark:hover:border-[#33A1A6]"
                   >
                     <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                       {asig.ministerioNombre}
@@ -341,9 +483,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                     <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
                       Rol:{" "}
                       <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {asig.rolEnMinisterio === "TITULAR_LIDER"
-                          ? "Titular / Líder"
-                          : "Servidor de Equipo"}
+                        {etiquetaRolMinisterio(asig.rolEnMinisterio)}
                       </strong>
                     </p>
                     {asig.esExcepcionAutorizada ? (
@@ -351,7 +491,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                         Ingreso por excepción autorizada
                       </span>
                     ) : null}
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -371,8 +511,8 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                   Historial de Seguimiento Operativo
                 </h2>
                 <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
-                  Registro cronológico de visitas, contactos y cambios de etapa
-                  (RN-04).
+                  Registro cronológico de visitas, ediciones, contactos y
+                  cambios de etapa (RN-04).
                 </p>
               </div>
             </div>
@@ -415,6 +555,17 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
           </section>
         </>
       )}
+
+      <EditarPersonaModal
+        abierto={modalEditarAbierto}
+        persona={persona}
+        onCerrar={() => setModalEditarAbierto(false)}
+        onGuardado={(msg) => {
+          setModalEditarAbierto(false);
+          setMensajeConfirmacion(msg);
+          void cargarDetalle();
+        }}
+      />
 
       <PromoverMiembroModal
         abierto={modalAbierto}

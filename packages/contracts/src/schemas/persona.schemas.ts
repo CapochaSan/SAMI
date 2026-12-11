@@ -35,10 +35,41 @@ export const TipoSeguimientoSchema = z.enum([
   "CAMBIO_ESTADO",
   "ASIGNACION_MINISTERIO",
   "CONTACTO_PASTORAL",
-  "REACTIVACION"
+  "REACTIVACION",
+  "ACTUALIZACION_DATOS"
 ]);
 
 export type TipoSeguimientoDto = z.infer<typeof TipoSeguimientoSchema>;
+
+export const SexoSchema = z.enum(["MASCULINO", "FEMENINO"], {
+  errorMap: () => ({
+    message: "El sexo seleccionado debe ser Masculino o Femenino."
+  })
+});
+
+export type SexoDto = z.infer<typeof SexoSchema>;
+
+export const EstadoCivilSchema = z.enum(
+  ["SOLTERO", "CASADO", "VIUDO", "DIVORCIADO", "UNION_DE_HECHO"],
+  {
+    errorMap: () => ({
+      message: "El estado civil seleccionado no es válido."
+    })
+  }
+);
+
+export type EstadoCivilDto = z.infer<typeof EstadoCivilSchema>;
+
+export const RolFamiliarSchema = z.enum(
+  ["PADRE", "MADRE", "HIJO", "INTEGRANTE"],
+  {
+    errorMap: () => ({
+      message: "El rol familiar debe ser Padre, Madre, Hijo/a o Integrante."
+    })
+  }
+);
+
+export type RolFamiliarDto = z.infer<typeof RolFamiliarSchema>;
 
 const TelefonoInputSchema = z
   .string({
@@ -188,3 +219,145 @@ export const ReactivarPersonaSchema = z.object({
 });
 
 export type ReactivarPersonaDto = z.infer<typeof ReactivarPersonaSchema>;
+
+/**
+ * Edición de datos personales de la ficha de Persona con trazabilidad RN-04.
+ */
+export const ActualizarPersonaSchema = z.object({
+  nombre: z
+    .string()
+    .trim()
+    .min(1, "Por favor, ingresá el nombre.")
+    .max(100, "El nombre no puede superar los 100 caracteres.")
+    .optional(),
+  apellido: z
+    .string()
+    .trim()
+    .min(1, "Por favor, ingresá el apellido.")
+    .max(100, "El apellido no puede superar los 100 caracteres.")
+    .optional(),
+  telefono: TelefonoInputSchema.optional(),
+  email: EmailOpcionalInputSchema,
+  fechaNacimiento: z
+    .union([
+      z.coerce.date({
+        errorMap: () => ({
+          message: "La fecha de nacimiento ingresada no es válida."
+        })
+      }),
+      z.literal(""),
+      z.null()
+    ])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  sexo: z
+    .union([SexoSchema, z.literal(""), z.null()])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  estadoCivil: z
+    .union([EstadoCivilSchema, z.literal(""), z.null()])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  nota: z
+    .string()
+    .trim()
+    .max(500, "La nota no puede superar los 500 caracteres.")
+    .optional()
+});
+
+export type ActualizarPersonaDto = z.infer<typeof ActualizarPersonaSchema>;
+
+export const AvanzarEtapaPersonaSchema = z.object({
+  destino: z.enum(["ASISTENTE_RECURRENTE", "EN_DISCIPULADO"], {
+    errorMap: () => ({
+      message:
+        "La etapa espiritual intermedia debe ser Asistente Recurrente o En Discipulado."
+    })
+  }),
+  nota: z
+    .string()
+    .trim()
+    .max(500, "La nota pastoral no puede superar los 500 caracteres.")
+    .optional()
+});
+
+export type AvanzarEtapaPersonaDto = z.infer<typeof AvanzarEtapaPersonaSchema>;
+
+export const GestionarFamiliaSchema = z.discriminatedUnion("accion", [
+  z.object({
+    accion: z.literal("CREAR_GRUPO"),
+    apellidoFamilia: z
+      .string({
+        required_error: "Por favor, ingresá el apellido o nombre de la familia."
+      })
+      .trim()
+      .min(2, "El apellido de la familia debe tener al menos 2 caracteres.")
+      .max(120, "El apellido de la familia no puede superar los 120 caracteres."),
+    rolInicial: RolFamiliarSchema.default("INTEGRANTE"),
+    notas: z.string().trim().max(500).optional().nullable()
+  }),
+  z.object({
+    accion: z.literal("RENOMBRAR_GRUPO"),
+    grupoFamiliarId: z.string().trim().min(1),
+    apellidoFamilia: z
+      .string({
+        required_error: "Por favor, ingresá el apellido o nombre de la familia."
+      })
+      .trim()
+      .min(2, "El apellido de la familia debe tener al menos 2 caracteres.")
+      .max(120),
+    notas: z.string().trim().max(500).optional().nullable()
+  }),
+  z.object({
+    accion: z.literal("AGREGAR_INTEGRANTE"),
+    grupoFamiliarId: z.string().trim().min(1),
+    personaVinculadaId: z
+      .string({
+        required_error: "Por favor, seleccioná la persona que querés vincular."
+      })
+      .trim()
+      .min(1, "Por favor, seleccioná la persona que querés vincular."),
+    rolFamiliar: RolFamiliarSchema
+  }),
+  z.object({
+    accion: z.literal("ACTUALIZAR_ROL"),
+    grupoFamiliarId: z.string().trim().min(1),
+    personaVinculadaId: z.string().trim().min(1),
+    rolFamiliar: RolFamiliarSchema
+  }),
+  z.object({
+    accion: z.literal("QUITAR_INTEGRANTE"),
+    grupoFamiliarId: z.string().trim().min(1),
+    personaVinculadaId: z.string().trim().min(1)
+  })
+]);
+
+export type GestionarFamiliaDto = z.infer<typeof GestionarFamiliaSchema>;
+
+export interface IntegranteFamiliaDetalleDto {
+  personaId: string;
+  nombreCompleto: string;
+  telefono: string;
+  estado: EstadoPersonaDto;
+  edad: number | null;
+  sexo: SexoDto | null;
+  rolFamiliar: RolFamiliarDto;
+  fechaVinculacion: string;
+}
+
+export interface GrupoFamiliarDetalleDto {
+  id: string;
+  apellidoFamilia: string;
+  notas: string | null;
+  integrantes: IntegranteFamiliaDetalleDto[];
+}
+
+export const FiltrosPersonaQuerySchema = z.object({
+  estado: EstadoPersonaSchema.optional(),
+  q: z.string().trim().optional(),
+  sexo: SexoSchema.optional(),
+  edadMin: z.coerce.number().int().min(0).max(120).optional(),
+  edadMax: z.coerce.number().int().min(0).max(120).optional()
+});
+
+export type FiltrosPersonaQueryDto = z.infer<typeof FiltrosPersonaQuerySchema>;

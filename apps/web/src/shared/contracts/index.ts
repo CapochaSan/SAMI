@@ -1,9 +1,16 @@
 import {
   AccesoActivoNotaDto,
+  ActualizarMinisterioDto,
+  ActualizarMinisterioSchema,
+  ActualizarPersonaDto,
+  ActualizarPersonaSchema,
+  AsignacionMasivaMinisterioOutput,
   AsignarAMinisterioOutput,
   AsignarAMinisterioSchema,
   AuditoriaConfidencialItemDto,
   AuthResponseDto,
+  AvanzarEtapaPersonaDto,
+  AvanzarEtapaPersonaSchema,
   BandejaSeguimientoItemDto,
   BusquedaGlobalQuerySchema,
   BusquedaGlobalResponseDto,
@@ -17,13 +24,21 @@ import {
   CrearNotaConfidencialOutput,
   CrearNotaConfidencialSchema,
   CumpleaneroDelMesDto,
+  CumpleaneroMinisterioDto,
   DashboardResumenOutput,
+  DetalleMinisterioOutput,
+  EstadoCivilDto,
   EstadoInvitacionDto,
   EstadoPersonaDto,
   EstadoPersonaSchema,
   EstadoVinculacionDto,
   FormatoReporteExportableDto,
+  GestionarFamiliaDto,
+  GestionarFamiliaSchema,
+  GrupoFamiliarDetalleDto,
   InicializarIglesiaSchema,
+  IntegranteDetalleMinisterioDto,
+  IntegranteFamiliaDetalleDto,
   InvitacionResumenDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
@@ -41,7 +56,9 @@ import {
   ResultadoBusquedaPersonaDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnMinisterioDto,
+  RolFamiliarDto,
   RolSistema,
+  SexoDto,
   SolicitarCodigoRegistroSchema,
   TipoIncorporacionDto,
   TipoReporteExportableDto,
@@ -50,13 +67,17 @@ import {
 } from "@sami/contracts";
 
 export {
+  ActualizarMinisterioSchema,
+  ActualizarPersonaSchema,
   AsignarAMinisterioSchema,
+  AvanzarEtapaPersonaSchema,
   BusquedaGlobalQuerySchema,
   CompartirNotaPastoralSchema,
   CrearInvitacionSchema,
   CrearMinisterioSchema,
   CrearNotaConfidencialSchema,
   EstadoPersonaSchema,
+  GestionarFamiliaSchema,
   InicializarIglesiaSchema,
   LoginRequestSchema,
   PromoverAMiembroSchema,
@@ -68,9 +89,13 @@ export {
 
 export type {
   AccesoActivoNotaDto,
+  ActualizarMinisterioDto,
+  ActualizarPersonaDto,
+  AsignacionMasivaMinisterioOutput,
   AsignarAMinisterioOutput,
   AuditoriaConfidencialItemDto,
   AuthResponseDto,
+  AvanzarEtapaPersonaDto,
   BandejaSeguimientoItemDto,
   BusquedaGlobalResponseDto,
   CanalContactoOperativoDto,
@@ -79,11 +104,18 @@ export type {
   ConsultarNotasConfidencialesPersonaOutput,
   CrearNotaConfidencialOutput,
   CumpleaneroDelMesDto,
+  CumpleaneroMinisterioDto,
   DashboardResumenOutput,
+  DetalleMinisterioOutput,
+  EstadoCivilDto,
   EstadoInvitacionDto,
   EstadoPersonaDto,
   EstadoVinculacionDto,
   FormatoReporteExportableDto,
+  GestionarFamiliaDto,
+  GrupoFamiliarDetalleDto,
+  IntegranteDetalleMinisterioDto,
+  IntegranteFamiliaDetalleDto,
   InvitacionResumenDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
@@ -98,6 +130,8 @@ export type {
   ResultadoBusquedaPersonaDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnMinisterioDto,
+  RolFamiliarDto,
+  SexoDto,
   TipoIncorporacionDto,
   TipoReporteExportableDto,
   UsuarioPerfilDto
@@ -131,6 +165,8 @@ export interface PersonaListaItemDto {
   email: string | null;
   fechaVisita: string;
   fechaNacimiento: string | null;
+  sexo?: SexoDto | null;
+  estadoCivil?: EstadoCivilDto | null;
   edad: number | null;
   categoriaEtaria: string | null;
   estado: EstadoPersonaDto;
@@ -163,6 +199,7 @@ export interface SeguimientoOperativoItemDto {
 }
 
 export interface PersonaDetalleDto extends PersonaListaItemDto {
+  grupoFamiliar?: GrupoFamiliarDetalleDto | null;
   asignacionesMinisterio: AsignacionMinisterioPersonaDto[];
   seguimientosOperativos: SeguimientoOperativoItemDto[];
 }

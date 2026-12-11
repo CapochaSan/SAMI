@@ -13,18 +13,21 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  AsignacionMasivaMinisterioOutput,
   CrearMinisterioSchema,
   EstadoPersonaDto,
   MinisterioWebItemDto,
   PersonaListaItemDto,
   RolEnMinisterioDto,
-  RolSistema
+  RolSistema,
+  SexoDto
 } from "../../shared/contracts";
 import { useDebounce } from "../../shared/hooks/useDebounce";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { UndoSnackbar } from "../../shared/ui/UndoSnackbar";
 import { useAuth } from "../auth/AuthContext";
 import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
+import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
 import { DraggablePersonaCard } from "./DraggablePersonaCard";
 import { MinisterioBoardCard } from "./MinisterioBoardCard";
 import { evaluarElegibilidadRN03 } from "./rn03-helper";
@@ -75,6 +78,17 @@ export function MinisteriosView() {
   const [busqueda, setBusqueda] = useState("");
   const busquedaDebounced = useDebounce(busqueda, 300);
   const [filtroEstado, setFiltroEstado] = useState<EstadoPersonaDto | "">("");
+  const [filtroSexo, setFiltroSexo] = useState<SexoDto | "">("");
+  const [filtroEdadMin, setFiltroEdadMin] = useState("");
+  const [filtroEdadMax, setFiltroEdadMax] = useState("");
+
+  // Modal Asignación Masiva por Ministerio
+  const [ministerioMasivoId, setMinisterioMasivoId] = useState<string | null>(
+    null
+  );
+  const [omitidosMasivo, setOmitidosMasivo] = useState<
+    AsignacionMasivaMinisterioOutput["omitidos"]
+  >([]);
 
   // Estado Drag & Drop
   const [personaArrastrada, setPersonaArrastrada] =
@@ -104,7 +118,9 @@ export function MinisteriosView() {
   const [mostrarAsignar, setMostrarAsignar] = useState(false);
   const [asigMinisterioId, setAsigMinisterioId] = useState("");
   const [asigPersonaId, setAsigPersonaId] = useState("");
-  const [asigRol, setAsigRol] = useState<RolEnMinisterioDto>("SERVIDOR_EQUIPO");
+  const [asigRol, setAsigRol] = useState<RolEnMinisterioDto>(
+    "SERVIDOR_COLABORADOR"
+  );
   const [asigExcepcion, setAsigExcepcion] = useState(false);
   const [asigJustificacion, setAsigJustificacion] = useState("");
   const [errorAsignar, setErrorAsignar] = useState<string | null>(null);
@@ -152,16 +168,35 @@ export function MinisteriosView() {
         .toLowerCase();
     const q = norm(busquedaDebounced.trim());
     const qDigitos = busquedaDebounced.replace(/\D/g, "");
+    const minVal = filtroEdadMin.trim() !== "" ? Number(filtroEdadMin) : null;
+    const maxVal = filtroEdadMax.trim() !== "" ? Number(filtroEdadMax) : null;
 
     return personas.filter((p) => {
       if (filtroEstado && p.estado !== filtroEstado) return false;
+      if (filtroSexo && p.sexo !== filtroSexo) return false;
+      if (minVal !== null || maxVal !== null) {
+        if (p.edad === null || p.edad === undefined) return false;
+        if (minVal !== null && !Number.isNaN(minVal) && p.edad < minVal) {
+          return false;
+        }
+        if (maxVal !== null && !Number.isNaN(maxVal) && p.edad > maxVal) {
+          return false;
+        }
+      }
       if (!q) return true;
       const coincideTexto = norm(p.nombreCompleto).includes(q);
       const coincideTel =
         qDigitos.length >= 3 && p.telefono.replace(/\D/g, "").includes(qDigitos);
       return coincideTexto || coincideTel;
     });
-  }, [personas, busquedaDebounced, filtroEstado]);
+  }, [
+    personas,
+    busquedaDebounced,
+    filtroEstado,
+    filtroSexo,
+    filtroEdadMin,
+    filtroEdadMax
+  ]);
 
   const ejecutarAsignacion = useCallback(
     async (params: {
@@ -511,6 +546,25 @@ export function MinisteriosView() {
         </div>
       ) : null}
 
+      {omitidosMasivo.length > 0 ? (
+        <div
+          role="note"
+          className="rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] px-4 py-3 text-sm text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
+        >
+          <p className="font-semibold">
+            Personas omitidas en la asignación masiva por reglas RN-03 (
+            {omitidosMasivo.length}):
+          </p>
+          <ul className="mt-1 list-inside list-disc space-y-0.5">
+            {omitidosMasivo.map((o) => (
+              <li key={o.personaId}>
+                <strong>{o.nombreCompleto}:</strong> {o.motivo}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {errorGeneral ? (
         <div
           role="alert"
@@ -564,6 +618,42 @@ export function MinisteriosView() {
                       <span>Limpiar</span>
                     </button>
                   ) : null}
+                </div>
+
+                {/* Filtros de Edad y Sexo */}
+                <div className="mb-3 grid grid-cols-3 gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={filtroEdadMin}
+                    onChange={(e) => setFiltroEdadMin(e.target.value)}
+                    placeholder="Edad min"
+                    aria-label="Edad desde"
+                    className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2.5 text-sm tabular-nums text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={filtroEdadMax}
+                    onChange={(e) => setFiltroEdadMax(e.target.value)}
+                    placeholder="Edad max"
+                    aria-label="Edad hasta"
+                    className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2.5 text-sm tabular-nums text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                  <select
+                    aria-label="Filtrar por sexo"
+                    value={filtroSexo}
+                    onChange={(e) =>
+                      setFiltroSexo(e.target.value as SexoDto | "")
+                    }
+                    className="min-h-[38px] rounded-xl border border-transparent bg-[#F2EFE9] px-2 text-xs font-semibold text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Sexo: Todos</option>
+                    <option value="MASCULINO">Masculino</option>
+                    <option value="FEMENINO">Femenino</option>
+                  </select>
                 </div>
 
                 {/* Filtro de estado */}
@@ -625,9 +715,8 @@ export function MinisteriosView() {
                       void manejarQuitarIntegrante(m, pId, pNom)
                     }
                     onSumarClick={(minId) => {
-                      setAsigMinisterioId(minId);
-                      setErrorAsignar(null);
-                      setMostrarAsignar(true);
+                      setOmitidosMasivo([]);
+                      setMinisterioMasivoId(minId);
                     }}
                   />
                 ))}
@@ -877,28 +966,39 @@ export function MinisteriosView() {
             <p className="mb-2 text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]">
               Rol en el equipo *
             </p>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setAsigRol("SERVIDOR_EQUIPO")}
-                className={`min-h-[48px] rounded-xl border-[1.5px] px-4 text-base font-bold ${
-                  asigRol === "SERVIDOR_EQUIPO"
-                    ? "border-brand-petrol bg-brand-petrol text-white"
-                    : "border-[#E7E5E0] bg-[#F9F7F3] text-[#18181B] dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
-                }`}
-              >
-                Servidor de Equipo
-              </button>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={() => setAsigRol("TITULAR_LIDER")}
-                className={`min-h-[48px] rounded-xl border-[1.5px] px-4 text-base font-bold ${
+                className={`min-h-[46px] rounded-xl border px-3 text-sm font-semibold ${
                   asigRol === "TITULAR_LIDER"
-                    ? "border-brand-petrol bg-brand-petrol text-white"
-                    : "border-[#E7E5E0] bg-[#F9F7F3] text-[#18181B] dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
+                    ? "border-[#005A70] bg-[#005A70] text-white"
+                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                 }`}
               >
                 Titular / Líder
+              </button>
+              <button
+                type="button"
+                onClick={() => setAsigRol("SERVIDOR_COLABORADOR")}
+                className={`min-h-[46px] rounded-xl border px-3 text-sm font-semibold ${
+                  asigRol === "SERVIDOR_COLABORADOR"
+                    ? "border-[#005A70] bg-[#005A70] text-white"
+                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                }`}
+              >
+                Servidor / Colaborador
+              </button>
+              <button
+                type="button"
+                onClick={() => setAsigRol("ASISTENTE_MINISTERIO")}
+                className={`min-h-[46px] rounded-xl border px-3 text-sm font-semibold ${
+                  asigRol === "ASISTENTE_MINISTERIO"
+                    ? "border-[#005A70] bg-[#005A70] text-white"
+                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                }`}
+              >
+                Asistente
               </button>
             </div>
           </div>
@@ -962,6 +1062,32 @@ export function MinisteriosView() {
           </div>
         </form>
       </BottomSheet>
+
+      {/* Modal Multi-selección con Filtros por Edad, Sexo y Estado */}
+      {(() => {
+        const minMasivo = ministerios.find((m) => m.id === ministerioMasivoId);
+        if (!minMasivo) return null;
+        return (
+          <AsignacionMasivaModal
+            abierto={Boolean(ministerioMasivoId)}
+            ministerioId={minMasivo.id}
+            ministerioNombre={minMasivo.nombre}
+            esSensible={minMasivo.esSensible}
+            esAdmin={esAdmin}
+            personas={personas}
+            idsYaActivos={
+              new Set(minMasivo.integrantesActivos.map((i) => i.personaId))
+            }
+            onCerrar={() => setMinisterioMasivoId(null)}
+            onCompletado={(res) => {
+              setMinisterioMasivoId(null);
+              setConfirmacion(res.mensaje);
+              setOmitidosMasivo(res.omitidos);
+              void cargarDatos();
+            }}
+          />
+        );
+      })()}
 
       {/* UndoSnackbar (5 segundos) con baja lógica al deshacer */}
       <UndoSnackbar

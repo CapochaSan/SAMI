@@ -17,6 +17,23 @@ export const CrearMinisterioSchema = z.object({
 
 export type CrearMinisterioDto = z.infer<typeof CrearMinisterioSchema>;
 
+export const ActualizarMinisterioSchema = z.object({
+  nombre: z
+    .string()
+    .trim()
+    .min(2, "El nombre del ministerio debe tener al menos 2 caracteres.")
+    .max(120, "El nombre del ministerio no puede superar los 120 caracteres.")
+    .optional(),
+  descripcion: z
+    .string()
+    .trim()
+    .max(500, "La descripción no puede superar los 500 caracteres.")
+    .optional(),
+  esSensible: z.boolean().optional()
+});
+
+export type ActualizarMinisterioDto = z.infer<typeof ActualizarMinisterioSchema>;
+
 /**
  * RN-03: Asignación de titular de ministerio con soporte opcional para
  * excepción aprobada explícitamente por un Administrador.

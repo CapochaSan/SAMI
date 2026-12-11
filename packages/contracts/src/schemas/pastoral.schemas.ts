@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EstadoPersonaSchema } from "./persona.schemas";
+import { EstadoPersonaSchema, SexoDto } from "./persona.schemas";
 
 export const TipoIncorporacionSchema = z.enum(
   ["BAUTISMO_LOCAL", "TRASLADO_CERTIFICADO"],
@@ -13,14 +13,14 @@ export const TipoIncorporacionSchema = z.enum(
 
 export type TipoIncorporacionDto = z.infer<typeof TipoIncorporacionSchema>;
 
-export const RolEnMinisterioSchema = z.enum(
-  ["TITULAR_LIDER", "SERVIDOR_EQUIPO"],
-  {
+export const RolEnMinisterioSchema = z.preprocess(
+  (val) => (val === "SERVIDOR_EQUIPO" ? "SERVIDOR_COLABORADOR" : val),
+  z.enum(["TITULAR_LIDER", "SERVIDOR_COLABORADOR", "ASISTENTE_MINISTERIO"], {
     errorMap: () => ({
       message:
-        "El rol en el ministerio debe ser Titular/Líder o Servidor de Equipo."
+        "El rol en el ministerio debe ser Titular / Líder, Servidor / Colaborador o Asistente del Ministerio."
     })
-  }
+  })
 );
 
 export type RolEnMinisterioDto = z.infer<typeof RolEnMinisterioSchema>;
@@ -253,3 +253,110 @@ export const AsignarAMinisterioOutputSchema = z.object({
 export type AsignarAMinisterioOutput = z.infer<
   typeof AsignarAMinisterioOutputSchema
 >;
+
+export const AsignacionMasivaMinisterioSchema = z
+  .object({
+    ministerioId: z
+      .string({ required_error: "Debés indicar el ministerio." })
+      .trim()
+      .min(1, "Debés indicar el ministerio."),
+    actorUsuarioId: z
+      .string({ required_error: "Se requiere identificar al usuario actor." })
+      .trim()
+      .min(1, "Se requiere identificar al usuario actor."),
+    personaIds: z
+      .array(z.string().trim().min(1))
+      .min(1, "Seleccioná al menos una persona para asignar al ministerio.")
+      .max(100, "Podés asignar hasta 100 personas por operación."),
+    rolEnMinisterio: RolEnMinisterioSchema,
+    esExcepcionAutorizada: z.boolean().optional().default(false),
+    justificacionExcepcion: z.string().trim().max(500).optional().nullable(),
+    fechaAsignacion: z.coerce.date().optional()
+  })
+  .superRefine((datos, ctx) => {
+    if (
+      datos.esExcepcionAutorizada &&
+      (!datos.justificacionExcepcion ||
+        datos.justificacionExcepcion.trim().length < 5)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["justificacionExcepcion"],
+        message:
+          "Para autorizar una excepción masiva debés escribir brevemente la justificación."
+      });
+    }
+  });
+
+export type AsignacionMasivaMinisterioInput = z.infer<
+  typeof AsignacionMasivaMinisterioSchema
+>;
+
+export interface PersonaAsignadaMasivaItem {
+  personaId: string;
+  nombreCompleto: string;
+  rolEnMinisterio: RolEnMinisterioDto;
+  esExcepcionAutorizada: boolean;
+}
+
+export interface PersonaOmitidaMasivaItem {
+  personaId: string;
+  nombreCompleto: string;
+  motivo: string;
+}
+
+export interface AsignacionMasivaMinisterioOutput {
+  ministerioId: string;
+  ministerioNombre: string;
+  rolEnMinisterio: RolEnMinisterioDto;
+  totalSolicitados: number;
+  totalAsignados: number;
+  totalOmitidos: number;
+  asignados: PersonaAsignadaMasivaItem[];
+  omitidos: PersonaOmitidaMasivaItem[];
+  mensaje: string;
+}
+
+export interface IntegranteDetalleMinisterioDto {
+  personaId: string;
+  nombreCompleto: string;
+  telefono: string;
+  email: string | null;
+  estado: z.infer<typeof EstadoPersonaSchema>;
+  sexo: SexoDto | null;
+  edad: number | null;
+  fechaNacimiento: string | null;
+  rolEnMinisterio: RolEnMinisterioDto;
+  esExcepcionAutorizada: boolean;
+  justificacionExcepcion: string | null;
+  fechaAsignacion: string;
+}
+
+export interface CumpleaneroMinisterioDto {
+  personaId: string;
+  nombreCompleto: string;
+  telefono: string;
+  diaDelMes: number;
+  edadQueCumple: number;
+  esHoy: boolean;
+  rolEnMinisterio: RolEnMinisterioDto;
+}
+
+export interface DetalleMinisterioOutput {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  activo: boolean;
+  esSensible: boolean;
+  kpis: {
+    totalTitulares: number;
+    totalServidores: number;
+    totalAsistentes: number;
+    totalIntegrantes: number;
+    totalCumpleanosDelMes: number;
+  };
+  titulares: IntegranteDetalleMinisterioDto[];
+  servidores: IntegranteDetalleMinisterioDto[];
+  asistentes: IntegranteDetalleMinisterioDto[];
+  cumpleanosDelMes: CumpleaneroMinisterioDto[];
+}

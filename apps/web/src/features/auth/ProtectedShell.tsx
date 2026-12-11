@@ -132,6 +132,9 @@ export function ProtectedShell({
 
   const [tieneNotasCompartidas, setTieneNotasCompartidas] = useState(false);
   const [accionesAbiertas, setAccionesAbiertas] = useState(false);
+  const [modoAcciones, setModoAcciones] = useState<"menu" | "visitante">(
+    "menu"
+  );
   const [buscadorAbierto, setBuscadorAbierto] = useState(false);
 
   // Atajo global Ctrl+K / Cmd+K
@@ -341,7 +344,10 @@ export function ProtectedShell({
 
               <button
                 type="button"
-                onClick={() => setAccionesAbiertas(true)}
+                onClick={() => {
+                  setModoAcciones("visitante");
+                  setAccionesAbiertas(true);
+                }}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-[13.5px] font-semibold text-white transition hover:bg-[#004657]"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
@@ -407,7 +413,10 @@ export function ProtectedShell({
       {/* FAB flotante esquina inferior derecha estilo SAAC (#005A70) */}
       <button
         type="button"
-        onClick={() => setAccionesAbiertas(true)}
+        onClick={() => {
+          setModoAcciones("menu");
+          setAccionesAbiertas(true);
+        }}
         aria-label="Abrir acciones rápidas"
         className="fixed bottom-24 right-4 z-30 inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-md transition hover:bg-[#004657] lg:bottom-6 lg:right-6"
       >
@@ -446,6 +455,7 @@ export function ProtectedShell({
       <QuickActionsSheet
         open={accionesAbiertas}
         usuario={usuario}
+        initialMode={modoAcciones}
         onClose={() => setAccionesAbiertas(false)}
       />
 
