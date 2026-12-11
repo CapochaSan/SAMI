@@ -34,7 +34,7 @@ Podés usar el archivo [`render.yaml`](file:///c:/Users/Santiago/Documents/Santi
 - **Root Directory:** *(dejar vacío, raíz del monorepo)*
 - **Build Command:**
   ```bash
-  corepack enable && pnpm install --frozen-lockfile && pnpm --filter @sami/api prisma:generate && pnpm --filter @sami/domain build && pnpm --filter @sami/contracts build && pnpm --filter @sami/application build && pnpm --filter @sami/api build
+  npm install -g pnpm@9.15.4 && NODE_ENV=development pnpm install --frozen-lockfile && pnpm --filter @sami/api prisma:generate && pnpm --filter @sami/domain build && pnpm --filter @sami/contracts build && pnpm --filter @sami/application build && pnpm --filter @sami/api build
   ```
 - **Start Command:**
   ```bash
@@ -47,7 +47,7 @@ Podés usar el archivo [`render.yaml`](file:///c:/Users/Santiago/Documents/Santi
 | Variable | Valor recomendado |
 | :--- | :--- |
 | `NODE_ENV` | `production` |
-| `NODE_VERSION` | `20.18.0` |
+| `NODE_VERSION` | `20.19.0` |
 | `FORCE_HTTPS` | `true` |
 | `ENABLE_SWAGGER` | `false` |
 | `DATABASE_URL` | URL Transaction Pooler de Supabase (puerto `6543`) |

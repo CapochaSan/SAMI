@@ -7,14 +7,14 @@ services:
     plan: free
     region: ohio
     branch: main
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @sami/api prisma:generate && pnpm --filter @sami/domain build && pnpm --filter @sami/contracts build && pnpm --filter @sami/application build && pnpm --filter @sami/api build
+    buildCommand: npm install -g pnpm@9.15.4 && NODE_ENV=development pnpm install --frozen-lockfile && pnpm --filter @sami/api prisma:generate && pnpm --filter @sami/domain build && pnpm --filter @sami/contracts build && pnpm --filter @sami/application build && pnpm --filter @sami/api build
     startCommand: pnpm --filter @sami/api prisma:deploy && pnpm --filter @sami/api start
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
-        value: 20.18.0
+        value: 20.19.0
       - key: FORCE_HTTPS
         value: "true"
       - key: ENABLE_SWAGGER
