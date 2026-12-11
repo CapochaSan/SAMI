@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import {
   AsignarAMinisterioUseCase,
+  BuscarGlobalUseCase,
   CompartirNotaPastoralUseCase,
   ConsultarAuditoriaNotaConfidencialUseCase,
   ConsultarNotasConfidencialesPersonaUseCase,
@@ -17,7 +18,9 @@ import {
   RegistrarVisitanteUseCase,
   RevocarAccesoNotaPastoralUseCase
 } from "@sami/application";
+import { IMinisterioRepository, IPersonaRepository } from "@sami/domain";
 import { AuthModule } from "../infrastructure/auth/auth.module";
+import { PERSONA_REPOSITORY } from "../infrastructure/auth/auth.tokens";
 import { CumpleanosDailyCron } from "../infrastructure/notifications/cumpleanos-daily.cron";
 import { SmtpEmailNotificationStrategy } from "../infrastructure/notifications/smtp-email-notification.strategy";
 import {
@@ -33,6 +36,7 @@ import { PrismaNotaPastoralRepository } from "../infrastructure/persistence/repo
 import { PrismaSeguimientoRepository } from "../infrastructure/persistence/repositories/prisma-seguimiento.repository";
 import { PrismaUnitOfWork } from "../infrastructure/persistence/repositories/prisma-unit-of-work";
 import { Aes256GcmCipherService } from "../infrastructure/security/aes-256-gcm-cipher.service";
+import { BusquedaController } from "./busqueda.controller";
 import { DashboardController } from "./dashboard.controller";
 import { MinisteriosController } from "./ministerios.controller";
 import { NotasConfidencialesController } from "./notas-confidenciales.controller";
@@ -42,6 +46,7 @@ import { SeguimientosController } from "./seguimientos.controller";
 @Module({
   imports: [AuthModule],
   controllers: [
+    BusquedaController,
     DashboardController,
     PersonasController,
     MinisteriosController,
@@ -73,6 +78,14 @@ import { SeguimientosController } from "./seguimientos.controller";
     {
       provide: NOTA_PASTORAL_REPOSITORY,
       useClass: PrismaNotaPastoralRepository
+    },
+    {
+      provide: BuscarGlobalUseCase,
+      useFactory: (
+        personaRepository: IPersonaRepository,
+        ministerioRepository: IMinisterioRepository
+      ) => new BuscarGlobalUseCase(personaRepository, ministerioRepository),
+      inject: [PERSONA_REPOSITORY, MINISTERIO_REPOSITORY]
     },
     {
       provide: ObtenerResumenDashboardUseCase,

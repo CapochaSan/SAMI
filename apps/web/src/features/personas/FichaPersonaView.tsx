@@ -11,6 +11,7 @@ import {
 } from "../../shared/contracts";
 import { CelebrationFeedback } from "../../shared/ui/CelebrationFeedback";
 import { useAuth } from "../auth/AuthContext";
+import { registrarPersonaReciente } from "../busqueda/recientes-storage";
 import { NotasConfidencialesPersonaPanel } from "../consejeria/NotasConfidencialesPersonaPanel";
 import { EstadoBadge } from "./estado-badge";
 import { PromoverMiembroModal } from "./PromoverMiembroModal";
@@ -57,6 +58,12 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     try {
       const data = await samiWebApi.obtenerPersonaDetalle(personaId);
       setPersona(data);
+      registrarPersonaReciente({
+        id: data.id,
+        nombreCompleto: data.nombreCompleto,
+        telefono: data.telefono,
+        estado: data.estado
+      });
     } catch (err) {
       setError(
         err instanceof ApiClientError

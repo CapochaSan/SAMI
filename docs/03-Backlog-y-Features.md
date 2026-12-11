@@ -64,13 +64,15 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
 - [x] **Navegación Adaptativa y Acciones Rápidas:** Sidebar editorial en desktop (`>= 1024px`), `BottomTabBar` flotante móvil (máx. 4 ítems según rol con ícono + etiqueta visible) y botón **FAB** (`Nuevo`) con `BottomSheet` de acciones rápidas por rol (alta rápida RN-01, contactos, consejería).
 - [x] **Tablero Pastoral Bento Grid (`/dashboard`) y Configuración (`/configuracion`):** Grilla Bento asimétrica (Embudo Congregacional con barra proporcional, Seguimientos Pendientes con `BottomSheet` + `UndoSnackbar` de 5s, Cumpleaños del Mes con badge `#F28C1B` y Resumen Ministerial) más página `/configuracion` con selector visual de tema, guía de instalación PWA y perfil activo.
 
-### Bloque 4B: Pulido Estético Integral en Ministerios, Consejería y Estados Vacíos (`apps/web`) — **PENDIENTE**
-- [ ] **F4-B1:** Homologación completa de tema oscuro AAA, `BottomSheet` y `UndoSnackbar` en `/ministerios` y `/consejeria` + estados vacíos ilustrados con identidad Río de Vida.
-- [ ] **F4-B2:** Integración de activos gráficos definitivos (logos PNG oficiales de Iglesia Río de Vida, favicon y tipografía editorial optimizada).
+### Bloque 4B: Motor de Búsqueda Difusa (`unaccent` + `pg_trgm`) y Buscador Global `Ctrl+K` — **COMPLETADO**
+- [x] **Contratos Zod y Caso de Uso (`packages/contracts`, `packages/domain`, `packages/application`):** `BusquedaGlobalQuerySchema` (`q` min 2, `limite` max 20), `BusquedaGlobalResponseSchema`, extensión de puertos `IPersonaRepository.buscarDifuso(...)` / `IMinisterioRepository.buscarDifuso(...)` y `BuscarGlobalUseCase` con visibilidad RBAC (`SERVIDOR` solo datos básicos autorizados; cero fugas RN-06).
+- [x] **Migración PostgreSQL e Infraestructura API (`apps/api`):** Migración `20261210211000_busqueda_difusa_unaccent_pg_trgm` con extensiones `unaccent` y `pg_trgm`, función `public.immutable_unaccent(text)` e índices GIN `gin_trgm_ops` sobre `personas` (`nombre`, `apellido`, nombre completo, `telefono_normalizado`) y `ministerios` (`nombre`), consultas `$queryRaw` parametrizadas con normalización de dígitos telefónicos y endpoint `GET /api/v1/busqueda`.
+- [x] **Buscador Global `Ctrl+K / Cmd+K` y Directorio Debounced (`apps/web`):** Modal instantáneo con atajo global `Ctrl+K`/`Cmd+K`, botón visible en barra superior, debounce `300ms` (`useDebounce`), cancelación con `AbortController`, botón explícito **"✕ Limpiar"**, navegación completa por teclado (`↑`/`↓`/`Enter`/`Esc`), sugerencias inteligentes (últimas 5 personas consultadas + accesos rápidos) y reutilización en `/personas`.
+- [x] **Suite de Tests Unitarios y E2E:** Cobertura de tolerancia a acentos (`"Jose"` -> `"José"`), errores tipográficos (`"Vani"` -> `"Vagni"`), teléfonos con espacios/guiones (`"3572 15-44"`), filtros RBAC y aislamiento estricto RN-06.
 
-### Bloque 4C: Paridad Estética y Pulido UX/UI en App Móvil (`apps/mobile`) — **PENDIENTE**
-- [ ] **F4-C1:** Adopción de la paleta editorial cálida Río de Vida (`#F9F7F3`, `#005A70`, `#33A1A6`, `#F28C1B`) y modo oscuro opcional en `apps/mobile`.
-- [ ] **F4-C2:** Micro-interacciones accesibles (+30 años) y retroalimentación háptica/celebratoria en recepción rápida y bandeja de seguimiento.
+### Bloque 4C: Paridad Estética, Estados Vacíos y Pulido UX/UI en Web y App Móvil (`apps/web` + `apps/mobile`) — **PENDIENTE**
+- [ ] **F4-C1:** Homologación completa de tema oscuro AAA, estados vacíos ilustrados e integración de activos gráficos definitivos (logos PNG oficiales de Iglesia Río de Vida).
+- [ ] **F4-C2:** Adopción de la paleta editorial cálida Río de Vida (`#F9F7F3`, `#005A70`, `#33A1A6`, `#F28C1B`), modo oscuro opcional y micro-interacciones accesibles (+30 años) en `apps/mobile`.
 
 ### Bloque 4D: Validación con Usuarios, Auditoría WCAG AAA y Preparación Productiva — **PENDIENTE**
 - [ ] **F4-D1:** Pruebas de usabilidad con pastores, líderes y servidores de recepción + verificación de contraste WCAG AAA en claro y oscuro.

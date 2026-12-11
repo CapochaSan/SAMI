@@ -8,6 +8,7 @@ import { RolSistema } from "../../shared/contracts";
 import { useTheme } from "../../shared/theme/ThemeProvider";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
+import { GlobalSearchModal } from "../busqueda/GlobalSearchModal";
 import { useAuth } from "./AuthContext";
 import { QuickActionsSheet } from "./QuickActionsSheet";
 
@@ -93,6 +94,20 @@ export function ProtectedShell({
   const router = useRouter();
   const [tieneNotasCompartidas, setTieneNotasCompartidas] = useState(false);
   const [accionesAbiertas, setAccionesAbiertas] = useState(false);
+  const [buscadorAbierto, setBuscadorAbierto] = useState(false);
+
+  // Atajo global Ctrl+K / Cmd+K para abrir el buscador instantáneo
+  useEffect(() => {
+    function manejarAtajoGlobal(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setBuscadorAbierto((prev) => !prev);
+      }
+    }
+
+    document.addEventListener("keydown", manejarAtajoGlobal);
+    return () => document.removeEventListener("keydown", manejarAtajoGlobal);
+  }, []);
 
   useEffect(() => {
     if (!cargando && !usuario) {
@@ -254,14 +269,32 @@ export function ProtectedShell({
             <BrandLogo variant="circular" theme="auto" />
           </div>
 
-          <div className="hidden items-center gap-2 lg:flex">
-            <span className="h-2.5 w-2.5 rounded-full bg-brand-teal" />
-            <p className="text-base font-semibold text-[#57534E] dark:text-stone-300">
-              Portal Pastoral · Iglesia Río de Vida (Río II)
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => setBuscadorAbierto(true)}
+            className="hidden min-h-[46px] w-full max-w-md items-center justify-between gap-3 rounded-xl border border-[#E7E5E0] bg-white px-4 text-left text-base text-[#57534E] transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-stone-300 dark:hover:border-brand-teal lg:flex"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <span aria-hidden="true">🔍</span>
+              <span className="truncate">
+                Buscar miembro o ministerio...
+              </span>
+            </span>
+            <kbd className="shrink-0 rounded-lg border border-[#E7E5E0] bg-[#F9F7F3] px-2 py-0.5 text-xs font-bold text-[#18181B] dark:border-[#2E3331] dark:bg-[#141615] dark:text-stone-200">
+              Ctrl+K
+            </kbd>
+          </button>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBuscadorAbierto(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E7E5E0] bg-white px-3.5 text-sm font-bold text-[#18181B] transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#1E2120] dark:text-[#F4F4F5] lg:hidden"
+            >
+              <span aria-hidden="true">🔍</span>
+              <span>Buscar</span>
+            </button>
+
             <InstallPwaBanner compact />
 
             <Link
@@ -327,6 +360,12 @@ export function ProtectedShell({
         open={accionesAbiertas}
         usuario={usuario}
         onClose={() => setAccionesAbiertas(false)}
+      />
+
+      {/* Buscador Global Instantáneo (Ctrl+K / Cmd+K) */}
+      <GlobalSearchModal
+        open={buscadorAbierto}
+        onClose={() => setBuscadorAbierto(false)}
       />
     </div>
   );

@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   EstadoPersonaDto,
   PersonaListaItemDto
 } from "../../shared/contracts";
+import { useDebounce } from "../../shared/hooks/useDebounce";
 import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "./estado-badge";
 
 const FILTROS_ESTADO: Array<{ value: EstadoPersonaDto | ""; label: string }> = [
@@ -59,36 +60,85 @@ export function DirectorioPersonasView() {
     estadoInicial
   );
   const [busqueda, setBusqueda] = useState("");
+  const busquedaDebounced = useDebounce(busqueda, 300);
+
   const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const cargarPersonas = useCallback(async () => {
-    setCargando(true);
-    setError(null);
-    try {
-      const res = await samiWebApi.listarPersonas({
-        estado: estadoFiltro,
-        q: busqueda
-      });
-      setPersonas(res.items);
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos cargar el directorio de personas."
-      );
-    } finally {
-      setCargando(false);
-    }
-  }, [estadoFiltro, busqueda]);
+  const [usandoBusquedaDifusa, setUsandoBusquedaDifusa] = useState(false);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void cargarPersonas();
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [cargarPersonas]);
+    const controller = new AbortController();
+    const termino = busquedaDebounced.trim();
+
+    async function cargarPersonas() {
+      setCargando(true);
+      setError(null);
+      try {
+        // Reutilizamos el endpoint de búsqueda difusa (unaccent + pg_trgm) cuando hay >= 2 caracteres
+        if (termino.length >= 2) {
+          setUsandoBusquedaDifusa(true);
+          const resDifuso = await samiWebApi.buscarGlobal({
+            q: termino,
+            limite: 20,
+            estado: estadoFiltro,
+            signal: controller.signal
+          });
+          setPersonas(
+            resDifuso.personas.map((p) => ({
+              id: p.id,
+              nombre: p.nombre,
+              apellido: p.apellido,
+              nombreCompleto: p.nombreCompleto,
+              telefono: p.telefono,
+              email: p.email,
+              fechaVisita: p.fechaVisita,
+              fechaNacimiento: null,
+              edad: null,
+              categoriaEtaria: null,
+              estado: p.estado,
+              estadoPrevio: null,
+              fechaBautismo: null,
+              bautismoAprobadoPorId: null,
+              tipoIncorporacion: null,
+              iglesiaOrigen: null
+            }))
+          );
+        } else {
+          setUsandoBusquedaDifusa(false);
+          const res = await samiWebApi.listarPersonas({
+            estado: estadoFiltro,
+            q: termino,
+            signal: controller.signal
+          });
+          setPersonas(res.items);
+        }
+      } catch (err: unknown) {
+        if (
+          typeof err === "object" &&
+          err !== null &&
+          "name" in err &&
+          (err as { name?: string }).name === "AbortError"
+        ) {
+          return;
+        }
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos cargar el directorio de personas."
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setCargando(false);
+        }
+      }
+    }
+
+    void cargarPersonas();
+    return () => {
+      controller.abort();
+    };
+  }, [estadoFiltro, busquedaDebounced]);
 
   return (
     <div className="space-y-6">
@@ -100,12 +150,12 @@ export function DirectorioPersonasView() {
           Directorio de Personas
         </h1>
         <p className="mt-1 text-base text-[#57534E] dark:text-stone-300">
-          Buscá por nombre, apellido o teléfono y filtrá según su etapa
-          espiritual.
+          Buscá por nombre, apellido o teléfono (tolera acentos y errores leves)
+          y filtrá según su etapa espiritual.
         </p>
       </header>
 
-      {/* Buscador y pills de estado (sin dropdowns complejos) */}
+      {/* Buscador debounced (300ms) con botón explícito Limpiar y pills de estado */}
       <section className="rounded-2xl border border-[#E7E5E0] bg-white p-6 dark:border-[#2E3331] dark:bg-[#1E2120]">
         <div className="mb-5">
           <label
@@ -114,14 +164,32 @@ export function DirectorioPersonasView() {
           >
             Buscar persona
           </label>
-          <input
-            id="directorio-busqueda"
-            type="search"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Escribí nombre, apellido o número de teléfono..."
-            className="min-h-[48px] w-full rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] placeholder:text-stone-400 focus:border-brand-petrol focus:outline-none focus:ring-2 focus:ring-brand-petrol/20 dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
-          />
+          <div className="flex flex-col gap-2.5 sm:flex-row">
+            <input
+              id="directorio-busqueda"
+              type="text"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Ej. Jose, Vani o 3572 15-44..."
+              className="min-h-[52px] flex-1 rounded-xl border-[1.5px] border-stone-400 bg-white px-4 text-lg text-[#18181B] placeholder:text-stone-400 focus:border-brand-petrol focus:outline-none focus:ring-2 focus:ring-brand-petrol/20 dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
+            />
+            {busqueda.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setBusqueda("")}
+                className="inline-flex min-h-[52px] shrink-0 items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-[#E7E5E0] bg-[#F9F7F3] px-5 text-base font-bold text-[#18181B] transition hover:border-brand-petrol dark:border-[#2E3331] dark:bg-[#141615] dark:text-[#F4F4F5]"
+              >
+                <span aria-hidden="true">✕</span>
+                <span>Limpiar</span>
+              </button>
+            ) : null}
+          </div>
+          {usandoBusquedaDifusa ? (
+            <p className="mt-2 text-sm font-medium text-brand-petrol dark:text-brand-teal">
+              ✓ Búsqueda inteligente activa (tolera acentos, mayúsculas y
+              errores de tipeo).
+            </p>
+          ) : null}
         </div>
 
         <div>

@@ -1,10 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { EstadoPersonaDb } from "@prisma/client";
+import { EstadoPersonaDb, Prisma } from "@prisma/client";
 import {
   Email,
   EstadoPersona,
   IPersonaRepository,
+  OpcionesBusquedaDifusaPersona,
   Persona,
+  ResultadoBusquedaDifusaPersona,
   Telefono
 } from "@sami/domain";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -72,5 +74,93 @@ export class PrismaPersonaRepository implements IPersonaRepository {
       orderBy: { creadoEn: "desc" }
     });
     return registros.map((r) => PersonaMapper.aDominio(r));
+  }
+
+  public async buscarDifuso(
+    opciones: OpcionesBusquedaDifusaPersona
+  ): Promise<ResultadoBusquedaDifusaPersona[]> {
+    const termino = opciones.termino.trim();
+    if (termino.length < 2) {
+      return [];
+    }
+
+    const digitos = termino.replace(/\D/g, "");
+    const buscarPorTelefono = digitos.length >= 3;
+    const patronDigitos = `%${digitos}%`;
+
+    const filtroActivos = opciones.soloActivos
+      ? Prisma.sql`AND p.estado <> 'INACTIVO'::"EstadoPersonaDb"`
+      : Prisma.empty;
+
+    const filtroEstado = opciones.estado
+      ? Prisma.sql`AND p.estado = ${opciones.estado}::"EstadoPersonaDb"`
+      : Prisma.empty;
+
+    const condicionTelefono = buscarPorTelefono
+      ? Prisma.sql`OR regexp_replace(p.telefono_normalizado, '[^0-9]', '', 'g') LIKE ${patronDigitos}`
+      : Prisma.empty;
+
+    const puntajeTelefono = buscarPorTelefono
+      ? Prisma.sql`CASE WHEN regexp_replace(p.telefono_normalizado, '[^0-9]', '', 'g') LIKE ${patronDigitos} THEN 0.92 ELSE 0.0 END`
+      : Prisma.sql`0.0`;
+
+    const coincidencias = await this.prisma.$queryRaw<
+      Array<{ id: string; relevancia: number }>
+    >(Prisma.sql`
+      WITH q AS (
+        SELECT public.immutable_unaccent(lower(${termino})) AS norm
+      )
+      SELECT
+        p.id,
+        GREATEST(
+          CASE
+            WHEN public.immutable_unaccent(lower(p.nombre || ' ' || p.apellido)) = q.norm THEN 1.0
+            WHEN public.immutable_unaccent(lower(p.nombre)) LIKE q.norm || '%'
+              OR public.immutable_unaccent(lower(p.apellido)) LIKE q.norm || '%'
+              OR public.immutable_unaccent(lower(p.nombre || ' ' || p.apellido)) LIKE q.norm || '%' THEN 0.95
+            WHEN public.immutable_unaccent(lower(p.nombre || ' ' || p.apellido)) LIKE '%' || q.norm || '%' THEN 0.85
+            ELSE 0.0
+          END,
+          similarity(public.immutable_unaccent(lower(p.nombre)), q.norm),
+          similarity(public.immutable_unaccent(lower(p.apellido)), q.norm),
+          similarity(public.immutable_unaccent(lower(p.nombre || ' ' || p.apellido)), q.norm),
+          ${puntajeTelefono}
+        )::double precision AS relevancia
+      FROM public.personas p, q
+      WHERE (
+        public.immutable_unaccent(lower(p.nombre || ' ' || p.apellido)) LIKE '%' || q.norm || '%'
+        OR similarity(public.immutable_unaccent(lower(p.nombre)), q.norm) > 0.25
+        OR similarity(public.immutable_unaccent(lower(p.apellido)), q.norm) > 0.25
+        OR similarity(public.immutable_unaccent(lower(p.nombre || ' ' || p.apellido)), q.norm) > 0.25
+        ${condicionTelefono}
+      )
+      ${filtroActivos}
+      ${filtroEstado}
+      ORDER BY relevancia DESC, p.apellido ASC, p.nombre ASC
+      LIMIT ${opciones.limite}
+    `);
+
+    if (coincidencias.length === 0) {
+      return [];
+    }
+
+    const ids = coincidencias.map((c) => c.id);
+    const registros = await this.prisma.personaRecord.findMany({
+      where: { id: { in: ids } }
+    });
+    const mapaRegistros = new Map(registros.map((r) => [r.id, r]));
+
+    const resultado: ResultadoBusquedaDifusaPersona[] = [];
+    for (const item of coincidencias) {
+      const registro = mapaRegistros.get(item.id);
+      if (registro) {
+        resultado.push({
+          persona: PersonaMapper.aDominio(registro),
+          relevancia: Number(item.relevancia)
+        });
+      }
+    }
+
+    return resultado;
   }
 }

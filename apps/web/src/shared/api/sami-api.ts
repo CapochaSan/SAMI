@@ -2,6 +2,7 @@ import {
   AsignarAMinisterioOutput,
   AuditoriaConfidencialItemDto,
   AuthResponseDto,
+  BusquedaGlobalResponseDto,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
   CompartirNotaPastoralOutput,
@@ -77,6 +78,7 @@ export const samiWebApi = {
   listarPersonas(filtros?: {
     estado?: EstadoPersonaDto | "";
     q?: string;
+    signal?: AbortSignal;
   }): Promise<{ total: number; items: PersonaListaItemDto[] }> {
     const params = new URLSearchParams();
     if (filtros?.estado) params.set("estado", filtros.estado);
@@ -86,7 +88,23 @@ export const samiWebApi = {
     const qs = params.toString();
     return webApiRequest<{ total: number; items: PersonaListaItemDto[] }>(
       `/personas${qs ? `?${qs}` : ""}`,
-      { method: "GET", requireAuth: true }
+      { method: "GET", requireAuth: true, signal: filtros?.signal }
+    );
+  },
+
+  buscarGlobal(params: {
+    q: string;
+    limite?: number;
+    estado?: EstadoPersonaDto | "";
+    signal?: AbortSignal;
+  }): Promise<BusquedaGlobalResponseDto> {
+    const search = new URLSearchParams();
+    search.set("q", params.q.trim());
+    if (params.limite) search.set("limite", String(params.limite));
+    if (params.estado) search.set("estado", params.estado);
+    return webApiRequest<BusquedaGlobalResponseDto>(
+      `/busqueda?${search.toString()}`,
+      { method: "GET", requireAuth: true, signal: params.signal }
     );
   },
 

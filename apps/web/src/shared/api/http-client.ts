@@ -73,13 +73,14 @@ export interface WebRequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
   requireAuth?: boolean;
+  signal?: AbortSignal;
 }
 
 export async function webApiRequest<TResponse>(
   path: string,
   options: WebRequestOptions = {}
 ): Promise<TResponse> {
-  const { method = "GET", body, requireAuth = true } = options;
+  const { method = "GET", body, requireAuth = true, signal } = options;
   const headers: Record<string, string> = {
     Accept: "application/json"
   };
@@ -100,9 +101,18 @@ export async function webApiRequest<TResponse>(
     response = await fetch(`${getApiBaseUrl()}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal
     });
-  } catch {
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "name" in error &&
+      (error as { name?: string }).name === "AbortError"
+    ) {
+      throw error;
+    }
     throw new ApiClientError(
       0,
       "No pudimos conectarnos con el servidor de SAMI.",

@@ -93,8 +93,16 @@ export { MinisterioFactory } from "./factories/ministerio.factory";
 export type { CrearMinisterioParams } from "./factories/ministerio.factory";
 
 // Repository Ports (Patrón Repository)
-export type { IPersonaRepository } from "./ports/persona.repository";
-export type { IMinisterioRepository } from "./ports/ministerio.repository";
+export type {
+  IPersonaRepository,
+  OpcionesBusquedaDifusaPersona,
+  ResultadoBusquedaDifusaPersona
+} from "./ports/persona.repository";
+export type {
+  IMinisterioRepository,
+  OpcionesBusquedaDifusaMinisterio,
+  ResultadoBusquedaDifusaMinisterio
+} from "./ports/ministerio.repository";
 export type { ISeguimientoRepository } from "./ports/seguimiento.repository";
 export type { INotaPastoralRepository } from "./ports/nota-pastoral.repository";
 

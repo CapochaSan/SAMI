@@ -1,6 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { RolEnMinisterioDb } from "@prisma/client";
-import { IMinisterioRepository, Ministerio } from "@sami/domain";
+import { Prisma, RolEnMinisterioDb } from "@prisma/client";
+import {
+  IMinisterioRepository,
+  Ministerio,
+  OpcionesBusquedaDifusaMinisterio,
+  ResultadoBusquedaDifusaMinisterio
+} from "@sami/domain";
 import { PrismaService } from "../../prisma/prisma.service";
 import { MinisterioMapper } from "../mappers/ministerio.mapper";
 import { PrismaExecutor } from "./prisma-client.type";
@@ -86,5 +91,71 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
       orderBy: { nombre: "asc" }
     });
     return registros.map((r) => MinisterioMapper.aDominio(r));
+  }
+
+  public async buscarDifuso(
+    opciones: OpcionesBusquedaDifusaMinisterio
+  ): Promise<ResultadoBusquedaDifusaMinisterio[]> {
+    const termino = opciones.termino.trim();
+    if (termino.length < 2) {
+      return [];
+    }
+
+    const incluirSensibles = opciones.incluirSensibles ?? true;
+    const filtroSensibles = incluirSensibles
+      ? Prisma.empty
+      : Prisma.sql`AND m.es_sensible = false`;
+
+    const coincidencias = await this.prisma.$queryRaw<
+      Array<{ id: string; relevancia: number }>
+    >(Prisma.sql`
+      WITH q AS (
+        SELECT public.immutable_unaccent(lower(${termino})) AS norm
+      )
+      SELECT
+        m.id,
+        GREATEST(
+          CASE
+            WHEN public.immutable_unaccent(lower(m.nombre)) = q.norm THEN 1.0
+            WHEN public.immutable_unaccent(lower(m.nombre)) LIKE q.norm || '%' THEN 0.95
+            WHEN public.immutable_unaccent(lower(m.nombre)) LIKE '%' || q.norm || '%' THEN 0.85
+            ELSE 0.0
+          END,
+          similarity(public.immutable_unaccent(lower(m.nombre)), q.norm)
+        )::double precision AS relevancia
+      FROM public.ministerios m, q
+      WHERE m.activo = true
+        ${filtroSensibles}
+        AND (
+          public.immutable_unaccent(lower(m.nombre)) LIKE '%' || q.norm || '%'
+          OR similarity(public.immutable_unaccent(lower(m.nombre)), q.norm) > 0.25
+        )
+      ORDER BY relevancia DESC, m.nombre ASC
+      LIMIT ${opciones.limite}
+    `);
+
+    if (coincidencias.length === 0) {
+      return [];
+    }
+
+    const ids = coincidencias.map((c) => c.id);
+    const registros = await this.prisma.ministerioRecord.findMany({
+      where: { id: { in: ids } },
+      include: { asignaciones: true }
+    });
+    const mapaRegistros = new Map(registros.map((r) => [r.id, r]));
+
+    const resultado: ResultadoBusquedaDifusaMinisterio[] = [];
+    for (const item of coincidencias) {
+      const registro = mapaRegistros.get(item.id);
+      if (registro) {
+        resultado.push({
+          ministerio: MinisterioMapper.aDominio(registro),
+          relevancia: Number(item.relevancia)
+        });
+      }
+    }
+
+    return resultado;
   }
 }

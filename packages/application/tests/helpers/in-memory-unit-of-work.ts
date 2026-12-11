@@ -2,9 +2,12 @@ import {
   IMinisterioRepository,
   ISeguimientoRepository,
   Ministerio,
+  OpcionesBusquedaDifusaMinisterio,
+  ResultadoBusquedaDifusaMinisterio,
   Seguimiento
 } from "@sami/domain";
 import { IUnitOfWork, TransactionalRepositories } from "../../src";
+import { evaluarCoincidenciaTexto } from "./fuzzy-match.helper";
 import {
   InMemoryPersonaRepository,
   InMemoryUsuarioRepository
@@ -40,6 +43,30 @@ export class InMemoryMinisterioRepository implements IMinisterioRepository {
     return [...this.ministerios.values()].filter(
       (m) => m.titularId === titularId
     );
+  }
+
+  public async buscarDifuso(
+    opciones: OpcionesBusquedaDifusaMinisterio
+  ): Promise<ResultadoBusquedaDifusaMinisterio[]> {
+    const incluirSensibles = opciones.incluirSensibles ?? true;
+    const resultados: ResultadoBusquedaDifusaMinisterio[] = [];
+
+    for (const ministerio of this.ministerios.values()) {
+      if (!ministerio.activo) continue;
+      if (!incluirSensibles && ministerio.esSensible) continue;
+
+      const relevancia = evaluarCoincidenciaTexto(
+        ministerio.nombre,
+        opciones.termino
+      );
+      if (relevancia > 0) {
+        resultados.push({ ministerio, relevancia });
+      }
+    }
+
+    return resultados
+      .sort((a, b) => b.relevancia - a.relevancia)
+      .slice(0, opciones.limite);
   }
 }
 

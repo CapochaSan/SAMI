@@ -478,7 +478,7 @@ export function DashboardView() {
           title={`🎂 Cumpleaños de ${resumen.mesActualNombre}`}
           subtitle="Personas activas de la congregación ordenadas por día."
           action={
-            <div className="flex flex-wrap items-center gap-2">
+            <div id="cumpleanos" className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-brand-teal/15 px-3.5 py-1 text-sm font-bold text-brand-petrol dark:text-brand-teal">
                 {resumen.cumpleanosDelMes.length} en este mes
               </span>

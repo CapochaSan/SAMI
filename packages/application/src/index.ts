@@ -19,6 +19,10 @@ export type {
   INotificationStrategy
 } from "./ports/notification-strategy.port";
 
+// Use cases - Búsqueda Global Difusa (Bloque 4B)
+export { BuscarGlobalUseCase } from "./use-cases/busqueda/buscar-global.use-case";
+export type { BuscarGlobalInput } from "./use-cases/busqueda/buscar-global.use-case";
+
 // Use cases - Notificaciones y Automatización
 export { ProcesarRecordatoriosCumpleanosUseCase } from "./use-cases/notifications/procesar-recordatorios-cumpleanos.use-case";
 export type { ProcesarRecordatoriosCumpleanosInput } from "./use-cases/notifications/procesar-recordatorios-cumpleanos.use-case";

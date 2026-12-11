@@ -75,7 +75,37 @@ class InMemoryStore implements TransactionalRepositories {
       [...this.personas.values()].find((p) => p.email?.equals(email)) ?? null,
     listarPorEstado: async (estado: EstadoPersona) =>
       [...this.personas.values()].filter((p) => p.estado === estado),
-    listarTodas: async () => [...this.personas.values()]
+    listarTodas: async () => [...this.personas.values()],
+    buscarDifuso: async ({ termino, limite, soloActivos, estado }) => {
+      const norm = (s: string) =>
+        s
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .trim();
+      const qNorm = norm(termino);
+      const qDig = termino.replace(/\D/g, "");
+      return [...this.personas.values()]
+        .filter((p) => (!soloActivos || p.estado !== EstadoPersona.INACTIVO))
+        .filter((p) => (!estado || p.estado === estado))
+        .map((persona) => {
+          const full = norm(persona.nombreCompleto);
+          const telDig = persona.telefono.valor.replace(/\D/g, "");
+          let rel = 0;
+          if (full.includes(qNorm)) rel = 0.9;
+          else if (qDig.length >= 3 && telDig.includes(qDig)) rel = 0.92;
+          else if (
+            norm(persona.apellido).slice(0, 2) === qNorm.slice(0, 2) &&
+            qNorm.length >= 3
+          ) {
+            rel = 0.4;
+          }
+          return { persona, relevancia: rel };
+        })
+        .filter((r) => r.relevancia > 0)
+        .sort((a, b) => b.relevancia - a.relevancia)
+        .slice(0, limite);
+    }
   };
 
   public readonly ministerioRepository: IMinisterioRepository = {
@@ -90,7 +120,24 @@ class InMemoryStore implements TransactionalRepositories {
     listarActivos: async () =>
       [...this.ministerios.values()].filter((m) => m.activo),
     listarPorTitular: async (titularId) =>
-      [...this.ministerios.values()].filter((m) => m.titularId === titularId)
+      [...this.ministerios.values()].filter((m) => m.titularId === titularId),
+    buscarDifuso: async ({ termino, limite, incluirSensibles = true }) => {
+      const norm = (s: string) =>
+        s
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .trim();
+      const qNorm = norm(termino);
+      return [...this.ministerios.values()]
+        .filter((m) => m.activo && (incluirSensibles || !m.esSensible))
+        .map((ministerio) => ({
+          ministerio,
+          relevancia: norm(ministerio.nombre).includes(qNorm) ? 0.9 : 0
+        }))
+        .filter((r) => r.relevancia > 0)
+        .slice(0, limite);
+    }
   };
 
   public readonly seguimientoRepository: ISeguimientoRepository = {
@@ -170,6 +217,7 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
 
   const createdUserIds: string[] = [];
   const createdPersonaIds: string[] = [];
+  const createdMinisterioIds: string[] = [];
   const createdNotaIds: string[] = [];
 
   let pastorBId = "";
@@ -301,6 +349,11 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
         });
         await prisma.notaPastoralConfidencial.deleteMany({
           where: { id: { in: createdNotaIds } }
+        });
+      }
+      if (createdMinisterioIds.length > 0) {
+        await prisma.ministerioRecord.deleteMany({
+          where: { id: { in: createdMinisterioIds } }
         });
       }
       if (createdPersonaIds.length > 0) {
@@ -552,5 +605,122 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
     expect(
       (resConsultaPastorBRevocado.body as { notas: unknown[] }).notas
     ).toEqual([]);
+  });
+
+  it("Flujo 3 E2E (Bloque 4B): búsqueda difusa PostgreSQL (unaccent + pg_trgm), normalización de teléfono, visibilidad RBAC y cero fugas RN-06", async () => {
+    const tokenPastorA = await loginComo(pastorAEmail);
+    const tokenServidor = await loginComo(servidorEmail);
+
+    const telefonoUnico = `+54935721544${Math.floor(10 + Math.random() * 89)}`;
+    const resJose = await request(app.getHttpServer())
+      .post("/api/v1/personas/visitantes")
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .send({
+        nombre: "José María",
+        apellido: "Vagni",
+        telefono: telefonoUnico,
+        email: `jose.vagni.${sufijo}@e2e.sami.local`,
+        fechaVisita: "2026-04-05T10:00:00.000Z"
+      })
+      .expect(201);
+
+    const joseId = (resJose.body as { personaId: string }).personaId;
+    createdPersonaIds.push(joseId);
+
+    // Crear un ministerio sensible y uno de apoyo
+    const resMinSensible = await request(app.getHttpServer())
+      .post("/api/v1/ministerios")
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .send({
+        nombre: `Niños Especial_${sufijo}`,
+        descripcion: "Ministerio sensible de prueba E2E",
+        esSensible: true
+      })
+      .expect(201);
+    createdMinisterioIds.push((resMinSensible.body as { id: string }).id);
+
+    // Crear una nota confidencial con palabra secreta única (sin compartir texto con apellidos)
+    const palabraSecreta = "ZafiroQuetzalUnico";
+    const resNotaSecreta = await request(app.getHttpServer())
+      .post("/api/v1/notas-confidenciales")
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .send({
+        personaId: joseId,
+        contenido: `Contenido reservado que contiene ${palabraSecreta}`,
+        categoria: "CONSEJERIA_PASTORAL"
+      })
+      .expect(201);
+    createdNotaIds.push((resNotaSecreta.body as { notaId: string }).notaId);
+
+    // 1. Tolerancia a acentos y mayúsculas: "Jose" -> "José María Vagni"
+    const resSinTilde = await request(app.getHttpServer())
+      .get("/api/v1/busqueda")
+      .query({ q: "Jose" })
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .expect(200);
+
+    const bodySinTilde = resSinTilde.body as {
+      personas: Array<{ id: string; email: string | null }>;
+    };
+    expect(bodySinTilde.personas.some((p) => p.id === joseId)).toBe(true);
+
+    // 2. Tolerancia a errores tipográficos leves (pg_trgm): "Vani" -> "Vagni"
+    const resTypo = await request(app.getHttpServer())
+      .get("/api/v1/busqueda")
+      .query({ q: "Vani" })
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .expect(200);
+
+    const bodyTypo = resTypo.body as {
+      personas: Array<{ id: string; relevancia: number }>;
+    };
+    const matchVagni = bodyTypo.personas.find((p) => p.id === joseId);
+    expect(matchVagni).toBeDefined();
+    expect(matchVagni!.relevancia).toBeGreaterThan(0.25);
+
+    // 3. Normalización de teléfono con espacios y guiones: "3572 15-44"
+    const resTel = await request(app.getHttpServer())
+      .get("/api/v1/busqueda")
+      .query({ q: "3572 15-44" })
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .expect(200);
+
+    expect(
+      (resTel.body as { personas: Array<{ id: string }> }).personas.some(
+        (p) => p.id === joseId
+      )
+    ).toBe(true);
+
+    // 4. Visibilidad RBAC: SERVIDOR no recibe email ni ministerios sensibles
+    const resServidor = await request(app.getHttpServer())
+      .get("/api/v1/busqueda")
+      .query({ q: "Vagni" })
+      .set("Authorization", `Bearer ${tokenServidor}`)
+      .expect(200);
+
+    const joseParaServidor = (
+      resServidor.body as {
+        personas: Array<{ id: string; email: string | null }>;
+      }
+    ).personas.find((p) => p.id === joseId);
+    expect(joseParaServidor).toBeDefined();
+    expect(joseParaServidor?.email).toBeNull();
+
+    const resMinParaServidor = await request(app.getHttpServer())
+      .get("/api/v1/busqueda")
+      .query({ q: `Ninos Especial_${sufijo}` })
+      .set("Authorization", `Bearer ${tokenServidor}`)
+      .expect(200);
+    expect(
+      (resMinParaServidor.body as { ministerios: unknown[] }).ministerios
+    ).toHaveLength(0);
+
+    // 5. Seguridad RN-06: Cero fugas de NotaPastoralConfidencial
+    const resSecreta = await request(app.getHttpServer())
+      .get("/api/v1/busqueda")
+      .query({ q: palabraSecreta })
+      .set("Authorization", `Bearer ${tokenPastorA}`)
+      .expect(200);
+    expect((resSecreta.body as { total: number }).total).toBe(0);
   });
 });

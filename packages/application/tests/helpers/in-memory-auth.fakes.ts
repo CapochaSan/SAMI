@@ -2,10 +2,16 @@ import {
   Email,
   EstadoPersona,
   IPersonaRepository,
+  OpcionesBusquedaDifusaPersona,
   Persona,
+  ResultadoBusquedaDifusaPersona,
   Telefono,
   Usuario
 } from "@sami/domain";
+import {
+  evaluarCoincidenciaTexto,
+  extraerDigitos
+} from "./fuzzy-match.helper";
 import {
   IPasswordHasher,
   ITokenService,
@@ -83,6 +89,43 @@ export class InMemoryPersonaRepository implements IPersonaRepository {
 
   public async listarTodas(): Promise<Persona[]> {
     return [...this.personas.values()];
+  }
+
+  public async buscarDifuso(
+    opciones: OpcionesBusquedaDifusaPersona
+  ): Promise<ResultadoBusquedaDifusaPersona[]> {
+    const digitosConsulta = extraerDigitos(opciones.termino);
+    const resultados: ResultadoBusquedaDifusaPersona[] = [];
+
+    for (const persona of this.personas.values()) {
+      if (opciones.soloActivos && persona.estado === EstadoPersona.INACTIVO) {
+        continue;
+      }
+      if (opciones.estado && persona.estado !== opciones.estado) {
+        continue;
+      }
+
+      let relevancia = Math.max(
+        evaluarCoincidenciaTexto(persona.nombre, opciones.termino),
+        evaluarCoincidenciaTexto(persona.apellido, opciones.termino),
+        evaluarCoincidenciaTexto(persona.nombreCompleto, opciones.termino)
+      );
+
+      if (digitosConsulta.length >= 3) {
+        const digitosTel = extraerDigitos(persona.telefono.valor);
+        if (digitosTel.includes(digitosConsulta)) {
+          relevancia = Math.max(relevancia, 0.92);
+        }
+      }
+
+      if (relevancia > 0) {
+        resultados.push({ persona, relevancia });
+      }
+    }
+
+    return resultados
+      .sort((a, b) => b.relevancia - a.relevancia)
+      .slice(0, opciones.limite);
   }
 }
 
