@@ -60,10 +60,7 @@ Podés usar el archivo [`render.yaml`](file:///c:/Users/Santiago/Documents/Santi
 | `CORS_ORIGIN` | URL exacta de Vercel, ej. `https://sami-riodevida.vercel.app` (admite varias separadas por coma) |
 | `WEB_APP_URL` | Misma URL exacta de Vercel (`https://sami-riodevida.vercel.app`) |
 | `GOOGLE_CLIENT_ID` | Tu Client ID de Google Cloud Console |
-| `SMTP_HOST` | `smtp-relay.brevo.com` |
-| `SMTP_PORT` | `587` |
-| `SMTP_USER` | Tu usuario SMTP de Brevo |
-| `SMTP_PASS` | Tu clave SMTP de Brevo |
+| `BREVO_API_KEY` | API Key de Brevo (`xkeysib-...`, desde *SMTP & API → API Keys*). Se usa por HTTPS (puerto 443) porque Render Free bloquea los puertos SMTP salientes (25/465/587) |
 | `SMTP_FROM` | `SAMI · Iglesia Río de Vida <tu-remitente-verificado@dominio.com>` |
 
 > **Primera carga (opcional):** Una vez que Render levante y aplique las 12 migraciones, si querés crear el primer usuario `ADMIN_PASTOR` y la iglesia inicial, podés ejecutar una única vez desde tu PC apuntando `DATABASE_URL` y `DIRECT_URL` a Supabase (o desde Render Shell):  

@@ -14,10 +14,14 @@ import * as nodemailer from "nodemailer";
 @Injectable()
 export class SmtpEmailNotificationStrategy implements INotificationStrategy {
   private readonly logger = new Logger(SmtpEmailNotificationStrategy.name);
+  private readonly brevoApiKey: string | null;
   private readonly transporter: nodemailer.Transporter | null;
   private readonly fromAddress: string;
 
   constructor() {
+    const brevoKey = process.env["BREVO_API_KEY"]?.trim();
+    this.brevoApiKey = brevoKey && brevoKey.length > 0 ? brevoKey : null;
+
     const host = process.env["SMTP_HOST"]?.trim();
     const port = Number(process.env["SMTP_PORT"] ?? 587);
     const user = process.env["SMTP_USER"]?.trim();
@@ -26,7 +30,7 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
       process.env["SMTP_FROM"]?.trim() ||
       "SAMI · Iglesia Río de Vida <no-reply@riodevida.local>";
 
-    if (host && host.length > 0) {
+    if (!this.brevoApiKey && host && host.length > 0) {
       this.transporter = nodemailer.createTransport({
         host,
         port: Number.isFinite(port) ? port : 587,
@@ -38,11 +42,86 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
     }
   }
 
+  private tieneProveedorConfigurado(): boolean {
+    return Boolean(this.brevoApiKey || this.transporter);
+  }
+
+  private parsearRemitente(raw: string): { name?: string; email: string } {
+    const match = raw.match(/^(.*)<([^>]+)>$/);
+    const emailCapturado = match?.[2]?.trim();
+    if (emailCapturado) {
+      const nombreLimpio = (match?.[1] ?? "")
+        .trim()
+        .replace(/^["']|["']$/g, "");
+      return nombreLimpio.length > 0
+        ? { name: nombreLimpio, email: emailCapturado }
+        : { email: emailCapturado };
+    }
+    return { email: raw.trim() };
+  }
+
+  private async enviarPorBrevoApi(mail: {
+    to: string;
+    subject: string;
+    text: string;
+  }): Promise<void> {
+    if (!this.brevoApiKey) return;
+    const sender = this.parsearRemitente(this.fromAddress);
+
+    let res: Response;
+    try {
+      res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+          "api-key": this.brevoApiKey
+        },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: mail.to }],
+          subject: mail.subject,
+          textContent: mail.text
+        })
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Error de red al enviar correo vía Brevo API a ${mail.to}: ${msg}`
+      );
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        message:
+          "No pudimos enviar el correo electrónico en este momento. Intentá nuevamente en unos minutos."
+      });
+    }
+
+    if (!res.ok) {
+      const cuerpo = await res.text().catch(() => "");
+      this.logger.error(
+        `Error HTTP ${res.status} de Brevo API al enviar correo a ${mail.to}: ${cuerpo}`
+      );
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        message:
+          "No pudimos enviar el correo electrónico en este momento. Revisá BREVO_API_KEY y que el remitente SMTP_FROM esté verificado en Brevo.",
+        detail:
+          res.status === 401
+            ? "La BREVO_API_KEY fue rechazada por Brevo (verificá que sea una API Key xkeysib-...)."
+            : "Intentá nuevamente en unos minutos."
+      });
+    }
+  }
+
   private async enviarCorreoSeguro(mail: {
     to: string;
     subject: string;
     text: string;
   }): Promise<void> {
+    if (this.brevoApiKey) {
+      await this.enviarPorBrevoApi(mail);
+      return;
+    }
     if (!this.transporter) return;
     try {
       await this.transporter.sendMail({
@@ -52,12 +131,12 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       this.logger.error(
-        `Error al enviar correo SMTP a ${mail.to}: ${msg}. Verificá SMTP_USER (en Brevo termina en @smtp-brevo.com) y SMTP_PASS (Clave SMTP xsmtpsib-..., no API Key xkeysib-...).`
+        `Error al enviar correo SMTP a ${mail.to}: ${msg}. Verificá SMTP_USER (en Brevo termina en @smtp-brevo.com) y SMTP_PASS (Clave SMTP xsmtpsib-..., no API Key xkeysib-...). En Render Free los puertos SMTP están bloqueados: usá BREVO_API_KEY.`
       );
       throw new ServiceUnavailableException({
         statusCode: 503,
         message:
-          "No pudimos enviar el correo electrónico en este momento. Revisá la configuración SMTP del servidor.",
+          "No pudimos enviar el correo electrónico en este momento. Revisá la configuración de correo del servidor.",
         detail: msg.includes("535")
           ? "Las credenciales SMTP fueron rechazadas por el proveedor (verificá el Login SMTP y la Clave SMTP)."
           : "Intentá nuevamente en unos minutos."
@@ -88,7 +167,7 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
       "SAMI · Iglesia Río de Vida (Río II)"
     ].join("\n");
 
-    if (!this.transporter) {
+    if (!this.tieneProveedorConfigurado()) {
       this.logger.log(
         `[MODO PREVIEW SIN SMTP_HOST] Para: ${destinatario.email} | Asunto: "${asunto}" | Cumpleañeros: ${cumpleanerosDelDia
           .map((c) => c.nombreCompleto)
@@ -121,7 +200,7 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
       "SAMI · Iglesia Río de Vida (Río II)"
     ].join("\n");
 
-    if (!this.transporter) {
+    if (!this.tieneProveedorConfigurado()) {
       this.logger.log(
         `[MODO PREVIEW SIN SMTP_HOST] OTP Para: ${emailDestino} | Código: ${codigo} (válido ${minutosValidez} min)`
       );
@@ -153,7 +232,7 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
       "SAMI · Iglesia Río de Vida (Río II)"
     ].join("\n");
 
-    if (!this.transporter) {
+    if (!this.tieneProveedorConfigurado()) {
       this.logger.log(
         `[MODO PREVIEW SIN SMTP_HOST] Invitación Para: ${invitacion.emailDestino} | Iglesia: ${invitacion.nombreIglesia} | Token: ${invitacion.token} | Enlace: ${invitacion.enlaceAceptacion}`
       );
