@@ -39,6 +39,8 @@ import {
   RolSistema
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
+import { PaginationBar } from "../../shared/ui/PaginationBar";
 import {
   compareSortable,
   nextSortState,
@@ -117,6 +119,7 @@ export function DetalleMinisterioView({
 }) {
   const router = useRouter();
   const { usuario } = useAuth();
+  const { setOverride: setMobileHeader } = useMobileHeader();
   const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
   const puedeGestionar =
     esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
@@ -142,6 +145,8 @@ export function DetalleMinisterioView({
     key: "nombre",
     dir: "asc"
   });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [logoConError, setLogoConError] = useState(false);
 
   // Modal Agregar Integrantes (Multi-selección) y Modal Importar desde Excel
@@ -221,6 +226,22 @@ export function DetalleMinisterioView({
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  // Encabezado móvil contextual con el logo y nombre del ministerio
+  useEffect(() => {
+    if (!detalle) return;
+    setMobileHeader({
+      title: detalle.nombre,
+      logoUrl: logoConError ? null : detalle.logoUrl,
+      colorAcento: detalle.colorAcento,
+      backHref: "/ministerios"
+    });
+    return () => setMobileHeader(null);
+  }, [detalle, logoConError, setMobileHeader]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [tabActiva, sort]);
 
   const idsYaActivos = useMemo(() => {
     if (!detalle) return new Set<string>();
@@ -322,6 +343,11 @@ export function DetalleMinisterioView({
       }
     });
   }, [listaActualBase, sort]);
+
+  const listaActualPaginada = useMemo(() => {
+    const inicio = (page - 1) * pageSize;
+    return listaActual.slice(inicio, inicio + pageSize);
+  }, [listaActual, page, pageSize]);
 
   function manejarOrdenar(campo: IntegranteSortField) {
     setSort((prev) => nextSortState(prev, campo));
@@ -521,7 +547,7 @@ export function DetalleMinisterioView({
           className="rounded-2xl border border-[#F3D7B3] bg-[#FEF3E6] p-4 text-sm text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
         >
           <p className="font-semibold">
-            Integrantes omitidos por reglas RN-03 ({omitidosMasivo.length}):
+            Integrantes omitidos ({omitidosMasivo.length}):
           </p>
           <ul className="mt-1.5 list-inside list-disc space-y-1">
             {omitidosMasivo.map((o) => (
@@ -709,111 +735,174 @@ export function DetalleMinisterioView({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
-                    <th className="px-5 py-3">
-                      <SortableHeader
-                        label="Persona"
-                        sortKey="nombre"
-                        currentSort={sort}
-                        onSort={manejarOrdenar}
-                      />
-                    </th>
-                    <th className="px-4 py-3">
-                      <SortableHeader
-                        label="Edad / Sexo"
-                        sortKey="edad"
-                        currentSort={sort}
-                        onSort={manejarOrdenar}
-                      />
-                    </th>
-                    <th className="px-4 py-3">
-                      <SortableHeader
-                        label="Estado"
-                        sortKey="estado"
-                        currentSort={sort}
-                        onSort={manejarOrdenar}
-                      />
-                    </th>
-                    <th className="px-4 py-3">
-                      <SortableHeader
-                        label="Teléfono"
-                        sortKey="telefono"
-                        currentSort={sort}
-                        onSort={manejarOrdenar}
-                      />
-                    </th>
-                    <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                      Acciones
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-                  {listaActual.map((item) => (
-                    <tr
-                      key={item.personaId}
-                      className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+            <>
+              {/* Vista móvil: tarjetas compactas sin scroll lateral */}
+              <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:hidden">
+                {listaActualPaginada.map((item) => (
+                  <div
+                    key={item.personaId}
+                    className="flex items-center justify-between gap-2.5 px-3.5 py-3"
+                  >
+                    <Link
+                      href={`/personas/${item.personaId}`}
+                      className="min-w-0 flex-1"
                     >
-                      <td className="px-5 py-3.5">
-                        <Link
-                          href={`/personas/${item.personaId}`}
-                          className="text-base font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
-                        >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                           {item.nombreCompleto}
-                        </Link>
+                        </span>
                         {item.esExcepcionAutorizada ? (
-                          <span className="ml-2 inline-block rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]">
-                            Excepción RN-03
+                          <span className="rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[10.5px] font-semibold text-[#B45309]">
+                            Excepción
                           </span>
                         ) : null}
-                      </td>
-                      <td className="px-4 py-3.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                        {item.edad !== null ? `${item.edad} años` : "—"} ·{" "}
-                        {item.sexo === "MASCULINO"
-                          ? "Masculino"
-                          : item.sexo === "FEMENINO"
-                            ? "Femenino"
-                            : "—"}
-                      </td>
-                      <td className="px-4 py-3.5">
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                        <span>{item.telefono || "Sin teléfono"}</span>
+                        {item.edad !== null ? (
+                          <span>· {item.edad} años</span>
+                        ) : null}
                         <EstadoBadge estado={item.estado} />
-                      </td>
-                      <td className="px-4 py-3.5 text-sm tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {item.telefono || "Sin teléfono"}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-2">
+                      </div>
+                    </Link>
+
+                    {puedeGestionarEfectivo ? (
+                      <button
+                        type="button"
+                        disabled={quitandoId === item.personaId}
+                        onClick={() =>
+                          void manejarQuitar(
+                            item.personaId,
+                            item.nombreCompleto
+                          )
+                        }
+                        aria-label={`Quitar a ${item.nombreCompleto}`}
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5]"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+
+              {/* Vista escritorio: tabla ordenable */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[680px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
+                      <th className="px-5 py-3">
+                        <SortableHeader
+                          label="Persona"
+                          sortKey="nombre"
+                          currentSort={sort}
+                          onSort={manejarOrdenar}
+                        />
+                      </th>
+                      <th className="px-4 py-3">
+                        <SortableHeader
+                          label="Edad / Sexo"
+                          sortKey="edad"
+                          currentSort={sort}
+                          onSort={manejarOrdenar}
+                        />
+                      </th>
+                      <th className="px-4 py-3">
+                        <SortableHeader
+                          label="Estado"
+                          sortKey="estado"
+                          currentSort={sort}
+                          onSort={manejarOrdenar}
+                        />
+                      </th>
+                      <th className="px-4 py-3">
+                        <SortableHeader
+                          label="Teléfono"
+                          sortKey="telefono"
+                          currentSort={sort}
+                          onSort={manejarOrdenar}
+                        />
+                      </th>
+                      <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                        Acciones
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                    {listaActualPaginada.map((item) => (
+                      <tr
+                        key={item.personaId}
+                        className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+                      >
+                        <td className="px-5 py-3.5">
                           <Link
                             href={`/personas/${item.personaId}`}
-                            className="inline-flex min-h-[38px] items-center rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                            className="text-base font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
                           >
-                            Ver ficha
+                            {item.nombreCompleto}
                           </Link>
-                          {puedeGestionarEfectivo ? (
-                            <button
-                              type="button"
-                              disabled={quitandoId === item.personaId}
-                              onClick={() =>
-                                void manejarQuitar(
-                                  item.personaId,
-                                  item.nombreCompleto
-                                )
-                              }
-                              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5]"
-                            >
-                              <X className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Quitar</span>
-                            </button>
+                          {item.esExcepcionAutorizada ? (
+                            <span className="ml-2 inline-block rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]">
+                              Excepción autorizada
+                            </span>
                           ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        </td>
+                        <td className="px-4 py-3.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                          {item.edad !== null ? `${item.edad} años` : "—"} ·{" "}
+                          {item.sexo === "MASCULINO"
+                            ? "Masculino"
+                            : item.sexo === "FEMENINO"
+                              ? "Femenino"
+                              : "—"}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <EstadoBadge estado={item.estado} />
+                        </td>
+                        <td className="px-4 py-3.5 text-sm tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {item.telefono || "Sin teléfono"}
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <Link
+                              href={`/personas/${item.personaId}`}
+                              className="inline-flex min-h-[38px] items-center rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                            >
+                              Ver ficha
+                            </Link>
+                            {puedeGestionarEfectivo ? (
+                              <button
+                                type="button"
+                                disabled={quitandoId === item.personaId}
+                                onClick={() =>
+                                  void manejarQuitar(
+                                    item.personaId,
+                                    item.nombreCompleto
+                                  )
+                                }
+                                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5]"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Quitar</span>
+                              </button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <PaginationBar
+                totalItems={listaActual.length}
+                page={page}
+                pageSize={pageSize}
+                pageSizeOptions={[10, 15, 30, 50]}
+                itemLabel="integrantes"
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
+            </>
           )}
         </div>
       </section>
@@ -859,7 +948,7 @@ export function DetalleMinisterioView({
       <BottomSheet
         open={modalEditarAbierto && esAdmin}
         title="Personalizar y editar ministerio"
-        subtitle="Modificá el nombre, identidad visual (color y logo), descripción o nivel de sensibilidad (RN-03)."
+        subtitle="Modificá el nombre, identidad visual (color y logo) o descripción."
         onClose={() => setModalEditarAbierto(false)}
       >
         <form

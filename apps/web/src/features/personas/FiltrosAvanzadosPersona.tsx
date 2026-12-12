@@ -2,6 +2,7 @@
 
 import { SlidersHorizontal, X } from "lucide-react";
 import {
+  CelulaResumenDto,
   EstadoPersonaDto,
   MinisterioWebItemDto,
   PersonaListaItemDto,
@@ -22,6 +23,11 @@ export type FiltroRolMinisterio =
   | "NO_ES_LIDER"
   | "NO_ES_ASISTENTE";
 
+export type FiltroParticipacionCelula =
+  | "TODOS"
+  | "EN_CELULA"
+  | "SIN_CELULA";
+
 export interface FiltrosAvanzadosPersonaState {
   estado: EstadoPersonaDto | "";
   sexo: SexoDto | "";
@@ -30,6 +36,8 @@ export interface FiltrosAvanzadosPersonaState {
   participacionMinisterio: FiltroParticipacionMinisterio;
   ministerioId: string;
   rolMinisterio: FiltroRolMinisterio;
+  participacionCelula?: FiltroParticipacionCelula;
+  celulaId?: string;
 }
 
 export const FILTROS_PERSONA_VACIOS: FiltrosAvanzadosPersonaState = {
@@ -39,7 +47,9 @@ export const FILTROS_PERSONA_VACIOS: FiltrosAvanzadosPersonaState = {
   edadMax: "",
   participacionMinisterio: "TODOS",
   ministerioId: "",
-  rolMinisterio: ""
+  rolMinisterio: "",
+  participacionCelula: "TODOS",
+  celulaId: ""
 };
 
 export function contarFiltrosAvanzadosActivos(
@@ -53,6 +63,8 @@ export function contarFiltrosAvanzadosActivos(
   if (f.participacionMinisterio !== "TODOS") n += 1;
   if (f.ministerioId) n += 1;
   if (f.rolMinisterio) n += 1;
+  if (f.participacionCelula && f.participacionCelula !== "TODOS") n += 1;
+  if (f.celulaId) n += 1;
   return n;
 }
 
@@ -109,6 +121,17 @@ export function aplicarFiltrosAvanzadosPersona(
     }
   }
 
+  const cels = persona.celulas ?? [];
+  if (f.participacionCelula === "EN_CELULA" && cels.length === 0) {
+    return false;
+  }
+  if (f.participacionCelula === "SIN_CELULA" && cels.length > 0) {
+    return false;
+  }
+  if (f.celulaId && !cels.some((c) => c.celulaId === f.celulaId)) {
+    return false;
+  }
+
   return true;
 }
 
@@ -151,6 +174,7 @@ export interface FiltrosAvanzadosModalProps {
   abierto: boolean;
   filtros: FiltrosAvanzadosPersonaState;
   ministerios?: MinisterioWebItemDto[];
+  celulas?: CelulaResumenDto[];
   incluirInactivo?: boolean;
   onChange: (next: FiltrosAvanzadosPersonaState) => void;
   onLimpiar: () => void;
@@ -161,6 +185,7 @@ export function FiltrosAvanzadosModal({
   abierto,
   filtros,
   ministerios = [],
+  celulas = [],
   incluirInactivo = true,
   onChange,
   onLimpiar,
@@ -366,6 +391,65 @@ export function FiltrosAvanzadosModal({
                   {ministerios.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Sección de participación en células */}
+        <div className="space-y-3 rounded-2xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+            Células y Grupos Pequeños
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="filtro-av-cel-part"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Participación en células
+              </label>
+              <select
+                id="filtro-av-cel-part"
+                value={filtros.participacionCelula ?? "TODOS"}
+                onChange={(e) =>
+                  onChange({
+                    ...filtros,
+                    participacionCelula: e.target
+                      .value as FiltroParticipacionCelula
+                  })
+                }
+                className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                <option value="TODOS">Todos (con o sin célula)</option>
+                <option value="EN_CELULA">Participa en alguna célula</option>
+                <option value="SIN_CELULA">Sin célula asignada</option>
+              </select>
+            </div>
+
+            {celulas.length > 0 ? (
+              <div>
+                <label
+                  htmlFor="filtro-av-cel"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Célula específica
+                </label>
+                <select
+                  id="filtro-av-cel"
+                  value={filtros.celulaId ?? ""}
+                  onChange={(e) =>
+                    onChange({ ...filtros, celulaId: e.target.value })
+                  }
+                  className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Cualquier célula</option>
+                  {celulas.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
                     </option>
                   ))}
                 </select>

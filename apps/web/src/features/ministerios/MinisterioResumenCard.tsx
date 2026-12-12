@@ -209,8 +209,8 @@ export function MinisterioResumenCard({
               <button
                 type="button"
                 onClick={() => onOrganizarClick(ministerio.id)}
-                title="Abrir en el organizador Drag & Drop"
-                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-[13px] font-semibold text-[#57534E] transition hover:bg-[#F7F5F0] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
+                title="Abrir en el organizador de equipos"
+                className="hidden min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-[13px] font-semibold text-[#57534E] transition hover:bg-[#F7F5F0] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC] dark:hover:bg-[#242725] lg:inline-flex"
               >
                 <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Organizar</span>

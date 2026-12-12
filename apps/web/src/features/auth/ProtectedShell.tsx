@@ -1,12 +1,16 @@
 "use client";
 
 import {
+  ArrowLeft,
   BarChart3,
+  BookOpen,
   CalendarDays,
+  ChevronRight,
   Home,
   LayoutGrid,
   Lock,
   LogOut,
+  Menu,
   Moon,
   Plus,
   Search,
@@ -30,12 +34,14 @@ import {
 import { samiWebApi } from "../../shared/api/sami-api";
 import { RolSistema } from "../../shared/contracts";
 import { useTheme } from "../../shared/theme/ThemeProvider";
+import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import {
   ChristmasLightsBar,
   NativityEasterEgg
 } from "../../shared/ui/ChristmasDecorations";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
+import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
 import { SectionTransitionSkeleton } from "../../shared/ui/SectionTransitionSkeleton";
 import { GlobalSearchModal } from "../busqueda/GlobalSearchModal";
 import { DemoTutorialBanner, useDemoMode } from "../demo/DemoModeContext";
@@ -82,7 +88,19 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: "/ministerios",
     label: "Ministerios",
+    shortLabel: "Minist.",
     Icon: UsersRound,
+    roles: [
+      RolSistema.ADMIN_PASTOR,
+      RolSistema.LIDER_MINISTERIO,
+      RolSistema.SERVIDOR
+    ]
+  },
+  {
+    href: "/celulas",
+    label: "Células",
+    shortLabel: "Células",
+    Icon: BookOpen,
     roles: [
       RolSistema.ADMIN_PASTOR,
       RolSistema.LIDER_MINISTERIO,
@@ -130,6 +148,13 @@ const NAV_ITEMS: NavItem[] = [
   }
 ];
 
+const MOBILE_PRIMARY_HREFS = new Set([
+  "/dashboard",
+  "/ministerios",
+  "/agenda",
+  "/celulas"
+]);
+
 function etiquetaRol(rol: RolSistema): string {
   switch (rol) {
     case RolSistema.ADMIN_PASTOR:
@@ -152,6 +177,19 @@ function inicialesDeEmail(email: string): string {
   return base.slice(0, 2).toUpperCase();
 }
 
+function tituloSeccionMobile(pathname: string): string {
+  if (pathname.startsWith("/personas")) return "Personas";
+  if (pathname.startsWith("/familias")) return "Familias";
+  if (pathname.startsWith("/ministerios")) return "Ministerios";
+  if (pathname.startsWith("/celulas")) return "Células";
+  if (pathname.startsWith("/agenda")) return "Agenda";
+  if (pathname.startsWith("/reportes")) return "Reportes";
+  if (pathname.startsWith("/consejeria")) return "Consejería";
+  if (pathname.startsWith("/usuarios")) return "Usuarios";
+  if (pathname.startsWith("/configuracion")) return "Configuración";
+  return "Inicio";
+}
+
 const cacheNotasCompartidasPorUsuario = new Map<string, boolean>();
 
 interface PillMetrics {
@@ -166,15 +204,11 @@ interface MobilePillMetrics {
   visible: boolean;
 }
 
-/**
- * Shell persistente montado una sola vez en RootLayout para todas las rutas autenticadas.
- * Evita remontajes de la barra lateral entre secciones, permite que el indicador de color
- * se deslice con fluidez sin saltos y muestra un skeleton semitransparente instantáneo al tocar.
- */
 export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const { usuario, cargando, logout } = useAuth();
   const { isDemoMode } = useDemoMode();
   const { isDark, toggleTheme } = useTheme();
+  const { override: mobileHeaderOverride } = useMobileHeader();
   const pathname = usePathname() || "/";
   const router = useRouter();
 
@@ -188,14 +222,15 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     "menu"
   );
   const [buscadorAbierto, setBuscadorAbierto] = useState(false);
+  const [menuMasAbierto, setMenuMasAbierto] = useState(false);
 
-  // Estado optimista de navegación para feedback 0ms + skeleton tipo IG/MeLi
+  // Estado optimista de navegación para feedback 0ms + skeleton semitransparente
   const [pendingNav, setPendingNav] = useState<{
     href: string;
     label: string;
   } | null>(null);
 
-  // Referencias y métricas del indicador deslizante de escritorio
+  // Indicador deslizante escritorio
   const desktopNavRef = useRef<HTMLElement | null>(null);
   const desktopItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const [desktopPill, setDesktopPill] = useState<PillMetrics>({
@@ -205,9 +240,9 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   });
   const [desktopPillAnimated, setDesktopPillAnimated] = useState(false);
 
-  // Referencias y métricas del indicador deslizante móvil (Bottom Tab Bar)
+  // Indicador deslizante móvil (5 ítems: Inicio, Ministerios, Agenda, Células, Más)
   const mobileNavRef = useRef<HTMLElement | null>(null);
-  const mobileItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const mobileItemRefs = useRef<Record<string, HTMLElement | null>>({});
   const [mobilePill, setMobilePill] = useState<MobilePillMetrics>({
     left: 0,
     width: 0,
@@ -215,12 +250,11 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   });
   const [mobilePillAnimated, setMobilePillAnimated] = useState(false);
 
-  // Limpiar skeleton apenas Next.js complete el cambio de ruta
   useEffect(() => {
     setPendingNav(null);
+    setMenuMasAbierto(false);
   }, [pathname]);
 
-  // Seguridad: limpiar skeleton si una navegación es cancelada o tarda demasiado
   useEffect(() => {
     if (!pendingNav) return;
     const timer = window.setTimeout(() => {
@@ -243,14 +277,12 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("keydown", manejarAtajoGlobal);
   }, [esRutaPublica]);
 
-  // Redirección al login si no hay sesión en ruta protegida
   useEffect(() => {
     if (!esRutaPublica && !cargando && !usuario) {
       router.replace("/login");
     }
   }, [esRutaPublica, cargando, usuario, router]);
 
-  // Verificar si el usuario tiene notas confidenciales compartidas
   useEffect(() => {
     if (esRutaPublica || !usuario || usuario.esAncianoOPastor || isDemoMode) {
       return;
@@ -296,6 +328,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
           item.href === "/dashboard" ||
           item.href === "/personas" ||
           item.href === "/ministerios" ||
+          item.href === "/celulas" ||
           item.href === "/agenda" ||
           item.href === "/reportes" ||
           item.href === "/configuracion"
@@ -308,12 +341,21 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     });
   }, [usuario, isDemoMode, tieneNotasCompartidas]);
 
-  const itemsBottomBar = useMemo(
-    () => itemsVisibles.slice(0, 4),
+  // 4 accesos directos en barra inferior + botón "Más" (5 en total)
+  const itemsBottomDirectos = useMemo(() => {
+    const orden = ["/dashboard", "/ministerios", "/agenda", "/celulas"];
+    return orden
+      .map((href) => itemsVisibles.find((i) => i.href === href))
+      .filter((i): i is NavItem => Boolean(i));
+  }, [itemsVisibles]);
+
+  // Secciones que viven dentro del menú "Más" en móvil
+  const itemsMenuMas = useMemo(
+    () => itemsVisibles.filter((i) => !MOBILE_PRIMARY_HREFS.has(i.href)),
     [itemsVisibles]
   );
 
-  // Precargar suavemente las secciones visibles para acelerar los cambios de pestaña
+  // Prefetch suave en segundo plano
   useEffect(() => {
     if (esRutaPublica || !usuario || itemsVisibles.length === 0) return;
     const timer = window.setTimeout(() => {
@@ -337,14 +379,17 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     return match?.href ?? null;
   }, [itemsVisibles, rutaVisualActiva]);
 
-  const activeBottomHref = useMemo(() => {
-    const match = itemsBottomBar.find(
+  const activeBottomKey = useMemo(() => {
+    if (menuMasAbierto) return "__mas__";
+    const match = itemsBottomDirectos.find(
       (item) =>
         rutaVisualActiva === item.href ||
         rutaVisualActiva.startsWith(`${item.href}/`)
     );
-    return match?.href ?? null;
-  }, [itemsBottomBar, rutaVisualActiva]);
+    if (match) return match.href;
+    // Si está en Personas, Familias, Reportes, Consejería, Usuarios o Configuración -> resaltar "Más"
+    return "__mas__";
+  }, [itemsBottomDirectos, rutaVisualActiva, menuMasAbierto]);
 
   const actualizarIndicadorDesktop = useCallback((targetHref: string | null) => {
     if (!targetHref) {
@@ -369,14 +414,14 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const actualizarIndicadorMobile = useCallback((targetHref: string | null) => {
-    if (!targetHref) {
+  const actualizarIndicadorMobile = useCallback((targetKey: string | null) => {
+    if (!targetKey) {
       setMobilePill((prev) =>
         prev.visible ? { ...prev, visible: false } : prev
       );
       return;
     }
-    const el = mobileItemRefs.current[targetHref];
+    const el = mobileItemRefs.current[targetKey];
     if (!el) return;
     const nextLeft = el.offsetLeft;
     const nextWidth = el.offsetWidth;
@@ -392,11 +437,10 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Sincronizar posición del indicador deslizante cuando cambia la ruta o el tamaño de ventana
   useEffect(() => {
     if (esRutaPublica || !usuario) return;
     actualizarIndicadorDesktop(activeNavHref);
-    actualizarIndicadorMobile(activeBottomHref);
+    actualizarIndicadorMobile(activeBottomKey);
 
     const frame = window.requestAnimationFrame(() => {
       setDesktopPillAnimated(true);
@@ -405,7 +449,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
 
     const onResize = () => {
       actualizarIndicadorDesktop(activeNavHref);
-      actualizarIndicadorMobile(activeBottomHref);
+      actualizarIndicadorMobile(activeBottomKey);
     };
     window.addEventListener("resize", onResize);
     return () => {
@@ -416,7 +460,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     esRutaPublica,
     usuario,
     activeNavHref,
-    activeBottomHref,
+    activeBottomKey,
     itemsVisibles.length,
     actualizarIndicadorDesktop,
     actualizarIndicadorMobile
@@ -426,16 +470,18 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     e: React.MouseEvent<HTMLAnchorElement>,
     item: NavItem
   ) => {
-    // Respetar apertura en nueva pestaña (Ctrl/Cmd/Shift/Click medio)
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
+    setMenuMasAbierto(false);
     if (pathname === item.href) {
       return;
     }
     setPendingNav({ href: item.href, label: item.label });
     actualizarIndicadorDesktop(item.href);
-    actualizarIndicadorMobile(item.href);
+    actualizarIndicadorMobile(
+      MOBILE_PRIMARY_HREFS.has(item.href) ? item.href : "__mas__"
+    );
   };
 
   if (esRutaPublica) {
@@ -446,16 +492,19 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F7F5F0] p-6 dark:bg-[#141514]">
         <div className="rounded-2xl border border-[#E6E3DC] bg-white px-7 py-5 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
-          Cargando Portal Pastoral de Iglesia Río de Vida...
+          Cargando Iglesia Río de Vida...
         </div>
       </div>
     );
   }
 
+  const esInicio = pathname === "/dashboard";
+
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F5F0] text-[#1C1B18] dark:bg-[#141514] dark:text-[#F3F2EE] lg:flex-row">
       <ChristmasLightsBar />
-      {/* Sidebar Izquierdo SAAC persistente con altura fija e indicador deslizante */}
+
+      {/* Sidebar Izquierdo Desktop con altura fija e indicador deslizante */}
       <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col justify-between overflow-hidden border-r border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-4 print:hidden dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex">
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="shrink-0 px-2 pb-5 pt-1">
@@ -467,7 +516,6 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
             aria-label="Navegación principal"
             className="relative min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5"
           >
-            {/* Píldora de color deslizante */}
             <div
               aria-hidden="true"
               style={{
@@ -512,13 +560,12 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
           </nav>
         </div>
 
-        {/* Pie del sidebar estilo SAAC: easter egg navideño + tarjeta de estado + avatar/perfil + salir */}
         <div className="space-y-3 pt-4">
           <NativityEasterEgg compact />
           <div className="rounded-xl border border-[#E6E3DC] bg-[#F2EFE9]/80 p-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                {isDemoMode ? "Modo Tutorial" : "Portal Pastoral"}
+                {isDemoMode ? "Modo Tutorial" : "Iglesia Río de Vida"}
               </span>
               <span
                 className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
@@ -532,8 +579,8 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
             </div>
             <p className="mt-1.5 text-[12px] leading-snug text-[#6E6B63] dark:text-[#9E9B93]">
               {isDemoMode
-                ? "Explorás datos de ejemplo sin tocar la congregación real."
-                : "Sesión cifrada con control de acceso por rol (RBAC + RN-06)."}
+                ? "Explorás datos de ejemplo sin modificar información real."
+                : "Sesión activa y protegida para tu equipo."}
             </p>
           </div>
 
@@ -570,14 +617,60 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
 
       {/* Columna principal */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Topbar SAAC (56px, #F7F5F0/85 backdrop-blur-md) */}
-        <header className="sticky top-0 z-20 flex h-[56px] items-center justify-between gap-3 border-b border-[#E6E3DC] bg-[#F7F5F0]/85 px-4 backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#141514]/85 lg:px-7">
-          {/* Izquierda: Logo en móvil / Píldora Iglesia + Nuevo Visitante en desktop */}
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="lg:hidden">
-              <BrandLogo variant="sidebar" />
+        {/* Topbar contextual: en móvil muestra logo+SAMI solo en Inicio, logo del ministerio dentro de un ministerio, o título de sección */}
+        <header className="sticky top-0 z-20 flex h-[56px] items-center justify-between gap-2 border-b border-[#E6E3DC] bg-[#F7F5F0]/85 px-3.5 backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#141514]/85 lg:px-7">
+          <div className="flex min-w-0 items-center gap-2">
+            {/* Encabezado contextual móvil (< 1024px) */}
+            <div className="flex min-w-0 items-center gap-2 lg:hidden">
+              {mobileHeaderOverride ? (
+                <>
+                  {mobileHeaderOverride.backHref ? (
+                    <Link
+                      href={mobileHeaderOverride.backHref}
+                      aria-label="Volver"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F2EFE9] text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    >
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  ) : null}
+                  {mobileHeaderOverride.logoUrl ? (
+                    <img
+                      src={mobileHeaderOverride.logoUrl}
+                      alt={`Logo de ${mobileHeaderOverride.title}`}
+                      className="h-8 w-8 shrink-0 rounded-lg border border-[#E6E3DC] bg-white object-cover dark:border-[#2B2E2C]"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        backgroundColor:
+                          mobileHeaderOverride.colorAcento || "#005A70"
+                      }}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
+                    >
+                      {mobileHeaderOverride.title
+                        .trim()
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((p) => p[0] ?? "")
+                        .join("")
+                        .toUpperCase()}
+                    </span>
+                  )}
+                  <span className="truncate text-[15.5px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                    {mobileHeaderOverride.title}
+                  </span>
+                </>
+              ) : esInicio ? (
+                <BrandLogo variant="sidebar" />
+              ) : (
+                <span className="truncate text-[17px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                  {tituloSeccionMobile(pathname)}
+                </span>
+              )}
             </div>
 
+            {/* Encabezado desktop (>= 1024px) */}
             <div className="hidden items-center gap-2 lg:flex">
               <span className="inline-flex h-9 items-center rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-[13.5px] font-semibold text-[#1C1B18] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]">
                 Iglesia Río de Vida · Río II
@@ -602,30 +695,39 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
             </div>
           </div>
 
-          {/* Derecha: Pill Buscador Ctrl K + PWA + Botón Claro/Oscuro */}
-          <div className="flex items-center gap-2">
+          {/* Derecha: Buscador (acceso rápido a Personas/Ministerios) + PWA + Tema */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setBuscadorAbierto(true)}
-              className="inline-flex h-9 items-center justify-between gap-3 rounded-xl border border-[#E6E3DC] bg-[#F2EFE9] px-3 text-[13.5px] text-[#6E6B63] transition hover:border-[#005A70]/40 hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] sm:w-52"
+              aria-label="Buscar personas o ministerios"
+              className="inline-flex h-9 items-center justify-between gap-2 rounded-xl border border-[#E6E3DC] bg-[#F2EFE9] px-2.5 text-[13.5px] text-[#6E6B63] transition hover:border-[#005A70]/40 hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] sm:w-52 sm:px-3"
             >
               <span className="flex items-center gap-2 truncate">
-                <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">Buscar...</span>
+                <Search className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                <span className="hidden truncate sm:inline">Buscar...</span>
               </span>
               <kbd className="hidden rounded-md border border-[#E6E3DC] bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[#78746C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93] sm:inline-block">
                 Ctrl K
               </kbd>
             </button>
 
+            <Link
+              href="/personas"
+              prefetch={true}
+              aria-label="Ir al directorio de personas"
+              title="Personas"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E3DC] bg-white text-[#57534E] transition hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] lg:hidden"
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
+            </Link>
+
             <InstallPwaBanner compact />
 
             <button
               type="button"
               onClick={toggleTheme}
-              title={
-                isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"
-              }
+              title={isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-[13px] font-medium text-[#57534E] transition hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
             >
               {isDark ? (
@@ -640,8 +742,8 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        {/* Contenido principal con skeleton semitransparente instantáneo al cambiar de sección */}
-        <main className="flex-1 px-4 py-6 pb-32 print:p-0 print:pb-0 sm:px-6 lg:px-8 lg:py-7 lg:pb-12">
+        {/* Contenido principal con padding compacto en móvil */}
+        <main className="flex-1 px-3.5 py-4 pb-28 print:p-0 print:pb-0 sm:px-6 lg:px-8 lg:py-7 lg:pb-12">
           <div className="relative mx-auto min-h-[60vh] max-w-[1160px] print:max-w-none">
             <div className="print:hidden">
               <DemoTutorialBanner />
@@ -668,7 +770,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      {/* FAB flotante esquina inferior derecha estilo SAAC (#005A70) */}
+      {/* FAB flotante esquina inferior derecha */}
       <button
         type="button"
         onClick={() => {
@@ -676,17 +778,17 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
           setAccionesAbiertas(true);
         }}
         aria-label="Abrir acciones rápidas"
-        className="fixed bottom-24 right-4 z-30 inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-md transition hover:bg-[#004657] print:hidden lg:bottom-6 lg:right-6"
+        className="fixed bottom-[82px] right-3.5 z-30 inline-flex h-11 items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-3.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#004657] print:hidden lg:bottom-6 lg:right-6 lg:h-12 lg:px-4"
       >
         <Plus className="h-5 w-5" aria-hidden="true" />
         <span>Nuevo</span>
       </button>
 
-      {/* Bottom Tab Bar flotante móvil (< 1024px) con indicador deslizante horizontal */}
+      {/* Bottom Tab Bar móvil (< 1024px): 5 opciones (Inicio · Ministerios · Agenda · Células · Más) */}
       <nav
         ref={mobileNavRef}
         aria-label="Navegación móvil"
-        className="fixed bottom-3 left-3 right-3 z-30 flex items-center justify-around gap-1 rounded-2xl border border-[#E6E3DC] bg-white/85 p-1.5 shadow-md backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/85 lg:hidden"
+        className="fixed bottom-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-0.5 rounded-2xl border border-[#E6E3DC] bg-white/90 p-1 shadow-md backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/90 lg:hidden"
       >
         <div
           aria-hidden="true"
@@ -695,15 +797,15 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
             width: `${mobilePill.width}px`,
             opacity: mobilePill.visible ? 1 : 0
           }}
-          className={`pointer-events-none absolute bottom-1.5 left-0 top-1.5 z-0 rounded-xl bg-[#005A70] ${
+          className={`pointer-events-none absolute bottom-1 left-0 top-1 z-0 rounded-xl bg-[#005A70] ${
             mobilePillAnimated
               ? "transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               : ""
           }`}
         />
 
-        {itemsBottomBar.map((item) => {
-          const activo = activeBottomHref === item.href;
+        {itemsBottomDirectos.map((item) => {
+          const activo = activeBottomKey === item.href;
           const IconComp = item.Icon;
           return (
             <Link
@@ -714,20 +816,120 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
               href={item.href}
               prefetch={true}
               onClick={(e) => manejarClickNavegacion(e, item)}
-              className={`relative z-10 flex min-h-[52px] flex-1 flex-col items-center justify-center rounded-xl px-1.5 py-1 text-[12.5px] font-semibold transition-colors duration-200 ${
+              className={`relative z-10 flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors duration-200 ${
                 activo
                   ? "text-white"
                   : "text-[#6E6B63] hover:bg-[#F2EFE9]/70 dark:text-[#9E9B93] dark:hover:bg-[#242725]/70"
               }`}
             >
-              <IconComp className="h-[18px] w-[18px]" />
-              <span className="mt-1 truncate">
+              <IconComp className="h-[18px] w-[18px] shrink-0" />
+              <span className="mt-0.5 max-w-full truncate">
                 {item.shortLabel ?? item.label}
               </span>
             </Link>
           );
         })}
+
+        {/* 5ta pestaña: "Más" estilo Mercado Libre */}
+        <button
+          type="button"
+          ref={(node) => {
+            mobileItemRefs.current["__mas__"] = node;
+          }}
+          onClick={() => {
+            setMenuMasAbierto(true);
+            actualizarIndicadorMobile("__mas__");
+          }}
+          aria-expanded={menuMasAbierto}
+          className={`relative z-10 flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors duration-200 ${
+            activeBottomKey === "__mas__"
+              ? "text-white"
+              : "text-[#6E6B63] hover:bg-[#F2EFE9]/70 dark:text-[#9E9B93] dark:hover:bg-[#242725]/70"
+          }`}
+        >
+          <Menu className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+          <span className="mt-0.5 truncate">Más</span>
+        </button>
       </nav>
+
+      {/* Menú "Más" estilo Mercado Libre en móvil con TODAS las secciones del rol */}
+      <BottomSheet
+        open={menuMasAbierto}
+        title="Más secciones"
+        onClose={() => setMenuMasAbierto(false)}
+      >
+        <div className="space-y-4">
+          {/* Perfil del usuario */}
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E3DC] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]">
+            <div className="flex min-w-0 items-center gap-3">
+              <div
+                aria-hidden="true"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#005A70] text-sm font-bold text-white"
+              >
+                {inicialesDeEmail(usuario.email)}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  {usuario.email}
+                </p>
+                <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                  {etiquetaRol(usuario.rol)}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuMasAbierto(false);
+                logout();
+              }}
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#B91C1C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#FCA5A5]"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Salir</span>
+            </button>
+          </div>
+
+          {/* Lista completa de secciones adicionales */}
+          <div className="divide-y divide-[#EFECE6] overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            {itemsMenuMas.map((item) => {
+              const IconComp = item.Icon;
+              const activo = activeNavHref === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch={true}
+                  onClick={(e) => manejarClickNavegacion(e, item)}
+                  className={`flex items-center justify-between gap-3 px-4 py-3.5 text-base font-semibold transition ${
+                    activo
+                      ? "bg-[#E6F2F4]/70 text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                      : "text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                        activo
+                          ? "bg-[#005A70] text-white"
+                          : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                      }`}
+                    >
+                      <IconComp className="h-4 w-4" />
+                    </span>
+                    <span>{item.label}</span>
+                  </span>
+                  <ChevronRight
+                    className="h-4 w-4 text-[#78746C]"
+                    aria-hidden="true"
+                  />
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </BottomSheet>
 
       <QuickActionsSheet
         open={accionesAbiertas}
@@ -749,10 +951,6 @@ export interface ProtectedShellProps {
   rolesPermitidos?: RolSistema[];
 }
 
-/**
- * Guardia de rol por pantalla. El chrome visual (Sidebar, Topbar y BottomBar)
- * vive de forma persistente en PersistentAppChrome dentro de RootLayout.
- */
 export function ProtectedShell({
   children,
   rolesPermitidos

@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  CelulaResumenDto,
   EstadoPersonaDto,
   MinisterioWebItemDto,
   PersonaListaItemDto,
@@ -20,6 +21,7 @@ import {
 } from "../../shared/contracts";
 import { useAuth } from "../auth/AuthContext";
 import { useDebounce } from "../../shared/hooks/useDebounce";
+import { PaginationBar } from "../../shared/ui/PaginationBar";
 import {
   compareSortable,
   nextSortState,
@@ -76,8 +78,11 @@ export function DirectorioPersonasView() {
   const [modalImportarAbierto, setModalImportarAbierto] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
+  const [celulas, setCelulas] = useState<CelulaResumenDto[]>([]);
   const [busqueda, setBusqueda] = useState("");
   const busquedaDebounced = useDebounce(busqueda, 300);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const [sort, setSort] = useState<SortState<PersonaSortKey>>({
     key: "nombre",
@@ -94,6 +99,10 @@ export function DirectorioPersonasView() {
       .listarMinisterios()
       .then((res) => setMinisterios(res.items))
       .catch(() => setMinisterios([]));
+    samiWebApi
+      .listarCelulas()
+      .then((res) => setCelulas(res.items))
+      .catch(() => setCelulas([]));
   }, []);
 
   const tieneFiltrosExtra = Boolean(
@@ -102,7 +111,9 @@ export function DirectorioPersonasView() {
       filtros.edadMax.trim() !== "" ||
       filtros.participacionMinisterio !== "TODOS" ||
       filtros.ministerioId ||
-      filtros.rolMinisterio
+      filtros.rolMinisterio ||
+      (filtros.participacionCelula && filtros.participacionCelula !== "TODOS") ||
+      filtros.celulaId
   );
 
   useEffect(() => {
@@ -228,6 +239,15 @@ export function DirectorioPersonasView() {
     return copia;
   }, [personas, filtros, sort]);
 
+  const personasPaginadas = useMemo(() => {
+    const inicio = (page - 1) * pageSize;
+    return personasOrdenadas.slice(inicio, inicio + pageSize);
+  }, [personasOrdenadas, page, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [busquedaDebounced, filtros, sort]);
+
   const filtrosActivosCount = contarFiltrosAvanzadosActivos(filtros);
   const hayAlgunFiltro = Boolean(busqueda || filtrosActivosCount > 0);
 
@@ -237,31 +257,25 @@ export function DirectorioPersonasView() {
   }
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-            Directorio de Personas
-          </h1>
-          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            Buscá por nombre o teléfono, filtrá por estado, sexo o edad, y
-            ordená haciendo clic en cualquier columna.
-          </p>
-        </div>
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2.5">
+        <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:block">
+          Personas
+        </h1>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+        <div className="flex flex-wrap items-center gap-2">
           {puedeImportar ? (
             <button
               type="button"
               onClick={() => setModalImportarAbierto(true)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-sm font-semibold text-white transition hover:bg-[#004657]"
             >
               <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-              <span>Importar Excel / CSV</span>
+              <span>Importar Excel</span>
             </button>
           ) : null}
 
-          <span className="inline-flex shrink-0 items-center rounded-full bg-[#E6F2F4] px-3 py-1.5 text-sm font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+          <span className="inline-flex shrink-0 items-center rounded-full bg-[#E6F2F4] px-3 py-1 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
             {cargando
               ? "Actualizando..."
               : `${personasOrdenadas.length} persona${personasOrdenadas.length === 1 ? "" : "s"}`}
@@ -331,6 +345,7 @@ export function DirectorioPersonasView() {
         abierto={modalFiltrosAbierto}
         filtros={filtros}
         ministerios={ministerios}
+        celulas={celulas}
         onChange={setFiltros}
         onLimpiar={() => setFiltros(FILTROS_PERSONA_VACIOS)}
         onCerrar={() => setModalFiltrosAbierto(false)}
@@ -360,7 +375,44 @@ export function DirectorioPersonasView() {
         </div>
       ) : (
         <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <div className="overflow-x-auto">
+          {/* Vista móvil: tarjetas compactas sin scroll lateral */}
+          <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:hidden">
+            {personasPaginadas.map((persona) => (
+              <Link
+                key={persona.id}
+                href={`/personas/${persona.id}`}
+                className="flex items-center justify-between gap-2.5 px-3.5 py-3 transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F2EFE9] text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    {inicialesPersona(persona.nombreCompleto)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                      {persona.nombreCompleto}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                      {persona.telefono ?? "Sin teléfono"}
+                      {persona.edad !== null ? ` · ${persona.edad} años` : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <EstadoBadge estado={persona.estado} />
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="h-4 w-4 text-[#78746C]"
+                  />
+                </div>
+              </Link>
+            ))}
+          </div>
+
+          {/* Vista escritorio: tabla ordenable */}
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[740px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
@@ -413,7 +465,7 @@ export function DirectorioPersonasView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-                {personasOrdenadas.map((persona) => (
+                {personasPaginadas.map((persona) => (
                   <tr
                     key={persona.id}
                     className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
@@ -481,6 +533,15 @@ export function DirectorioPersonasView() {
               </tbody>
             </table>
           </div>
+
+          <PaginationBar
+            totalItems={personasOrdenadas.length}
+            page={page}
+            pageSize={pageSize}
+            itemLabel="personas"
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
         </section>
       )}
     </div>

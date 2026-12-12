@@ -24,9 +24,12 @@ import {
   PermisoMinisterioUsuarioDto,
   PersonaListaItemDto,
   ResetearPasswordUsuarioSchema,
-  RolSistema
+  RolSistema,
+  UsuarioSinIglesiaDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { coincideTextoNormalizado } from "../../shared/ui/HighlightedText";
+import { PaginationBar } from "../../shared/ui/PaginationBar";
 import {
   compareSortable,
   nextSortState,
@@ -88,9 +91,15 @@ export function UsuariosInvitacionesView() {
   const { usuario: usuarioActual } = useAuth();
   const [iglesiaNombre, setIglesiaNombre] = useState("Iglesia Río de Vida");
   const [usuarios, setUsuarios] = useState<UsuarioTablaItem[]>([]);
+  const [usuariosSinIglesia, setUsuariosSinIglesia] = useState<
+    UsuarioSinIglesiaDto[]
+  >([]);
   const [invitaciones, setInvitaciones] = useState<InvitacionResumenDto[]>([]);
   const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
+  const [pageUsuarios, setPageUsuarios] = useState(1);
+  const [pageSizeUsuarios, setPageSizeUsuarios] = useState(15);
+  const [busquedaPersonaInv, setBusquedaPersonaInv] = useState("");
 
   const [cargando, setCargando] = useState(true);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
@@ -166,8 +175,13 @@ export function UsuariosInvitacionesView() {
         setIglesiaNombre(panel.iglesia.nombre);
       }
       setUsuarios(panel.usuarios);
+      setUsuariosSinIglesia(panel.usuariosSinIglesia ?? []);
       setInvitaciones(panel.invitaciones);
-      setPersonas(resPersonas.items);
+      setPersonas(
+        [...resPersonas.items].sort((a, b) =>
+          a.nombreCompleto.localeCompare(b.nombreCompleto, "es")
+        )
+      );
       setMinisterios(resMinisterios.items);
     } catch (err) {
       setErrorGeneral(
@@ -432,7 +446,7 @@ export function UsuariosInvitacionesView() {
             Administración de Usuarios e Invitaciones
           </h1>
           <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            {iglesiaNombre} · Gestión de cuentas, roles RBAC, claves y estado de
+            {iglesiaNombre} · Gestión de cuentas, roles, claves y estado de
             acceso.
           </p>
         </div>
@@ -583,92 +597,190 @@ export function UsuariosInvitacionesView() {
             No hay usuarios que coincidan con el filtro actual.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
-                  <th scope="col" className="px-5 py-3">
-                    <SortableHeader
-                      label="Usuario"
-                      sortKey="email"
-                      currentSort={sortUsuarios}
-                      onSort={(k) =>
-                        setSortUsuarios((prev) => nextSortState(prev, k))
-                      }
-                    />
-                  </th>
-                  <th scope="col" className="px-4 py-3">
-                    <SortableHeader
-                      label="Permisos / Roles"
-                      sortKey="rol"
-                      currentSort={sortUsuarios}
-                      onSort={(k) =>
-                        setSortUsuarios((prev) => nextSortState(prev, k))
-                      }
-                    />
-                  </th>
-                  <th scope="col" className="px-4 py-3">
-                    <SortableHeader
-                      label="Acceso"
-                      sortKey="proveedor"
-                      currentSort={sortUsuarios}
-                      onSort={(k) =>
-                        setSortUsuarios((prev) => nextSortState(prev, k))
-                      }
-                    />
-                  </th>
-                  <th scope="col" className="px-4 py-3">
-                    <SortableHeader
-                      label="Estado"
-                      sortKey="activo"
-                      currentSort={sortUsuarios}
-                      onSort={(k) =>
-                        setSortUsuarios((prev) => nextSortState(prev, k))
-                      }
-                    />
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-                  >
-                    Acciones
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-                {usuariosFiltrados.map((u) => {
+          <>
+            {/* Vista móvil compacta */}
+            <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:hidden">
+              {usuariosFiltrados
+                .slice(
+                  (pageUsuarios - 1) * pageSizeUsuarios,
+                  pageUsuarios * pageSizeUsuarios
+                )
+                .map((u) => {
                   const esYo = usuarioActual?.id === u.id;
                   return (
-                    <tr
-                      key={u.id}
-                      className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
-                    >
-                      <td className="px-5 py-3.5">
-                        <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                          {u.email}
-                          {esYo ? (
-                            <span className="ml-2 text-xs font-medium text-[#78746C]">
-                              (Vos)
+                    <div key={u.id} className="space-y-2.5 p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {u.email} {esYo ? "(Vos)" : ""}
+                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${badgeRolEstilo(u.rol)}`}
+                            >
+                              {ETIQUETA_ROL[u.rol] ?? u.rol}
                             </span>
-                          ) : null}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeRolEstilo(u.rol)}`}
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                u.activo
+                                  ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                                  : "bg-[#FDECEC] text-[#B91C1C]"
+                              }`}
+                            >
+                              {u.activo ? "Activo" : "Inactivo"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUsuarioEditandoRol(u);
+                            setNuevoRolEdit(u.rol as RolSistema);
+                            setNuevoEsAnciano(u.esAncianoOPastor);
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                        >
+                          <Shield className="h-3 w-3 text-[#005A70]" />
+                          <span>Rol</span>
+                        </button>
+                        {u.rol !== "ADMIN_PASTOR" ? (
+                          <button
+                            type="button"
+                            onClick={() => abrirModalPermisos(u)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
                           >
-                            {ETIQUETA_ROL[u.rol] ?? u.rol}
-                          </span>
-                          {u.esAncianoOPastor ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
-                              <ShieldCheck
-                                aria-hidden="true"
-                                className="h-3.5 w-3.5"
-                              />
-                              <span>Consejería RN-06</span>
-                            </span>
-                          ) : null}
+                            <UsersRound className="h-3 w-3 text-[#005A70]" />
+                            <span>Ministerios</span>
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUsuarioResetClave(u);
+                            setNuevaClave("");
+                            setErrorClave(null);
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                        >
+                          <KeyRound className="h-3 w-3 text-[#B45309]" />
+                          <span>Clave</span>
+                        </button>
+                        {!esYo ? (
+                          <button
+                            type="button"
+                            disabled={cambiandoEstadoId === u.id}
+                            onClick={() => void manejarCambiarEstado(u)}
+                            className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold ${
+                              u.activo
+                                ? "bg-[#F5F3EE] text-[#B91C1C]"
+                                : "bg-[#E6F2F4] text-[#005A70]"
+                            }`}
+                          >
+                            <Power className="h-3 w-3" />
+                            <span>{u.activo ? "Desactivar" : "Activar"}</span>
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+
+            {/* Vista escritorio: tabla */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[760px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
+                    <th scope="col" className="px-5 py-3">
+                      <SortableHeader
+                        label="Usuario"
+                        sortKey="email"
+                        currentSort={sortUsuarios}
+                        onSort={(k) =>
+                          setSortUsuarios((prev) => nextSortState(prev, k))
+                        }
+                      />
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      <SortableHeader
+                        label="Permisos / Roles"
+                        sortKey="rol"
+                        currentSort={sortUsuarios}
+                        onSort={(k) =>
+                          setSortUsuarios((prev) => nextSortState(prev, k))
+                        }
+                      />
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      <SortableHeader
+                        label="Acceso"
+                        sortKey="proveedor"
+                        currentSort={sortUsuarios}
+                        onSort={(k) =>
+                          setSortUsuarios((prev) => nextSortState(prev, k))
+                        }
+                      />
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      <SortableHeader
+                        label="Estado"
+                        sortKey="activo"
+                        currentSort={sortUsuarios}
+                        onSort={(k) =>
+                          setSortUsuarios((prev) => nextSortState(prev, k))
+                        }
+                      />
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                    >
+                      Acciones
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                  {usuariosFiltrados
+                    .slice(
+                      (pageUsuarios - 1) * pageSizeUsuarios,
+                      pageUsuarios * pageSizeUsuarios
+                    )
+                    .map((u) => {
+                      const esYo = usuarioActual?.id === u.id;
+                      return (
+                        <tr
+                          key={u.id}
+                          className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+                        >
+                          <td className="px-5 py-3.5">
+                            <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {u.email}
+                              {esYo ? (
+                                <span className="ml-2 text-xs font-medium text-[#78746C]">
+                                  (Vos)
+                                </span>
+                              ) : null}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeRolEstilo(u.rol)}`}
+                              >
+                                {ETIQUETA_ROL[u.rol] ?? u.rol}
+                              </span>
+                              {u.esAncianoOPastor ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+                                  <ShieldCheck
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5"
+                                  />
+                                  <span>Consejería</span>
+                                </span>
+                              ) : null}
                           {u.rol !== "ADMIN_PASTOR" && u.verTodosMinisterios ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
                               <Eye aria-hidden="true" className="h-3 w-3" />
@@ -793,7 +905,18 @@ export function UsuariosInvitacionesView() {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+
+            <PaginationBar
+              totalItems={usuariosFiltrados.length}
+              page={pageUsuarios}
+              pageSize={pageSizeUsuarios}
+              pageSizeOptions={[10, 15, 30, 50]}
+              itemLabel="usuarios"
+              onPageChange={setPageUsuarios}
+              onPageSizeChange={setPageSizeUsuarios}
+            />
+          </>
         )}
       </section>
 
@@ -818,108 +941,152 @@ export function UsuariosInvitacionesView() {
             Aún no hay invitaciones registradas para este criterio.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
-                  <th scope="col" className="px-5 py-3">
-                    <SortableHeader
-                      label="Correo Invitado"
-                      sortKey="email"
-                      currentSort={sortInv}
-                      onSort={(k) =>
-                        setSortInv((prev) => nextSortState(prev, k))
-                      }
-                    />
-                  </th>
-                  <th scope="col" className="px-4 py-3">
-                    <SortableHeader
-                      label="Rol Asignado"
-                      sortKey="rol"
-                      currentSort={sortInv}
-                      onSort={(k) =>
-                        setSortInv((prev) => nextSortState(prev, k))
-                      }
-                    />
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-                  >
-                    Código
-                  </th>
-                  <th scope="col" className="px-4 py-3">
-                    <SortableHeader
-                      label="Estado"
-                      sortKey="estado"
-                      currentSort={sortInv}
-                      onSort={(k) =>
-                        setSortInv((prev) => nextSortState(prev, k))
-                      }
-                    />
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-                  >
-                    Acciones
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-                {invitacionesFiltradas.map((inv) => (
-                  <tr
-                    key={inv.id}
-                    className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
-                  >
-                    <td className="px-5 py-3.5 text-base font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+          <>
+            {/* Vista móvil compacta de invitaciones */}
+            <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:hidden">
+              {invitacionesFiltradas.map((inv) => (
+                <div
+                  key={inv.id}
+                  className="flex items-start justify-between gap-2 p-3.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                       {inv.emailInvitado}
-                    </td>
-                    <td className="px-4 py-3.5">
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeRolEstilo(inv.rolAsignado)}`}
+                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${badgeRolEstilo(inv.rolAsignado)}`}
                       >
                         {ETIQUETA_ROL[inv.rolAsignado] ?? inv.rolAsignado}
                       </span>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <code className="rounded-lg bg-[#F2EFE9] px-2 py-1 text-xs text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
-                        {inv.token}
-                      </code>
-                    </td>
-                    <td className="px-4 py-3.5">
                       <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeEstadoInvitacion(inv.estado)}`}
+                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${badgeEstadoInvitacion(inv.estado)}`}
                       >
                         {inv.estado}
                       </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      {inv.estado === "PENDIENTE" ? (
-                        <button
-                          type="button"
-                          disabled={revocandoId === inv.id}
-                          onClick={() => void manejarRevocar(inv)}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
-                        >
-                          <X aria-hidden="true" className="h-3.5 w-3.5" />
-                          <span>
-                            {revocandoId === inv.id
-                              ? "Revocando..."
-                              : "Revocar"}
-                          </span>
-                        </button>
-                      ) : (
-                        <span className="text-sm text-[#78746C] dark:text-[#9E9B93]">
-                          —
-                        </span>
-                      )}
-                    </td>
+                    </div>
+                    <code className="mt-1 inline-block rounded bg-[#F2EFE9] px-1.5 py-0.5 text-[11px] text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]">
+                      {inv.token}
+                    </code>
+                  </div>
+                  {inv.estado === "PENDIENTE" ? (
+                    <button
+                      type="button"
+                      disabled={revocandoId === inv.id}
+                      onClick={() => void manejarRevocar(inv)}
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#B91C1C]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Revocar</span>
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[680px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
+                    <th scope="col" className="px-5 py-3">
+                      <SortableHeader
+                        label="Correo Invitado"
+                        sortKey="email"
+                        currentSort={sortInv}
+                        onSort={(k) =>
+                          setSortInv((prev) => nextSortState(prev, k))
+                        }
+                      />
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      <SortableHeader
+                        label="Rol Asignado"
+                        sortKey="rol"
+                        currentSort={sortInv}
+                        onSort={(k) =>
+                          setSortInv((prev) => nextSortState(prev, k))
+                        }
+                      />
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                    >
+                      Código
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      <SortableHeader
+                        label="Estado"
+                        sortKey="estado"
+                        currentSort={sortInv}
+                        onSort={(k) =>
+                          setSortInv((prev) => nextSortState(prev, k))
+                        }
+                      />
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                    >
+                      Acciones
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                  {invitacionesFiltradas.map((inv) => (
+                    <tr
+                      key={inv.id}
+                      className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+                    >
+                      <td className="px-5 py-3.5 text-base font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {inv.emailInvitado}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeRolEstilo(inv.rolAsignado)}`}
+                        >
+                          {ETIQUETA_ROL[inv.rolAsignado] ?? inv.rolAsignado}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <code className="rounded-lg bg-[#F2EFE9] px-2 py-1 text-xs text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+                          {inv.token}
+                        </code>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeEstadoInvitacion(inv.estado)}`}
+                        >
+                          {inv.estado}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        {inv.estado === "PENDIENTE" ? (
+                          <button
+                            type="button"
+                            disabled={revocandoId === inv.id}
+                            onClick={() => void manejarRevocar(inv)}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
+                          >
+                            <X aria-hidden="true" className="h-3.5 w-3.5" />
+                            <span>
+                              {revocandoId === inv.id
+                                ? "Revocando..."
+                                : "Revocar"}
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="text-sm text-[#78746C] dark:text-[#9E9B93]">
+                            —
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
@@ -956,9 +1123,34 @@ export function UsuariosInvitacionesView() {
               required
               value={emailInvitado}
               onChange={(e) => setEmailInvitado(e.target.value)}
-              placeholder="lider@ejemplo.com"
+              placeholder="correo@ejemplo.com"
               className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
+
+            {usuariosSinIglesia.length > 0 ? (
+              <div className="mt-2.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-3 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
+                <p className="mb-2 text-xs font-semibold text-[#57534E] dark:text-[#C8C4BC]">
+                  Cuentas creadas sin iglesia asociada (tocá para elegir):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {usuariosSinIglesia.map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => setEmailInvitado(u.email)}
+                      className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                        emailInvitado.trim().toLowerCase() ===
+                        u.email.toLowerCase()
+                          ? "border-[#005A70] bg-[#005A70] text-white"
+                          : "border-[#E6E3DC] bg-white text-[#1C1B18] hover:border-[#005A70] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                      }`}
+                    >
+                      {u.email}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
 
           <div>
@@ -989,24 +1181,78 @@ export function UsuariosInvitacionesView() {
 
           <div>
             <label
-              htmlFor="inv-persona"
+              htmlFor="inv-persona-buscar"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
               Vincular con ficha del directorio (opcional)
             </label>
-            <select
-              id="inv-persona"
-              value={personaIdOpcional}
-              onChange={(e) => setPersonaIdOpcional(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              <option value="">-- Sin vincular a una ficha --</option>
-              {personas.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nombreCompleto} ({p.telefono})
-                </option>
-              ))}
-            </select>
+
+            {personaIdOpcional ? (
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[#BFE0E5] bg-[#E6F2F4] px-3 py-2 text-sm font-semibold text-[#005A70] dark:border-[#1E4B56] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+                <span className="truncate">
+                  {personas.find((p) => p.id === personaIdOpcional)
+                    ?.nombreCompleto ?? "Persona seleccionada"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPersonaIdOpcional("")}
+                  className="rounded-lg p-1 hover:bg-black/5"
+                  aria-label="Quitar vinculación"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : null}
+
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+              />
+              <input
+                id="inv-persona-buscar"
+                type="text"
+                value={busquedaPersonaInv}
+                onChange={(e) => setBusquedaPersonaInv(e.target.value)}
+                placeholder="Buscar persona por nombre o apellido..."
+                className="min-h-[44px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-9 pr-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+
+            <div className="mt-2 max-h-40 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              {personas
+                .filter((p) =>
+                  busquedaPersonaInv.trim()
+                    ? coincideTextoNormalizado(
+                        p.nombreCompleto,
+                        busquedaPersonaInv
+                      ) || (p.telefono ?? "").includes(busquedaPersonaInv.trim())
+                    : true
+                )
+                .slice(0, 30)
+                .map((p) => {
+                  const sel = personaIdOpcional === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() =>
+                        setPersonaIdOpcional(sel ? "" : p.id)
+                      }
+                      className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition ${
+                        sel
+                          ? "bg-[#E6F2F4]/80 font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                          : "text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                      }`}
+                    >
+                      <span className="truncate">{p.nombreCompleto}</span>
+                      <span className="shrink-0 text-xs text-[#78746C]">
+                        {p.telefono || "Sin teléfono"}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
           </div>
 
           <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
@@ -1074,7 +1320,7 @@ export function UsuariosInvitacionesView() {
               className="mt-1 h-5 w-5 accent-[#005A70]"
             />
             <span className="text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-              <strong>Habilitar para Consejería Confidencial (RN-06):</strong>{" "}
+              <strong>Habilitar para Consejería Confidencial:</strong>{" "}
               permite crear notas cifradas propias y compartirlas selectivamente
               (Anciano / Pastor).
             </span>

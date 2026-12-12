@@ -128,7 +128,7 @@ export function EditarPersonaModal({
     <BottomSheet
       open={abierto}
       title="Editar datos personales"
-      subtitle={`Actualizá la ficha de ${persona.nombreCompleto}. Los cambios quedan auditados (RN-04).`}
+      subtitle={`Actualizá los datos de ${persona.nombreCompleto}.`}
       onClose={onCerrar}
       closeOnBackdropClick={false}
     >

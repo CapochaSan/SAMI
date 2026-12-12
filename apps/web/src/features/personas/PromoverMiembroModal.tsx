@@ -102,7 +102,7 @@ export function PromoverMiembroModal({
     <BottomSheet
       open={abierto}
       title="Promover a Miembro Bautizado"
-      subtitle={`Confirmación oficial de membresía para ${personaNombre} (RN-02 y RN-04).`}
+      subtitle={`Confirmación de membresía para ${personaNombre}.`}
       onClose={onCerrar}
       closeOnBackdropClick={false}
     >

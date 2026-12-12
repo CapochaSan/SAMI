@@ -237,7 +237,7 @@ export function ReportesView() {
               year: "numeric"
             })}
           </p>
-          <p>Sin notas confidenciales (RN-06)</p>
+          <p>Datos confidenciales excluidos automáticamente</p>
         </div>
       </div>
 
@@ -338,7 +338,7 @@ export function ReportesView() {
       <BentoCard className="print:hidden">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-            CENTRO DE EXPORTACIÓN OFICIAL (1 CLIC) · SIN NOTAS CONFIDENCIALES RN-06
+            CENTRO DE EXPORTACIÓN OFICIAL (1 CLIC)
           </p>
           <button
             type="button"

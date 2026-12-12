@@ -82,11 +82,32 @@ interface NotaRow {
   actualizado_en: Date;
 }
 
+const APP_TIMEZONE =
+  process.env["APP_TIMEZONE"]?.trim() || "America/Argentina/Buenos_Aires";
+
+const FMT_FECHA_ZONA = new Intl.DateTimeFormat("en-CA", {
+  timeZone: APP_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit"
+});
+
+const FMT_HORA_ZONA = new Intl.DateTimeFormat("en-GB", {
+  timeZone: APP_TIMEZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false
+});
+
 function formatearFechaLocal(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
+}
+
+function formatearFechaEnZona(d: Date): string {
+  return FMT_FECHA_ZONA.format(d);
 }
 
 function formatearFechaUtcDate(d: Date): string {
@@ -96,10 +117,10 @@ function formatearFechaUtcDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function formatearHoraLocal(d: Date): string {
-  const h = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  return `${h}:${min}`;
+function formatearHoraEnZona(d: Date): string {
+  const raw = FMT_HORA_ZONA.format(d);
+  // Algunos entornos devuelven "24:00" para medianoche
+  return raw.startsWith("24:") ? `00:${raw.slice(3)}` : raw;
 }
 
 function parsearFechaIsoSimple(yyyyMmDd: string): Date {
@@ -114,7 +135,11 @@ function parsearFechaIsoSimple(yyyyMmDd: string): Date {
 }
 
 function parsearFechaHora(raw: string): Date {
-  const d = new Date(raw);
+  const limpio = raw.trim();
+  // Si viene desde un input datetime-local sin zona horaria (ej. 2026-12-15T20:00),
+  // interpretarlo en hora de Argentina (-03:00) y no en UTC del servidor.
+  const sinZona = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(limpio);
+  const d = new Date(sinZona ? `${limpio}-03:00` : limpio);
   if (Number.isNaN(d.getTime())) {
     throw new BadRequestException({
       statusCode: 400,
@@ -404,9 +429,9 @@ export class AgendaService {
       fechaStr: string
     ): ReunionAgendaDto | undefined =>
       suspensionesGlobales.find((sg) => {
-        const ini = formatearFechaLocal(new Date(sg.fechaInicio));
+        const ini = formatearFechaEnZona(new Date(sg.fechaInicio));
         const fin = sg.fechaFin
-          ? formatearFechaLocal(new Date(sg.fechaFin))
+          ? formatearFechaEnZona(new Date(sg.fechaFin))
           : ini;
         return fechaStr >= ini && fechaStr <= fin;
       });
@@ -505,7 +530,7 @@ export class AgendaService {
         continue;
       }
       const fechaIni = new Date(r.fechaInicio);
-      const fechaStr = formatearFechaLocal(fechaIni);
+      const fechaStr = formatearFechaEnZona(fechaIni);
       if (fechaStr < desdeStr || fechaStr > hastaStr) {
         continue;
       }
@@ -514,7 +539,7 @@ export class AgendaService {
         clave: `evt:${r.id}`,
         origen: "EVENTO",
         fecha: fechaStr,
-        horaInicio: formatearHoraLocal(fechaIni),
+        horaInicio: formatearHoraEnZona(fechaIni),
         titulo: r.titulo,
         descripcion: r.descripcion,
         lugar: r.lugar,

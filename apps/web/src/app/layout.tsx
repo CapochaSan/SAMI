@@ -7,6 +7,7 @@ import { DemoModeProvider } from "../features/demo/DemoModeContext";
 import { PwaProvider } from "../shared/pwa/PwaProvider";
 import { ThemeProvider } from "../shared/theme/ThemeProvider";
 import { CookieNoticeBanner } from "../shared/ui/CookieNoticeBanner";
+import { MobileHeaderProvider } from "../shared/ui/MobileHeaderContext";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -119,7 +120,9 @@ export default function RootLayout({
           <AuthProvider>
             <ThemeProvider>
               <DemoModeProvider>
-                <PersistentAppChrome>{children}</PersistentAppChrome>
+                <MobileHeaderProvider>
+                  <PersistentAppChrome>{children}</PersistentAppChrome>
+                </MobileHeaderProvider>
               </DemoModeProvider>
               <CookieNoticeBanner />
             </ThemeProvider>

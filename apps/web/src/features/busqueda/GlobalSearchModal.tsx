@@ -504,7 +504,7 @@ export function GlobalSearchModal({ open, onClose }: GlobalSearchModalProps) {
         {/* Pie con ayuda de teclado y privacidad RN-06 */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E5E0] bg-[#F9F7F3] px-4 py-2.5 text-xs font-medium text-[#57534E] dark:border-[#2E3331] dark:bg-[#141615] dark:text-stone-400">
           <span>↑ ↓ para moverse · Enter para abrir · Esc para cerrar</span>
-          <span>🔒 Sin notas confidenciales (RN-06)</span>
+          <span>🔒 Privacidad protegida</span>
         </div>
       </div>
     </div>

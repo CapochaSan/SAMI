@@ -14,6 +14,8 @@ import {
   CalendarioAgendaResponseDto,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
+  CelulaDetalleDto,
+  CelulaResumenDto,
   CompartirNotaPastoralOutput,
   ConsultarNotasConfidencialesPersonaOutput,
   CrearCronogramaDto,
@@ -25,6 +27,7 @@ import {
   EstadoPersonaDto,
   FamiliaConsultaItemDto,
   FormatoReporteExportableDto,
+  FrecuenciaCelulaDto,
   GestionarFamiliaDto,
   GrupoFamiliarDetalleDto,
   ImportarPersonasLoteOutput,
@@ -44,6 +47,7 @@ import {
   RegistrarVisitanteOutput,
   ReportesCongregacionalesResponseDto,
   RevocarAccesoNotaPastoralOutput,
+  RolEnCelulaDto,
   RolEnMinisterioDto,
   RolFamiliarDto,
   RolSistema,
@@ -51,8 +55,10 @@ import {
   SuscribirMinisterioCronogramaDto,
   TipoIncorporacionDto,
   TipoReporteExportableDto,
+  TipoSeguimientoCelulaDto,
   UsuarioActivoItemDto,
-  UsuarioPerfilDto
+  UsuarioPerfilDto,
+  UsuarioSinIglesiaDto
 } from "../contracts";
 import {
   DEMO_BANDEJA,
@@ -166,10 +172,31 @@ export const samiWebApi = {
       personaId: string | null;
       creadoEn: string;
     }>;
+    usuariosSinIglesia?: UsuarioSinIglesiaDto[];
     invitaciones: InvitacionResumenDto[];
   }> {
     return webApiRequest("/iglesias/invitaciones", {
       method: "GET",
+      requireAuth: true
+    });
+  },
+
+  vincularUsuarioAPersona(
+    usuarioId: string,
+    personaId: string | null
+  ): Promise<{
+    usuario: {
+      id: string;
+      email: string;
+      rol: string;
+      activo: boolean;
+      personaId: string | null;
+    };
+    mensaje: string;
+  }> {
+    return webApiRequest(`/iglesias/usuarios/${usuarioId}/vincular-persona`, {
+      method: "PATCH",
+      body: { personaId },
       requireAuth: true
     });
   },
@@ -1104,6 +1131,140 @@ export const samiWebApi = {
     mensaje: string;
   }> {
     return webApiRequest(`/familias/${grupoFamiliarId}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  // --- Células / Grupos Pequeños ---
+  listarCelulas(ministerioId?: string): Promise<{
+    total: number;
+    items: CelulaResumenDto[];
+  }> {
+    if (esSesionDemo()) {
+      return Promise.resolve({ total: 0, items: [] });
+    }
+    const qs = ministerioId
+      ? `?ministerioId=${encodeURIComponent(ministerioId)}`
+      : "";
+    return webApiRequest(`/celulas${qs}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  obtenerDetalleCelula(celulaId: string): Promise<CelulaDetalleDto> {
+    return webApiRequest(`/celulas/${celulaId}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearCelula(payload: {
+    nombre: string;
+    descripcion?: string;
+    ministerioId?: string | null;
+    diaSemana?: number | null;
+    horario?: string | null;
+    frecuencia?: FrecuenciaCelulaDto;
+    lugar?: string;
+    colorAcento?: string;
+    encargadosIds?: string[];
+    asistentesIds?: string[];
+  }): Promise<{ celula: CelulaDetalleDto; mensaje: string }> {
+    return webApiRequest("/celulas", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarCelula(
+    celulaId: string,
+    payload: {
+      nombre?: string;
+      descripcion?: string;
+      ministerioId?: string | null;
+      diaSemana?: number | null;
+      horario?: string | null;
+      frecuencia?: FrecuenciaCelulaDto;
+      lugar?: string;
+      colorAcento?: string;
+    }
+  ): Promise<{ celula: CelulaDetalleDto; mensaje: string }> {
+    return webApiRequest(`/celulas/${celulaId}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  agregarIntegrantesCelula(
+    celulaId: string,
+    integrantes: Array<{ personaId: string; rolEnCelula: RolEnCelulaDto }>
+  ): Promise<{ celula: CelulaDetalleDto; mensaje: string }> {
+    return webApiRequest(`/celulas/${celulaId}/integrantes`, {
+      method: "POST",
+      body: { integrantes },
+      requireAuth: true
+    });
+  },
+
+  actualizarRolIntegranteCelula(
+    celulaId: string,
+    personaId: string,
+    rolEnCelula: RolEnCelulaDto
+  ): Promise<{ celula: CelulaDetalleDto; mensaje: string }> {
+    return webApiRequest(`/celulas/${celulaId}/integrantes/${personaId}`, {
+      method: "PATCH",
+      body: { rolEnCelula },
+      requireAuth: true
+    });
+  },
+
+  quitarIntegranteCelula(
+    celulaId: string,
+    personaId: string
+  ): Promise<{ celula: CelulaDetalleDto; mensaje: string }> {
+    return webApiRequest(`/celulas/${celulaId}/integrantes/${personaId}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  crearSeguimientoCelula(
+    celulaId: string,
+    payload: {
+      personaId?: string | null;
+      tipo: TipoSeguimientoCelulaDto;
+      fecha?: string;
+      nota: string;
+    }
+  ): Promise<{ celula: CelulaDetalleDto; mensaje: string }> {
+    return webApiRequest(`/celulas/${celulaId}/seguimientos`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarSeguimientoCelula(
+    celulaId: string,
+    seguimientoId: string
+  ): Promise<{ celula: CelulaDetalleDto; mensaje: string }> {
+    return webApiRequest(
+      `/celulas/${celulaId}/seguimientos/${seguimientoId}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  eliminarCelula(
+    celulaId: string
+  ): Promise<{ eliminada: boolean; id: string; mensaje: string }> {
+    return webApiRequest(`/celulas/${celulaId}`, {
       method: "DELETE",
       requireAuth: true
     });

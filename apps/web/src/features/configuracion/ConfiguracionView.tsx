@@ -330,7 +330,7 @@ export function ConfiguracionView() {
                   {usuario.esAncianoOPastor ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F2F4] px-3 py-1 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
                       <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                      <span>Consejería (RN-06)</span>
+                      <span>Consejería</span>
                     </span>
                   ) : null}
                 </div>
@@ -545,7 +545,7 @@ export function ConfiguracionView() {
             <p className="flex items-center gap-2 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
               <Lock aria-hidden="true" className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" />
               <span>
-                Seguridad RN-06: Por privacidad pastoral, las notas
+                Por privacidad, las notas
                 confidenciales de Consejería nunca se almacenan en caché sin
                 conexión ni en el almacenamiento local del navegador.
               </span>

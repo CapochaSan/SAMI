@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -6,6 +7,8 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -61,6 +64,7 @@ import { PermisosMinisterioService } from "../infrastructure/auth/permisos-minis
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
+import { PrismaService } from "../infrastructure/prisma/prisma.service";
 
 @ApiTags("Iglesias e Invitaciones")
 @ApiBearerAuth()
@@ -84,7 +88,10 @@ export class IglesiasController {
     @Inject(USUARIO_REPOSITORY)
     private readonly usuarioRepository: IUsuarioRepository,
     @Inject(PermisosMinisterioService)
-    private readonly permisosMinisterioService: PermisosMinisterioService
+    private readonly permisosMinisterioService: PermisosMinisterioService,
+    @Optional()
+    @Inject(PrismaService)
+    private readonly prisma?: PrismaService
   ) {}
 
   @Get("mi-alcance")
@@ -232,6 +239,40 @@ export class IglesiasController {
       process.env["WEB_APP_URL"]?.trim() || "http://localhost:3000"
     ).replace(/\/+$/, "");
 
+    let usuariosSinIglesia: Array<{
+      id: string;
+      email: string;
+      proveedorAuth: string;
+      creadoEn: string;
+    }> = [];
+
+    if (typeof this.prisma?.$queryRaw === "function") {
+      try {
+        const rows = await this.prisma.$queryRaw<
+          Array<{
+            id: string;
+            email: string;
+            proveedor_auth: string;
+            creado_en: Date;
+          }>
+        >`
+          SELECT id, email, proveedor_auth, creado_en
+          FROM usuarios
+          WHERE iglesia_id IS NULL AND activo = true
+          ORDER BY creado_en DESC
+          LIMIT 100
+        `;
+        usuariosSinIglesia = rows.map((r) => ({
+          id: r.id,
+          email: r.email,
+          proveedorAuth: r.proveedor_auth,
+          creadoEn: r.creado_en.toISOString()
+        }));
+      } catch {
+        usuariosSinIglesia = [];
+      }
+    }
+
     return {
       iglesia: iglesia
         ? {
@@ -241,6 +282,7 @@ export class IglesiasController {
           }
         : null,
       usuarios: usuariosDeIglesia,
+      usuariosSinIglesia,
       invitaciones: invitaciones.map((inv) => ({
         id: inv.id,
         emailInvitado: inv.emailInvitado.valor,
@@ -375,6 +417,85 @@ export class IglesiasController {
     return {
       usuarioId: objetivoUsuarioId,
       mensaje: "Permisos y ministerios del usuario actualizados correctamente."
+    };
+  }
+
+  @Patch("usuarios/:id/vincular-persona")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary:
+      "Vincular o desvincular una cuenta de usuario con una ficha del directorio de personas"
+  })
+  public async vincularUsuarioAPersona(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param("id") objetivoUsuarioId: string,
+    @Body() body: { personaId?: string | null }
+  ) {
+    if (!this.prisma) {
+      throw new BadRequestException("Servicio de base de datos no disponible.");
+    }
+
+    const personaId = body?.personaId?.trim() || null;
+    const usuarioObj = await this.prisma.usuarioRecord.findUnique({
+      where: { id: objetivoUsuarioId }
+    });
+
+    if (!usuarioObj) {
+      throw new NotFoundException("No se encontró el usuario indicado.");
+    }
+    if (
+      usuarioObj.iglesiaId &&
+      actor.iglesiaId &&
+      usuarioObj.iglesiaId !== actor.iglesiaId
+    ) {
+      throw new NotFoundException(
+        "El usuario no pertenece a esta congregación."
+      );
+    }
+
+    if (personaId) {
+      const persona = await this.prisma.personaRecord.findFirst({
+        where: { id: personaId, eliminado: false }
+      });
+      if (!persona) {
+        throw new NotFoundException(
+          "No se encontró la persona en el directorio."
+        );
+      }
+
+      // Verificar si otra cuenta ya está vinculada a esa misma persona
+      const otroUsuario = await this.prisma.usuarioRecord.findFirst({
+        where: {
+          personaId,
+          id: { not: objetivoUsuarioId }
+        }
+      });
+      if (otroUsuario) {
+        throw new BadRequestException(
+          `Esta ficha ya está vinculada al usuario ${otroUsuario.email}. Desvinculala primero si querés cambiarla.`
+        );
+      }
+    }
+
+    const actualizado = await this.prisma.usuarioRecord.update({
+      where: { id: objetivoUsuarioId },
+      data: { personaId },
+      select: {
+        id: true,
+        email: true,
+        rol: true,
+        activo: true,
+        personaId: true
+      }
+    });
+
+    return {
+      usuario: actualizado,
+      mensaje: personaId
+        ? `Usuario ${actualizado.email} vinculado a la ficha correctamente.`
+        : `Usuario ${actualizado.email} desvinculado de la ficha.`
     };
   }
 }

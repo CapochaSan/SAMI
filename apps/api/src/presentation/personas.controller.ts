@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Optional,
   Param,
   Patch,
   Post,
@@ -72,6 +73,7 @@ import {
   MINISTERIO_REPOSITORY,
   SEGUIMIENTO_REPOSITORY
 } from "../infrastructure/persistence/persistence.tokens";
+import { PrismaService } from "../infrastructure/prisma/prisma.service";
 import {
   PromoverAMiembroSwaggerDto,
   RegistrarVisitanteSwaggerDto
@@ -132,7 +134,10 @@ export class PersonasController {
     @Inject(GRUPO_FAMILIAR_REPOSITORY)
     private readonly grupoFamiliarRepository: IGrupoFamiliarRepository,
     @Inject(PermisosMinisterioService)
-    private readonly permisosMinisterioService: PermisosMinisterioService
+    private readonly permisosMinisterioService: PermisosMinisterioService,
+    @Optional()
+    @Inject(PrismaService)
+    private readonly prisma?: PrismaService
   ) {}
 
   @Post("visitantes")
@@ -310,11 +315,51 @@ export class PersonasController {
       }
     }
 
+    const mapaCelulasPorPersona = new Map<
+      string,
+      Array<{ celulaId: string; celulaNombre: string; rolEnCelula: string }>
+    >();
+
+    if (typeof this.prisma?.$queryRaw === "function") {
+      try {
+        const celRows = await this.prisma.$queryRaw<
+          Array<{
+            persona_id: string;
+            celula_id: string;
+            celula_nombre: string;
+            rol_en_celula: string;
+          }>
+        >`
+          SELECT
+            ic.persona_id,
+            c.id AS celula_id,
+            c.nombre AS celula_nombre,
+            ic.rol_en_celula
+          FROM integrantes_celula ic
+          INNER JOIN celulas c ON c.id = ic.celula_id
+          WHERE ic.activo = true AND c.activa = true
+          ORDER BY c.nombre ASC
+        `;
+        for (const cr of celRows) {
+          const lista = mapaCelulasPorPersona.get(cr.persona_id) ?? [];
+          lista.push({
+            celulaId: cr.celula_id,
+            celulaNombre: cr.celula_nombre,
+            rolEnCelula: cr.rol_en_celula
+          });
+          mapaCelulasPorPersona.set(cr.persona_id, lista);
+        }
+      } catch {
+        // Tolerar entornos donde aún no corrió la migración de células
+      }
+    }
+
     return {
       total: personas.length,
       items: personas.map((p) => ({
         ...serializarPersona(p),
-        ministerios: mapaMinisteriosPorPersona.get(p.id) ?? []
+        ministerios: mapaMinisteriosPorPersona.get(p.id) ?? [],
+        celulas: mapaCelulasPorPersona.get(p.id) ?? []
       }))
     };
   }
@@ -368,10 +413,69 @@ export class PersonasController {
         }))
     );
 
+    let celulasPersona: Array<{
+      celulaId: string;
+      celulaNombre: string;
+      rolEnCelula: string;
+      colorAcento: string;
+    }> = [];
+    let usuarioVinculado: {
+      id: string;
+      email: string;
+      rol: string;
+      activo: boolean;
+    } | null = null;
+
+    if (typeof this.prisma?.$queryRaw === "function") {
+      try {
+        const [celRows, usrRows] = await Promise.all([
+          this.prisma.$queryRaw<
+            Array<{
+              celula_id: string;
+              celula_nombre: string;
+              rol_en_celula: string;
+              color_acento: string;
+            }>
+          >`
+            SELECT
+              c.id AS celula_id,
+              c.nombre AS celula_nombre,
+              ic.rol_en_celula,
+              c.color_acento
+            FROM integrantes_celula ic
+            INNER JOIN celulas c ON c.id = ic.celula_id
+            WHERE ic.persona_id = ${persona.id}
+              AND ic.activo = true
+              AND c.activa = true
+            ORDER BY c.nombre ASC
+          `,
+          this.prisma.$queryRaw<
+            Array<{ id: string; email: string; rol: string; activo: boolean }>
+          >`
+            SELECT id, email, rol, activo
+            FROM usuarios
+            WHERE persona_id = ${persona.id}
+            LIMIT 1
+          `
+        ]);
+        celulasPersona = celRows.map((cr) => ({
+          celulaId: cr.celula_id,
+          celulaNombre: cr.celula_nombre,
+          rolEnCelula: cr.rol_en_celula,
+          colorAcento: cr.color_acento || "#005A70"
+        }));
+        usuarioVinculado = usrRows[0] ?? null;
+      } catch {
+        // Tolerar entornos de prueba sin tablas
+      }
+    }
+
     return {
       ...serializarPersona(persona),
       grupoFamiliar: grupoFamiliarDetalle,
       asignacionesMinisterio,
+      celulas: celulasPersona,
+      usuarioVinculado,
       seguimientosOperativos: seguimientos.map((s) => ({
         id: s.id,
         tipo: s.tipo,

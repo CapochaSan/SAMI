@@ -319,7 +319,7 @@ export function MinisteriosView() {
 
     if (justificacionDrop.trim().length < 5) {
       setErrorDropSheet(
-        "Escribí una justificación clara de al menos 5 caracteres para registrar esta excepción (RN-03)."
+        "Escribí una justificación clara de al menos 5 caracteres para registrar esta excepción."
       );
       return;
     }
@@ -563,19 +563,13 @@ export function MinisteriosView() {
   }
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-            Ministerios y Equipos
-          </h1>
-          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            Explorá tus portales ministeriales u organizá equipos con Drag &amp;
-            Drop y asignación masiva (RN-03)
-          </p>
-        </div>
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2.5">
+        <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:block">
+          Ministerios y Equipos
+        </h1>
 
-        <div className="flex flex-wrap gap-2.5">
+        <div className="flex flex-wrap gap-2">
           {esAdmin ? (
             <button
               type="button"
@@ -583,7 +577,7 @@ export function MinisteriosView() {
                 setErrorCrear(null);
                 setMostrarCrear(true);
               }}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
               <span>+ Nuevo Ministerio</span>
             </button>
@@ -596,7 +590,7 @@ export function MinisteriosView() {
                 setErrorAsignar(null);
                 setMostrarAsignar(true);
               }}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-sm font-semibold text-white transition hover:bg-[#004657]"
             >
               <span>+ Asignar Integrante</span>
             </button>
@@ -604,9 +598,9 @@ export function MinisteriosView() {
         </div>
       </header>
 
-      {/* Selector de Vista estilo SAAC: Portales (compacto) vs Organizar Equipos (Drag & Drop) */}
+      {/* Selector de Vista: en móvil ocultamos el organizador de arrastre para priorizar tarjetas ágiles */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-2xl border border-[#E6E3DC] bg-white p-1 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <div className="hidden rounded-2xl border border-[#E6E3DC] bg-white p-1 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] lg:inline-flex">
           <button
             type="button"
             onClick={() => setModoVista("portales")}
@@ -631,7 +625,7 @@ export function MinisteriosView() {
               }`}
             >
               <Columns3 className="h-4 w-4" aria-hidden="true" />
-              <span>Organizar Equipos (Drag &amp; Drop)</span>
+              <span>Organizar Equipos</span>
             </button>
           ) : null}
         </div>
@@ -720,7 +714,7 @@ export function MinisteriosView() {
           className="rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] px-4 py-3 text-sm text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
         >
           <p className="font-semibold">
-            Personas omitidas en la asignación masiva por reglas RN-03 (
+            Personas omitidas en la asignación masiva (
             {omitidosMasivo.length}):
           </p>
           <ul className="mt-1 list-inside list-disc space-y-0.5">
@@ -969,7 +963,7 @@ export function MinisteriosView() {
       {/* BottomSheet de Excepción Autorizada al soltar (Drop) */}
       <BottomSheet
         open={Boolean(excepcionDrop)}
-        title="Autorizar Excepción RN-03"
+        title="Autorizar Excepción"
         subtitle={
           excepcionDrop
             ? `${excepcionDrop.persona.nombreCompleto} → ${excepcionDrop.ministerio.nombre} (Servidor de Equipo)`
@@ -1266,7 +1260,7 @@ export function MinisteriosView() {
                   className="mt-1 h-5 w-5 accent-brand-petrol"
                 />
                 <span className="text-base font-bold text-[#18181B] dark:text-[#F4F4F5]">
-                  Autorizar excepción administrativa (RN-03)
+                  Autorizar excepción administrativa
                 </span>
               </label>
 

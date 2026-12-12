@@ -158,7 +158,7 @@ export function AsignacionMasivaModal({
       justificacion.trim().length < 5
     ) {
       setError(
-        "Escribí una justificación de al menos 5 caracteres para autorizar la excepción RN-03."
+        "Escribí una justificación de al menos 5 caracteres para autorizar la excepción."
       );
       return;
     }
@@ -528,7 +528,7 @@ export function AsignacionMasivaModal({
                 className="mt-1 h-4 w-4 accent-[#005A70]"
               />
               <span className="text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-                Autorizar excepción RN-03 para integrantes en Asistente
+                Autorizar excepción para integrantes en Asistente
                 Recurrente o Discipulado
               </span>
             </label>

@@ -152,7 +152,7 @@ export function DashboardView() {
       setError(
         err instanceof ApiClientError
           ? err.message
-          : "No pudimos cargar el tablero pastoral."
+          : "No pudimos cargar la vista de inicio."
       );
     } finally {
       setCargando(false);
@@ -308,7 +308,7 @@ export function DashboardView() {
   if (cargando) {
     return (
       <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
-        Cargando tablero pastoral...
+        Cargando inicio...
       </div>
     );
   }
@@ -341,7 +341,7 @@ export function DashboardView() {
       <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-            {esVistaGlobal ? "Tablero Pastoral" : "Panel de Ministerio"}
+            {esVistaGlobal ? "Inicio" : "Mi Panel"}
           </h1>
           <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
             {esVistaGlobal

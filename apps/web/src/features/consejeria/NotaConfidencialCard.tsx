@@ -382,7 +382,7 @@ export function NotaConfidencialCard({
           {mostrarAuditoria ? (
             <div className="rounded-xl border border-[#E6E3DC] bg-[#F7F5F0]/70 p-5 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
               <h4 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                Auditoría Ciega de Accesos (RN-06)
+                Historial de Accesos
               </h4>
               <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
                 Registra quién y cuándo creó, compartió, revocó o leyó esta nota

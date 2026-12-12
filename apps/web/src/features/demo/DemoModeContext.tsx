@@ -35,7 +35,7 @@ const PASOS_TUTORIAL = [
   {
     numero: 1,
     titulo: "1. Recepción rápida",
-    descripcion: "Alta de visitante en 20 segundos (RN-01)",
+    descripcion: "Alta rápida de visitante en recepción",
     href: "/dashboard"
   },
   {
@@ -46,8 +46,8 @@ const PASOS_TUTORIAL = [
   },
   {
     numero: 3,
-    titulo: "3. Ministerios Drag & Drop",
-    descripcion: "Organizar equipos respetando RN-03",
+    titulo: "3. Ministerios y Equipos",
+    descripcion: "Organizar equipos y roles de servicio",
     href: "/ministerios"
   },
   {

@@ -1,5 +1,6 @@
 import {
   AccesoActivoNotaDto,
+  ActualizarCelulaSchema,
   ActualizarCronogramaDto,
   ActualizarCronogramaSchema,
   ActualizarMinisterioDto,
@@ -13,6 +14,7 @@ import {
   ActualizarReunionAgendaDto,
   ActualizarReunionAgendaSchema,
   ActualizarRolUsuarioSchema,
+  AgregarIntegrantesCelulaSchema,
   AsignacionMasivaMinisterioOutput,
   AsignarAMinisterioOutput,
   AsignarAMinisterioSchema,
@@ -27,9 +29,12 @@ import {
   CambiarEstadoUsuarioSchema,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
+  CelulaDetalleDto,
+  CelulaResumenDto,
   CompartirNotaPastoralOutput,
   CompartirNotaPastoralSchema,
   ConsultarNotasConfidencialesPersonaOutput,
+  CrearCelulaSchema,
   CrearCronogramaDto,
   CrearCronogramaSchema,
   CrearInvitacionSchema,
@@ -40,6 +45,7 @@ import {
   CrearNotaReunionSchema,
   CrearReunionAgendaDto,
   CrearReunionAgendaSchema,
+  CrearSeguimientoCelulaSchema,
   CronogramaActividadDto,
   CumpleaneroDelMesDto,
   CumpleaneroMinisterioDto,
@@ -53,6 +59,7 @@ import {
   EstadoPersonaSchema,
   EstadoVinculacionDto,
   FormatoReporteExportableDto,
+  FrecuenciaCelulaDto,
   FrecuenciaCronogramaDto,
   GestionarFamiliaDto,
   GestionarFamiliaSchema,
@@ -61,6 +68,7 @@ import {
   ImportarPersonasLoteOutput,
   ImportarPersonasLoteSchema,
   InicializarIglesiaSchema,
+  IntegranteCelulaDto,
   IntegranteDetalleMinisterioDto,
   IntegranteFamiliaDetalleDto,
   InvitacionResumenDto,
@@ -73,6 +81,7 @@ import {
   NotaReunionDto,
   OcurrenciaCalendarioDto,
   PermisoMinisterioUsuarioDto,
+  PersonaCelulaResumenDto,
   ProcesarRecordatoriosCumpleanosOutput,
   PromoverAMiembroOutput,
   PromoverAMiembroSchema,
@@ -87,9 +96,11 @@ import {
   ResultadoBusquedaPersonaDto,
   ReunionAgendaDto,
   RevocarAccesoNotaPastoralOutput,
+  RolEnCelulaDto,
   RolEnMinisterioDto,
   RolFamiliarDto,
   RolSistema,
+  SeguimientoCelulaDto,
   SexoDto,
   SolicitarCodigoRegistroSchema,
   SuscribirMinisterioCronogramaDto,
@@ -98,11 +109,13 @@ import {
   TipoEventoAgendaDto,
   TipoIncorporacionDto,
   TipoReporteExportableDto,
+  TipoSeguimientoCelulaDto,
   UsuarioPerfilDto,
   VerificarCodigoYCrearUsuarioSchema
 } from "@sami/contracts";
 
 export {
+  ActualizarCelulaSchema,
   ActualizarCronogramaSchema,
   ActualizarMinisterioSchema,
   ActualizarNotaReunionSchema,
@@ -110,17 +123,20 @@ export {
   ActualizarPersonaSchema,
   ActualizarReunionAgendaSchema,
   ActualizarRolUsuarioSchema,
+  AgregarIntegrantesCelulaSchema,
   AsignarAMinisterioSchema,
   AvanzarEtapaPersonaSchema,
   BusquedaGlobalQuerySchema,
   CambiarEstadoUsuarioSchema,
   CompartirNotaPastoralSchema,
+  CrearCelulaSchema,
   CrearCronogramaSchema,
   CrearInvitacionSchema,
   CrearMinisterioSchema,
   CrearNotaConfidencialSchema,
   CrearNotaReunionSchema,
   CrearReunionAgendaSchema,
+  CrearSeguimientoCelulaSchema,
   EliminarPersonaPorErrorSchema,
   EstadoPersonaSchema,
   GestionarFamiliaSchema,
@@ -240,6 +256,7 @@ export interface PersonaListaItemDto {
     ministerioNombre: string;
     rolEnMinisterio: RolEnMinisterioDto;
   }>;
+  celulas?: PersonaCelulaResumenDto[];
 }
 
 export interface AsignacionMinisterioPersonaDto {
@@ -268,8 +285,33 @@ export interface SeguimientoOperativoItemDto {
 export interface PersonaDetalleDto extends PersonaListaItemDto {
   grupoFamiliar?: GrupoFamiliarDetalleDto | null;
   asignacionesMinisterio: AsignacionMinisterioPersonaDto[];
+  celulas?: Array<PersonaCelulaResumenDto & { colorAcento?: string }>;
+  usuarioVinculado?: {
+    id: string;
+    email: string;
+    rol: string;
+    activo: boolean;
+  } | null;
   seguimientosOperativos: SeguimientoOperativoItemDto[];
 }
+
+export interface UsuarioSinIglesiaDto {
+  id: string;
+  email: string;
+  proveedorAuth: string;
+  creadoEn: string;
+}
+
+export type {
+  CelulaDetalleDto,
+  CelulaResumenDto,
+  FrecuenciaCelulaDto,
+  IntegranteCelulaDto,
+  PersonaCelulaResumenDto,
+  RolEnCelulaDto,
+  SeguimientoCelulaDto,
+  TipoSeguimientoCelulaDto
+};
 
 export interface MinisterioWebItemDto {
   id: string;

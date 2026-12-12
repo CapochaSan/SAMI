@@ -83,7 +83,7 @@ export function NuevaNotaConfidencialModal({
   return (
     <BottomSheet
       open={abierto}
-      title="Nueva Nota Confidencial (RN-06)"
+      title="Nueva Nota Confidencial"
       subtitle="Esta nota se cifra con AES-256-GCM antes de guardarse. Solo vos y quienes autorices explícitamente podrán leerla."
       onClose={onCerrar}
     >

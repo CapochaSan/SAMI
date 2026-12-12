@@ -7,12 +7,15 @@ import {
   Award,
   Bell,
   BellOff,
+  BookOpen,
   CheckCircle2,
   ClipboardList,
+  Link2,
   Lock,
   MessageCircle,
   Pencil,
   Trash2,
+  Unlink,
   Users
 } from "lucide-react";
 import Link from "next/link";
@@ -101,6 +104,21 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     useState(false);
   const [suscriptoSeguimiento, setSuscriptoSeguimiento] = useState(false);
   const [cambiandoSuscripcion, setCambiandoSuscripcion] = useState(false);
+
+  // Vincular cuenta de usuario desde la ficha (solo ADMIN_PASTOR)
+  const [mostrandoVincularUsuario, setMostrandoVincularUsuario] =
+    useState(false);
+  const [usuariosDisponibles, setUsuariosDisponibles] = useState<
+    Array<{
+      id: string;
+      email: string;
+      rol: string;
+      personaId: string | null;
+      sinIglesia?: boolean;
+    }>
+  >([]);
+  const [busquedaUsuarioVinc, setBusquedaUsuarioVinc] = useState("");
+  const [vinculandoUsuario, setVinculandoUsuario] = useState(false);
 
   const cargarDetalle = useCallback(
     async (silencioso = false) => {
@@ -211,6 +229,74 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     );
     setMostrarCelebracion(true);
     void cargarDetalle(true);
+  }
+
+  async function abrirSelectorUsuario() {
+    if (mostrandoVincularUsuario) {
+      setMostrandoVincularUsuario(false);
+      return;
+    }
+    setMostrandoVincularUsuario(true);
+    try {
+      const panel = await samiWebApi.obtenerPanelUsuariosEInvitaciones();
+      const lista = [
+        ...panel.usuarios.map((u) => ({
+          id: u.id,
+          email: u.email,
+          rol: u.rol,
+          personaId: u.personaId,
+          sinIglesia: false
+        })),
+        ...(panel.usuariosSinIglesia ?? []).map((u) => ({
+          id: u.id,
+          email: u.email,
+          rol: "SIN_IGLESIA",
+          personaId: null,
+          sinIglesia: true
+        }))
+      ];
+      setUsuariosDisponibles(lista);
+    } catch {
+      setError("No pudimos cargar el listado de cuentas de usuario.");
+    }
+  }
+
+  async function manejarVincularUsuario(usuarioId: string, vincular: boolean) {
+    if (!persona) return;
+    setVinculandoUsuario(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.vincularUsuarioAPersona(
+        usuarioId,
+        vincular ? persona.id : null
+      );
+      setPersona((prev) =>
+        prev
+          ? {
+              ...prev,
+              usuarioVinculado: vincular
+                ? {
+                    id: res.usuario.id,
+                    email: res.usuario.email,
+                    rol: res.usuario.rol,
+                    activo: res.usuario.activo
+                  }
+                : null
+            }
+          : prev
+      );
+      setMostrandoVincularUsuario(false);
+      setBusquedaUsuarioVinc("");
+      setMensajeConfirmacion(res.mensaje);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar la vinculación de usuario."
+      );
+    } finally {
+      setVinculandoUsuario(false);
+    }
   }
 
   async function manejarAvanzarEtapa(
@@ -511,7 +597,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
               </p>
               <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                 Actualizá el proceso de integración o promovelo directamente a
-                Miembro Bautizado si ya cumple RN-02.
+                Miembro Bautizado cuando corresponda.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -555,7 +641,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             }`}
           >
             <ClipboardList aria-hidden="true" className="h-4 w-4" />
-            <span>Ficha Operativa (RN-04)</span>
+            <span>Ficha Operativa</span>
           </button>
           <button
             type="button"
@@ -567,7 +653,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             }`}
           >
             <Lock aria-hidden="true" className="h-4 w-4" />
-            <span>Consejería Confidencial (RN-06)</span>
+            <span>Consejería Confidencial</span>
           </button>
         </div>
       ) : null}
@@ -689,7 +775,164 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             )}
           </section>
 
-          {/* Línea de tiempo operativa RN-04 */}
+          {/* Células / Grupos Pequeños */}
+          {persona.celulas && persona.celulas.length > 0 ? (
+            <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <div className="mb-3 flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                >
+                  <BookOpen className="h-4 w-4" />
+                </span>
+                <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Células y Grupos Pequeños
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {persona.celulas.map((cel) => (
+                  <Link
+                    key={cel.celulaId}
+                    href={`/celulas/${cel.celulaId}`}
+                    className="group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 px-4 py-3 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{ backgroundColor: cel.colorAcento || "#005A70" }}
+                      className="absolute bottom-0 left-0 top-0 w-1.5"
+                    />
+                    <div className="ml-1.5 min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {cel.celulaNombre}
+                      </p>
+                      <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                        {cel.rolEnCelula === "ENCARGADO"
+                          ? "Encargado de célula"
+                          : "Asistente"}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-[#78746C] opacity-60 group-hover:opacity-100" />
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Cuenta de usuario asociada (solo ADMIN_PASTOR) */}
+          {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
+            <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                  >
+                    <Link2 className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                      Cuenta de usuario asociada
+                    </h2>
+                    <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      {persona.usuarioVinculado
+                        ? persona.usuarioVinculado.email
+                        : "Sin cuenta de acceso vinculada"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {persona.usuarioVinculado ? (
+                    <button
+                      type="button"
+                      disabled={vinculandoUsuario}
+                      onClick={() =>
+                        void manejarVincularUsuario(
+                          persona.usuarioVinculado!.id,
+                          false
+                        )
+                      }
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
+                    >
+                      <Unlink className="h-3.5 w-3.5" />
+                      <span>Desvincular</span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => void abrirSelectorUsuario()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white hover:bg-[#004657]"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    <span>
+                      {mostrandoVincularUsuario
+                        ? "Cerrar"
+                        : persona.usuarioVinculado
+                          ? "Cambiar cuenta"
+                          : "Asociar usuario"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {mostrandoVincularUsuario ? (
+                <div className="mt-3.5 space-y-2.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
+                  <input
+                    type="text"
+                    value={busquedaUsuarioVinc}
+                    onChange={(e) => setBusquedaUsuarioVinc(e.target.value)}
+                    placeholder="Buscar cuenta por correo electrónico..."
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  />
+                  <div className="max-h-44 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                    {usuariosDisponibles
+                      .filter((u) =>
+                        busquedaUsuarioVinc.trim()
+                          ? u.email
+                              .toLowerCase()
+                              .includes(busquedaUsuarioVinc.trim().toLowerCase())
+                          : true
+                      )
+                      .map((u) => {
+                        const esActual = persona.usuarioVinculado?.id === u.id;
+                        return (
+                          <div
+                            key={u.id}
+                            className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                                {u.email}
+                              </p>
+                              <p className="text-[11px] text-[#78746C]">
+                                {u.sinIglesia
+                                  ? "Cuenta sin iglesia asignada"
+                                  : u.personaId && !esActual
+                                    ? "Vinculada a otra ficha"
+                                    : u.rol}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={vinculandoUsuario || esActual}
+                              onClick={() =>
+                                void manejarVincularUsuario(u.id, true)
+                              }
+                              className="h-8 shrink-0 rounded-lg bg-[#E6F2F4] px-3 text-xs font-semibold text-[#005A70] hover:bg-[#D1E8EC] disabled:opacity-50 dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                            >
+                              {esActual ? "Actual" : "Vincular"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
+          {/* Línea de tiempo operativa */}
           <section className="rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
             <div className="mb-4 flex items-center gap-2.5">
               <span
@@ -704,7 +947,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                 </h2>
                 <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
                   Registro cronológico de visitas, ediciones, contactos y
-                  cambios de etapa (RN-04).
+                  cambios de etapa.
                 </p>
               </div>
             </div>
@@ -770,7 +1013,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       <BottomSheet
         open={modalEliminarAbierto}
         title="Eliminar registro por error"
-        subtitle={`Esta acción quitará a ${persona.nombreCompleto} del directorio, ministerios y estadísticas, dejando constancia auditada (RN-04).`}
+        subtitle={`Esta acción quitará a ${persona.nombreCompleto} del directorio, ministerios y estadísticas, dejando constancia del motivo.`}
         onClose={() => setModalEliminarAbierto(false)}
       >
         <form

@@ -519,3 +519,79 @@ model SuscripcionSeguimientoRecord {
   @@index([iglesiaId])
   @@map("suscripciones_seguimiento")
 }
+
+enum FrecuenciaCelulaDb {
+  SEMANAL
+  QUINCENAL
+  MENSUAL
+}
+
+enum RolEnCelulaDb {
+  ENCARGADO
+  ASISTENTE
+}
+
+enum TipoSeguimientoCelulaDb {
+  REUNION
+  SEGUIMIENTO_PERSONAL
+  ORACION
+  VISITA
+}
+
+/// Célula o grupo pequeño de discipulado (opcionalmente asociado a un ministerio).
+model CelulaRecord {
+  id           String             @id @default(uuid())
+  iglesiaId    String             @map("iglesia_id")
+  ministerioId String?            @map("ministerio_id")
+  nombre       String             @db.VarChar(120)
+  descripcion  String             @default("") @db.Text
+  diaSemana    Int?               @map("dia_semana")
+  horario      String?            @db.VarChar(10)
+  frecuencia   FrecuenciaCelulaDb @default(SEMANAL)
+  lugar        String             @default("") @db.VarChar(180)
+  colorAcento  String             @default("#005A70") @map("color_acento") @db.VarChar(16)
+  activa       Boolean            @default(true)
+  creadoEn     DateTime           @default(now()) @map("creado_en")
+  actualizadoEn DateTime          @updatedAt @map("actualizado_en")
+
+  integrantes  IntegranteCelulaRecord[]
+  seguimientos SeguimientoCelulaRecord[]
+
+  @@index([iglesiaId, activa])
+  @@index([ministerioId])
+  @@map("celulas")
+}
+
+model IntegranteCelulaRecord {
+  id           String        @id @default(uuid())
+  celulaId     String        @map("celula_id")
+  personaId    String        @map("persona_id")
+  rolEnCelula  RolEnCelulaDb @default(ASISTENTE) @map("rol_en_celula")
+  activo       Boolean       @default(true)
+  fechaIngreso DateTime      @default(now()) @map("fecha_ingreso")
+
+  celula CelulaRecord @relation(fields: [celulaId], references: [id], onDelete: Cascade)
+
+  @@unique([celulaId, personaId])
+  @@index([celulaId, activo])
+  @@index([personaId, activo])
+  @@map("integrantes_celula")
+}
+
+model SeguimientoCelulaRecord {
+  id             String                  @id @default(uuid())
+  celulaId       String                  @map("celula_id")
+  personaId      String?                 @map("persona_id")
+  autorUsuarioId String                  @map("autor_usuario_id") @db.VarChar(64)
+  autorEmail     String                  @map("autor_email") @db.VarChar(254)
+  tipo           TipoSeguimientoCelulaDb @default(REUNION)
+  fecha          DateTime                @default(now())
+  nota           String                  @db.Text
+  creadoEn       DateTime                @default(now()) @map("creado_en")
+
+  celula CelulaRecord @relation(fields: [celulaId], references: [id], onDelete: Cascade)
+
+  @@index([celulaId, fecha])
+  @@index([personaId])
+  @@map("seguimientos_celula")
+}

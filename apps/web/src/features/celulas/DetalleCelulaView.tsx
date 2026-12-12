@@ -1,0 +1,986 @@
+"use client";
+
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  CalendarClock,
+  Check,
+  ClipboardList,
+  MapPin,
+  MessageCircle,
+  Pencil,
+  Search,
+  Trash2,
+  UserMinus,
+  UserPlus,
+  Users,
+  X
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ApiClientError } from "../../shared/api/http-client";
+import { samiWebApi } from "../../shared/api/sami-api";
+import {
+  CelulaDetalleDto,
+  FrecuenciaCelulaDto,
+  IntegranteCelulaDto,
+  MinisterioWebItemDto,
+  PersonaListaItemDto,
+  RolEnCelulaDto,
+  RolSistema,
+  TipoSeguimientoCelulaDto
+} from "../../shared/contracts";
+import { BottomSheet } from "../../shared/ui/BottomSheet";
+import {
+  coincideTextoNormalizado,
+  HighlightedText
+} from "../../shared/ui/HighlightedText";
+import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
+import { PaginationBar } from "../../shared/ui/PaginationBar";
+import { useAuth } from "../auth/AuthContext";
+import { EstadoBadge } from "../personas/estado-badge";
+import { formatearHorarioCelula } from "./CelulasView";
+
+const DIAS_SEMANA = [
+  "Domingo",
+  "Lunes",
+  "Martes",
+  "Miércoles",
+  "Jueves",
+  "Viernes",
+  "Sábado"
+];
+
+const ETIQUETA_TIPO_SEG: Record<TipoSeguimientoCelulaDto, string> = {
+  REUNION: "Juntada / Devocional",
+  SEGUIMIENTO_PERSONAL: "Seguimiento personal",
+  ORACION: "Motivo de oración",
+  VISITA: "Visita"
+};
+
+export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
+  const { usuario } = useAuth();
+  const router = useRouter();
+  const { setOverride: setMobileHeader } = useMobileHeader();
+  const puedeGestionar =
+    usuario?.rol === RolSistema.ADMIN_PASTOR ||
+    usuario?.rol === RolSistema.LIDER_MINISTERIO;
+
+  const [celula, setCelula] = useState<CelulaDetalleDto | null>(null);
+  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
+  const [todasPersonas, setTodasPersonas] = useState<PersonaListaItemDto[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmacion, setConfirmacion] = useState<string | null>(null);
+
+  const [tab, setTab] = useState<"integrantes" | "seguimiento">("integrantes");
+  const [busquedaMiembros, setBusquedaMiembros] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+
+  // Modal Sumar personas
+  const [modalSumar, setModalSumar] = useState(false);
+  const [busquedaModal, setBusquedaModal] = useState("");
+  const [seleccionados, setSeleccionados] = useState<
+    Record<string, RolEnCelulaDto>
+  >({});
+  const [guardandoSumar, setGuardandoSumar] = useState(false);
+
+  // Modal Editar Célula
+  const [modalEditar, setModalEditar] = useState(false);
+  const [editNombre, setEditNombre] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editMinId, setEditMinId] = useState("");
+  const [editDia, setEditDia] = useState("");
+  const [editHora, setEditHora] = useState("");
+  const [editFreq, setEditFreq] = useState<FrecuenciaCelulaDto>("SEMANAL");
+  const [editLugar, setEditLugar] = useState("");
+  const [guardandoEdit, setGuardandoEdit] = useState(false);
+
+  // Seguimiento
+  const [segTipo, setSegTipo] = useState<TipoSeguimientoCelulaDto>("REUNION");
+  const [segPersonaId, setSegPersonaId] = useState("");
+  const [segFecha, setSegFecha] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [segNota, setSegNota] = useState("");
+  const [guardandoSeg, setGuardandoSeg] = useState(false);
+
+  // Eliminar
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
+  const [eliminando, setEliminando] = useState(false);
+
+  const cargar = useCallback(
+    async (silencioso = false) => {
+      if (!silencioso) setCargando(true);
+      setError(null);
+      try {
+        const [det, mins, pers] = await Promise.all([
+          samiWebApi.obtenerDetalleCelula(celulaId),
+          samiWebApi.listarMinisterios(),
+          samiWebApi.listarPersonas()
+        ]);
+        setCelula(det);
+        setMinisterios(mins.items);
+        setTodasPersonas(
+          [...pers.items].sort((a, b) =>
+            a.nombreCompleto.localeCompare(b.nombreCompleto, "es")
+          )
+        );
+      } catch (err) {
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos cargar el detalle de esta célula."
+        );
+      } finally {
+        if (!silencioso) setCargando(false);
+      }
+    },
+    [celulaId]
+  );
+
+  useEffect(() => {
+    void cargar(false);
+  }, [cargar]);
+
+  // Encabezado móvil contextual con el nombre y color de la célula
+  useEffect(() => {
+    if (!celula) return;
+    setMobileHeader({
+      title: celula.nombre,
+      colorAcento: celula.colorAcento,
+      backHref: "/celulas"
+    });
+    return () => setMobileHeader(null);
+  }, [celula, setMobileHeader]);
+
+  const todosIntegrantes: IntegranteCelulaDto[] = useMemo(() => {
+    if (!celula) return [];
+    return [...celula.encargadosDetalle, ...celula.asistentesDetalle];
+  }, [celula]);
+
+  const integrantesFiltrados = useMemo(() => {
+    const q = busquedaMiembros.trim();
+    if (!q) return todosIntegrantes;
+    return todosIntegrantes.filter(
+      (i) =>
+        coincideTextoNormalizado(i.nombreCompleto, q) ||
+        (i.telefono ?? "").includes(q)
+    );
+  }, [todosIntegrantes, busquedaMiembros]);
+
+  const integrantesPaginados = useMemo(() => {
+    const inicio = (page - 1) * pageSize;
+    return integrantesFiltrados.slice(inicio, inicio + pageSize);
+  }, [integrantesFiltrados, page, pageSize]);
+
+  const idsActuales = useMemo(
+    () => new Set(todosIntegrantes.map((i) => i.personaId)),
+    [todosIntegrantes]
+  );
+
+  const candidatosModal = useMemo(() => {
+    const q = busquedaModal.trim();
+    return todasPersonas.filter((p) => {
+      if (idsActuales.has(p.id)) return false;
+      if (!q) return true;
+      return (
+        coincideTextoNormalizado(p.nombreCompleto, q) ||
+        (p.telefono ?? "").includes(q)
+      );
+    });
+  }, [todasPersonas, idsActuales, busquedaModal]);
+
+  function abrirEditar() {
+    if (!celula) return;
+    setEditNombre(celula.nombre);
+    setEditDesc(celula.descripcion);
+    setEditMinId(celula.ministerioId ?? "");
+    setEditDia(celula.diaSemana === null ? "" : String(celula.diaSemana));
+    setEditHora(celula.horario ?? "");
+    setEditFreq(celula.frecuencia);
+    setEditLugar(celula.lugar);
+    setModalEditar(true);
+  }
+
+  async function manejarGuardarEdicion(e: FormEvent) {
+    e.preventDefault();
+    if (!celula) return;
+    setGuardandoEdit(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.actualizarCelula(celula.id, {
+        nombre: editNombre.trim(),
+        descripcion: editDesc.trim(),
+        ministerioId: editMinId || null,
+        diaSemana: editDia === "" ? null : Number(editDia),
+        horario: editHora.trim() || null,
+        frecuencia: editFreq,
+        lugar: editLugar.trim()
+      });
+      setCelula(res.celula);
+      setModalEditar(false);
+      setConfirmacion(res.mensaje);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar la célula."
+      );
+    } finally {
+      setGuardandoEdit(false);
+    }
+  }
+
+  async function manejarSumar(e: FormEvent) {
+    e.preventDefault();
+    if (!celula) return;
+    const ids = Object.keys(seleccionados);
+    if (ids.length === 0) return;
+
+    setGuardandoSumar(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.agregarIntegrantesCelula(
+        celula.id,
+        ids.map((personaId) => ({
+          personaId,
+          rolEnCelula: seleccionados[personaId] ?? "ASISTENTE"
+        }))
+      );
+      setCelula(res.celula);
+      setSeleccionados({});
+      setModalSumar(false);
+      setConfirmacion(res.mensaje);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos sumar a las personas seleccionadas."
+      );
+    } finally {
+      setGuardandoSumar(false);
+    }
+  }
+
+  async function manejarCambiarRol(personaId: string, rol: RolEnCelulaDto) {
+    if (!celula) return;
+    try {
+      const res = await samiWebApi.actualizarRolIntegranteCelula(
+        celula.id,
+        personaId,
+        rol
+      );
+      setCelula(res.celula);
+      setConfirmacion(res.mensaje);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar el rol."
+      );
+    }
+  }
+
+  async function manejarQuitar(personaId: string) {
+    if (!celula) return;
+    try {
+      const res = await samiWebApi.quitarIntegranteCelula(celula.id, personaId);
+      setCelula(res.celula);
+      setConfirmacion(res.mensaje);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos quitar al integrante."
+      );
+    }
+  }
+
+  async function manejarAgregarSeguimiento(e: FormEvent) {
+    e.preventDefault();
+    if (!celula || segNota.trim().length < 3) return;
+    setGuardandoSeg(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.crearSeguimientoCelula(celula.id, {
+        personaId: segPersonaId || null,
+        tipo: segTipo,
+        fecha: segFecha,
+        nota: segNota.trim()
+      });
+      setCelula(res.celula);
+      setSegNota("");
+      setSegPersonaId("");
+      setConfirmacion(res.mensaje);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos registrar la nota."
+      );
+    } finally {
+      setGuardandoSeg(false);
+    }
+  }
+
+  async function manejarEliminarSeg(segId: string) {
+    if (!celula) return;
+    try {
+      const res = await samiWebApi.eliminarSeguimientoCelula(celula.id, segId);
+      setCelula(res.celula);
+      setConfirmacion(res.mensaje);
+    } catch {
+      // Silenciar
+    }
+  }
+
+  async function manejarEliminarCelula() {
+    if (!celula) return;
+    setEliminando(true);
+    try {
+      await samiWebApi.eliminarCelula(celula.id);
+      router.push("/celulas");
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos eliminar la célula."
+      );
+      setEliminando(false);
+    }
+  }
+
+  if (cargando) {
+    return (
+      <div className="rounded-2xl border border-[#E6E3DC] bg-white p-6 text-sm text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        Cargando célula...
+      </div>
+    );
+  }
+
+  if (!celula) {
+    return (
+      <div className="rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+          {error || "No encontramos esta célula."}
+        </p>
+        <Link
+          href="/celulas"
+          className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#005A70] underline"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Volver a Células</span>
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="hidden lg:block">
+        <Link
+          href="/celulas"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:text-[#F3F2EE]"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Volver a Células</span>
+        </Link>
+      </div>
+
+      {/* Tarjeta resumen de la célula */}
+      <section className="relative overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5">
+        <span
+          aria-hidden="true"
+          style={{ backgroundColor: celula.colorAcento || "#005A70" }}
+          className="absolute left-0 right-0 top-0 h-1.5"
+        />
+
+        <div className="flex flex-wrap items-start justify-between gap-3 pt-1">
+          <div className="min-w-0">
+            <h1 className="hidden text-[20px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE] lg:block">
+              {celula.nombre}
+            </h1>
+
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#F2EFE9] px-2.5 py-1 font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+                <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{formatearHorarioCelula(celula)}</span>
+              </span>
+
+              {celula.ministerioId && celula.ministerioNombre ? (
+                <Link
+                  href={`/ministerios/${celula.ministerioId}`}
+                  style={{
+                    backgroundColor: `${celula.ministerioColor || "#005A70"}1A`,
+                    color: celula.ministerioColor || "#005A70"
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold hover:underline"
+                >
+                  <span>{celula.ministerioNombre}</span>
+                  <ArrowUpRight className="h-3 w-3" />
+                </Link>
+              ) : null}
+
+              {celula.lugar ? (
+                <span className="inline-flex items-center gap-1 text-[#6E6B63] dark:text-[#9E9B93]">
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{celula.lugar}</span>
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          {puedeGestionar ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setSeleccionados({});
+                  setBusquedaModal("");
+                  setModalSumar(true);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657]"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                <span>Sumar</span>
+              </button>
+              <button
+                type="button"
+                onClick={abrirEditar}
+                className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Editar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmandoEliminar((p) => !p)}
+                aria-label="Eliminar célula"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {confirmandoEliminar ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3 text-xs">
+            <span className="font-semibold text-[#991B1B]">
+              ¿Eliminar esta célula? Las personas del directorio no se borran.
+            </span>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setConfirmandoEliminar(false)}
+                className="rounded-lg bg-white px-2.5 py-1 font-semibold text-[#1C1B18]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={eliminando}
+                onClick={() => void manejarEliminarCelula()}
+                className="rounded-lg bg-[#B91C1C] px-2.5 py-1 font-semibold text-white"
+              >
+                {eliminando ? "Eliminando..." : "Sí, eliminar"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {confirmacion ? (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#BFE0E5] bg-[#E6F2F4] px-3.5 py-2.5 text-sm font-semibold text-[#005A70] dark:border-[#1E4B56] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+          <span>{confirmacion}</span>
+          <button
+            type="button"
+            onClick={() => setConfirmacion(null)}
+            aria-label="Cerrar"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+
+      {error ? (
+        <div className="rounded-xl bg-[#FDECEC] p-3.5 text-sm font-semibold text-[#B91C1C]">
+          {error}
+        </div>
+      ) : null}
+
+      {/* Pestañas: Integrantes / Seguimiento */}
+      <div className="inline-flex rounded-xl border border-[#E6E3DC] bg-white p-1 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <button
+          type="button"
+          onClick={() => setTab("integrantes")}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
+            tab === "integrantes"
+              ? "bg-[#005A70] text-white"
+              : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93]"
+          }`}
+        >
+          <Users className="h-4 w-4" />
+          <span>Integrantes ({todosIntegrantes.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("seguimiento")}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
+            tab === "seguimiento"
+              ? "bg-[#005A70] text-white"
+              : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93]"
+          }`}
+        >
+          <ClipboardList className="h-4 w-4" />
+          <span>Seguimiento ({celula.seguimientos.length})</span>
+        </button>
+      </div>
+
+      {tab === "integrantes" ? (
+        <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <div className="border-b border-[#EFECE6] p-3.5 dark:border-[#2B2E2C]">
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+              />
+              <input
+                type="text"
+                value={busquedaMiembros}
+                onChange={(e) => {
+                  setBusquedaMiembros(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Buscar integrante de la célula..."
+                className="min-h-[40px] w-full rounded-xl bg-[#F2EFE9] pl-9 pr-3 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+          </div>
+
+          {integrantesFiltrados.length === 0 ? (
+            <p className="p-6 text-center text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+              Todavía no hay personas en esta célula.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+              {integrantesPaginados.map((i) => {
+                const digitos = (i.telefono ?? "").replace(/\D/g, "");
+                return (
+                  <li
+                    key={i.personaId}
+                    className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link
+                          href={`/personas/${i.personaId}`}
+                          className="text-sm font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
+                        >
+                          <HighlightedText
+                            text={i.nombreCompleto}
+                            query={busquedaMiembros}
+                          />
+                        </Link>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            i.rolEnCelula === "ENCARGADO"
+                              ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                              : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                          }`}
+                        >
+                          {i.rolEnCelula === "ENCARGADO"
+                            ? "Encargado"
+                            : "Asistente"}
+                        </span>
+                        <EstadoBadge estado={i.estado} />
+                      </div>
+                      <p className="mt-0.5 text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                        {i.telefono || "Sin teléfono"}
+                        {i.edad !== null ? ` · ${i.edad} años` : ""}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {digitos.length >= 6 ? (
+                        <a
+                          href={`https://wa.me/${digitos}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Escribir por WhatsApp"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F2F4] text-[#005A70] hover:bg-[#D2EAEE] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                        </a>
+                      ) : null}
+
+                      {puedeGestionar ? (
+                        <>
+                          <select
+                            aria-label={`Rol de ${i.nombreCompleto}`}
+                            value={i.rolEnCelula}
+                            onChange={(e) =>
+                              void manejarCambiarRol(
+                                i.personaId,
+                                e.target.value as RolEnCelulaDto
+                              )
+                            }
+                            className="h-8 rounded-lg border border-[#E6E3DC] bg-[#F5F3EE] px-2 text-xs font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          >
+                            <option value="ENCARGADO">Encargado</option>
+                            <option value="ASISTENTE">Asistente</option>
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={() => void manejarQuitar(i.personaId)}
+                            title="Quitar de la célula"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
+                          >
+                            <UserMinus className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <PaginationBar
+            totalItems={integrantesFiltrados.length}
+            page={page}
+            pageSize={pageSize}
+            pageSizeOptions={[10, 15, 30, 50]}
+            itemLabel="integrantes"
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        </section>
+      ) : (
+        <div className="space-y-4">
+          {/* Registrar nota de juntada o seguimiento */}
+          <form
+            onSubmit={(e) => void manejarAgregarSeguimiento(e)}
+            className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+          >
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <select
+                aria-label="Tipo de registro"
+                value={segTipo}
+                onChange={(e) =>
+                  setSegTipo(e.target.value as TipoSeguimientoCelulaDto)
+                }
+                className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="REUNION">Juntada / Devocional</option>
+                <option value="SEGUIMIENTO_PERSONAL">
+                  Seguimiento personal
+                </option>
+                <option value="ORACION">Motivo de oración</option>
+                <option value="VISITA">Visita</option>
+              </select>
+
+              <select
+                aria-label="Persona vinculada (opcional)"
+                value={segPersonaId}
+                onChange={(e) => setSegPersonaId(e.target.value)}
+                className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">General de toda la célula</option>
+                {todosIntegrantes.map((i) => (
+                  <option key={i.personaId} value={i.personaId}>
+                    {i.nombreCompleto}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                type="date"
+                aria-label="Fecha"
+                value={segFecha}
+                onChange={(e) => setSegFecha(e.target.value)}
+                className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+
+            <textarea
+              rows={2}
+              required
+              minLength={3}
+              value={segNota}
+              onChange={(e) => setSegNota(e.target.value)}
+              placeholder="Anotá asistencia, tema compartido, pedidos de oración o seguimiento..."
+              className="w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={guardandoSeg || segNota.trim().length < 3}
+                className="min-h-[40px] rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+              >
+                {guardandoSeg ? "Guardando..." : "Guardar registro"}
+              </button>
+            </div>
+          </form>
+
+          {/* Historial */}
+          <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            {celula.seguimientos.length === 0 ? (
+              <p className="p-6 text-center text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                Todavía no hay notas ni seguimientos cargados en esta célula.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                {celula.seguimientos.map((s) => (
+                  <li key={s.id} className="p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                          {ETIQUETA_TIPO_SEG[s.tipo]}
+                        </span>
+                        {s.personaNombre ? (
+                          <span className="rounded-full bg-[#F2EFE9] px-2.5 py-0.5 font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+                            {s.personaNombre}
+                          </span>
+                        ) : null}
+                        <span className="tabular-nums text-[#78746C]">
+                          {new Date(s.fecha).toLocaleDateString("es-AR", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric"
+                          })}
+                        </span>
+                      </div>
+
+                      {puedeGestionar ? (
+                        <button
+                          type="button"
+                          onClick={() => void manejarEliminarSeg(s.id)}
+                          aria-label="Eliminar nota"
+                          className="rounded-lg p-1 text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                    <p className="mt-2 whitespace-pre-line text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
+                      {s.nota}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Modal Sumar Integrantes */}
+      <BottomSheet
+        open={modalSumar}
+        title="Sumar personas a la célula"
+        closeOnBackdropClick={false}
+        onClose={() => setModalSumar(false)}
+      >
+        <form onSubmit={(e) => void manejarSumar(e)} className="space-y-3.5">
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+            />
+            <input
+              type="text"
+              value={busquedaModal}
+              onChange={(e) => setBusquedaModal(e.target.value)}
+              placeholder="Buscar por nombre, apellido o teléfono..."
+              className="min-h-[42px] w-full rounded-xl bg-[#F2EFE9] pl-9 pr-3 text-base text-[#1C1B18] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="max-h-72 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            {candidatosModal.map((p) => {
+              const marcado = p.id in seleccionados;
+              return (
+                <div
+                  key={p.id}
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 ${
+                    marcado ? "bg-[#E6F2F4]/60 dark:bg-[#005A70]/20" : ""
+                  }`}
+                >
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={marcado}
+                      onChange={() =>
+                        setSeleccionados((prev) => {
+                          if (p.id in prev) {
+                            const next = { ...prev };
+                            delete next[p.id];
+                            return next;
+                          }
+                          return { ...prev, [p.id]: "ASISTENTE" };
+                        })
+                      }
+                      className="h-4 w-4 rounded accent-[#005A70]"
+                    />
+                    <span className="truncate text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                      <HighlightedText
+                        text={p.nombreCompleto}
+                        query={busquedaModal}
+                      />
+                    </span>
+                  </label>
+
+                  {marcado ? (
+                    <select
+                      value={seleccionados[p.id] ?? "ASISTENTE"}
+                      onChange={(e) =>
+                        setSeleccionados((prev) => ({
+                          ...prev,
+                          [p.id]: e.target.value as RolEnCelulaDto
+                        }))
+                      }
+                      className="h-8 rounded-lg border border-[#005A70]/40 bg-white px-2 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    >
+                      <option value="ASISTENTE">Asistente</option>
+                      <option value="ENCARGADO">Encargado</option>
+                    </select>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setModalSumar(false)}
+              className="min-h-[42px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoSumar || Object.keys(seleccionados).length === 0}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              <Check className="h-4 w-4" />
+              <span>
+                {guardandoSumar
+                  ? "Sumando..."
+                  : `Sumar (${Object.keys(seleccionados).length})`}
+              </span>
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* Modal Editar Célula */}
+      <BottomSheet
+        open={modalEditar}
+        title="Editar célula"
+        closeOnBackdropClick={false}
+        onClose={() => setModalEditar(false)}
+      >
+        <form
+          onSubmit={(e) => void manejarGuardarEdicion(e)}
+          className="space-y-3.5"
+        >
+          <div>
+            <label className="mb-1 block text-sm font-semibold">Nombre *</label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              value={editNombre}
+              onChange={(e) => setEditNombre(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base dark:border-[#2B2E2C] dark:bg-[#242725]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-semibold">
+              Ministerio asociado
+            </label>
+            <select
+              value={editMinId}
+              onChange={(e) => setEditMinId(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base dark:border-[#2B2E2C] dark:bg-[#242725]"
+            >
+              <option value="">Ninguno (independiente)</option>
+              {ministerios.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <select
+              value={editDia}
+              onChange={(e) => setEditDia(e.target.value)}
+              className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-2 text-sm dark:border-[#2B2E2C] dark:bg-[#242725]"
+            >
+              <option value="">Día a definir</option>
+              {DIAS_SEMANA.map((d, idx) => (
+                <option key={d} value={idx}>
+                  {d}
+                </option>
+              ))}
+            </select>
+            <input
+              type="time"
+              value={editHora}
+              onChange={(e) => setEditHora(e.target.value)}
+              className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-2 text-sm tabular-nums dark:border-[#2B2E2C] dark:bg-[#242725]"
+            />
+            <select
+              value={editFreq}
+              onChange={(e) =>
+                setEditFreq(e.target.value as FrecuenciaCelulaDto)
+              }
+              className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-2 text-sm dark:border-[#2B2E2C] dark:bg-[#242725]"
+            >
+              <option value="SEMANAL">Semanal</option>
+              <option value="QUINCENAL">Quincenal</option>
+              <option value="MENSUAL">Mensual</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-semibold">Lugar</label>
+            <input
+              type="text"
+              value={editLugar}
+              onChange={(e) => setEditLugar(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base dark:border-[#2B2E2C] dark:bg-[#242725]"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalEditar(false)}
+              className="min-h-[42px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoEdit}
+              className="min-h-[42px] rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoEdit ? "Guardando..." : "Guardar"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+    </div>
+  );
+}

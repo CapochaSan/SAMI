@@ -276,7 +276,7 @@ export function QuickActionsSheet({
                   Nuevo Visitante
                 </p>
                 <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                  Alta rápida de bienvenida en recepción (RN-01)
+                  Alta rápida de bienvenida en recepción
                 </p>
               </div>
             </button>

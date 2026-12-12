@@ -77,6 +77,7 @@ import { PrismaUnitOfWork } from "../infrastructure/persistence/repositories/pri
 import { Aes256GcmCipherService } from "../infrastructure/security/aes-256-gcm-cipher.service";
 import { AgendaController } from "./agenda.controller";
 import { BusquedaController } from "./busqueda.controller";
+import { CelulasController } from "./celulas.controller";
 import { DashboardController } from "./dashboard.controller";
 import { FamiliasController } from "./familias.controller";
 import { IglesiasController } from "./iglesias.controller";
@@ -91,6 +92,7 @@ import { SeguimientosController } from "./seguimientos.controller";
   controllers: [
     AgendaController,
     BusquedaController,
+    CelulasController,
     DashboardController,
     FamiliasController,
     IglesiasController,

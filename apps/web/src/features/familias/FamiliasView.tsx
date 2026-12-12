@@ -30,6 +30,7 @@ import {
   coincideTextoNormalizado,
   HighlightedText
 } from "../../shared/ui/HighlightedText";
+import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { EstadoBadge } from "../personas/estado-badge";
 
 const ETIQUETA_ROL_FAMILIAR: Record<RolFamiliarDto, string> = {
@@ -58,6 +59,8 @@ function formatearNombreFamilia(nombre: string): string {
 
 export function FamiliasView() {
   const [busqueda, setBusqueda] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [todasFamilias, setTodasFamilias] = useState<FamiliaConsultaItemDto[]>(
     []
   );
@@ -141,9 +144,10 @@ export function FamiliasView() {
     void cargarInicial(false);
   }, [cargarInicial]);
 
-  // Reiniciar overrides de colapso al cambiar la búsqueda
+  // Reiniciar overrides de colapso y página al cambiar la búsqueda
   useEffect(() => {
     setColapsadasEnBusqueda(new Set());
+    setPage(1);
   }, [busqueda]);
 
   // Mapa personaId -> familia actual (para avisar en el selector si ya pertenece a otra)
@@ -526,23 +530,17 @@ export function FamiliasView() {
   }
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-            <Home className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]" />
-            <span>Grupos Familiares</span>
-          </h1>
-          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            Creá, renombrá y organizá familias de la congregación. Tocá una
-            tarjeta para desplegar sus integrantes.
-          </p>
-        </div>
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="hidden items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:flex">
+          <Home className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]" />
+          <span>Grupos Familiares</span>
+        </h1>
 
         <button
           type="button"
           onClick={abrirModalCrear}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Nueva Familia</span>
@@ -660,8 +658,11 @@ export function FamiliasView() {
           </p>
         </div>
       ) : (
-        <section className="grid grid-cols-1 items-start gap-3.5 md:grid-cols-2">
-          {familiasFiltradas.map((fam) => {
+        <div className="space-y-4">
+          <section className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+            {familiasFiltradas
+              .slice((page - 1) * pageSize, page * pageSize)
+              .map((fam) => {
             const confirmandoEliminar = confirmandoEliminarId === fam.id;
             const expandida = estaExpandida(fam.id);
             const qDigitos = consultaActiva.replace(/\D/g, "");
@@ -948,7 +949,20 @@ export function FamiliasView() {
               </article>
             );
           })}
-        </section>
+          </section>
+
+          <div className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <PaginationBar
+              totalItems={familiasFiltradas.length}
+              page={page}
+              pageSize={pageSize}
+              pageSizeOptions={[10, 20, 40, 80]}
+              itemLabel="familias"
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
+          </div>
+        </div>
       )}
 
       {/* Modal Renombrar / Editar Familia */}

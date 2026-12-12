@@ -76,7 +76,7 @@ export function ConsejeriaView() {
       <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-            Consejería Confidencial (RN-06)
+            Consejería Confidencial
           </h1>
           <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
             Bóveda de secreto pastoral con control de acceso individual
