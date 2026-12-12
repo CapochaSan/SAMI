@@ -54,22 +54,61 @@ export interface AgendaWorkspaceProps {
   ministerioId?: string;
   ministerioNombre?: string;
   colorAcento?: string;
+  /** Cuando es true, oculta todos los controles de creación, edición, cancelación y escritura de notas. */
+  soloLectura?: boolean;
 }
 
 export function AgendaWorkspace({
   ministerioId,
   ministerioNombre,
-  colorAcento = "#005A70"
+  colorAcento = "#005A70",
+  soloLectura = false
 }: AgendaWorkspaceProps) {
   const { usuario } = useAuth();
   const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
-  const puedeGestionar =
-    esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
   const esVistaGlobal = !ministerioId;
+  const [tieneGestionGlobal, setTieneGestionGlobal] = useState(esAdmin);
+
+  useEffect(() => {
+    if (esAdmin || !esVistaGlobal || soloLectura) {
+      setTieneGestionGlobal(esAdmin);
+      return;
+    }
+    if (usuario?.rol !== RolSistema.LIDER_MINISTERIO) {
+      setTieneGestionGlobal(false);
+      return;
+    }
+    let activo = true;
+    samiWebApi
+      .obtenerMiAlcance()
+      .then((alc) => {
+        if (!activo) return;
+        const puedeAlguno = alc.permisosMinisterios.some(
+          (p) => p.nivelAcceso === "GESTION"
+        );
+        setTieneGestionGlobal(alc.esAdminGlobal || puedeAlguno);
+      })
+      .catch(() => {
+        if (activo) setTieneGestionGlobal(false);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [esAdmin, esVistaGlobal, soloLectura, usuario?.rol]);
+
+  const puedeGestionar =
+    !soloLectura &&
+    (esAdmin ||
+      (usuario?.rol === RolSistema.LIDER_MINISTERIO &&
+        (!esVistaGlobal || tieneGestionGlobal)));
 
   const hoy = useMemo(() => new Date(), []);
+  const hoyStr = useMemo(() => formatearYyyyMmDd(hoy), [hoy]);
   const [anio, setAnio] = useState(hoy.getFullYear());
   const [mes, setMes] = useState(hoy.getMonth());
+  const [fechaSeleccionadaMobile, setFechaSeleccionadaMobile] =
+    useState(hoyStr);
+  const [modoMobile, setModoMobile] = useState<"mes" | "lista">("mes");
   const [filtroMinisterioGlobal, setFiltroMinisterioGlobal] = useState("");
 
   const [data, setData] = useState<CalendarioAgendaResponseDto | null>(null);
@@ -202,12 +241,22 @@ export function AgendaWorkspace({
     const next = new Date(anio, mes + delta, 1);
     setAnio(next.getFullYear());
     setMes(next.getMonth());
+    const nextHoy = new Date();
+    if (
+      next.getFullYear() === nextHoy.getFullYear() &&
+      next.getMonth() === nextHoy.getMonth()
+    ) {
+      setFechaSeleccionadaMobile(formatearYyyyMmDd(nextHoy));
+    } else {
+      setFechaSeleccionadaMobile(formatearYyyyMmDd(next));
+    }
   }
 
   function irAHoy() {
     const ahora = new Date();
     setAnio(ahora.getFullYear());
     setMes(ahora.getMonth());
+    setFechaSeleccionadaMobile(formatearYyyyMmDd(ahora));
   }
 
   function abrirNuevoCronograma(esGeneral: boolean) {
@@ -984,45 +1033,71 @@ export function AgendaWorkspace({
         </section>
       </div>
 
-      {/* Calendario Mensual Interactivo */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+      {/* Calendario Mensual Interactivo (Móvil estilo Apple/Google + Escritorio grilla completa) */}
+      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 sm:mb-4">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => cambiarMes(-1)}
               aria-label="Mes anterior"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] sm:h-10 sm:w-10"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <h3 className="min-w-[180px] text-center text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+            <h3 className="min-w-[140px] text-center text-[15px] font-semibold capitalize text-[#1C1B18] dark:text-[#F3F2EE] sm:min-w-[180px] sm:text-base">
               {nombreMesAnio(anio, mes)}
             </h3>
             <button
               type="button"
               onClick={() => cambiarMes(1)}
               aria-label="Mes siguiente"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] sm:h-10 sm:w-10"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={irAHoy}
-              className="ml-1 inline-flex h-10 items-center rounded-xl border border-[#E6E3DC] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+              className="ml-0.5 inline-flex h-9 items-center rounded-xl border border-[#E6E3DC] px-2.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#F3F2EE] dark:hover:bg-[#242725] sm:ml-1 sm:h-10 sm:px-3"
             >
               Hoy
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Switcher Mes / Lista exclusivo móvil */}
+            <div className="inline-flex rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-0.5 dark:border-[#2B2E2C] dark:bg-[#242725] md:hidden">
+              <button
+                type="button"
+                onClick={() => setModoMobile("mes")}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  modoMobile === "mes"
+                    ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    : "text-[#6E6B63] dark:text-[#9E9B93]"
+                }`}
+              >
+                Mes
+              </button>
+              <button
+                type="button"
+                onClick={() => setModoMobile("lista")}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  modoMobile === "lista"
+                    ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    : "text-[#6E6B63] dark:text-[#9E9B93]"
+                }`}
+              >
+                Agenda
+              </button>
+            </div>
+
             {esVistaGlobal && ministerios.length > 0 ? (
               <select
                 aria-label="Filtrar calendario por ministerio"
                 value={filtroMinisterioGlobal}
                 onChange={(e) => setFiltroMinisterioGlobal(e.target.value)}
-                className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] sm:min-h-[40px] sm:text-sm"
               >
                 <option value="">Toda la iglesia y ministerios</option>
                 {ministerios.map((m) => (
@@ -1033,7 +1108,7 @@ export function AgendaWorkspace({
               </select>
             ) : null}
 
-            <p className="text-xs text-[#78746C] dark:text-[#9E9B93]">
+            <p className="hidden text-xs text-[#78746C] dark:text-[#9E9B93] md:block">
               Tocá un evento para ver notas, mover fecha o hacer una excepción.
             </p>
           </div>
@@ -1044,105 +1119,365 @@ export function AgendaWorkspace({
             Cargando calendario...
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <div className="min-w-[700px]">
-              <div className="grid grid-cols-7 border-b border-[#EFECE6] pb-2 text-center text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:border-[#2B2E2C] dark:text-[#9E9B93]">
-                {DIAS_SEMANA_CORTOS.map((d) => (
-                  <div key={d}>{d}</div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-7 divide-x divide-y divide-[#EFECE6] border-b border-l border-r border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
-                {grilla.map((celda) => {
-                  const items = ocurrenciasPorFecha.get(celda.fecha) ?? [];
-                  return (
-                    <div
-                      key={celda.fecha}
-                      className={`min-h-[112px] p-1.5 ${
-                        celda.esMesActual
-                          ? "bg-white dark:bg-[#1C1E1D]"
-                          : "bg-[#F7F5F0]/60 opacity-60 dark:bg-[#141514]/60"
-                      }`}
-                    >
-                      <div className="mb-1 flex items-center justify-between">
-                        <span
-                          className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
-                            celda.esHoy
-                              ? "bg-[#005A70] text-white"
-                              : "text-[#57534E] dark:text-[#C8C4BC]"
-                          }`}
-                        >
-                          {celda.diaNumero}
-                        </span>
-                        {puedeGestionar && celda.esMesActual ? (
-                          <button
-                            type="button"
-                            title={`Agendar el ${celda.fecha}`}
-                            onClick={() =>
-                              abrirNuevoEvento({
-                                tipo: "REUNION_EQUIPO",
-                                fechaStr: celda.fecha
-                              })
-                            }
-                            className="inline-flex h-5 w-5 items-center justify-center rounded-md text-[#78746C] opacity-60 hover:bg-[#F2EFE9] hover:opacity-100 dark:hover:bg-[#242725]"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        ) : null}
-                      </div>
-
-                      <div className="space-y-1">
-                        {items.map((oc) => (
-                          <button
-                            key={oc.clave}
-                            type="button"
-                            onClick={() => manejarClickOcurrencia(oc)}
-                            className={`block w-full rounded-lg border px-1.5 py-1 text-left text-[11.5px] leading-tight transition hover:opacity-90 ${
-                              oc.suspendido
-                                ? "border-[#F3C6C6] bg-[#FDECEC] text-[#B91C1C] line-through dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
-                                : oc.tipo === "REPROGRAMACION"
-                                  ? "border-[#F3D7B3] bg-[#FEF3E6] text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
-                                  : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                            }`}
-                            style={
-                              !oc.suspendido && oc.tipo !== "REPROGRAMACION"
-                                ? {
-                                    borderLeftWidth: "3px",
-                                    borderLeftColor: oc.colorAcento
-                                  }
-                                : undefined
-                            }
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="font-bold tabular-nums">
-                                {oc.horaInicio}
-                              </span>
-                              {oc.cantidadNotas > 0 ? (
-                                <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#005A70] dark:text-[#67C6D4]">
-                                  <FileText className="h-2.5 w-2.5" />
-                                  {oc.cantidadNotas}
-                                </span>
-                              ) : null}
-                            </div>
-                            <p className="truncate font-semibold">{oc.titulo}</p>
-                            {oc.rolServicio ? (
-                              <p className="truncate text-[10px] opacity-80">
-                                Servicio: {oc.rolServicio}
-                              </p>
-                            ) : oc.motivoEstado ? (
-                              <p className="truncate text-[10px] not-italic no-underline opacity-85">
-                                {oc.motivoEstado}
-                              </p>
-                            ) : null}
-                          </button>
-                        ))}
-                      </div>
+          <>
+            {/* ============================================================
+                VISTA MÓVIL (< md): ESTILO APPLE / GOOGLE CALENDAR
+               ============================================================ */}
+            <div className="md:hidden">
+              {modoMobile === "mes" ? (
+                <div className="space-y-4">
+                  {/* Mini-grilla mensual con puntos de color */}
+                  <div>
+                    <div className="mb-1.5 grid grid-cols-7 text-center text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                      {DIAS_SEMANA_CORTOS.map((d) => (
+                        <div key={d}>{d.slice(0, 2)}</div>
+                      ))}
                     </div>
-                  );
-                })}
+                    <div className="grid grid-cols-7 gap-y-1">
+                      {grilla.map((celda) => {
+                        const items = ocurrenciasPorFecha.get(celda.fecha) ?? [];
+                        const seleccionado =
+                          celda.fecha === fechaSeleccionadaMobile;
+                        const puntos = items.slice(0, 3);
+                        return (
+                          <button
+                            key={celda.fecha}
+                            type="button"
+                            onClick={() =>
+                              setFechaSeleccionadaMobile(celda.fecha)
+                            }
+                            className={`flex flex-col items-center justify-center rounded-xl py-1.5 transition ${
+                              !celda.esMesActual ? "opacity-35" : ""
+                            }`}
+                          >
+                            <span
+                              style={
+                                seleccionado
+                                  ? { backgroundColor: colorAcento }
+                                  : undefined
+                              }
+                              className={`flex h-8 w-8 items-center justify-center rounded-full text-[13.5px] font-semibold tabular-nums transition ${
+                                seleccionado
+                                  ? "text-white shadow-sm"
+                                  : celda.esHoy
+                                    ? "bg-[#E6F2F4] text-[#005A70] ring-1 ring-[#005A70]/40 dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                                    : "text-[#1C1B18] dark:text-[#F3F2EE]"
+                              }`}
+                            >
+                              {celda.diaNumero}
+                            </span>
+                            <span className="mt-1 flex h-1.5 items-center justify-center gap-0.5">
+                              {puntos.map((oc) => (
+                                <span
+                                  key={oc.clave}
+                                  style={{
+                                    backgroundColor: oc.suspendido
+                                      ? "#B91C1C"
+                                      : oc.colorAcento || colorAcento
+                                  }}
+                                  className="h-1.5 w-1.5 rounded-full"
+                                />
+                              ))}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Timeline del día seleccionado */}
+                  {(() => {
+                    const [yy, mm, dd] = fechaSeleccionadaMobile
+                      .split("-")
+                      .map(Number);
+                    const fechaObj =
+                      yy && mm && dd ? new Date(yy, mm - 1, dd) : new Date();
+                    const etiquetaDia = fechaObj.toLocaleDateString("es-AR", {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long"
+                    });
+                    const eventosDia =
+                      ocurrenciasPorFecha.get(fechaSeleccionadaMobile) ?? [];
+
+                    return (
+                      <div className="border-t border-[#EFECE6] pt-3.5 dark:border-[#2B2E2C]">
+                        <div className="mb-2.5 flex items-center justify-between gap-2">
+                          <h4 className="text-sm font-semibold capitalize text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {etiquetaDia}
+                          </h4>
+                          {puedeGestionar ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                abrirNuevoEvento({
+                                  tipo: "REUNION_EQUIPO",
+                                  fechaStr: fechaSeleccionadaMobile
+                                })
+                              }
+                              style={{ backgroundColor: colorAcento }}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-white"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>Agendar</span>
+                            </button>
+                          ) : null}
+                        </div>
+
+                        {eventosDia.length === 0 ? (
+                          <p className="rounded-xl bg-[#F7F5F0] py-5 text-center text-xs text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
+                            Sin actividades programadas para este día.
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {eventosDia.map((oc) => (
+                              <button
+                                key={oc.clave}
+                                type="button"
+                                onClick={() => manejarClickOcurrencia(oc)}
+                                className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition ${
+                                  oc.suspendido
+                                    ? "border-[#F3C6C6] bg-[#FDECEC] text-[#B91C1C]"
+                                    : "border-[#E6E3DC] bg-[#F7F5F0]/80 text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                                }`}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  style={{
+                                    backgroundColor: oc.suspendido
+                                      ? "#B91C1C"
+                                      : oc.colorAcento || colorAcento
+                                  }}
+                                  className="mt-0.5 h-10 w-1 shrink-0 rounded-full"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-bold tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                                      {oc.horaInicio} hs
+                                    </span>
+                                    {oc.cantidadNotas > 0 ? (
+                                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E6F2F4] px-2 py-0.5 text-[10.5px] font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                                        <FileText className="h-3 w-3" />
+                                        {oc.cantidadNotas}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <p
+                                    className={`mt-0.5 text-sm font-semibold ${
+                                      oc.suspendido ? "line-through" : ""
+                                    }`}
+                                  >
+                                    {oc.titulo}
+                                  </p>
+                                  {oc.lugar || oc.rolServicio || oc.motivoEstado ? (
+                                    <p className="mt-0.5 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                                      {oc.rolServicio
+                                        ? `Servicio: ${oc.rolServicio}`
+                                        : oc.motivoEstado || oc.lugar}
+                                    </p>
+                                  ) : null}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : (
+                /* Vista Agenda (Lista cronológica del mes en móvil) */
+                <div className="space-y-3">
+                  {(() => {
+                    const diasConEventos = grilla.filter(
+                      (c) =>
+                        c.esMesActual &&
+                        (ocurrenciasPorFecha.get(c.fecha)?.length ?? 0) > 0
+                    );
+                    if (diasConEventos.length === 0) {
+                      return (
+                        <p className="rounded-xl bg-[#F7F5F0] py-6 text-center text-xs text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
+                          No hay actividades programadas en{" "}
+                          {nombreMesAnio(anio, mes)}.
+                        </p>
+                      );
+                    }
+                    return diasConEventos.map((celda) => {
+                      const items = ocurrenciasPorFecha.get(celda.fecha) ?? [];
+                      const [yy, mm, dd] = celda.fecha.split("-").map(Number);
+                      const dObj =
+                        yy && mm && dd ? new Date(yy, mm - 1, dd) : new Date();
+                      const diaCorto = dObj.toLocaleDateString("es-AR", {
+                        weekday: "short"
+                      });
+                      return (
+                        <div key={celda.fecha} className="flex gap-3">
+                          <div className="flex w-11 shrink-0 flex-col items-center pt-1">
+                            <span className="text-[10.5px] font-semibold uppercase text-[#78746C]">
+                              {diaCorto}
+                            </span>
+                            <span
+                              style={
+                                celda.esHoy
+                                  ? { backgroundColor: colorAcento }
+                                  : undefined
+                              }
+                              className={`mt-0.5 flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold tabular-nums ${
+                                celda.esHoy
+                                  ? "text-white"
+                                  : "text-[#1C1B18] dark:text-[#F3F2EE]"
+                              }`}
+                            >
+                              {celda.diaNumero}
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            {items.map((oc) => (
+                              <button
+                                key={oc.clave}
+                                type="button"
+                                onClick={() => manejarClickOcurrencia(oc)}
+                                style={{
+                                  borderLeftWidth: "3px",
+                                  borderLeftColor: oc.suspendido
+                                    ? "#B91C1C"
+                                    : oc.colorAcento || colorAcento
+                                }}
+                                className="block w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0]/80 px-3 py-2 text-left dark:border-[#2B2E2C] dark:bg-[#242725]"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    className={`truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE] ${
+                                      oc.suspendido ? "line-through opacity-75" : ""
+                                    }`}
+                                  >
+                                    {oc.titulo}
+                                  </span>
+                                  <span className="shrink-0 text-xs font-semibold tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                                    {oc.horaInicio}
+                                  </span>
+                                </div>
+                                {oc.lugar || oc.rolServicio ? (
+                                  <p className="mt-0.5 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                                    {oc.rolServicio
+                                      ? `Servicio: ${oc.rolServicio}`
+                                      : oc.lugar}
+                                  </p>
+                                ) : null}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              )}
+            </div>
+
+            {/* ============================================================
+                VISTA ESCRITORIO (>= md): GRILLA MENSUAL COMPLETA
+               ============================================================ */}
+            <div className="hidden overflow-x-auto md:block">
+              <div className="min-w-[700px]">
+                <div className="grid grid-cols-7 border-b border-[#EFECE6] pb-2 text-center text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:border-[#2B2E2C] dark:text-[#9E9B93]">
+                  {DIAS_SEMANA_CORTOS.map((d) => (
+                    <div key={d}>{d}</div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 divide-x divide-y divide-[#EFECE6] border-b border-l border-r border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+                  {grilla.map((celda) => {
+                    const items = ocurrenciasPorFecha.get(celda.fecha) ?? [];
+                    return (
+                      <div
+                        key={celda.fecha}
+                        className={`min-h-[112px] p-1.5 ${
+                          celda.esMesActual
+                            ? "bg-white dark:bg-[#1C1E1D]"
+                            : "bg-[#F7F5F0]/60 opacity-60 dark:bg-[#141514]/60"
+                        }`}
+                      >
+                        <div className="mb-1 flex items-center justify-between">
+                          <span
+                            className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
+                              celda.esHoy
+                                ? "bg-[#005A70] text-white"
+                                : "text-[#57534E] dark:text-[#C8C4BC]"
+                            }`}
+                          >
+                            {celda.diaNumero}
+                          </span>
+                          {puedeGestionar && celda.esMesActual ? (
+                            <button
+                              type="button"
+                              title={`Agendar el ${celda.fecha}`}
+                              onClick={() =>
+                                abrirNuevoEvento({
+                                  tipo: "REUNION_EQUIPO",
+                                  fechaStr: celda.fecha
+                                })
+                              }
+                              className="inline-flex h-5 w-5 items-center justify-center rounded-md text-[#78746C] opacity-60 hover:bg-[#F2EFE9] hover:opacity-100 dark:hover:bg-[#242725]"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          ) : null}
+                        </div>
+
+                        <div className="space-y-1">
+                          {items.map((oc) => (
+                            <button
+                              key={oc.clave}
+                              type="button"
+                              onClick={() => manejarClickOcurrencia(oc)}
+                              className={`block w-full rounded-lg border px-1.5 py-1 text-left text-[11.5px] leading-tight transition hover:opacity-90 ${
+                                oc.suspendido
+                                  ? "border-[#F3C6C6] bg-[#FDECEC] text-[#B91C1C] line-through dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+                                  : oc.tipo === "REPROGRAMACION"
+                                    ? "border-[#F3D7B3] bg-[#FEF3E6] text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
+                                    : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                              }`}
+                              style={
+                                !oc.suspendido && oc.tipo !== "REPROGRAMACION"
+                                  ? {
+                                      borderLeftWidth: "3px",
+                                      borderLeftColor: oc.colorAcento
+                                    }
+                                  : undefined
+                              }
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-bold tabular-nums">
+                                  {oc.horaInicio}
+                                </span>
+                                {oc.cantidadNotas > 0 ? (
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#005A70] dark:text-[#67C6D4]">
+                                    <FileText className="h-2.5 w-2.5" />
+                                    {oc.cantidadNotas}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="truncate font-semibold">{oc.titulo}</p>
+                              {oc.rolServicio ? (
+                                <p className="truncate text-[10px] opacity-80">
+                                  Servicio: {oc.rolServicio}
+                                </p>
+                              ) : oc.motivoEstado ? (
+                                <p className="truncate text-[10px] not-italic no-underline opacity-85">
+                                  {oc.motivoEstado}
+                                </p>
+                              ) : null}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
+          </>
         )}
       </section>
 

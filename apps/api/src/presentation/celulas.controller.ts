@@ -4,6 +4,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -12,21 +13,34 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { ICipherService } from "@sami/application";
 import {
+  AccesoNotaCelulaDto,
   ActualizarCelulaSchema,
+  ActualizarEncuentroCelulaSchema,
   ActualizarRolIntegranteCelulaSchema,
   AgregarIntegrantesCelulaSchema,
+  AsistenciaEncuentroItemDto,
   CelulaDetalleDto,
   CelulaResumenDto,
+  CompartirNotaCelulaSchema,
   CrearCelulaSchema,
+  CrearEncuentroCelulaSchema,
+  CrearNotaPersonalCelulaSchema,
   CrearSeguimientoCelulaSchema,
+  EncuentroCelulaDetalleDto,
+  EncuentroCelulaResumenDto,
   EstadoPersonaDto,
   FrecuenciaCelulaDto,
+  GuardarAsistenciaEncuentroSchema,
   IntegranteCelulaDto,
+  NotaPersonalCelulaVisibleDto,
+  RevocarAccesoNotaCelulaSchema,
   RolEnCelulaDto,
   RolSistema,
   SeguimientoCelulaDto,
@@ -36,9 +50,11 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
+import { CIPHER_SERVICE } from "../infrastructure/persistence/persistence.tokens";
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 
 interface CelulaRow {
@@ -82,9 +98,45 @@ interface SeguimientoCelulaRow {
   creado_en: Date;
 }
 
-interface ConteoSegRow {
+interface ConteoRow {
   celula_id: string;
   total: bigint | number;
+}
+
+interface EncuentroRow {
+  id: string;
+  celula_id: string;
+  celula_nombre: string;
+  celula_color: string;
+  ministerio_id: string | null;
+  fecha: Date;
+  tema: string;
+  lugar: string;
+  notas_generales: string;
+  creado_en: Date;
+  total_presentes: bigint | number;
+  total_integrantes: bigint | number;
+}
+
+interface NotaCelulaRow {
+  id: string;
+  celula_id: string;
+  celula_nombre: string;
+  persona_id: string;
+  persona_nombre: string;
+  autor_usuario_id: string;
+  autor_email: string;
+  titulo_resumen: string;
+  contenido_cifrado: string;
+  creado_en: Date;
+}
+
+interface AccesoNotaCelulaRow {
+  nota_id: string;
+  usuario_destinatario_id: string;
+  email_destinatario: string;
+  motivo: string;
+  fecha_otorgamiento: Date;
 }
 
 function calcularEdad(fecha: Date | null): number | null {
@@ -98,18 +150,39 @@ function calcularEdad(fecha: Date | null): number | null {
   return Math.max(0, edad);
 }
 
-@ApiTags("Células y Grupos Pequeños")
+function parsearFechaEncuentro(raw: string): Date {
+  const limpio = raw.trim();
+  const soloFecha = /^\d{4}-\d{2}-\d{2}$/.test(limpio);
+  const sinZona = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(limpio);
+  const d = new Date(
+    soloFecha
+      ? `${limpio}T12:00:00-03:00`
+      : sinZona
+        ? `${limpio}-03:00`
+        : limpio
+  );
+  if (Number.isNaN(d.getTime())) {
+    throw new BadRequestException("La fecha ingresada no es válida.");
+  }
+  return d;
+}
+
+@ApiTags("Células, Encuentros, Asistencia y Seguimiento Personal")
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
 @Controller("celulas")
 export class CelulasController {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(PermisosMinisterioService)
+    private readonly permisosMinisterioService: PermisosMinisterioService,
+    @Inject(CIPHER_SERVICE) private readonly cipher: ICipherService
   ) {}
 
   private async hidratarDetalle(
     iglesiaId: string,
-    celulaId: string
+    celulaId: string,
+    puedeGestionar?: boolean
   ): Promise<CelulaDetalleDto | null> {
     const celulaRows = await this.prisma.$queryRaw<CelulaRow[]>`
       SELECT
@@ -231,9 +304,98 @@ export class CelulasController {
       totalSeguimientos: seguimientos.length,
       encargadosDetalle,
       asistentesDetalle,
-      seguimientos
+      seguimientos,
+      puedeGestionar
     };
   }
+
+  private async hidratarEncuentroDetalle(
+    iglesiaId: string,
+    encuentroId: string,
+    puedeGestionar: boolean
+  ): Promise<EncuentroCelulaDetalleDto | null> {
+    const rows = await this.prisma.$queryRaw<EncuentroRow[]>`
+      SELECT
+        e.id,
+        e.celula_id,
+        c.nombre AS celula_nombre,
+        c.color_acento AS celula_color,
+        c.ministerio_id,
+        e.fecha,
+        e.tema,
+        e.lugar,
+        e.notas_generales,
+        e.creado_en,
+        COALESCE((SELECT COUNT(*) FROM asistencias_encuentro_celula a WHERE a.encuentro_id = e.id AND a.presente = true), 0)::int AS total_presentes,
+        COALESCE((SELECT COUNT(*) FROM integrantes_celula ic INNER JOIN personas p ON p.id = ic.persona_id WHERE ic.celula_id = e.celula_id AND ic.activo = true AND p.eliminado = false), 0)::int AS total_integrantes
+      FROM encuentros_celula e
+      INNER JOIN celulas c ON c.id = e.celula_id
+      WHERE e.id = ${encuentroId} AND e.iglesia_id = ${iglesiaId}
+      LIMIT 1
+    `;
+    const enc = rows[0];
+    if (!enc) return null;
+
+    const [miembros, asistRows] = await Promise.all([
+      this.prisma.$queryRaw<
+        Array<{
+          persona_id: string;
+          nombre: string;
+          apellido: string;
+          rol_en_celula: RolEnCelulaDto;
+        }>
+      >`
+        SELECT ic.persona_id, p.nombre, p.apellido, ic.rol_en_celula
+        FROM integrantes_celula ic
+        INNER JOIN personas p ON p.id = ic.persona_id
+        WHERE ic.celula_id = ${enc.celula_id}
+          AND ic.activo = true
+          AND p.eliminado = false
+        ORDER BY ic.rol_en_celula ASC, p.nombre ASC, p.apellido ASC
+      `,
+      this.prisma.$queryRaw<
+        Array<{ persona_id: string; presente: boolean; nota: string }>
+      >`
+        SELECT persona_id, presente, nota
+        FROM asistencias_encuentro_celula
+        WHERE encuentro_id = ${encuentroId}
+      `
+    ]);
+
+    const mapaAsist = new Map(asistRows.map((a) => [a.persona_id, a]));
+    const asistencias: AsistenciaEncuentroItemDto[] = miembros.map((m) => {
+      const reg = mapaAsist.get(m.persona_id);
+      return {
+        personaId: m.persona_id,
+        nombreCompleto: `${m.nombre} ${m.apellido}`,
+        rolEnCelula: m.rol_en_celula,
+        presente: reg ? Boolean(reg.presente) : false,
+        nota: reg?.nota ?? ""
+      };
+    });
+
+    const totalPresentes = asistencias.filter((a) => a.presente).length;
+
+    return {
+      id: enc.id,
+      celulaId: enc.celula_id,
+      celulaNombre: enc.celula_nombre,
+      celulaColor: enc.celula_color || "#005A70",
+      fecha: enc.fecha.toISOString(),
+      tema: enc.tema,
+      lugar: enc.lugar,
+      notasGenerales: enc.notas_generales,
+      totalPresentes,
+      totalIntegrantes: asistencias.length,
+      creadoEn: enc.creado_en.toISOString(),
+      asistencias,
+      puedeGestionar
+    };
+  }
+
+  // =========================================================================
+  // 1. LISTAR CÉLULAS (control estricto por rol: Encargado / verTodasCelulas / Ministerio)
+  // =========================================================================
 
   @Get()
   @Roles(
@@ -242,13 +404,25 @@ export class CelulasController {
     RolSistema.SERVIDOR
   )
   @ApiOperation({
-    summary: "Listar células y grupos pequeños activos de la congregación"
+    summary:
+      "Listar células visibles para el usuario (propias, por ministerio o todas si tiene permiso)"
   })
   public async listar(
     @CurrentUser() usuario: AuthenticatedUser,
     @Query("ministerioId") ministerioId?: string
   ): Promise<{ total: number; items: CelulaResumenDto[] }> {
     const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    const minFiltro = ministerioId?.trim();
+
+    if (minFiltro && minFiltro !== "SIN_MINISTERIO") {
+      if (!alcance.puedeVer(minFiltro)) {
+        return { total: 0, items: [] };
+      }
+    } else if (!alcance.puedeAccederCelulas) {
+      return { total: 0, items: [] };
+    }
 
     const [celulaRows, intRows, segCountRows] = await Promise.all([
       this.prisma.$queryRaw<CelulaRow[]>`
@@ -292,7 +466,7 @@ export class CelulasController {
           AND p.eliminado = false
         ORDER BY p.nombre ASC
       `,
-      this.prisma.$queryRaw<ConteoSegRow[]>`
+      this.prisma.$queryRaw<ConteoRow[]>`
         SELECT s.celula_id, COUNT(*)::int AS total
         FROM seguimientos_celula s
         INNER JOIN celulas c ON c.id = s.celula_id
@@ -328,33 +502,40 @@ export class CelulasController {
       segCountPorCelula.set(sc.celula_id, Number(sc.total));
     }
 
-    let items: CelulaResumenDto[] = celulaRows.map((c) => {
-      const encargados = encPorCelula.get(c.id) ?? [];
-      return {
-        id: c.id,
-        nombre: c.nombre,
-        descripcion: c.descripcion,
-        ministerioId: c.ministerio_id,
-        ministerioNombre: c.ministerio_nombre,
-        ministerioColor: c.ministerio_color,
-        diaSemana: c.dia_semana,
-        horario: c.horario,
-        frecuencia: c.frecuencia,
-        lugar: c.lugar,
-        colorAcento: c.color_acento || "#005A70",
-        activa: c.activa,
-        encargados,
-        totalEncargados: encargados.length,
-        totalAsistentes: asistCountPorCelula.get(c.id) ?? 0,
-        totalSeguimientos: segCountPorCelula.get(c.id) ?? 0
-      };
-    });
+    let items: CelulaResumenDto[] = celulaRows
+      .filter((c) => {
+        if (minFiltro && minFiltro !== "SIN_MINISTERIO") {
+          return c.ministerio_id === minFiltro;
+        }
+        if (alcance.esAdminGlobal || alcance.verTodasCelulas) {
+          return true;
+        }
+        return alcance.celulasEncargadoIds.includes(c.id);
+      })
+      .map((c) => {
+        const encargados = encPorCelula.get(c.id) ?? [];
+        return {
+          id: c.id,
+          nombre: c.nombre,
+          descripcion: c.descripcion,
+          ministerioId: c.ministerio_id,
+          ministerioNombre: c.ministerio_nombre,
+          ministerioColor: c.ministerio_color,
+          diaSemana: c.dia_semana,
+          horario: c.horario,
+          frecuencia: c.frecuencia,
+          lugar: c.lugar,
+          colorAcento: c.color_acento || "#005A70",
+          activa: c.activa,
+          encargados,
+          totalEncargados: encargados.length,
+          totalAsistentes: asistCountPorCelula.get(c.id) ?? 0,
+          totalSeguimientos: segCountPorCelula.get(c.id) ?? 0
+        };
+      });
 
-    const minFiltro = ministerioId?.trim();
     if (minFiltro === "SIN_MINISTERIO") {
       items = items.filter((c) => c.ministerioId === null);
-    } else if (minFiltro) {
-      items = items.filter((c) => c.ministerioId === minFiltro);
     }
 
     return {
@@ -362,6 +543,596 @@ export class CelulasController {
       items
     };
   }
+
+  // =========================================================================
+  // 2. ENCUENTROS Y ASISTENCIA (rutas estáticas ANTES de :id)
+  // =========================================================================
+
+  @Get("encuentros/listado")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary:
+      "Listar encuentros de las células visibles con tema, lugar y conteo de asistencia"
+  })
+  public async listarEncuentros(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("celulaId") celulaId?: string,
+    @Query("ministerioId") ministerioId?: string
+  ): Promise<{ total: number; items: EncuentroCelulaResumenDto[] }> {
+    const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+
+    const rows = await this.prisma.$queryRaw<EncuentroRow[]>`
+      SELECT
+        e.id,
+        e.celula_id,
+        c.nombre AS celula_nombre,
+        c.color_acento AS celula_color,
+        c.ministerio_id,
+        e.fecha,
+        e.tema,
+        e.lugar,
+        e.notas_generales,
+        e.creado_en,
+        COALESCE((SELECT COUNT(*) FROM asistencias_encuentro_celula a WHERE a.encuentro_id = e.id AND a.presente = true), 0)::int AS total_presentes,
+        COALESCE((SELECT COUNT(*) FROM integrantes_celula ic INNER JOIN personas p ON p.id = ic.persona_id WHERE ic.celula_id = e.celula_id AND ic.activo = true AND p.eliminado = false), 0)::int AS total_integrantes
+      FROM encuentros_celula e
+      INNER JOIN celulas c ON c.id = e.celula_id
+      WHERE e.iglesia_id = ${iglesiaId}
+        AND c.activa = true
+      ORDER BY e.fecha DESC, e.creado_en DESC
+      LIMIT 120
+    `;
+
+    const filtrados = rows.filter((r) => {
+      if (celulaId && r.celula_id !== celulaId) return false;
+      if (ministerioId && r.ministerio_id !== ministerioId) return false;
+      return alcance.puedeVerCelula(r.celula_id, r.ministerio_id);
+    });
+
+    const items: EncuentroCelulaResumenDto[] = filtrados.map((r) => ({
+      id: r.id,
+      celulaId: r.celula_id,
+      celulaNombre: r.celula_nombre,
+      celulaColor: r.celula_color || "#005A70",
+      fecha: r.fecha.toISOString(),
+      tema: r.tema,
+      lugar: r.lugar,
+      notasGenerales: r.notas_generales,
+      totalPresentes: Number(r.total_presentes),
+      totalIntegrantes: Number(r.total_integrantes),
+      creadoEn: r.creado_en.toISOString()
+    }));
+
+    return { total: items.length, items };
+  }
+
+  @Get("encuentros/:encuentroId")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Obtener detalle de un encuentro con lista completa de asistencia"
+  })
+  public async obtenerEncuentro(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("encuentroId") encuentroId: string
+  ): Promise<EncuentroCelulaDetalleDto> {
+    const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+
+    const meta = await this.prisma.$queryRaw<
+      Array<{ celula_id: string; ministerio_id: string | null }>
+    >`
+      SELECT e.celula_id, c.ministerio_id
+      FROM encuentros_celula e
+      INNER JOIN celulas c ON c.id = e.celula_id
+      WHERE e.id = ${encuentroId} AND e.iglesia_id = ${iglesiaId}
+      LIMIT 1
+    `;
+    const m = meta[0];
+    if (!m) {
+      throw new NotFoundException("No se encontró el encuentro.");
+    }
+    if (!alcance.puedeVerCelula(m.celula_id, m.ministerio_id)) {
+      throw new ForbiddenException("No tenés acceso a este encuentro.");
+    }
+
+    const puedeGestionar = alcance.puedeGestionarCelula(
+      m.celula_id,
+      m.ministerio_id
+    );
+    const det = await this.hidratarEncuentroDetalle(
+      iglesiaId,
+      encuentroId,
+      puedeGestionar
+    );
+    if (!det) {
+      throw new NotFoundException("No se encontró el encuentro.");
+    }
+    return det;
+  }
+
+  @Patch("encuentros/:encuentroId")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Actualizar tema, fecha, lugar o notas generales de un encuentro"
+  })
+  public async actualizarEncuentro(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("encuentroId") encuentroId: string,
+    @Body() body: unknown
+  ) {
+    const dto = validarConZod(ActualizarEncuentroCelulaSchema, body);
+    const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        celula_id: string;
+        ministerio_id: string | null;
+        fecha: Date;
+        tema: string;
+        lugar: string;
+        notas_generales: string;
+      }>
+    >`
+      SELECT e.celula_id, c.ministerio_id, e.fecha, e.tema, e.lugar, e.notas_generales
+      FROM encuentros_celula e
+      INNER JOIN celulas c ON c.id = e.celula_id
+      WHERE e.id = ${encuentroId} AND e.iglesia_id = ${iglesiaId}
+      LIMIT 1
+    `;
+    const actual = rows[0];
+    if (!actual) throw new NotFoundException("No se encontró el encuentro.");
+    if (!alcance.puedeGestionarCelula(actual.celula_id, actual.ministerio_id)) {
+      throw new ForbiddenException(
+        "No tenés permisos de edición en esta célula."
+      );
+    }
+
+    const nuevaFecha = dto.fecha
+      ? parsearFechaEncuentro(dto.fecha)
+      : actual.fecha;
+
+    await this.prisma.$executeRaw`
+      UPDATE encuentros_celula
+      SET
+        fecha = ${nuevaFecha},
+        tema = ${dto.tema ?? actual.tema},
+        lugar = ${dto.lugar ?? actual.lugar},
+        notas_generales = ${dto.notasGenerales ?? actual.notas_generales},
+        actualizado_en = NOW()
+      WHERE id = ${encuentroId} AND iglesia_id = ${iglesiaId}
+    `;
+
+    const encuentro = await this.hidratarEncuentroDetalle(
+      iglesiaId,
+      encuentroId,
+      true
+    );
+    return {
+      encuentro,
+      mensaje: "Encuentro actualizado correctamente."
+    };
+  }
+
+  @Put("encuentros/:encuentroId/asistencia")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Guardar la asistencia de los integrantes para un encuentro"
+  })
+  public async guardarAsistencia(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("encuentroId") encuentroId: string,
+    @Body() body: unknown
+  ) {
+    const dto = validarConZod(GuardarAsistenciaEncuentroSchema, body);
+    const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{ celula_id: string; ministerio_id: string | null }>
+    >`
+      SELECT e.celula_id, c.ministerio_id
+      FROM encuentros_celula e
+      INNER JOIN celulas c ON c.id = e.celula_id
+      WHERE e.id = ${encuentroId} AND e.iglesia_id = ${iglesiaId}
+      LIMIT 1
+    `;
+    const meta = rows[0];
+    if (!meta) throw new NotFoundException("No se encontró el encuentro.");
+    if (!alcance.puedeGestionarCelula(meta.celula_id, meta.ministerio_id)) {
+      throw new ForbiddenException(
+        "No tenés permisos para tomar asistencia en esta célula."
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const item of dto.asistencias) {
+        await tx.$executeRaw`
+          INSERT INTO asistencias_encuentro_celula (
+            id, encuentro_id, persona_id, presente, nota, actualizado_en
+          ) VALUES (
+            ${randomUUID()},
+            ${encuentroId},
+            ${item.personaId},
+            ${item.presente},
+            ${item.nota ?? ""},
+            NOW()
+          )
+          ON CONFLICT (encuentro_id, persona_id) DO UPDATE
+          SET presente = EXCLUDED.presente,
+              nota = EXCLUDED.nota,
+              actualizado_en = NOW()
+        `;
+      }
+    });
+
+    const encuentro = await this.hidratarEncuentroDetalle(
+      iglesiaId,
+      encuentroId,
+      true
+    );
+    return {
+      encuentro,
+      mensaje: "Asistencia guardada correctamente."
+    };
+  }
+
+  @Delete("encuentros/:encuentroId")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({ summary: "Eliminar un encuentro de célula" })
+  public async eliminarEncuentro(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("encuentroId") encuentroId: string
+  ) {
+    const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{ celula_id: string; ministerio_id: string | null }>
+    >`
+      SELECT e.celula_id, c.ministerio_id
+      FROM encuentros_celula e
+      INNER JOIN celulas c ON c.id = e.celula_id
+      WHERE e.id = ${encuentroId} AND e.iglesia_id = ${iglesiaId}
+      LIMIT 1
+    `;
+    const meta = rows[0];
+    if (!meta) throw new NotFoundException("No se encontró el encuentro.");
+    if (!alcance.puedeGestionarCelula(meta.celula_id, meta.ministerio_id)) {
+      throw new ForbiddenException(
+        "No tenés permisos para eliminar este encuentro."
+      );
+    }
+
+    await this.prisma.$executeRaw`
+      DELETE FROM encuentros_celula WHERE id = ${encuentroId} AND iglesia_id = ${iglesiaId}
+    `;
+    return { eliminada: true, mensaje: "Encuentro eliminado." };
+  }
+
+  // =========================================================================
+  // 3. NOTAS PERSONALES PRIVADAS Y COMPARTIBLES (AES-256-GCM + ACL)
+  // =========================================================================
+
+  @Get("notas-personales/mias")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary:
+      "Listar notas personales privadas de seguimiento en células (propias y compartidas conmigo)"
+  })
+  public async listarNotasPersonales(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("celulaId") celulaId?: string
+  ): Promise<{
+    propias: NotaPersonalCelulaVisibleDto[];
+    compartidasConmigo: NotaPersonalCelulaVisibleDto[];
+  }> {
+    const userId = usuario.userId;
+
+    const rows = await this.prisma.$queryRaw<NotaCelulaRow[]>`
+      SELECT DISTINCT
+        n.id,
+        n.celula_id,
+        c.nombre AS celula_nombre,
+        n.persona_id,
+        p.nombre || ' ' || p.apellido AS persona_nombre,
+        n.autor_usuario_id,
+        u.email AS autor_email,
+        n.titulo_resumen,
+        n.contenido_cifrado,
+        n.creado_en
+      FROM notas_personales_celula n
+      INNER JOIN celulas c ON c.id = n.celula_id
+      INNER JOIN personas p ON p.id = n.persona_id
+      INNER JOIN usuarios u ON u.id = n.autor_usuario_id
+      LEFT JOIN accesos_nota_celula a
+        ON a.nota_id = n.id
+        AND a.usuario_destinatario_id = ${userId}
+        AND a.activo = true
+      WHERE (n.autor_usuario_id = ${userId} OR a.id IS NOT NULL)
+        AND c.iglesia_id = ${usuario.iglesiaId!}
+      ORDER BY n.creado_en DESC
+      LIMIT 120
+    `;
+
+    const filtradas = celulaId
+      ? rows.filter((r) => r.celula_id === celulaId)
+      : rows;
+
+    const notaIdsPropias = filtradas
+      .filter((r) => r.autor_usuario_id === userId)
+      .map((r) => r.id);
+
+    const accesosPorNota = new Map<string, AccesoNotaCelulaDto[]>();
+    if (notaIdsPropias.length > 0) {
+      const accRows = await this.prisma.$queryRaw<AccesoNotaCelulaRow[]>`
+        SELECT
+          a.nota_id,
+          a.usuario_destinatario_id,
+          u.email AS email_destinatario,
+          a.motivo,
+          a.fecha_otorgamiento
+        FROM accesos_nota_celula a
+        INNER JOIN usuarios u ON u.id = a.usuario_destinatario_id
+        WHERE a.nota_id = ANY(${notaIdsPropias}::text[])
+          AND a.activo = true
+        ORDER BY a.fecha_otorgamiento DESC
+      `;
+      for (const ar of accRows) {
+        const lista = accesosPorNota.get(ar.nota_id) ?? [];
+        lista.push({
+          usuarioDestinatarioId: ar.usuario_destinatario_id,
+          emailDestinatario: ar.email_destinatario,
+          motivo: ar.motivo,
+          fechaOtorgamiento: ar.fecha_otorgamiento.toISOString()
+        });
+        accesosPorNota.set(ar.nota_id, lista);
+      }
+    }
+
+    const propias: NotaPersonalCelulaVisibleDto[] = [];
+    const compartidasConmigo: NotaPersonalCelulaVisibleDto[] = [];
+
+    for (const r of filtradas) {
+      const contenido = await this.cipher.decrypt(r.contenido_cifrado);
+      const esAutor = r.autor_usuario_id === userId;
+      const dto: NotaPersonalCelulaVisibleDto = {
+        id: r.id,
+        celulaId: r.celula_id,
+        celulaNombre: r.celula_nombre,
+        personaId: r.persona_id,
+        personaNombre: r.persona_nombre,
+        autorUsuarioId: r.autor_usuario_id,
+        autorEmail: r.autor_email,
+        esAutor,
+        tituloResumen: r.titulo_resumen,
+        contenido,
+        creadoEn: r.creado_en.toISOString(),
+        accesosActivos: esAutor ? (accesosPorNota.get(r.id) ?? []) : []
+      };
+      if (esAutor) propias.push(dto);
+      else compartidasConmigo.push(dto);
+    }
+
+    return { propias, compartidasConmigo };
+  }
+
+  @Post("notas-personales")
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary:
+      "Crear una nota privada cifrada para seguimiento personal de un miembro de la célula"
+  })
+  public async crearNotaPersonal(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: unknown
+  ) {
+    const dto = validarConZod(CrearNotaPersonalCelulaSchema, body);
+    const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+
+    const cel = await this.hidratarDetalle(iglesiaId, dto.celulaId);
+    if (!cel) throw new NotFoundException("No se encontró la célula.");
+    if (!alcance.puedeGestionarCelula(cel.id, cel.ministerioId)) {
+      throw new ForbiddenException(
+        "Solo los encargados de esta célula o administradores pueden crear notas personales aquí."
+      );
+    }
+
+    const contenidoCifrado = await this.cipher.encrypt(dto.contenido);
+    const id = randomUUID();
+    const ahora = new Date();
+
+    await this.prisma.$executeRaw`
+      INSERT INTO notas_personales_celula (
+        id, celula_id, persona_id, autor_usuario_id,
+        titulo_resumen, contenido_cifrado, creado_en, actualizado_en
+      ) VALUES (
+        ${id},
+        ${dto.celulaId},
+        ${dto.personaId},
+        ${usuario.userId},
+        ${dto.tituloResumen},
+        ${contenidoCifrado},
+        ${ahora},
+        ${ahora}
+      )
+    `;
+
+    return {
+      id,
+      mensaje: "Nota privada guardada y cifrada correctamente."
+    };
+  }
+
+  @Post("notas-personales/:notaId/compartir")
+  @HttpCode(HttpStatus.OK)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Compartir una nota privada propia de célula con otro usuario"
+  })
+  public async compartirNotaPersonal(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("notaId") notaId: string,
+    @Body() body: unknown
+  ) {
+    const dto = validarConZod(CompartirNotaCelulaSchema, body);
+    if (dto.destinatarioUsuarioId === usuario.userId) {
+      throw new BadRequestException("No podés compartir una nota con vos mismo.");
+    }
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; autor_usuario_id: string }>
+    >`
+      SELECT id, autor_usuario_id FROM notas_personales_celula WHERE id = ${notaId} LIMIT 1
+    `;
+    const nota = rows[0];
+    if (!nota) throw new NotFoundException("No se encontró la nota.");
+    if (nota.autor_usuario_id !== usuario.userId) {
+      throw new ForbiddenException(
+        "Solo el autor de la nota puede compartirla con otras personas."
+      );
+    }
+
+    await this.prisma.$executeRaw`
+      UPDATE accesos_nota_celula
+      SET activo = false, fecha_revocacion = NOW()
+      WHERE nota_id = ${notaId}
+        AND usuario_destinatario_id = ${dto.destinatarioUsuarioId}
+        AND activo = true
+    `;
+
+    await this.prisma.$executeRaw`
+      INSERT INTO accesos_nota_celula (
+        id, nota_id, usuario_destinatario_id, otorgado_por_usuario_id,
+        motivo, activo, fecha_otorgamiento
+      ) VALUES (
+        ${randomUUID()},
+        ${notaId},
+        ${dto.destinatarioUsuarioId},
+        ${usuario.userId},
+        ${dto.motivo},
+        true,
+        NOW()
+      )
+    `;
+
+    return { mensaje: "Acceso compartido correctamente." };
+  }
+
+  @Post("notas-personales/:notaId/revocar")
+  @HttpCode(HttpStatus.OK)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Revocar acceso compartido a una nota privada de célula"
+  })
+  public async revocarNotaPersonal(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("notaId") notaId: string,
+    @Body() body: unknown
+  ) {
+    const dto = validarConZod(RevocarAccesoNotaCelulaSchema, body);
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; autor_usuario_id: string }>
+    >`
+      SELECT id, autor_usuario_id FROM notas_personales_celula WHERE id = ${notaId} LIMIT 1
+    `;
+    const nota = rows[0];
+    if (!nota) throw new NotFoundException("No se encontró la nota.");
+    if (nota.autor_usuario_id !== usuario.userId) {
+      throw new ForbiddenException(
+        "Solo el autor de la nota puede revocar accesos."
+      );
+    }
+
+    await this.prisma.$executeRaw`
+      UPDATE accesos_nota_celula
+      SET activo = false, fecha_revocacion = NOW()
+      WHERE nota_id = ${notaId}
+        AND usuario_destinatario_id = ${dto.destinatarioUsuarioId}
+        AND activo = true
+    `;
+
+    return { mensaje: "Acceso revocado de inmediato." };
+  }
+
+  @Delete("notas-personales/:notaId")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({ summary: "Eliminar una nota privada propia de célula" })
+  public async eliminarNotaPersonal(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("notaId") notaId: string
+  ) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; autor_usuario_id: string }>
+    >`
+      SELECT id, autor_usuario_id FROM notas_personales_celula WHERE id = ${notaId} LIMIT 1
+    `;
+    const nota = rows[0];
+    if (!nota) throw new NotFoundException("No se encontró la nota.");
+    if (nota.autor_usuario_id !== usuario.userId) {
+      throw new ForbiddenException(
+        "Solo el autor puede eliminar su propia nota."
+      );
+    }
+
+    await this.prisma.$executeRaw`
+      DELETE FROM notas_personales_celula WHERE id = ${notaId}
+    `;
+    return { eliminada: true, mensaje: "Nota privada eliminada." };
+  }
+
+  // =========================================================================
+  // 4. CRUD DE CÉLULA INDIVIDUAL Y CREAR ENCUENTRO EN UNA CÉLULA
+  // =========================================================================
 
   @Get(":id")
   @Roles(
@@ -374,11 +1145,22 @@ export class CelulasController {
     @CurrentUser() usuario: AuthenticatedUser,
     @Param("id") id: string
   ): Promise<CelulaDetalleDto> {
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
     const detalle = await this.hidratarDetalle(usuario.iglesiaId!, id);
     if (!detalle) {
       throw new NotFoundException("No se encontró la célula solicitada.");
     }
-    return detalle;
+    if (!alcance.puedeVerCelula(detalle.id, detalle.ministerioId)) {
+      throw new ForbiddenException("No tenés acceso a esta célula.");
+    }
+    return {
+      ...detalle,
+      puedeGestionar: alcance.puedeGestionarCelula(
+        detalle.id,
+        detalle.ministerioId
+      )
+    };
   }
 
   @Post()
@@ -390,6 +1172,17 @@ export class CelulasController {
     @Body() body: unknown
   ) {
     const dto = validarConZod(CrearCelulaSchema, body);
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+
+    if (!alcance.esAdminGlobal) {
+      if (!dto.ministerioId || !alcance.puedeGestionar(dto.ministerioId)) {
+        throw new ForbiddenException(
+          "Solo podés crear células en ministerios donde tenés permisos de gestión."
+        );
+      }
+    }
+
     const id = randomUUID();
     const ahora = new Date();
     const iglesiaId = usuario.iglesiaId!;
@@ -443,15 +1236,103 @@ export class CelulasController {
       }
     });
 
-    const celula = await this.hidratarDetalle(iglesiaId, id);
+    const celula = await this.hidratarDetalle(iglesiaId, id, true);
     return {
       celula,
       mensaje: `¡Célula "${dto.nombre}" creada correctamente!`
     };
   }
 
+  @Post(":id/encuentros")
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Crear un encuentro/reunión de célula y registrar asistencia"
+  })
+  public async crearEncuentro(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") celulaId: string,
+    @Body() body: unknown
+  ) {
+    const dto = validarConZod(CrearEncuentroCelulaSchema, body);
+    const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    const actual = await this.hidratarDetalle(iglesiaId, celulaId);
+    if (!actual) throw new NotFoundException("No se encontró la célula.");
+    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+      throw new ForbiddenException(
+        "No tenés permisos para crear encuentros en esta célula."
+      );
+    }
+
+    const encId = randomUUID();
+    const fecha = parsearFechaEncuentro(dto.fecha);
+    const ahora = new Date();
+    const presentesSet = new Set(dto.presentesIds ?? []);
+    const todosMiembros = [
+      ...actual.encargadosDetalle,
+      ...actual.asistentesDetalle
+    ];
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        INSERT INTO encuentros_celula (
+          id, celula_id, iglesia_id, fecha, tema, lugar, notas_generales,
+          creado_por_id, creado_en, actualizado_en
+        ) VALUES (
+          ${encId},
+          ${celulaId},
+          ${iglesiaId},
+          ${fecha},
+          ${dto.tema},
+          ${dto.lugar || actual.lugar || ""},
+          ${dto.notasGenerales ?? ""},
+          ${usuario.userId},
+          ${ahora},
+          ${ahora}
+        )
+      `;
+
+      for (const m of todosMiembros) {
+        const presente = presentesSet.has(m.personaId);
+        await tx.$executeRaw`
+          INSERT INTO asistencias_encuentro_celula (
+            id, encuentro_id, persona_id, presente, nota, actualizado_en
+          ) VALUES (
+            ${randomUUID()},
+            ${encId},
+            ${m.personaId},
+            ${presente},
+            '',
+            ${ahora}
+          )
+          ON CONFLICT (encuentro_id, persona_id) DO NOTHING
+        `;
+      }
+    });
+
+    const encuentro = await this.hidratarEncuentroDetalle(
+      iglesiaId,
+      encId,
+      true
+    );
+    return {
+      encuentro,
+      mensaje: "Encuentro creado correctamente."
+    };
+  }
+
   @Patch(":id")
-  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
   @ApiOperation({
     summary: "Actualizar datos, día, horario, período o ministerio de una célula"
   })
@@ -462,9 +1343,16 @@ export class CelulasController {
   ) {
     const dto = validarConZod(ActualizarCelulaSchema, body);
     const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
     const actual = await this.hidratarDetalle(iglesiaId, id);
     if (!actual) {
       throw new NotFoundException("No se encontró la célula.");
+    }
+    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+      throw new ForbiddenException(
+        "No tenés permisos para modificar esta célula."
+      );
     }
 
     const ahora = new Date();
@@ -483,7 +1371,7 @@ export class CelulasController {
       WHERE id = ${id} AND iglesia_id = ${iglesiaId}
     `;
 
-    const celula = await this.hidratarDetalle(iglesiaId, id);
+    const celula = await this.hidratarDetalle(iglesiaId, id, true);
     return {
       celula,
       mensaje: "Datos de la célula actualizados correctamente."
@@ -491,7 +1379,11 @@ export class CelulasController {
   }
 
   @Post(":id/integrantes")
-  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
   @ApiOperation({
     summary: "Sumar encargados o asistentes en lote a una célula"
   })
@@ -502,9 +1394,16 @@ export class CelulasController {
   ) {
     const dto = validarConZod(AgregarIntegrantesCelulaSchema, body);
     const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
     const actual = await this.hidratarDetalle(iglesiaId, id);
     if (!actual) {
       throw new NotFoundException("No se encontró la célula.");
+    }
+    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+      throw new ForbiddenException(
+        "No tenés permisos para sumar integrantes a esta célula."
+      );
     }
 
     const ahora = new Date();
@@ -527,7 +1426,7 @@ export class CelulasController {
       }
     });
 
-    const celula = await this.hidratarDetalle(iglesiaId, id);
+    const celula = await this.hidratarDetalle(iglesiaId, id, true);
     const cant = dto.integrantes.length;
     return {
       celula,
@@ -539,7 +1438,11 @@ export class CelulasController {
   }
 
   @Patch(":id/integrantes/:personaId")
-  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
   @ApiOperation({
     summary: "Cambiar rol de un integrante entre Encargado y Asistente"
   })
@@ -551,9 +1454,16 @@ export class CelulasController {
   ) {
     const dto = validarConZod(ActualizarRolIntegranteCelulaSchema, body);
     const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
     const actual = await this.hidratarDetalle(iglesiaId, id);
     if (!actual) {
       throw new NotFoundException("No se encontró la célula.");
+    }
+    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+      throw new ForbiddenException(
+        "No tenés permisos para modificar roles en esta célula."
+      );
     }
 
     await this.prisma.$executeRaw`
@@ -562,7 +1472,7 @@ export class CelulasController {
       WHERE celula_id = ${id} AND persona_id = ${personaId} AND activo = true
     `;
 
-    const celula = await this.hidratarDetalle(iglesiaId, id);
+    const celula = await this.hidratarDetalle(iglesiaId, id, true);
     return {
       celula,
       mensaje: "Rol actualizado en la célula."
@@ -570,7 +1480,11 @@ export class CelulasController {
   }
 
   @Delete(":id/integrantes/:personaId")
-  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
   @ApiOperation({ summary: "Quitar un integrante de la célula" })
   public async quitarIntegrante(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -578,9 +1492,16 @@ export class CelulasController {
     @Param("personaId") personaId: string
   ) {
     const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
     const actual = await this.hidratarDetalle(iglesiaId, id);
     if (!actual) {
       throw new NotFoundException("No se encontró la célula.");
+    }
+    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+      throw new ForbiddenException(
+        "No tenés permisos para quitar integrantes de esta célula."
+      );
     }
 
     await this.prisma.$executeRaw`
@@ -588,7 +1509,7 @@ export class CelulasController {
       WHERE celula_id = ${id} AND persona_id = ${personaId}
     `;
 
-    const celula = await this.hidratarDetalle(iglesiaId, id);
+    const celula = await this.hidratarDetalle(iglesiaId, id, true);
     return {
       celula,
       mensaje: "Persona retirada de la célula."
@@ -604,7 +1525,7 @@ export class CelulasController {
   )
   @ApiOperation({
     summary:
-      "Registrar una nota de juntada, oración o seguimiento personal dentro de la célula"
+      "Registrar una nota de juntada, oración o seguimiento dentro de la célula"
   })
   public async crearSeguimiento(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -613,21 +1534,21 @@ export class CelulasController {
   ) {
     const dto = validarConZod(CrearSeguimientoCelulaSchema, body);
     const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
     const actual = await this.hidratarDetalle(iglesiaId, id);
     if (!actual) {
       throw new NotFoundException("No se encontró la célula.");
     }
-
-    let fechaRegistro = new Date();
-    if (dto.fecha) {
-      const limpia = dto.fecha.trim();
-      const sinZona = /^\d{4}-\d{2}-\d{2}$/.test(limpia);
-      const parsed = new Date(sinZona ? `${limpia}T12:00:00-03:00` : limpia);
-      if (Number.isNaN(parsed.getTime())) {
-        throw new BadRequestException("La fecha ingresada no es válida.");
-      }
-      fechaRegistro = parsed;
+    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+      throw new ForbiddenException(
+        "No tenés permisos para registrar notas en esta célula."
+      );
     }
+
+    const fechaRegistro = dto.fecha
+      ? parsearFechaEncuentro(dto.fecha)
+      : new Date();
 
     const segId = randomUUID();
     const ahora = new Date();
@@ -648,15 +1569,19 @@ export class CelulasController {
       )
     `;
 
-    const celula = await this.hidratarDetalle(iglesiaId, id);
+    const celula = await this.hidratarDetalle(iglesiaId, id, true);
     return {
       celula,
-      mensaje: "Seguimiento registrado en la célula."
+      mensaje: "Registro guardado en la célula."
     };
   }
 
   @Delete(":id/seguimientos/:seguimientoId")
-  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
   @ApiOperation({ summary: "Eliminar una nota de seguimiento de la célula" })
   public async eliminarSeguimiento(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -664,9 +1589,16 @@ export class CelulasController {
     @Param("seguimientoId") seguimientoId: string
   ) {
     const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
     const actual = await this.hidratarDetalle(iglesiaId, id);
     if (!actual) {
       throw new NotFoundException("No se encontró la célula.");
+    }
+    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+      throw new ForbiddenException(
+        "No tenés permisos para eliminar notas en esta célula."
+      );
     }
 
     await this.prisma.$executeRaw`
@@ -674,7 +1606,7 @@ export class CelulasController {
       WHERE id = ${seguimientoId} AND celula_id = ${id}
     `;
 
-    const celula = await this.hidratarDetalle(iglesiaId, id);
+    const celula = await this.hidratarDetalle(iglesiaId, id, true);
     return {
       celula,
       mensaje: "Nota eliminada."
@@ -689,9 +1621,16 @@ export class CelulasController {
     @Param("id") id: string
   ) {
     const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
     const actual = await this.hidratarDetalle(iglesiaId, id);
     if (!actual) {
       throw new NotFoundException("No se encontró la célula.");
+    }
+    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+      throw new ForbiddenException(
+        "No tenés permisos para eliminar esta célula."
+      );
     }
 
     await this.prisma.$executeRaw`

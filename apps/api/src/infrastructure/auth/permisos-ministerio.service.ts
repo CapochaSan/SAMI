@@ -11,10 +11,16 @@ import { AuthenticatedUser } from "./jwt.strategy";
 export interface AlcanceMinisteriosResuelto {
   esAdminGlobal: boolean;
   verTodosMinisterios: boolean;
+  puedeModificarPersonas: boolean;
+  verTodasCelulas: boolean;
+  celulasEncargadoIds: string[];
+  puedeAccederCelulas: boolean;
   nivelesPorMinisterio: Map<string, NivelAccesoMinisterioDto>;
   idsPermitidos: string[];
   puedeVer(ministerioId: string): boolean;
   puedeGestionar(ministerioId: string): boolean;
+  puedeVerCelula(celulaId: string, ministerioId?: string | null): boolean;
+  puedeGestionarCelula(celulaId: string, ministerioId?: string | null): boolean;
 }
 
 @Injectable()
@@ -32,18 +38,50 @@ export class PermisosMinisterioService {
 
   public async obtenerPermisosUsuario(usuarioId: string): Promise<{
     verTodosMinisterios: boolean;
+    puedeModificarPersonas: boolean;
+    verTodasCelulas: boolean;
     permisosMinisterios: PermisoMinisterioUsuarioDto[];
   }> {
     if (!this.tieneSqlDisponible()) {
-      return { verTodosMinisterios: false, permisosMinisterios: [] };
+      return {
+        verTodosMinisterios: false,
+        puedeModificarPersonas: false,
+        verTodasCelulas: false,
+        permisosMinisterios: []
+      };
     }
 
-    const userRows = await this.prisma.$queryRaw<
-      Array<{ ver_todos_ministerios: boolean }>
-    >`
-      SELECT ver_todos_ministerios FROM usuarios WHERE id = ${usuarioId} LIMIT 1
-    `;
-    const verTodosMinisterios = Boolean(userRows[0]?.ver_todos_ministerios);
+    let verTodosMinisterios = false;
+    let puedeModificarPersonas = false;
+    let verTodasCelulas = false;
+
+    try {
+      const userRows = await this.prisma.$queryRaw<
+        Array<{
+          ver_todos_ministerios: boolean;
+          puede_modificar_personas: boolean;
+          ver_todas_celulas: boolean;
+        }>
+      >`
+        SELECT
+          ver_todos_ministerios,
+          puede_modificar_personas,
+          ver_todas_celulas
+        FROM usuarios
+        WHERE id = ${usuarioId}
+        LIMIT 1
+      `;
+      verTodosMinisterios = Boolean(userRows[0]?.ver_todos_ministerios);
+      puedeModificarPersonas = Boolean(userRows[0]?.puede_modificar_personas);
+      verTodasCelulas = Boolean(userRows[0]?.ver_todas_celulas);
+    } catch {
+      const fallback = await this.prisma.$queryRaw<
+        Array<{ ver_todos_ministerios: boolean }>
+      >`
+        SELECT ver_todos_ministerios FROM usuarios WHERE id = ${usuarioId} LIMIT 1
+      `;
+      verTodosMinisterios = Boolean(fallback[0]?.ver_todos_ministerios);
+    }
 
     const rows = await this.prisma.$queryRaw<
       Array<{
@@ -65,6 +103,8 @@ export class PermisosMinisterioService {
 
     return {
       verTodosMinisterios,
+      puedeModificarPersonas,
+      verTodasCelulas,
       permisosMinisterios: rows.map((r) => ({
         ministerioId: r.ministerio_id,
         ministerioNombre: r.ministerio_nombre,
@@ -78,6 +118,8 @@ export class PermisosMinisterioService {
       string,
       {
         verTodosMinisterios: boolean;
+        puedeModificarPersonas: boolean;
+        verTodasCelulas: boolean;
         permisosMinisterios: PermisoMinisterioUsuarioDto[];
       }
     >
@@ -86,6 +128,8 @@ export class PermisosMinisterioService {
       string,
       {
         verTodosMinisterios: boolean;
+        puedeModificarPersonas: boolean;
+        verTodasCelulas: boolean;
         permisosMinisterios: PermisoMinisterioUsuarioDto[];
       }
     >();
@@ -94,16 +138,45 @@ export class PermisosMinisterioService {
       return mapa;
     }
 
-    const users = await this.prisma.$queryRaw<
-      Array<{ id: string; ver_todos_ministerios: boolean }>
-    >`
-      SELECT id, ver_todos_ministerios FROM usuarios WHERE iglesia_id = ${iglesiaId}
-    `;
-    for (const u of users) {
-      mapa.set(u.id, {
-        verTodosMinisterios: Boolean(u.ver_todos_ministerios),
-        permisosMinisterios: []
-      });
+    try {
+      const users = await this.prisma.$queryRaw<
+        Array<{
+          id: string;
+          ver_todos_ministerios: boolean;
+          puede_modificar_personas: boolean;
+          ver_todas_celulas: boolean;
+        }>
+      >`
+        SELECT
+          id,
+          ver_todos_ministerios,
+          puede_modificar_personas,
+          ver_todas_celulas
+        FROM usuarios
+        WHERE iglesia_id = ${iglesiaId}
+      `;
+      for (const u of users) {
+        mapa.set(u.id, {
+          verTodosMinisterios: Boolean(u.ver_todos_ministerios),
+          puedeModificarPersonas: Boolean(u.puede_modificar_personas),
+          verTodasCelulas: Boolean(u.ver_todas_celulas),
+          permisosMinisterios: []
+        });
+      }
+    } catch {
+      const users = await this.prisma.$queryRaw<
+        Array<{ id: string; ver_todos_ministerios: boolean }>
+      >`
+        SELECT id, ver_todos_ministerios FROM usuarios WHERE iglesia_id = ${iglesiaId}
+      `;
+      for (const u of users) {
+        mapa.set(u.id, {
+          verTodosMinisterios: Boolean(u.ver_todos_ministerios),
+          puedeModificarPersonas: false,
+          verTodasCelulas: false,
+          permisosMinisterios: []
+        });
+      }
     }
 
     const rows = await this.prisma.$queryRaw<
@@ -130,6 +203,8 @@ export class PermisosMinisterioService {
     for (const r of rows) {
       const entry = mapa.get(r.usuario_id) ?? {
         verTodosMinisterios: false,
+        puedeModificarPersonas: false,
+        verTodasCelulas: false,
         permisosMinisterios: []
       };
       entry.permisosMinisterios.push({
@@ -146,6 +221,8 @@ export class PermisosMinisterioService {
   public async actualizarPermisosUsuario(params: {
     usuarioId: string;
     verTodosMinisterios?: boolean;
+    puedeModificarPersonas?: boolean;
+    verTodasCelulas?: boolean;
     permisosMinisterios: Array<{
       ministerioId: string;
       nivelAcceso: NivelAccesoMinisterioDto;
@@ -157,6 +234,22 @@ export class PermisosMinisterioService {
       await this.prisma.$executeRaw`
         UPDATE usuarios
         SET ver_todos_ministerios = ${params.verTodosMinisterios}, actualizado_en = NOW()
+        WHERE id = ${params.usuarioId}
+      `;
+    }
+
+    if (params.puedeModificarPersonas !== undefined) {
+      await this.prisma.$executeRaw`
+        UPDATE usuarios
+        SET puede_modificar_personas = ${params.puedeModificarPersonas}, actualizado_en = NOW()
+        WHERE id = ${params.usuarioId}
+      `;
+    }
+
+    if (params.verTodasCelulas !== undefined) {
+      await this.prisma.$executeRaw`
+        UPDATE usuarios
+        SET ver_todas_celulas = ${params.verTodasCelulas}, actualizado_en = NOW()
         WHERE id = ${params.usuarioId}
       `;
     }
@@ -191,25 +284,36 @@ export class PermisosMinisterioService {
       return {
         esAdminGlobal: true,
         verTodosMinisterios: true,
+        puedeModificarPersonas: true,
+        verTodasCelulas: true,
+        celulasEncargadoIds: [],
+        puedeAccederCelulas: true,
         nivelesPorMinisterio: new Map(),
         idsPermitidos: [],
         puedeVer: () => true,
-        puedeGestionar: () => true
+        puedeGestionar: () => true,
+        puedeVerCelula: () => true,
+        puedeGestionarCelula: () => true
       };
     }
 
     const nivelesPorMinisterio = new Map<string, NivelAccesoMinisterioDto>();
     let verTodosMinisterios = false;
+    let puedeModificarPersonas = !this.tieneSqlDisponible();
+    let verTodasCelulas = false;
+    const celulasEncargadoIds: string[] = [];
 
     if (this.tieneSqlDisponible()) {
       const explicitos = await this.obtenerPermisosUsuario(usuario.userId);
       verTodosMinisterios = explicitos.verTodosMinisterios;
+      puedeModificarPersonas = explicitos.puedeModificarPersonas;
+      verTodasCelulas = explicitos.verTodasCelulas;
       for (const p of explicitos.permisosMinisterios) {
         nivelesPorMinisterio.set(p.ministerioId, p.nivelAcceso);
       }
 
-      // También reconocer ministerios donde el usuario (vía personaId) es titular o servidor activo
       if (usuario.personaId) {
+        // Ministerios propios donde es titular o servidor activo (salvo que tenga explícito SOLO_LECTURA)
         const propios = await this.prisma.$queryRaw<
           Array<{ ministerio_id: string }>
         >`
@@ -231,20 +335,59 @@ export class PermisosMinisterioService {
             nivelesPorMinisterio.set(row.ministerio_id, "GESTION");
           }
         }
+
+        // Células donde esta persona es ENCARGADO activo
+        try {
+          const celRows = await this.prisma.$queryRaw<
+            Array<{ celula_id: string }>
+          >`
+            SELECT DISTINCT ic.celula_id
+            FROM integrantes_celula ic
+            INNER JOIN celulas c ON c.id = ic.celula_id
+            WHERE ic.persona_id = ${usuario.personaId}
+              AND ic.activo = true
+              AND ic.rol_en_celula = 'ENCARGADO'
+              AND c.activa = true
+          `;
+          for (const cr of celRows) {
+            celulasEncargadoIds.push(cr.celula_id);
+          }
+        } catch {
+          // Tolerar entornos donde aún no corrió la migración de células
+        }
       }
     }
 
     const idsPermitidos = Array.from(nivelesPorMinisterio.keys());
+    const setCelulasEncargado = new Set(celulasEncargadoIds);
+    const puedeAccederCelulas =
+      verTodasCelulas || celulasEncargadoIds.length > 0;
 
     return {
       esAdminGlobal: false,
       verTodosMinisterios,
+      puedeModificarPersonas,
+      verTodasCelulas,
+      celulasEncargadoIds,
+      puedeAccederCelulas,
       nivelesPorMinisterio,
       idsPermitidos,
       puedeVer: (ministerioId: string) =>
         verTodosMinisterios || nivelesPorMinisterio.has(ministerioId),
       puedeGestionar: (ministerioId: string) =>
-        nivelesPorMinisterio.get(ministerioId) === "GESTION"
+        nivelesPorMinisterio.get(ministerioId) === "GESTION",
+      puedeVerCelula: (celulaId: string, ministerioId?: string | null) =>
+        verTodasCelulas ||
+        setCelulasEncargado.has(celulaId) ||
+        Boolean(
+          ministerioId &&
+            (verTodosMinisterios || nivelesPorMinisterio.has(ministerioId))
+        ),
+      puedeGestionarCelula: (celulaId: string, ministerioId?: string | null) =>
+        setCelulasEncargado.has(celulaId) ||
+        Boolean(
+          ministerioId && nivelesPorMinisterio.get(ministerioId) === "GESTION"
+        )
     };
   }
 

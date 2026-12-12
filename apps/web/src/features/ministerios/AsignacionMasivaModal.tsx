@@ -50,7 +50,7 @@ export interface AsignacionMasivaModalProps {
   abierto: boolean;
   ministerioId: string;
   ministerioNombre: string;
-  esSensible: boolean;
+  esSensible?: boolean;
   esAdmin: boolean;
   personas: PersonaListaItemDto[];
   idsYaActivos: Set<string>;
@@ -62,8 +62,6 @@ export function AsignacionMasivaModal({
   abierto,
   ministerioId,
   ministerioNombre,
-  esSensible,
-  esAdmin,
   personas,
   idsYaActivos,
   onCerrar,
@@ -78,8 +76,6 @@ export function AsignacionMasivaModal({
 
   const [rol, setRol] = useState<RolEnMinisterioDto>("ASISTENTE_MINISTERIO");
   const [seleccionados, setSeleccionados] = useState<Set<string>>(new Set());
-  const [usarExcepcion, setUsarExcepcion] = useState(false);
-  const [justificacion, setJustificacion] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,8 +83,6 @@ export function AsignacionMasivaModal({
     if (abierto) {
       setSeleccionados(new Set());
       setError(null);
-      setUsarExcepcion(false);
-      setJustificacion("");
     }
   }, [abierto, ministerioId]);
 
@@ -151,35 +145,13 @@ export function AsignacionMasivaModal({
       return;
     }
 
-    if (
-      usarExcepcion &&
-      rol === "SERVIDOR_COLABORADOR" &&
-      !esSensible &&
-      justificacion.trim().length < 5
-    ) {
-      setError(
-        "Escribí una justificación de al menos 5 caracteres para autorizar la excepción."
-      );
-      return;
-    }
-
     setEnviando(true);
     try {
       const res = await samiWebApi.asignarMasivoAMinisterio(ministerioId, {
         personaIds: [...seleccionados],
         rolEnMinisterio: rol,
-        esExcepcionAutorizada:
-          esAdmin &&
-          !esSensible &&
-          rol === "SERVIDOR_COLABORADOR" &&
-          usarExcepcion,
-        justificacionExcepcion:
-          esAdmin &&
-          !esSensible &&
-          rol === "SERVIDOR_COLABORADOR" &&
-          usarExcepcion
-            ? justificacion.trim()
-            : null
+        esExcepcionAutorizada: false,
+        justificacionExcepcion: null
       });
       onCompletado(res);
     } catch (err) {
@@ -229,10 +201,10 @@ export function AsignacionMasivaModal({
               Asistente del Ministerio (No requiere bautismo)
             </option>
             <option value="SERVIDOR_COLABORADOR">
-              Servidor / Colaborador (Requiere bautismo salvo excepción)
+              Servidor / Colaborador (Requiere bautismo)
             </option>
             <option value="TITULAR_LIDER">
-              Titular / Líder (Múltiples permitidos · Requiere bautismo)
+              Titular / Líder (Requiere bautismo)
             </option>
           </select>
         </div>
@@ -516,33 +488,6 @@ export function AsignacionMasivaModal({
             })
           )}
         </div>
-
-        {/* Excepción RN-03 opcional para ADMIN_PASTOR en áreas de apoyo */}
-        {esAdmin && !esSensible && rol === "SERVIDOR_COLABORADOR" ? (
-          <div className="space-y-2.5 rounded-xl border border-[#EFECE6] bg-[#FEF3E6]/60 p-3.5 dark:border-[#4A3820] dark:bg-[#2B2214]">
-            <label className="flex cursor-pointer items-start gap-2.5">
-              <input
-                type="checkbox"
-                checked={usarExcepcion}
-                onChange={(e) => setUsarExcepcion(e.target.checked)}
-                className="mt-1 h-4 w-4 accent-[#005A70]"
-              />
-              <span className="text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-                Autorizar excepción para integrantes en Asistente
-                Recurrente o Discipulado
-              </span>
-            </label>
-            {usarExcepcion ? (
-              <input
-                type="text"
-                value={justificacion}
-                onChange={(e) => setJustificacion(e.target.value)}
-                placeholder="Justificación pastoral/administrativa..."
-                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              />
-            ) : null}
-          </div>
-        ) : null}
 
         <div className="flex flex-col-reverse gap-2.5 pt-1 sm:flex-row sm:justify-end">
           <button

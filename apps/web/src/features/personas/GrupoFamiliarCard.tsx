@@ -53,6 +53,7 @@ export interface GrupoFamiliarCardProps {
   personaId: string;
   personaApellido: string;
   grupoFamiliar: GrupoFamiliarDetalleDto | null;
+  soloLectura?: boolean;
   onActualizado: (
     mensaje: string,
     grupoActualizado?: GrupoFamiliarDetalleDto | null
@@ -63,6 +64,7 @@ export function GrupoFamiliarCard({
   personaId,
   personaApellido,
   grupoFamiliar,
+  soloLectura = false,
   onActualizado
 }: GrupoFamiliarCardProps) {
   // Crear grupo familiar
@@ -328,7 +330,7 @@ export function GrupoFamiliarCard({
           </div>
         </div>
 
-        {grupoFamiliar ? (
+        {soloLectura ? null : grupoFamiliar ? (
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -740,40 +742,42 @@ export function GrupoFamiliarCard({
                 </p>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <select
-                  aria-label={`Rol familiar de ${miembro.nombreCompleto}`}
-                  disabled={cambiandoRolId === miembro.personaId}
-                  value={miembro.rolFamiliar}
-                  onChange={(e) =>
-                    void manejarCambiarRol(
-                      miembro.personaId,
-                      e.target.value as RolFamiliarDto
-                    )
-                  }
-                  className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                >
-                  {ROLES_FAMILIARES.map((r) => (
-                    <option key={r} value={r}>
-                      {ETIQUETA_ROL_FAMILIAR[r]}
-                    </option>
-                  ))}
-                </select>
+              {!soloLectura ? (
+                <div className="flex shrink-0 items-center gap-2">
+                  <select
+                    aria-label={`Rol familiar de ${miembro.nombreCompleto}`}
+                    disabled={cambiandoRolId === miembro.personaId}
+                    value={miembro.rolFamiliar}
+                    onChange={(e) =>
+                      void manejarCambiarRol(
+                        miembro.personaId,
+                        e.target.value as RolFamiliarDto
+                      )
+                    }
+                    className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    {ROLES_FAMILIARES.map((r) => (
+                      <option key={r} value={r}>
+                        {ETIQUETA_ROL_FAMILIAR[r]}
+                      </option>
+                    ))}
+                  </select>
 
-                <button
-                  type="button"
-                  disabled={quitandoPersonaId === miembro.personaId}
-                  onClick={() => void manejarQuitarIntegrante(miembro.personaId)}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
-                >
-                  <UserMinus aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>
-                    {quitandoPersonaId === miembro.personaId
-                      ? "Quitando..."
-                      : "Quitar"}
-                  </span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    disabled={quitandoPersonaId === miembro.personaId}
+                    onClick={() => void manejarQuitarIntegrante(miembro.personaId)}
+                    className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
+                  >
+                    <UserMinus aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>
+                      {quitandoPersonaId === miembro.personaId
+                        ? "Quitando..."
+                        : "Quitar"}
+                    </span>
+                  </button>
+                </div>
+              ) : null}
             </div>
           ))}
         </div>

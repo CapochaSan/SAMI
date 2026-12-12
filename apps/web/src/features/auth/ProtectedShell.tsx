@@ -5,7 +5,9 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
+  Check,
   ChevronRight,
+  ChevronsUpDown,
   Home,
   LayoutGrid,
   Lock,
@@ -148,13 +150,6 @@ const NAV_ITEMS: NavItem[] = [
   }
 ];
 
-const MOBILE_PRIMARY_HREFS = new Set([
-  "/dashboard",
-  "/ministerios",
-  "/agenda",
-  "/celulas"
-]);
-
 function etiquetaRol(rol: RolSistema): string {
   switch (rol) {
     case RolSistema.ADMIN_PASTOR:
@@ -191,6 +186,7 @@ function tituloSeccionMobile(pathname: string): string {
 }
 
 const cacheNotasCompartidasPorUsuario = new Map<string, boolean>();
+const cacheAccesoCelulasPorUsuario = new Map<string, boolean>();
 
 interface PillMetrics {
   top: number;
@@ -217,12 +213,18 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const [tieneNotasCompartidas, setTieneNotasCompartidas] = useState(() =>
     usuario ? (cacheNotasCompartidasPorUsuario.get(usuario.id) ?? false) : false
   );
+  const [puedeAccederCelulas, setPuedeAccederCelulas] = useState(() => {
+    if (!usuario) return false;
+    if (usuario.rol === RolSistema.ADMIN_PASTOR) return true;
+    return cacheAccesoCelulasPorUsuario.get(usuario.id) ?? false;
+  });
   const [accionesAbiertas, setAccionesAbiertas] = useState(false);
   const [modoAcciones, setModoAcciones] = useState<"menu" | "visitante">(
     "menu"
   );
   const [buscadorAbierto, setBuscadorAbierto] = useState(false);
   const [menuMasAbierto, setMenuMasAbierto] = useState(false);
+  const [switcherAbierto, setSwitcherAbierto] = useState(false);
 
   // Estado optimista de navegación para feedback 0ms + skeleton semitransparente
   const [pendingNav, setPendingNav] = useState<{
@@ -253,6 +255,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   useEffect(() => {
     setPendingNav(null);
     setMenuMasAbierto(false);
+    setSwitcherAbierto(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -317,6 +320,41 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     };
   }, [esRutaPublica, usuario, isDemoMode]);
 
+  useEffect(() => {
+    if (esRutaPublica || !usuario || isDemoMode) {
+      return;
+    }
+    if (usuario.rol === RolSistema.ADMIN_PASTOR) {
+      setPuedeAccederCelulas(true);
+      return;
+    }
+    if (cacheAccesoCelulasPorUsuario.has(usuario.id)) {
+      setPuedeAccederCelulas(
+        cacheAccesoCelulasPorUsuario.get(usuario.id) ?? false
+      );
+      return;
+    }
+    let activo = true;
+    async function verificarAccesoCelulas() {
+      try {
+        const alcance = await samiWebApi.obtenerMiAlcance();
+        const puede = Boolean(alcance.puedeAccederCelulas);
+        if (usuario) {
+          cacheAccesoCelulasPorUsuario.set(usuario.id, puede);
+        }
+        if (activo) {
+          setPuedeAccederCelulas(puede);
+        }
+      } catch {
+        if (activo) setPuedeAccederCelulas(false);
+      }
+    }
+    void verificarAccesoCelulas();
+    return () => {
+      activo = false;
+    };
+  }, [esRutaPublica, usuario, isDemoMode]);
+
   const itemsVisibles = useMemo(() => {
     if (!usuario) return [];
     const puedeVerConsejeria =
@@ -337,23 +375,31 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
       if (item.href === "/consejeria") {
         return puedeVerConsejeria;
       }
+      if (item.href === "/celulas") {
+        return (
+          usuario.rol === RolSistema.ADMIN_PASTOR || puedeAccederCelulas
+        );
+      }
       return item.roles.includes(usuario.rol);
     });
-  }, [usuario, isDemoMode, tieneNotasCompartidas]);
+  }, [usuario, isDemoMode, tieneNotasCompartidas, puedeAccederCelulas]);
 
   // 4 accesos directos en barra inferior + botón "Más" (5 en total)
   const itemsBottomDirectos = useMemo(() => {
-    const orden = ["/dashboard", "/ministerios", "/agenda", "/celulas"];
+    const orden =
+      usuario?.rol === RolSistema.ADMIN_PASTOR || puedeAccederCelulas || isDemoMode
+        ? ["/dashboard", "/ministerios", "/agenda", "/celulas"]
+        : ["/dashboard", "/ministerios", "/agenda", "/personas"];
     return orden
       .map((href) => itemsVisibles.find((i) => i.href === href))
       .filter((i): i is NavItem => Boolean(i));
-  }, [itemsVisibles]);
+  }, [itemsVisibles, usuario, puedeAccederCelulas, isDemoMode]);
 
   // Secciones que viven dentro del menú "Más" en móvil
-  const itemsMenuMas = useMemo(
-    () => itemsVisibles.filter((i) => !MOBILE_PRIMARY_HREFS.has(i.href)),
-    [itemsVisibles]
-  );
+  const itemsMenuMas = useMemo(() => {
+    const directosSet = new Set(itemsBottomDirectos.map((i) => i.href));
+    return itemsVisibles.filter((i) => !directosSet.has(i.href));
+  }, [itemsVisibles, itemsBottomDirectos]);
 
   // Prefetch suave en segundo plano
   useEffect(() => {
@@ -479,9 +525,10 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     }
     setPendingNav({ href: item.href, label: item.label });
     actualizarIndicadorDesktop(item.href);
-    actualizarIndicadorMobile(
-      MOBILE_PRIMARY_HREFS.has(item.href) ? item.href : "__mas__"
+    const esDirectoMobile = itemsBottomDirectos.some(
+      (directo) => directo.href === item.href
     );
+    actualizarIndicadorMobile(esDirectoMobile ? item.href : "__mas__");
   };
 
   if (esRutaPublica) {
@@ -657,9 +704,27 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
                         .toUpperCase()}
                     </span>
                   )}
-                  <span className="truncate text-[15.5px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-                    {mobileHeaderOverride.title}
-                  </span>
+                  {mobileHeaderOverride.switcherItems &&
+                  mobileHeaderOverride.switcherItems.length > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => setSwitcherAbierto(true)}
+                      aria-label="Cambiar de ministerio"
+                      className="flex min-w-0 items-center gap-1 rounded-lg py-1 pr-1 text-left transition hover:bg-[#EFECE6]/70 dark:hover:bg-[#242725]"
+                    >
+                      <span className="truncate text-[15.5px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {mobileHeaderOverride.title}
+                      </span>
+                      <ChevronsUpDown
+                        className="h-4 w-4 shrink-0 text-[#6E6B63] dark:text-[#9E9B93]"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ) : (
+                    <span className="truncate text-[15.5px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                      {mobileHeaderOverride.title}
+                    </span>
+                  )}
                 </>
               ) : esInicio ? (
                 <BrandLogo variant="sidebar" />
@@ -728,16 +793,14 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
               type="button"
               onClick={toggleTheme}
               title={isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-[13px] font-medium text-[#57534E] transition hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+              className="hidden h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-[13px] font-medium text-[#57534E] transition hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725] lg:inline-flex"
             >
               {isDark ? (
                 <Sun className="h-4 w-4" aria-hidden="true" />
               ) : (
                 <Moon className="h-4 w-4" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">
-                {isDark ? "Claro" : "Oscuro"}
-              </span>
+              <span>{isDark ? "Claro" : "Oscuro"}</span>
             </button>
           </div>
         </header>
@@ -927,7 +990,85 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-base font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+            >
+              <span className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                >
+                  {isDark ? (
+                    <Sun className="h-4 w-4" />
+                  ) : (
+                    <Moon className="h-4 w-4" />
+                  )}
+                </span>
+                <span>{isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}</span>
+              </span>
+              <ChevronRight
+                className="h-4 w-4 text-[#78746C]"
+                aria-hidden="true"
+              />
+            </button>
           </div>
+        </div>
+      </BottomSheet>
+
+      {/* Selector rápido de ministerios en móvil (desde cabecera ⌃⌄) */}
+      <BottomSheet
+        open={
+          switcherAbierto &&
+          Boolean(mobileHeaderOverride?.switcherItems?.length)
+        }
+        title="Cambiar de ministerio"
+        onClose={() => setSwitcherAbierto(false)}
+      >
+        <div className="divide-y divide-[#EFECE6] overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          {(mobileHeaderOverride?.switcherItems ?? []).map((item) => (
+            <Link
+              key={item.id}
+              href={item.href}
+              onClick={() => setSwitcherAbierto(false)}
+              className={`flex items-center justify-between gap-3 px-4 py-3.5 text-base font-semibold transition ${
+                item.activo
+                  ? "bg-[#E6F2F4]/70 text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                  : "text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                {item.logoUrl ? (
+                  <img
+                    src={item.logoUrl}
+                    alt={`Logo de ${item.label}`}
+                    className="h-8 w-8 shrink-0 rounded-lg border border-[#E6E3DC] bg-white object-cover dark:border-[#2B2E2C]"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    style={{ backgroundColor: item.colorAcento || "#005A70" }}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
+                  >
+                    {item.label
+                      .trim()
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((p) => p[0] ?? "")
+                      .join("")
+                      .toUpperCase()}
+                  </span>
+                )}
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.activo ? (
+                <Check className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#7DD3DF]" />
+              ) : (
+                <ChevronRight className="h-4 w-4 shrink-0 text-[#78746C]" />
+              )}
+            </Link>
+          ))}
         </div>
       </BottomSheet>
 

@@ -2,11 +2,21 @@
 
 import { createContext, ReactNode, useContext, useState } from "react";
 
+export interface MobileHeaderSwitcherItem {
+  id: string;
+  label: string;
+  href: string;
+  logoUrl?: string | null;
+  colorAcento?: string | null;
+  activo?: boolean;
+}
+
 export interface MobileHeaderBrandOverride {
   title: string;
   logoUrl?: string | null;
   colorAcento?: string | null;
   backHref?: string;
+  switcherItems?: MobileHeaderSwitcherItem[];
 }
 
 interface MobileHeaderContextValue {

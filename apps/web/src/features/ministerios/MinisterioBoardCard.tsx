@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   Search,
-  ShieldAlert,
   Star,
   UserCheck,
   UserPlus,
@@ -288,17 +287,6 @@ export function MinisterioBoardCard({
                 </p>
               </div>
             </div>
-
-            {ministerio.esSensible ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#FDECEC] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B91C1C] dark:bg-red-950/60 dark:text-red-300">
-                <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                <span>Sensible</span>
-              </span>
-            ) : (
-              <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]">
-                Área de Apoyo
-              </span>
-            )}
           </div>
 
           <div className="mt-4 space-y-2.5">
@@ -319,11 +307,7 @@ export function MinisterioBoardCard({
               ministerioId={ministerio.id}
               rol="SERVIDOR_COLABORADOR"
               titulo="Servidores / Colaboradores"
-              subtitulo={
-                ministerio.esSensible
-                  ? "Solo Miembro Bautizado o Líder Activo"
-                  : "Admite excepción Admin para Asistente / Discipulado"
-              }
+              subtitulo="Requiere Miembro Bautizado o Líder Activo"
               integrantes={servidores}
               mapaPersonas={mapaPersonas}
               quitandoKey={quitandoKey}

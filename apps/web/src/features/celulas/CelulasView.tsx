@@ -5,6 +5,9 @@ import {
   BookOpen,
   CalendarClock,
   Check,
+  ClipboardCheck,
+  LayoutGrid,
+  Lock,
   MapPin,
   Plus,
   Search,
@@ -17,6 +20,7 @@ import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   CelulaResumenDto,
+  EncuentroCelulaResumenDto,
   FrecuenciaCelulaDto,
   MinisterioWebItemDto,
   PersonaListaItemDto,
@@ -28,7 +32,12 @@ import {
   HighlightedText
 } from "../../shared/ui/HighlightedText";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
+import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
+import { EncuentroDetalleSheet } from "./EncuentroDetalleSheet";
+import { SeguimientoPersonalCelulaTab } from "./SeguimientoPersonalCelulaTab";
+
+type SubSeccionCelulas = "inicio" | "celulas" | "encuentros" | "seguimiento";
 
 const DIAS_SEMANA = [
   "Domingo",
@@ -72,13 +81,27 @@ export function formatearHorarioCelula(c: {
   return partes.join(" · ");
 }
 
+function formatearFechaCorta(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(y, m - 1, d).toLocaleDateString("es-AR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric"
+  });
+}
+
 export function CelulasView() {
   const { usuario } = useAuth();
-  const puedeGestionar =
-    usuario?.rol === RolSistema.ADMIN_PASTOR ||
-    usuario?.rol === RolSistema.LIDER_MINISTERIO;
+  const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
+
+  const [subSeccion, setSubSeccion] = useState<SubSeccionCelulas>("inicio");
+  const [accesoPermitido, setAccesoPermitido] = useState<boolean | null>(null);
+  const [celulasEncargadoIds, setCelulasEncargadoIds] = useState<string[]>([]);
+  const [puedeCrearCelula, setPuedeCrearCelula] = useState(false);
 
   const [celulas, setCelulas] = useState<CelulaResumenDto[]>([]);
+  const [encuentros, setEncuentros] = useState<EncuentroCelulaResumenDto[]>([]);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
   const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -87,15 +110,34 @@ export function CelulasView() {
 
   const [busqueda, setBusqueda] = useState("");
   const [filtroMinisterio, setFiltroMinisterio] = useState<string>("TODOS");
+  const [filtroCelulaEncuentro, setFiltroCelulaEncuentro] =
+    useState<string>("TODAS");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
+
+  // Sheet de encuentro abierto
+  const [encuentroAbiertoId, setEncuentroAbiertoId] = useState<string | null>(
+    null
+  );
+
+  // Modal Crear Encuentro
+  const [modalCrearEncuentro, setModalCrearEncuentro] = useState(false);
+  const [encCelulaId, setEncCelulaId] = useState("");
+  const [encFecha, setEncFecha] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [encTema, setEncTema] = useState("");
+  const [encLugar, setEncLugar] = useState("");
+  const [encNotas, setEncNotas] = useState("");
+  const [guardandoEnc, setGuardandoEnc] = useState(false);
+  const [errorEnc, setErrorEnc] = useState<string | null>(null);
 
   // Modal Crear Célula
   const [modalCrear, setModalCrear] = useState(false);
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [ministerioId, setMinisterioId] = useState("");
-  const [diaSemana, setDiaSemana] = useState<string>("4"); // Jueves
+  const [diaSemana, setDiaSemana] = useState<string>("4");
   const [horario, setHorario] = useState("20:00");
   const [frecuencia, setFrecuencia] = useState<FrecuenciaCelulaDto>("SEMANAL");
   const [lugar, setLugar] = useState("");
@@ -109,12 +151,32 @@ export function CelulasView() {
     if (!silencioso) setCargando(true);
     setError(null);
     try {
-      const [resCel, resMin, resPer] = await Promise.all([
+      const alcance = await samiWebApi.obtenerMiAlcance();
+      setAccesoPermitido(alcance.puedeAccederCelulas);
+      setCelulasEncargadoIds(alcance.celulasEncargadoIds);
+
+      const tieneGestionMinisterio = alcance.permisosMinisterios.some(
+        (p) => p.nivelAcceso === "GESTION"
+      );
+      setPuedeCrearCelula(alcance.esAdminGlobal || tieneGestionMinisterio);
+
+      if (!alcance.puedeAccederCelulas) {
+        if (!silencioso) setCargando(false);
+        return;
+      }
+
+      const [resCel, resEnc, resMin, resPer] = await Promise.all([
         samiWebApi.listarCelulas(),
-        samiWebApi.listarMinisterios(),
-        samiWebApi.listarPersonas()
+        samiWebApi.listarEncuentrosCelula().catch(() => ({
+          total: 0,
+          items: []
+        })),
+        samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] })),
+        samiWebApi.listarPersonas().catch(() => ({ total: 0, items: [] }))
       ]);
+
       setCelulas(resCel.items);
+      setEncuentros(resEnc.items);
       setMinisterios(resMin.items);
       setPersonas(
         [...resPer.items].sort((a, b) =>
@@ -139,6 +201,42 @@ export function CelulasView() {
   useEffect(() => {
     setPage(1);
   }, [busqueda, filtroMinisterio]);
+
+  const celulasGestionables = useMemo(() => {
+    if (esAdmin) return celulas;
+    const setEnc = new Set(celulasEncargadoIds);
+    return celulas.filter((c) => setEnc.has(c.id));
+  }, [celulas, esAdmin, celulasEncargadoIds]);
+
+  const kpis = useMemo(() => {
+    const totalIntegrantes = celulas.reduce(
+      (acc, c) => acc + c.totalEncargados + c.totalAsistentes,
+      0
+    );
+    const totalEncargados = celulas.reduce(
+      (acc, c) => acc + c.totalEncargados,
+      0
+    );
+    const conAsistencia = encuentros.filter((e) => e.totalIntegrantes > 0);
+    const promedioAsistenciaPct =
+      conAsistencia.length > 0
+        ? Math.round(
+            (conAsistencia.reduce(
+              (acc, e) => acc + e.totalPresentes / e.totalIntegrantes,
+              0
+            ) /
+              conAsistencia.length) *
+              100
+          )
+        : 0;
+    return {
+      totalCelulas: celulas.length,
+      totalIntegrantes,
+      totalEncargados,
+      totalEncuentros: encuentros.length,
+      promedioAsistenciaPct
+    };
+  }, [celulas, encuentros]);
 
   const celulasFiltradas = useMemo(() => {
     const q = busqueda.trim();
@@ -169,6 +267,11 @@ export function CelulasView() {
     return celulasFiltradas.slice(inicio, inicio + pageSize);
   }, [celulasFiltradas, page, pageSize]);
 
+  const encuentrosFiltrados = useMemo(() => {
+    if (filtroCelulaEncuentro === "TODAS") return encuentros;
+    return encuentros.filter((e) => e.celulaId === filtroCelulaEncuentro);
+  }, [encuentros, filtroCelulaEncuentro]);
+
   const candidatosEncargado = useMemo(() => {
     const q = busquedaEncargado.trim();
     if (!q) return personas.slice(0, 40);
@@ -183,7 +286,7 @@ export function CelulasView() {
     );
   }
 
-  async function manejarCrear(e: FormEvent) {
+  async function manejarCrearCelula(e: FormEvent) {
     e.preventDefault();
     setErrorModal(null);
     if (nombre.trim().length < 2) {
@@ -224,74 +327,108 @@ export function CelulasView() {
     }
   }
 
+  async function manejarCrearEncuentro(e: FormEvent) {
+    e.preventDefault();
+    setErrorEnc(null);
+    if (!encCelulaId) {
+      setErrorEnc("Seleccioná una célula.");
+      return;
+    }
+    setGuardandoEnc(true);
+    try {
+      const res = await samiWebApi.crearEncuentroCelula(encCelulaId, {
+        fecha: encFecha,
+        tema: encTema.trim(),
+        lugar: encLugar.trim(),
+        notasGenerales: encNotas.trim()
+      });
+      setModalCrearEncuentro(false);
+      setEncTema("");
+      setEncLugar("");
+      setEncNotas("");
+      setConfirmacion(res.mensaje);
+      await cargar(true);
+      setEncuentroAbiertoId(res.encuentro.id);
+    } catch (err) {
+      setErrorEnc(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos crear el encuentro."
+      );
+    } finally {
+      setGuardandoEnc(false);
+    }
+  }
+
+  if (cargando) {
+    return (
+      <div className="rounded-2xl border border-[#E6E3DC] bg-white p-6 text-sm text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        Cargando sección de células...
+      </div>
+    );
+  }
+
+  if (accesoPermitido === false) {
+    return (
+      <div className="flex min-h-[55vh] items-center justify-center p-4">
+        <div className="max-w-md rounded-2xl border border-[#E6E3DC] bg-white p-7 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <BookOpen
+            className="mx-auto h-9 w-9 text-[#005A70] dark:text-[#67C6D4]"
+            aria-hidden="true"
+          />
+          <h1 className="mt-3 text-[20px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+            Sección exclusiva de encargados de célula
+          </h1>
+          <p className="mt-2 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+            Para acceder a esta sección debés figurar como encargado de al menos
+            una célula o contar con permiso de lectura asignado desde Usuarios.
+          </p>
+          <Link
+            href="/dashboard"
+            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white transition hover:bg-[#004657]"
+          >
+            Volver al Inicio
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="hidden items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:flex">
+      <header className="hidden items-center justify-between gap-3 lg:flex">
+        <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
           <BookOpen className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]" />
           <span>Células y Grupos Pequeños</span>
         </h1>
-
-        {puedeGestionar ? (
-          <button
-            type="button"
-            onClick={() => {
-              setErrorModal(null);
-              setModalCrear(true);
-            }}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Nueva Célula</span>
-          </button>
-        ) : null}
       </header>
 
-      {/* Buscador + filtro por ministerio */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-4">
-        <div className="flex flex-col gap-2.5 sm:flex-row">
-          <div className="relative flex-1">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
-            />
-            <input
-              type="text"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por nombre, encargado o lugar..."
-              aria-label="Buscar células"
-              className="min-h-[42px] w-full rounded-xl bg-[#F2EFE9] pl-9 pr-3 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#005A70]/30 dark:bg-[#242725] dark:text-[#F3F2EE]"
-            />
-          </div>
-
-          <select
-            aria-label="Filtrar células por ministerio"
-            value={filtroMinisterio}
-            onChange={(e) => setFiltroMinisterio(e.target.value)}
-            className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-          >
-            <option value="TODOS">Todos los ministerios</option>
-            <option value="SIN_MINISTERIO">Independientes (sin ministerio)</option>
-            {ministerios.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.nombre}
-              </option>
-            ))}
-          </select>
-
-          {busqueda ? (
-            <button
-              type="button"
-              onClick={() => setBusqueda("")}
-              className="inline-flex min-h-[42px] items-center justify-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              <X className="h-3.5 w-3.5" />
-              <span>Limpiar</span>
-            </button>
-          ) : null}
-        </div>
-      </section>
+      {/* Subsecciones de Células (Móvil + Web) */}
+      <SubSectionTabs<SubSeccionCelulas>
+        ariaLabel="Subsecciones de células"
+        activeId={subSeccion}
+        onChange={setSubSeccion}
+        items={[
+          { id: "inicio", label: "Inicio", Icon: LayoutGrid },
+          {
+            id: "celulas",
+            label: "Células",
+            count: celulas.length,
+            Icon: BookOpen
+          },
+          {
+            id: "encuentros",
+            label: "Encuentros",
+            count: encuentros.length,
+            Icon: ClipboardCheck
+          },
+          {
+            id: "seguimiento",
+            label: "Seguimiento Personal",
+            Icon: Lock
+          }
+        ]}
+      />
 
       {confirmacion ? (
         <div
@@ -318,108 +455,573 @@ export function CelulasView() {
         </div>
       ) : null}
 
-      {cargando ? (
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-6 text-sm text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          Cargando células...
-        </div>
-      ) : celulasFiltradas.length === 0 ? (
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-            {celulas.length === 0
-              ? "Todavía no hay células creadas"
-              : "No encontramos células con ese filtro"}
-          </p>
-          {puedeGestionar && celulas.length === 0 ? (
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 1: INICIO (Resumen global de células asignadas)       */}
+      {/* ================================================================ */}
+      {subSeccion === "inicio" ? (
+        <div className="space-y-4">
+          <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
             <button
               type="button"
-              onClick={() => setModalCrear(true)}
-              className="mt-4 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657]"
+              onClick={() => setSubSeccion("celulas")}
+              className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
             >
-              <Plus className="h-4 w-4" />
-              <span>Crear primera célula</span>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Células activas
+              </p>
+              <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                {kpis.totalCelulas}
+              </p>
             </button>
-          ) : null}
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2 sm:p-4 lg:grid-cols-3">
-            {celulasPaginadas.map((c) => (
-              <Link
-                key={c.id}
-                href={`/celulas/${c.id}`}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E6E3DC] bg-[#F7F5F0]/55 p-4 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/60 dark:hover:border-[#33A1A6] dark:hover:bg-[#1C1E1D]"
-              >
-                <span
-                  aria-hidden="true"
-                  style={{ backgroundColor: c.colorAcento || "#005A70" }}
-                  className="absolute left-0 right-0 top-0 h-1"
-                />
 
-                <div>
-                  <div className="flex items-start justify-between gap-2 pt-0.5">
-                    <h2 className="text-[15.5px] font-semibold leading-snug text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
-                      <HighlightedText text={c.nombre} query={busqueda} />
-                    </h2>
-                    <ArrowUpRight className="h-4 w-4 shrink-0 text-[#78746C] opacity-60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
-                  </div>
+            <div className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Integrantes totales
+              </p>
+              <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                {kpis.totalIntegrantes}
+              </p>
+            </div>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#57534E] ring-1 ring-[#E6E3DC] dark:bg-[#1C1E1D] dark:text-[#C8C4BC] dark:ring-[#2B2E2C]">
-                      <CalendarClock className="h-3 w-3" aria-hidden="true" />
-                      <span>{formatearHorarioCelula(c)}</span>
+            <button
+              type="button"
+              onClick={() => setSubSeccion("encuentros")}
+              className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Encuentros
+              </p>
+              <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                {kpis.totalEncuentros}
+              </p>
+            </button>
+
+            <div className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Asistencia prom.
+              </p>
+              <p className="mt-2 text-3xl font-bold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
+                {kpis.totalEncuentros > 0
+                  ? `${kpis.promedioAsistenciaPct}%`
+                  : "—"}
+              </p>
+            </div>
+          </section>
+
+          {/* Últimos encuentros con acceso rápido a asistencia */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Últimos encuentros
+              </h2>
+              <div className="flex items-center gap-2">
+                {celulasGestionables.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorEnc(null);
+                      setEncCelulaId(celulasGestionables[0]?.id ?? "");
+                      setEncLugar(celulasGestionables[0]?.lugar ?? "");
+                      setModalCrearEncuentro(true);
+                    }}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Nuevo encuentro</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setSubSeccion("encuentros")}
+                  className="text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                >
+                  Ver todos
+                </button>
+              </div>
+            </div>
+
+            {encuentros.length === 0 ? (
+              <p className="py-5 text-center text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                Todavía no se registraron encuentros. Creá uno para tomar
+                asistencia y notas.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                {encuentros.slice(0, 5).map((e) => (
+                  <button
+                    key={e.id}
+                    type="button"
+                    onClick={() => setEncuentroAbiertoId(e.id)}
+                    className="flex w-full items-center justify-between gap-3 py-3 text-left transition hover:bg-[#FAF8F4] dark:hover:bg-[#242725]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          style={{
+                            backgroundColor: `${e.celulaColor || "#005A70"}1A`,
+                            color: e.celulaColor || "#005A70"
+                          }}
+                          className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                        >
+                          {e.celulaNombre}
+                        </span>
+                        <span className="text-xs tabular-nums text-[#78746C]">
+                          {formatearFechaCorta(e.fecha)}
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {e.tema || "Encuentro sin tema especificado"}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-[#E6F2F4] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                      {e.totalPresentes}/{e.totalIntegrantes} asist.
                     </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      ) : null}
 
-                    {c.ministerioNombre ? (
-                      <span
-                        style={{
-                          backgroundColor: `${c.ministerioColor || "#005A70"}1A`,
-                          color: c.ministerioColor || "#005A70"
-                        }}
-                        className="rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold"
-                      >
-                        {c.ministerioNombre}
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 2: CÉLULAS (Tarjetas)                                 */}
+      {/* ================================================================ */}
+      {subSeccion === "celulas" ? (
+        <div className="space-y-4">
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-4">
+            <div className="flex flex-col gap-2.5 sm:flex-row">
+              <div className="relative flex-1">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                />
+                <input
+                  type="text"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder="Buscar por nombre, encargado o lugar..."
+                  aria-label="Buscar células"
+                  className="min-h-[42px] w-full rounded-xl bg-[#F2EFE9] pl-9 pr-3 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#005A70]/30 dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+
+              {ministerios.length > 0 ? (
+                <select
+                  aria-label="Filtrar células por ministerio"
+                  value={filtroMinisterio}
+                  onChange={(e) => setFiltroMinisterio(e.target.value)}
+                  className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="TODOS">Todos los ministerios</option>
+                  <option value="SIN_MINISTERIO">
+                    Independientes (sin ministerio)
+                  </option>
+                  {ministerios.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
+              {puedeCrearCelula ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorModal(null);
+                    setModalCrear(true);
+                  }}
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Nueva Célula</span>
+                </button>
+              ) : null}
+            </div>
+          </section>
+
+          {celulasFiltradas.length === 0 ? (
+            <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                {celulas.length === 0
+                  ? "Todavía no hay células asignadas"
+                  : "No encontramos células con ese filtro"}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2 sm:p-4 lg:grid-cols-3">
+                {celulasPaginadas.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/celulas/${c.id}`}
+                    className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E6E3DC] bg-[#F7F5F0]/55 p-4 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/60 dark:hover:border-[#33A1A6] dark:hover:bg-[#1C1E1D]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{ backgroundColor: c.colorAcento || "#005A70" }}
+                      className="absolute left-0 right-0 top-0 h-1"
+                    />
+
+                    <div>
+                      <div className="flex items-start justify-between gap-2 pt-0.5">
+                        <h2 className="text-[15.5px] font-semibold leading-snug text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
+                          <HighlightedText text={c.nombre} query={busqueda} />
+                        </h2>
+                        <ArrowUpRight className="h-4 w-4 shrink-0 text-[#78746C] opacity-60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#57534E] ring-1 ring-[#E6E3DC] dark:bg-[#1C1E1D] dark:text-[#C8C4BC] dark:ring-[#2B2E2C]">
+                          <CalendarClock
+                            className="h-3 w-3"
+                            aria-hidden="true"
+                          />
+                          <span>{formatearHorarioCelula(c)}</span>
+                        </span>
+
+                        {c.ministerioNombre ? (
+                          <span
+                            style={{
+                              backgroundColor: `${c.ministerioColor || "#005A70"}1A`,
+                              color: c.ministerioColor || "#005A70"
+                            }}
+                            className="rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold"
+                          >
+                            {c.ministerioNombre}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {c.lugar ? (
+                        <p className="mt-2 flex items-center gap-1 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                          <MapPin
+                            className="h-3 w-3 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">
+                            <HighlightedText text={c.lugar} query={busqueda} />
+                          </span>
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#EFECE6] pt-2.5 text-xs dark:border-[#2B2E2C]">
+                      <span className="truncate text-[#6E6B63] dark:text-[#9E9B93]">
+                        {c.encargados.length > 0
+                          ? c.encargados
+                              .map((e) => e.nombreCompleto.split(" ")[0])
+                              .join(", ")
+                          : "Sin encargado"}
                       </span>
-                    ) : null}
-                  </div>
-
-                  {c.lugar ? (
-                    <p className="mt-2 flex items-center gap-1 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                      <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span className="truncate">
-                        <HighlightedText text={c.lugar} query={busqueda} />
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6F2F4] px-2 py-0.5 font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                        <Users className="h-3 w-3" aria-hidden="true" />
+                        <span>{c.totalEncargados + c.totalAsistentes}</span>
                       </span>
-                    </p>
-                  ) : null}
-                </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
 
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#EFECE6] pt-2.5 text-xs dark:border-[#2B2E2C]">
-                  <span className="truncate text-[#6E6B63] dark:text-[#9E9B93]">
-                    {c.encargados.length > 0
-                      ? c.encargados
-                          .map((e) => e.nombreCompleto.split(" ")[0])
-                          .join(", ")
-                      : "Sin encargado"}
-                  </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6F2F4] px-2 py-0.5 font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
-                    <Users className="h-3 w-3" aria-hidden="true" />
-                    <span>{c.totalEncargados + c.totalAsistentes}</span>
-                  </span>
-                </div>
-              </Link>
-            ))}
+              <PaginationBar
+                totalItems={celulasFiltradas.length}
+                page={page}
+                pageSize={pageSize}
+                pageSizeOptions={[12, 24, 48]}
+                itemLabel="células"
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 3: ENCUENTROS (Resumen + abrir para notas/asistencia) */}
+      {/* ================================================================ */}
+      {subSeccion === "encuentros" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            {celulas.length > 1 ? (
+              <select
+                aria-label="Filtrar encuentros por célula"
+                value={filtroCelulaEncuentro}
+                onChange={(e) => setFiltroCelulaEncuentro(e.target.value)}
+                className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                <option value="TODAS">Todas las células</option>
+                {celulas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Encuentros registrados ({encuentrosFiltrados.length})
+              </h2>
+            )}
+
+            {celulasGestionables.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorEnc(null);
+                  const celDef =
+                    filtroCelulaEncuentro !== "TODAS"
+                      ? celulasGestionables.find(
+                          (c) => c.id === filtroCelulaEncuentro
+                        ) ?? celulasGestionables[0]
+                      : celulasGestionables[0];
+                  setEncCelulaId(celDef?.id ?? "");
+                  setEncLugar(celDef?.lugar ?? "");
+                  setModalCrearEncuentro(true);
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Nuevo encuentro</span>
+              </button>
+            ) : null}
           </div>
 
-          <PaginationBar
-            totalItems={celulasFiltradas.length}
-            page={page}
-            pageSize={pageSize}
-            pageSizeOptions={[12, 24, 48]}
-            itemLabel="células"
-            onPageChange={setPage}
-            onPageSizeChange={setPageSize}
-          />
+          {encuentrosFiltrados.length === 0 ? (
+            <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <ClipboardCheck
+                className="mx-auto h-8 w-8 text-[#78746C]"
+                aria-hidden="true"
+              />
+              <p className="mt-2 text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Todavía no hay encuentros cargados
+              </p>
+              <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                Registrá cada reunión para llevar tema, notas generales y
+                asistencia miembro por miembro.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {encuentrosFiltrados.map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  onClick={() => setEncuentroAbiertoId(e.id)}
+                  className="group relative overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{ backgroundColor: e.celulaColor || "#005A70" }}
+                    className="absolute bottom-0 left-0 top-0 w-1.5"
+                  />
+                  <div className="pl-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          style={{
+                            backgroundColor: `${e.celulaColor || "#005A70"}1A`,
+                            color: e.celulaColor || "#005A70"
+                          }}
+                          className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                        >
+                          {e.celulaNombre}
+                        </span>
+                        <span className="text-xs font-semibold tabular-nums text-[#78746C]">
+                          {formatearFechaCorta(e.fecha)}
+                        </span>
+                      </div>
+
+                      <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                        {e.totalPresentes} / {e.totalIntegrantes} presentes
+                      </span>
+                    </div>
+
+                    <h3 className="mt-2 text-base font-semibold text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
+                      {e.tema || "Encuentro de célula"}
+                    </h3>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      {e.lugar ? (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5" />
+                          <span>{e.lugar}</span>
+                        </span>
+                      ) : null}
+                      {e.notasGenerales ? (
+                        <span className="line-clamp-1">
+                          {e.notasGenerales}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      )}
+      ) : null}
+
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 4: SEGUIMIENTO PERSONAL (Privado y compartible)       */}
+      {/* ================================================================ */}
+      {subSeccion === "seguimiento" ? (
+        <SeguimientoPersonalCelulaTab celulas={celulas} />
+      ) : null}
+
+      {/* Sheet Detalle de Encuentro + Asistencia */}
+      <EncuentroDetalleSheet
+        encuentroId={encuentroAbiertoId}
+        onClose={() => setEncuentroAbiertoId(null)}
+        onUpdated={(msg) => {
+          if (msg) setConfirmacion(msg);
+          void cargar(true);
+        }}
+        onDeleted={(msg) => {
+          if (msg) setConfirmacion(msg);
+          void cargar(true);
+        }}
+      />
+
+      {/* Modal Crear Encuentro */}
+      <BottomSheet
+        open={modalCrearEncuentro}
+        title="Nuevo encuentro de célula"
+        subtitle="Al crearlo se abrirá automáticamente la lista para tomar asistencia."
+        closeOnBackdropClick={false}
+        onClose={() => setModalCrearEncuentro(false)}
+      >
+        <form
+          onSubmit={(e) => void manejarCrearEncuentro(e)}
+          className="space-y-4"
+        >
+          {errorEnc ? (
+            <div
+              role="alert"
+              className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]"
+            >
+              {errorEnc}
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="nenc-cel"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Célula *
+              </label>
+              <select
+                id="nenc-cel"
+                required
+                value={encCelulaId}
+                onChange={(e) => {
+                  setEncCelulaId(e.target.value);
+                  const found = celulasGestionables.find(
+                    (c) => c.id === e.target.value
+                  );
+                  if (found?.lugar) setEncLugar(found.lugar);
+                }}
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                {celulasGestionables.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="nenc-fecha"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Fecha *
+              </label>
+              <input
+                id="nenc-fecha"
+                type="date"
+                required
+                value={encFecha}
+                onChange={(e) => setEncFecha(e.target.value)}
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="nenc-tema"
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Tema visto *
+            </label>
+            <input
+              id="nenc-tema"
+              type="text"
+              required
+              minLength={2}
+              value={encTema}
+              onChange={(e) => setEncTema(e.target.value)}
+              placeholder="Ej. El buen pastor · Juan 10"
+              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="nenc-lugar"
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Lugar
+            </label>
+            <input
+              id="nenc-lugar"
+              type="text"
+              value={encLugar}
+              onChange={(e) => setEncLugar(e.target.value)}
+              placeholder="Casa anfitriona, salón..."
+              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="nenc-notas"
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Notas generales (opcional)
+            </label>
+            <textarea
+              id="nenc-notas"
+              rows={2}
+              value={encNotas}
+              onChange={(e) => setEncNotas(e.target.value)}
+              placeholder="Observaciones iniciales del encuentro..."
+              className="w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setModalCrearEncuentro(false)}
+              className="min-h-[42px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoEnc}
+              className="min-h-[42px] rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoEnc ? "Creando..." : "Crear y tomar asistencia"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
 
       {/* Modal Nueva Célula */}
       <BottomSheet
@@ -428,7 +1030,10 @@ export function CelulasView() {
         closeOnBackdropClick={false}
         onClose={() => setModalCrear(false)}
       >
-        <form onSubmit={(e) => void manejarCrear(e)} className="space-y-4">
+        <form
+          onSubmit={(e) => void manejarCrearCelula(e)}
+          className="space-y-4"
+        >
           {errorModal ? (
             <div
               role="alert"
@@ -583,7 +1188,6 @@ export function CelulasView() {
             </div>
           </div>
 
-          {/* Selección de uno o más encargados */}
           <div>
             <label className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
               Encargados de célula ({encargadosIds.length} seleccionados)

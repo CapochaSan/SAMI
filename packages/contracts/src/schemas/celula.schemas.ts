@@ -170,4 +170,133 @@ export interface CelulaDetalleDto extends CelulaResumenDto {
   encargadosDetalle: IntegranteCelulaDto[];
   asistentesDetalle: IntegranteCelulaDto[];
   seguimientos: SeguimientoCelulaDto[];
+  puedeGestionar?: boolean;
+}
+
+// --- Encuentros de Célula y Asistencia ---
+
+export const CrearEncuentroCelulaSchema = z.object({
+  fecha: z.string().trim().min(1, "Indicá la fecha del encuentro."),
+  tema: z
+    .string({ required_error: "Ingresá el tema visto en el encuentro." })
+    .trim()
+    .min(2, "El tema debe tener al menos 2 caracteres.")
+    .max(180),
+  lugar: z.string().trim().max(180).optional().default(""),
+  notasGenerales: z.string().trim().max(4000).optional().default(""),
+  presentesIds: z.array(z.string().trim().min(1)).max(200).optional()
+});
+
+export type CrearEncuentroCelulaDto = z.infer<typeof CrearEncuentroCelulaSchema>;
+
+export const ActualizarEncuentroCelulaSchema = z.object({
+  fecha: z.string().trim().min(1).optional(),
+  tema: z.string().trim().min(2).max(180).optional(),
+  lugar: z.string().trim().max(180).optional(),
+  notasGenerales: z.string().trim().max(4000).optional()
+});
+
+export type ActualizarEncuentroCelulaDto = z.infer<
+  typeof ActualizarEncuentroCelulaSchema
+>;
+
+export const GuardarAsistenciaEncuentroSchema = z.object({
+  asistencias: z
+    .array(
+      z.object({
+        personaId: z.string().trim().min(1),
+        presente: z.boolean(),
+        nota: z.string().trim().max(240).optional().default("")
+      })
+    )
+    .max(300)
+});
+
+export type GuardarAsistenciaEncuentroDto = z.infer<
+  typeof GuardarAsistenciaEncuentroSchema
+>;
+
+export interface AsistenciaEncuentroItemDto {
+  personaId: string;
+  nombreCompleto: string;
+  rolEnCelula: RolEnCelulaDto;
+  presente: boolean;
+  nota: string;
+}
+
+export interface EncuentroCelulaResumenDto {
+  id: string;
+  celulaId: string;
+  celulaNombre: string;
+  celulaColor: string;
+  fecha: string;
+  tema: string;
+  lugar: string;
+  notasGenerales: string;
+  totalPresentes: number;
+  totalIntegrantes: number;
+  creadoEn: string;
+}
+
+export interface EncuentroCelulaDetalleDto extends EncuentroCelulaResumenDto {
+  asistencias: AsistenciaEncuentroItemDto[];
+  puedeGestionar: boolean;
+}
+
+// --- Notas Personales Privadas y Compartibles de Célula (cifradas AES-256-GCM) ---
+
+export const CrearNotaPersonalCelulaSchema = z.object({
+  celulaId: z.string().trim().min(1, "Seleccioná una célula."),
+  personaId: z.string().trim().min(1, "Seleccioná una persona de la célula."),
+  tituloResumen: z
+    .string({ required_error: "Ingresá un título breve." })
+    .trim()
+    .min(3, "El título debe tener al menos 3 caracteres.")
+    .max(160),
+  contenido: z
+    .string({ required_error: "Escribí la nota de seguimiento." })
+    .trim()
+    .min(5, "La nota debe tener al menos 5 caracteres.")
+    .max(5000)
+});
+
+export type CrearNotaPersonalCelulaDto = z.infer<
+  typeof CrearNotaPersonalCelulaSchema
+>;
+
+export const CompartirNotaCelulaSchema = z.object({
+  destinatarioUsuarioId: z.string().trim().min(1, "Seleccioná un usuario."),
+  motivo: z
+    .string({ required_error: "Indicá brevemente el motivo." })
+    .trim()
+    .min(3, "El motivo debe tener al menos 3 caracteres.")
+    .max(300)
+});
+
+export type CompartirNotaCelulaDto = z.infer<typeof CompartirNotaCelulaSchema>;
+
+export const RevocarAccesoNotaCelulaSchema = z.object({
+  destinatarioUsuarioId: z.string().trim().min(1)
+});
+
+export interface AccesoNotaCelulaDto {
+  usuarioDestinatarioId: string;
+  emailDestinatario: string;
+  motivo: string;
+  fechaOtorgamiento: string;
+}
+
+export interface NotaPersonalCelulaVisibleDto {
+  id: string;
+  celulaId: string;
+  celulaNombre: string;
+  personaId: string;
+  personaNombre: string;
+  autorUsuarioId: string;
+  autorEmail: string;
+  esAutor: boolean;
+  tituloResumen: string;
+  contenido: string;
+  creadoEn: string;
+  accesosActivos: AccesoNotaCelulaDto[];
 }

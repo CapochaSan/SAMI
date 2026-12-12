@@ -5,10 +5,12 @@ import {
   ArrowUpRight,
   CalendarClock,
   Check,
+  ClipboardCheck,
   ClipboardList,
   MapPin,
   MessageCircle,
   Pencil,
+  Plus,
   Search,
   Trash2,
   UserMinus,
@@ -23,12 +25,12 @@ import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   CelulaDetalleDto,
+  EncuentroCelulaResumenDto,
   FrecuenciaCelulaDto,
   IntegranteCelulaDto,
   MinisterioWebItemDto,
   PersonaListaItemDto,
   RolEnCelulaDto,
-  RolSistema,
   TipoSeguimientoCelulaDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
@@ -38,9 +40,10 @@ import {
 } from "../../shared/ui/HighlightedText";
 import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
-import { useAuth } from "../auth/AuthContext";
+import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { EstadoBadge } from "../personas/estado-badge";
 import { formatearHorarioCelula } from "./CelulasView";
+import { EncuentroDetalleSheet } from "./EncuentroDetalleSheet";
 
 const DIAS_SEMANA = [
   "Domingo",
@@ -60,21 +63,33 @@ const ETIQUETA_TIPO_SEG: Record<TipoSeguimientoCelulaDto, string> = {
 };
 
 export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
-  const { usuario } = useAuth();
   const router = useRouter();
   const { setOverride: setMobileHeader } = useMobileHeader();
-  const puedeGestionar =
-    usuario?.rol === RolSistema.ADMIN_PASTOR ||
-    usuario?.rol === RolSistema.LIDER_MINISTERIO;
 
   const [celula, setCelula] = useState<CelulaDetalleDto | null>(null);
+  const puedeGestionar = Boolean(celula?.puedeGestionar);
+  const [encuentros, setEncuentros] = useState<EncuentroCelulaResumenDto[]>([]);
+  const [encuentroAbiertoId, setEncuentroAbiertoId] = useState<string | null>(
+    null
+  );
+  const [modalCrearEnc, setModalCrearEnc] = useState(false);
+  const [encFecha, setEncFecha] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [encTema, setEncTema] = useState("");
+  const [encLugar, setEncLugar] = useState("");
+  const [encNotas, setEncNotas] = useState("");
+  const [guardandoEnc, setGuardandoEnc] = useState(false);
+
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
   const [todasPersonas, setTodasPersonas] = useState<PersonaListaItemDto[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<"integrantes" | "seguimiento">("integrantes");
+  const [tab, setTab] = useState<"integrantes" | "encuentros" | "seguimiento">(
+    "integrantes"
+  );
   const [busquedaMiembros, setBusquedaMiembros] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
@@ -116,12 +131,16 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
       if (!silencioso) setCargando(true);
       setError(null);
       try {
-        const [det, mins, pers] = await Promise.all([
+        const [det, encs, mins, pers] = await Promise.all([
           samiWebApi.obtenerDetalleCelula(celulaId),
-          samiWebApi.listarMinisterios(),
-          samiWebApi.listarPersonas()
+          samiWebApi
+            .listarEncuentrosCelula({ celulaId })
+            .catch(() => ({ total: 0, items: [] })),
+          samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] })),
+          samiWebApi.listarPersonas().catch(() => ({ total: 0, items: [] }))
         ]);
         setCelula(det);
+        setEncuentros(encs.items);
         setMinisterios(mins.items);
         setTodasPersonas(
           [...pers.items].sort((a, b) =>
@@ -144,6 +163,15 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   useEffect(() => {
     void cargar(false);
   }, [cargar]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get("tab");
+    if (t === "encuentros" || t === "seguimiento" || t === "integrantes") {
+      setTab(t);
+    }
+  }, []);
 
   // Encabezado móvil contextual con el nombre y color de la célula
   useEffect(() => {
@@ -337,6 +365,35 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     }
   }
 
+  async function manejarCrearEncuentroLocal(e: FormEvent) {
+    e.preventDefault();
+    if (!celula) return;
+    setGuardandoEnc(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.crearEncuentroCelula(celula.id, {
+        fecha: encFecha,
+        tema: encTema.trim(),
+        lugar: encLugar.trim(),
+        notasGenerales: encNotas.trim()
+      });
+      setModalCrearEnc(false);
+      setEncTema("");
+      setEncNotas("");
+      setConfirmacion(res.mensaje);
+      await cargar(true);
+      setEncuentroAbiertoId(res.encuentro.id);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos crear el encuentro."
+      );
+    } finally {
+      setGuardandoEnc(false);
+    }
+  }
+
   async function manejarEliminarCelula() {
     if (!celula) return;
     setEliminando(true);
@@ -512,33 +569,33 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         </div>
       ) : null}
 
-      {/* Pestañas: Integrantes / Seguimiento */}
-      <div className="inline-flex rounded-xl border border-[#E6E3DC] bg-white p-1 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <button
-          type="button"
-          onClick={() => setTab("integrantes")}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-            tab === "integrantes"
-              ? "bg-[#005A70] text-white"
-              : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93]"
-          }`}
-        >
-          <Users className="h-4 w-4" />
-          <span>Integrantes ({todosIntegrantes.length})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("seguimiento")}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
-            tab === "seguimiento"
-              ? "bg-[#005A70] text-white"
-              : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93]"
-          }`}
-        >
-          <ClipboardList className="h-4 w-4" />
-          <span>Seguimiento ({celula.seguimientos.length})</span>
-        </button>
-      </div>
+      {/* Subsecciones: Integrantes · Encuentros y Asistencia · Seguimiento */}
+      <SubSectionTabs<"integrantes" | "encuentros" | "seguimiento">
+        ariaLabel="Subsecciones de la célula"
+        accentColor={celula.colorAcento || "#005A70"}
+        activeId={tab}
+        onChange={setTab}
+        items={[
+          {
+            id: "integrantes",
+            label: "Integrantes",
+            count: todosIntegrantes.length,
+            Icon: Users
+          },
+          {
+            id: "encuentros",
+            label: "Encuentros",
+            count: encuentros.length,
+            Icon: ClipboardCheck
+          },
+          {
+            id: "seguimiento",
+            label: "Notas",
+            count: celula.seguimientos.length,
+            Icon: ClipboardList
+          }
+        ]}
+      />
 
       {tab === "integrantes" ? (
         <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
@@ -661,9 +718,185 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             onPageSizeChange={setPageSize}
           />
         </section>
+      ) : tab === "encuentros" ? (
+        <section className="space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              Encuentros y asistencia ({encuentros.length})
+            </h2>
+            {puedeGestionar ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setEncLugar(celula.lugar ?? "");
+                  setModalCrearEnc(true);
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Nuevo encuentro</span>
+              </button>
+            ) : null}
+          </div>
+
+          {encuentros.length === 0 ? (
+            <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Todavía no hay encuentros cargados en {celula.nombre}
+              </p>
+              <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                Creá un encuentro para tomar asistencia y registrar notas
+                generales.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {encuentros.map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  onClick={() => setEncuentroAbiertoId(e.id)}
+                  className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold tabular-nums text-[#78746C]">
+                      {new Date(`${e.fecha.slice(0, 10)}T12:00:00`).toLocaleDateString(
+                        "es-AR",
+                        { day: "2-digit", month: "short", year: "numeric" }
+                      )}
+                    </span>
+                    <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                      {e.totalPresentes} / {e.totalIntegrantes} presentes
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    {e.tema || "Encuentro de célula"}
+                  </p>
+                  {e.lugar ? (
+                    <p className="mt-1 flex items-center gap-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      <MapPin className="h-3.5 w-3.5" />
+                      <span>{e.lugar}</span>
+                    </p>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <EncuentroDetalleSheet
+            encuentroId={encuentroAbiertoId}
+            onClose={() => setEncuentroAbiertoId(null)}
+            onUpdated={(msg) => {
+              if (msg) setConfirmacion(msg);
+              void cargar(true);
+            }}
+            onDeleted={(msg) => {
+              if (msg) setConfirmacion(msg);
+              void cargar(true);
+            }}
+          />
+
+          <BottomSheet
+            open={modalCrearEnc && puedeGestionar}
+            title={`Nuevo encuentro · ${celula.nombre}`}
+            subtitle="Al crearlo se abrirá la lista para tomar asistencia."
+            closeOnBackdropClick={false}
+            onClose={() => setModalCrearEnc(false)}
+          >
+            <form
+              onSubmit={(e) => void manejarCrearEncuentroLocal(e)}
+              className="space-y-4"
+            >
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="det-enc-fecha"
+                    className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                  >
+                    Fecha *
+                  </label>
+                  <input
+                    id="det-enc-fecha"
+                    type="date"
+                    required
+                    value={encFecha}
+                    onChange={(e) => setEncFecha(e.target.value)}
+                    className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="det-enc-lugar"
+                    className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                  >
+                    Lugar
+                  </label>
+                  <input
+                    id="det-enc-lugar"
+                    type="text"
+                    value={encLugar}
+                    onChange={(e) => setEncLugar(e.target.value)}
+                    placeholder="Casa anfitriona, salón..."
+                    className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                </div>
+              </div>
+              <div>
+                <label
+                  htmlFor="det-enc-tema"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Tema visto *
+                </label>
+                <input
+                  id="det-enc-tema"
+                  type="text"
+                  required
+                  minLength={2}
+                  value={encTema}
+                  onChange={(e) => setEncTema(e.target.value)}
+                  placeholder="Ej. Estudio de Romanos 8"
+                  className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="det-enc-notas"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Notas generales (opcional)
+                </label>
+                <textarea
+                  id="det-enc-notas"
+                  rows={2}
+                  value={encNotas}
+                  onChange={(e) => setEncNotas(e.target.value)}
+                  className="w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalCrearEnc(false)}
+                  className="min-h-[42px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={guardandoEnc}
+                  className="min-h-[42px] rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+                >
+                  {guardandoEnc ? "Creando..." : "Crear y tomar asistencia"}
+                </button>
+              </div>
+            </form>
+          </BottomSheet>
+        </section>
       ) : (
         <div className="space-y-4">
-          {/* Registrar nota de juntada o seguimiento */}
+          {/* Registrar nota de juntada o seguimiento (solo si puedeGestionar) */}
+          {puedeGestionar ? (
           <form
             onSubmit={(e) => void manejarAgregarSeguimiento(e)}
             className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
@@ -728,6 +961,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
               </button>
             </div>
           </form>
+          ) : null}
 
           {/* Historial */}
           <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">

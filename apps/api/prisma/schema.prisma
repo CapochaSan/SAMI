@@ -221,10 +221,12 @@ model UsuarioRecord {
   email             String              @unique @db.VarChar(254)
   passwordHash      String              @map("password_hash") @db.VarChar(255)
   rol               RolSistemaDb
-  activo            Boolean             @default(true)
-  esAncianoOPastor    Boolean             @default(false) @map("es_anciano_o_pastor")
-  verTodosMinisterios Boolean             @default(false) @map("ver_todos_ministerios")
-  personaId           String?             @unique @map("persona_id")
+  activo                 Boolean             @default(true)
+  esAncianoOPastor       Boolean             @default(false) @map("es_anciano_o_pastor")
+  verTodosMinisterios    Boolean             @default(false) @map("ver_todos_ministerios")
+  puedeModificarPersonas Boolean             @default(false) @map("puede_modificar_personas")
+  verTodasCelulas        Boolean             @default(false) @map("ver_todas_celulas")
+  personaId              String?             @unique @map("persona_id")
   iglesiaId         String?             @map("iglesia_id")
   proveedorAuth     ProveedorAuthDb     @default(LOCAL) @map("proveedor_auth")
   googleSub         String?             @unique @map("google_sub") @db.VarChar(255)
@@ -556,6 +558,8 @@ model CelulaRecord {
 
   integrantes  IntegranteCelulaRecord[]
   seguimientos SeguimientoCelulaRecord[]
+  encuentros   EncuentroCelulaRecord[]
+  notasPrivadas NotaPersonalCelulaRecord[]
 
   @@index([iglesiaId, activa])
   @@index([ministerioId])
@@ -594,4 +598,78 @@ model SeguimientoCelulaRecord {
   @@index([celulaId, fecha])
   @@index([personaId])
   @@map("seguimientos_celula")
+}
+
+/// Encuentro/reunión concreta de una célula con tema, lugar, notas generales y asistencia.
+model EncuentroCelulaRecord {
+  id             String   @id @default(uuid())
+  celulaId       String   @map("celula_id")
+  iglesiaId      String   @map("iglesia_id")
+  fecha          DateTime @default(now())
+  tema           String   @default("") @db.VarChar(180)
+  lugar          String   @default("") @db.VarChar(180)
+  notasGenerales String   @default("") @map("notas_generales") @db.Text
+  creadoPorId    String   @map("creado_por_id") @db.VarChar(64)
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+
+  celula      CelulaRecord                    @relation(fields: [celulaId], references: [id], onDelete: Cascade)
+  asistencias AsistenciaEncuentroCelulaRecord[]
+
+  @@index([celulaId, fecha])
+  @@index([iglesiaId, fecha])
+  @@map("encuentros_celula")
+}
+
+/// Registro de asistencia por miembro para cada encuentro de célula.
+model AsistenciaEncuentroCelulaRecord {
+  id            String   @id @default(uuid())
+  encuentroId   String   @map("encuentro_id")
+  personaId     String   @map("persona_id")
+  presente      Boolean  @default(true)
+  nota          String   @default("") @db.VarChar(240)
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  encuentro EncuentroCelulaRecord @relation(fields: [encuentroId], references: [id], onDelete: Cascade)
+
+  @@unique([encuentroId, personaId])
+  @@index([encuentroId])
+  @@index([personaId])
+  @@map("asistencias_encuentro_celula")
+}
+
+/// Notas privadas y compartibles (cifradas AES-256-GCM) para el seguimiento personal dentro de una célula.
+model NotaPersonalCelulaRecord {
+  id               String   @id @default(uuid())
+  celulaId         String   @map("celula_id")
+  personaId        String   @map("persona_id")
+  autorUsuarioId   String   @map("autor_usuario_id")
+  tituloResumen    String   @map("titulo_resumen") @db.VarChar(160)
+  contenidoCifrado String   @map("contenido_cifrado") @db.Text
+  creadoEn         DateTime @default(now()) @map("creado_en")
+  actualizadoEn    DateTime @updatedAt @map("actualizado_en")
+
+  celula  CelulaRecord             @relation(fields: [celulaId], references: [id], onDelete: Cascade)
+  accesos AccesoNotaCelulaRecord[]
+
+  @@index([celulaId, personaId])
+  @@index([autorUsuarioId])
+  @@map("notas_personales_celula")
+}
+
+model AccesoNotaCelulaRecord {
+  id                    String    @id @default(uuid())
+  notaId                String    @map("nota_id")
+  usuarioDestinatarioId String    @map("usuario_destinatario_id")
+  otorgadoPorUsuarioId  String    @map("otorgado_por_usuario_id")
+  motivo                String    @db.VarChar(300)
+  activo                Boolean   @default(true)
+  fechaOtorgamiento     DateTime  @default(now()) @map("fecha_otorgamiento")
+  fechaRevocacion       DateTime? @map("fecha_revocacion")
+
+  nota NotaPersonalCelulaRecord @relation(fields: [notaId], references: [id], onDelete: Cascade)
+
+  @@index([notaId, usuarioDestinatarioId, activo])
+  @@index([usuarioDestinatarioId, activo])
+  @@map("accesos_nota_celula")
 }

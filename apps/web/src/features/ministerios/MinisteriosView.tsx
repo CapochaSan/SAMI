@@ -70,14 +70,11 @@ export function MinisteriosView() {
   const [avisoRN03, setAvisoRN03] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
 
-  // Modo dual de vista: Portales (grilla compacta escalable) vs Organizar (Drag & Drop enfocado)
+  // Modo dual de vista: Portales (grilla compacta escalable) vs Organizar
   const [modoVista, setModoVista] = useState<"portales" | "organizar">(
     "portales"
   );
   const [busquedaMinisterio, setBusquedaMinisterio] = useState("");
-  const [filtroTipoMinisterio, setFiltroTipoMinisterio] = useState<
-    "TODOS" | "SENSIBLE" | "APOYO"
-  >("TODOS");
   const [idsOrganizador, setIdsOrganizador] = useState<string[]>([]);
   const [verTodosCarrusel, setVerTodosCarrusel] = useState(false);
 
@@ -117,7 +114,6 @@ export function MinisteriosView() {
   const [mostrarCrear, setMostrarCrear] = useState(false);
   const [nuevoNombre, setNuevoNombre] = useState("");
   const [nuevaDescripcion, setNuevaDescripcion] = useState("");
-  const [nuevoEsSensible, setNuevoEsSensible] = useState(false);
   const [nuevoRequiereSeguimiento, setNuevoRequiereSeguimiento] =
     useState(true);
   const [errorCrear, setErrorCrear] = useState<string | null>(null);
@@ -426,7 +422,7 @@ export function MinisteriosView() {
     const validacion = CrearMinisterioSchema.safeParse({
       nombre: nuevoNombre,
       descripcion: nuevaDescripcion,
-      esSensible: nuevoEsSensible,
+      esSensible: true,
       requiereSeguimiento: nuevoRequiereSeguimiento
     });
 
@@ -444,7 +440,6 @@ export function MinisteriosView() {
       setMostrarCrear(false);
       setNuevoNombre("");
       setNuevaDescripcion("");
-      setNuevoEsSensible(false);
       setNuevoRequiereSeguimiento(true);
       setConfirmacion(
         `¡Ministerio creado! "${creado.nombre}" ya está listo en el tablero.`
@@ -533,15 +528,13 @@ export function MinisteriosView() {
   const ministeriosFiltradosPortales = useMemo(() => {
     const q = busquedaMinisterio.trim().toLowerCase();
     return ministerios.filter((m) => {
-      if (filtroTipoMinisterio === "SENSIBLE" && !m.esSensible) return false;
-      if (filtroTipoMinisterio === "APOYO" && m.esSensible) return false;
       if (!q) return true;
       return (
         m.nombre.toLowerCase().includes(q) ||
         m.descripcion.toLowerCase().includes(q)
       );
     });
-  }, [ministerios, busquedaMinisterio, filtroTipoMinisterio]);
+  }, [ministerios, busquedaMinisterio]);
 
   function alternarMinisterioEnOrganizador(id: string) {
     setVerTodosCarrusel(false);
@@ -655,29 +648,6 @@ export function MinisteriosView() {
                   <X className="h-3.5 w-3.5" />
                 </button>
               ) : null}
-            </div>
-
-            <div className="inline-flex rounded-xl border border-[#E6E3DC] bg-white p-1 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-              {(
-                [
-                  { id: "TODOS", label: "Todos" },
-                  { id: "SENSIBLE", label: "Sensibles" },
-                  { id: "APOYO", label: "Apoyo" }
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setFiltroTipoMinisterio(f.id)}
-                  className={`min-h-[34px] rounded-lg px-3 text-xs font-semibold transition ${
-                    filtroTipoMinisterio === f.id
-                      ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
-                      : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93]"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
             </div>
           </div>
         ) : null}
@@ -1031,7 +1001,7 @@ export function MinisteriosView() {
       <BottomSheet
         open={mostrarCrear && esAdmin}
         title="Nuevo Ministerio"
-        subtitle="Definí el nombre y si requiere membresía obligatoria sin excepciones."
+        subtitle="Todos los ministerios requieren bautismo para Líderes y Colaboradores."
         onClose={() => setMostrarCrear(false)}
       >
         {errorCrear ? (
@@ -1080,20 +1050,6 @@ export function MinisteriosView() {
               className="w-full rounded-xl border-[1.5px] border-stone-400 bg-white p-3.5 text-base text-[#18181B] dark:border-[#3A403E] dark:bg-[#141615] dark:text-[#F4F4F5]"
             />
           </div>
-
-          <label className="flex min-h-[56px] cursor-pointer items-start gap-3 rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] p-4 dark:border-[#2E3331] dark:bg-[#141615]">
-            <input
-              type="checkbox"
-              checked={nuevoEsSensible}
-              onChange={(e) => setNuevoEsSensible(e.target.checked)}
-              className="mt-1 h-5 w-5 accent-brand-petrol"
-            />
-            <span className="text-base font-semibold text-[#18181B] dark:text-[#F4F4F5]">
-              Es un <strong>Ministerio Sensible</strong> (Niños, Finanzas,
-              Consejería): exige Miembro Bautizado o Líder Activo sin
-              excepciones.
-            </span>
-          </label>
 
           <label className="flex min-h-[56px] cursor-pointer items-start gap-3 rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] p-4 dark:border-[#2E3331] dark:bg-[#141615]">
             <input
@@ -1165,7 +1121,7 @@ export function MinisteriosView() {
             >
               {ministerios.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.nombre} ({m.esSensible ? "Sensible" : "Área de Apoyo"})
+                  {m.nombre}
                 </option>
               ))}
             </select>

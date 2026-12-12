@@ -3,7 +3,6 @@
 import {
   ArrowUpRight,
   Columns3,
-  ShieldAlert,
   Star,
   UserPlus
 } from "lucide-react";
@@ -93,23 +92,13 @@ export function MinisterioResumenCard({
                     aria-hidden="true"
                   />
                 </Link>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                  {ministerio.esSensible ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FDECEC] px-2 py-0.5 text-[11px] font-semibold text-[#B91C1C] dark:bg-red-950/60 dark:text-red-300">
-                      <ShieldAlert className="h-3 w-3" aria-hidden="true" />
-                      <span>Sensible</span>
-                    </span>
-                  ) : (
-                    <span className="inline-block rounded-full bg-[#E6F2F4] px-2 py-0.5 text-[11px] font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]">
-                      Área de Apoyo
-                    </span>
-                  )}
-                  {esSoloLectura ? (
+                {esSoloLectura ? (
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1">
                     <span className="inline-block rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309] dark:bg-amber-950/50 dark:text-amber-200">
                       Solo vista
                     </span>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

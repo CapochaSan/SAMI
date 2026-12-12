@@ -490,6 +490,20 @@ export class PersonasController {
     };
   }
 
+  private async asegurarPermisoModificarPersonas(
+    usuario: AuthenticatedUser
+  ): Promise<void> {
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    if (!alcance.puedeModificarPersonas) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          "No tenés permiso para modificar datos de personas. Solo podés registrar nuevas personas; solicitá habilitación a un Pastor o Administrador."
+      });
+    }
+  }
+
   @Patch(":id")
   @Roles(
     RolSistema.ADMIN_PASTOR,
@@ -497,15 +511,16 @@ export class PersonasController {
     RolSistema.SERVIDOR
   )
   @ApiOperation({
-    summary: "Actualizar datos personales de una ficha (RN-04)",
+    summary: "Actualizar datos personales de una ficha",
     description:
-      "Actualiza nombre, apellido, teléfono (normalizado), correo, fecha de nacimiento, sexo y estado civil con trazabilidad operativa."
+      "Actualiza nombre, apellido, teléfono (normalizado), correo, fecha de nacimiento, sexo y estado civil."
   })
   public async actualizarDatos(
     @Param("id") personaId: string,
     @CurrentUser() usuario: AuthenticatedUser,
     @Body() body: Record<string, unknown>
   ) {
+    await this.asegurarPermisoModificarPersonas(usuario);
     const datos = validarConZod(ActualizarPersonaSchema, body);
     return this.actualizarDatosPersonaUseCase.ejecutar({
       personaId,
@@ -517,15 +532,14 @@ export class PersonasController {
   @Patch(":id/etapa")
   @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
   @ApiOperation({
-    summary: "Avanzar etapa espiritual intermedia (RN-04)",
-    description:
-      "Permite avanzar de Visitante Nuevo a Asistente Recurrente o En Discipulado dejando nota auditada."
+    summary: "Avanzar etapa intermedia"
   })
   public async avanzarEtapa(
     @Param("id") personaId: string,
     @CurrentUser() usuario: AuthenticatedUser,
     @Body() body: Record<string, unknown>
   ) {
+    await this.asegurarPermisoModificarPersonas(usuario);
     const datos = validarConZod(AvanzarEtapaPersonaSchema, body);
     return this.avanzarEtapaPersonaUseCase.ejecutar({
       personaId,
@@ -542,15 +556,14 @@ export class PersonasController {
     RolSistema.SERVIDOR
   )
   @ApiOperation({
-    summary: "Gestionar Grupo Familiar de una persona",
-    description:
-      "Permite crear un grupo familiar, renombrarlo, agregar integrantes existentes, cambiar roles o desvincular."
+    summary: "Gestionar Grupo Familiar de una persona"
   })
   public async gestionarFamilia(
     @Param("id") personaId: string,
     @CurrentUser() usuario: AuthenticatedUser,
     @Body() body: Record<string, unknown>
   ) {
+    await this.asegurarPermisoModificarPersonas(usuario);
     const operacion = validarConZod(GestionarFamiliaSchema, body);
     return this.gestionarGrupoFamiliarUseCase.ejecutar({
       personaId,
@@ -562,9 +575,7 @@ export class PersonasController {
   @Patch(":id/promover-miembro")
   @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
   @ApiOperation({
-    summary: "Promover a Miembro Bautizado (RN-02 + RN-04)",
-    description:
-      "Promueve una persona a membresía oficial (incluso desde Visitante Nuevo si cumple RN-02) validando bautismo local o traslado certificado y guardando nota pastoral auditada."
+    summary: "Promover a Miembro Bautizado"
   })
   @ApiBody({ type: PromoverAMiembroSwaggerDto })
   public async promoverAMiembro(
@@ -572,6 +583,7 @@ export class PersonasController {
     @CurrentUser() usuario: AuthenticatedUser,
     @Body() body: Record<string, unknown>
   ): Promise<PromoverAMiembroOutput> {
+    await this.asegurarPermisoModificarPersonas(usuario);
     const datos = validarConZod(PromoverAMiembroSchema, {
       ...body,
       personaId,

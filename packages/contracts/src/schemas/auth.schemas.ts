@@ -160,6 +160,8 @@ export interface PermisoMinisterioUsuarioDto {
 
 export const ActualizarPermisosUsuarioSchema = z.object({
   verTodosMinisterios: z.boolean().optional(),
+  puedeModificarPersonas: z.boolean().optional(),
+  verTodasCelulas: z.boolean().optional(),
   permisosMinisterios: z.array(
     z.object({
       ministerioId: z.string().trim().min(1),

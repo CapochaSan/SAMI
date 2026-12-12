@@ -3,13 +3,21 @@
 import {
   ArrowLeft,
   ArrowLeftRight,
+  ArrowUpRight,
+  BookOpen,
   Cake,
+  CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   FileSpreadsheet,
+  LayoutGrid,
+  MapPin,
   MessageCircle,
   Palette,
   Pencil,
-  ShieldAlert,
+  Plus,
+  Search,
+  SlidersHorizontal,
   Star,
   Upload,
   UserCheck,
@@ -32,11 +40,15 @@ import { samiWebApi } from "../../shared/api/sami-api";
 import {
   ActualizarMinisterioSchema,
   AsignacionMasivaMinisterioOutput,
+  CelulaResumenDto,
   DetalleMinisterioWebDto,
+  EstadoPersonaDto,
+  FrecuenciaCelulaDto,
   IntegranteDetalleMinisterioDto,
   MinisterioWebItemDto,
   PersonaListaItemDto,
-  RolSistema
+  RolSistema,
+  SexoDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
@@ -47,14 +59,43 @@ import {
   SortableHeader,
   SortState
 } from "../../shared/ui/SortableHeader";
+import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { AgendaWorkspace } from "../agenda/AgendaWorkspace";
 import { useAuth } from "../auth/AuthContext";
-import { EstadoBadge } from "../personas/estado-badge";
+import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
 import { ImportarLoteModal } from "../personas/ImportarLoteModal";
 import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
 
-type TabRol = "TITULAR_LIDER" | "SERVIDOR_COLABORADOR" | "ASISTENTE_MINISTERIO";
+type SubSeccionMinisterio =
+  | "inicio"
+  | "cumpleanos"
+  | "integrantes"
+  | "celulas"
+  | "agenda";
+
+type TabRol =
+  | "TODOS"
+  | "TITULAR_LIDER"
+  | "SERVIDOR_COLABORADOR"
+  | "ASISTENTE_MINISTERIO";
+
 type IntegranteSortField = "nombre" | "edad" | "estado" | "telefono";
+
+const DIAS_SEMANA = [
+  "Domingo",
+  "Lunes",
+  "Martes",
+  "Miércoles",
+  "Jueves",
+  "Viernes",
+  "Sábado"
+];
+
+const ETIQUETA_FRECUENCIA: Record<FrecuenciaCelulaDto, string> = {
+  SEMANAL: "Semanal",
+  QUINCENAL: "Quincenal",
+  MENSUAL: "Mensual"
+};
 
 const PALETA_MINISTERIO: Array<{ hex: string; nombre: string }> = [
   { hex: "#005A70", nombre: "Petróleo Río de Vida" },
@@ -66,10 +107,19 @@ const PALETA_MINISTERIO: Array<{ hex: string; nombre: string }> = [
   { hex: "#334155", nombre: "Pizarra" }
 ];
 
+function normalizarTexto(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
 function comprimirImagenLogoLocal(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith("image/")) {
-      reject(new Error("Seleccioná un archivo de imagen válido (PNG, JPG o WebP)."));
+      reject(
+        new Error("Seleccioná un archivo de imagen válido (PNG, JPG o WebP).")
+      );
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
@@ -78,10 +128,12 @@ function comprimirImagenLogoLocal(file: File): Promise<string> {
     }
 
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error("No pudimos leer la imagen seleccionada."));
+    reader.onerror = () =>
+      reject(new Error("No pudimos leer la imagen seleccionada."));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error("No pudimos procesar la imagen seleccionada."));
+      img.onerror = () =>
+        reject(new Error("No pudimos procesar la imagen seleccionada."));
       img.onload = () => {
         const size = 192;
         const canvas = document.createElement("canvas");
@@ -92,7 +144,6 @@ function comprimirImagenLogoLocal(file: File): Promise<string> {
           reject(new Error("Tu navegador no pudo preparar la vista previa."));
           return;
         }
-        // Recorte cuadrado centrado (cover) manteniendo proporción en PNG para compatibilidad total (web + PDF)
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
@@ -124,11 +175,16 @@ export function DetalleMinisterioView({
   const puedeGestionar =
     esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
 
+  const [subSeccion, setSubSeccion] = useState<SubSeccionMinisterio>("inicio");
   const [detalle, setDetalle] = useState<DetalleMinisterioWebDto | null>(null);
+  const [celulasMinisterio, setCelulasMinisterio] = useState<
+    CelulaResumenDto[]
+  >([]);
   const esSoloLectura = detalle?.nivelAccesoUsuario === "SOLO_LECTURA";
   const puedeGestionarEfectivo =
     !esSoloLectura &&
     (puedeGestionar || detalle?.nivelAccesoUsuario === "GESTION");
+
   const [otrosMinisterios, setOtrosMinisterios] = useState<
     MinisterioWebItemDto[]
   >([]);
@@ -139,7 +195,18 @@ export function DetalleMinisterioView({
   const [omitidosMasivo, setOmitidosMasivo] = useState<
     AsignacionMasivaMinisterioOutput["omitidos"]
   >([]);
-  const [tabActiva, setTabActiva] = useState<TabRol>("TITULAR_LIDER");
+
+  // Filtros exclusivos de integrantes del ministerio
+  const [tabActiva, setTabActiva] = useState<TabRol>("TODOS");
+  const [busquedaIntegrante, setBusquedaIntegrante] = useState("");
+  const [mostrarFiltrosInt, setMostrarFiltrosInt] = useState(false);
+  const [filtroEstadoInt, setFiltroEstadoInt] = useState<EstadoPersonaDto | "">(
+    ""
+  );
+  const [filtroSexoInt, setFiltroSexoInt] = useState<SexoDto | "">("");
+  const [filtroEdadMinInt, setFiltroEdadMinInt] = useState("");
+  const [filtroEdadMaxInt, setFiltroEdadMaxInt] = useState("");
+
   const [quitandoId, setQuitandoId] = useState<string | null>(null);
   const [sort, setSort] = useState<SortState<IntegranteSortField>>({
     key: "nombre",
@@ -149,7 +216,7 @@ export function DetalleMinisterioView({
   const [pageSize, setPageSize] = useState(15);
   const [logoConError, setLogoConError] = useState(false);
 
-  // Modal Agregar Integrantes (Multi-selección) y Modal Importar desde Excel
+  // Modales en Integrantes
   const [modalAgregarAbierto, setModalAgregarAbierto] = useState(false);
   const [modalImportarAbierto, setModalImportarAbierto] = useState(false);
 
@@ -157,13 +224,25 @@ export function DetalleMinisterioView({
   const [modalEditarAbierto, setModalEditarAbierto] = useState(false);
   const [editNombre, setEditNombre] = useState("");
   const [editDescripcion, setEditDescripcion] = useState("");
-  const [editEsSensible, setEditEsSensible] = useState(false);
   const [editRequiereSeguimiento, setEditRequiereSeguimiento] = useState(true);
   const [editColorAcento, setEditColorAcento] = useState("#005A70");
   const [editLogoUrl, setEditLogoUrl] = useState("");
   const [procesandoLogo, setProcesandoLogo] = useState(false);
   const [guardandoEdit, setGuardandoEdit] = useState(false);
   const [errorEdit, setErrorEdit] = useState<string | null>(null);
+
+  // Modal Crear Célula del ministerio
+  const [modalNuevaCelula, setModalNuevaCelula] = useState(false);
+  const [celNombre, setCelNombre] = useState("");
+  const [celDescripcion, setCelDescripcion] = useState("");
+  const [celDia, setCelDia] = useState("5");
+  const [celHorario, setCelHorario] = useState("20:00");
+  const [celFrecuencia, setCelFrecuencia] =
+    useState<FrecuenciaCelulaDto>("SEMANAL");
+  const [celLugar, setCelLugar] = useState("");
+  const [celEncargadosIds, setCelEncargadosIds] = useState<string[]>([]);
+  const [guardandoCelula, setGuardandoCelula] = useState(false);
+  const [errorCelula, setErrorCelula] = useState<string | null>(null);
 
   async function manejarSubirLogoLocal(e: ChangeEvent<HTMLInputElement>) {
     const archivo = e.target.files?.[0];
@@ -194,17 +273,21 @@ export function DetalleMinisterioView({
       setError(null);
       setLogoConError(false);
       try {
-        const [det, per, mins] = await Promise.all([
+        const [det, per, mins, cels] = await Promise.all([
           samiWebApi.obtenerDetalleMinisterio(ministerioId),
           samiWebApi.listarPersonas(),
-          samiWebApi.listarMinisterios()
+          samiWebApi.listarMinisterios(),
+          samiWebApi.listarCelulas(ministerioId).catch(() => ({
+            total: 0,
+            items: []
+          }))
         ]);
         setDetalle(det);
         setTodasPersonas(per.items);
         setOtrosMinisterios(mins.items);
+        setCelulasMinisterio(cels.items);
         setEditNombre(det.nombre);
         setEditDescripcion(det.descripcion);
-        setEditEsSensible(det.esSensible);
         setEditRequiereSeguimiento(det.requiereSeguimiento ?? true);
         setEditColorAcento(det.colorAcento || "#005A70");
         setEditLogoUrl(det.logoUrl ?? "");
@@ -227,21 +310,37 @@ export function DetalleMinisterioView({
     void cargar();
   }, [cargar]);
 
-  // Encabezado móvil contextual con el logo y nombre del ministerio
+  // Encabezado móvil contextual con logo, nombre y switcher (⌃⌄) entre ministerios
   useEffect(() => {
     if (!detalle) return;
     setMobileHeader({
       title: detalle.nombre,
       logoUrl: logoConError ? null : detalle.logoUrl,
       colorAcento: detalle.colorAcento,
-      backHref: "/ministerios"
+      backHref: "/ministerios",
+      switcherItems: otrosMinisterios.map((m) => ({
+        id: m.id,
+        label: m.nombre,
+        href: `/ministerios/${m.id}`,
+        logoUrl: m.logoUrl,
+        colorAcento: m.colorAcento,
+        activo: m.id === detalle.id
+      }))
     });
     return () => setMobileHeader(null);
-  }, [detalle, logoConError, setMobileHeader]);
+  }, [detalle, otrosMinisterios, logoConError, setMobileHeader]);
 
   useEffect(() => {
     setPage(1);
-  }, [tabActiva, sort]);
+  }, [
+    tabActiva,
+    sort,
+    busquedaIntegrante,
+    filtroEstadoInt,
+    filtroSexoInt,
+    filtroEdadMinInt,
+    filtroEdadMaxInt
+  ]);
 
   const idsYaActivos = useMemo(() => {
     if (!detalle) return new Set<string>();
@@ -251,6 +350,103 @@ export function DetalleMinisterioView({
       ...detalle.asistentes.map((i) => i.personaId)
     ]);
   }, [detalle]);
+
+  const todosIntegrantesMinisterio = useMemo(() => {
+    if (!detalle) return [];
+    return [
+      ...detalle.titulares.map((i) => ({
+        ...i,
+        rolLabel: "Titular / Líder"
+      })),
+      ...detalle.servidores.map((i) => ({
+        ...i,
+        rolLabel: "Servidor / Colaborador"
+      })),
+      ...detalle.asistentes.map((i) => ({
+        ...i,
+        rolLabel: "Asistente"
+      }))
+    ];
+  }, [detalle]);
+
+  const filtrosIntegrantesActivosCount = useMemo(() => {
+    let n = 0;
+    if (filtroEstadoInt) n++;
+    if (filtroSexoInt) n++;
+    if (filtroEdadMinInt.trim()) n++;
+    if (filtroEdadMaxInt.trim()) n++;
+    return n;
+  }, [filtroEstadoInt, filtroSexoInt, filtroEdadMinInt, filtroEdadMaxInt]);
+
+  const listaActualBase = useMemo(() => {
+    if (!detalle) return [];
+    const base: Array<IntegranteDetalleMinisterioDto & { rolLabel: string }> =
+      tabActiva === "TODOS"
+        ? todosIntegrantesMinisterio
+        : tabActiva === "TITULAR_LIDER"
+          ? detalle.titulares.map((i) => ({ ...i, rolLabel: "Titular / Líder" }))
+          : tabActiva === "SERVIDOR_COLABORADOR"
+            ? detalle.servidores.map((i) => ({
+                ...i,
+                rolLabel: "Servidor / Colaborador"
+              }))
+            : detalle.asistentes.map((i) => ({ ...i, rolLabel: "Asistente" }));
+
+    const q = normalizarTexto(busquedaIntegrante.trim());
+    const qDigitos = busquedaIntegrante.replace(/\D/g, "");
+    const edadMin = filtroEdadMinInt.trim()
+      ? Number(filtroEdadMinInt.trim())
+      : null;
+    const edadMax = filtroEdadMaxInt.trim()
+      ? Number(filtroEdadMaxInt.trim())
+      : null;
+
+    return base.filter((item) => {
+      if (filtroEstadoInt && item.estado !== filtroEstadoInt) return false;
+      if (filtroSexoInt && item.sexo !== filtroSexoInt) return false;
+      if (edadMin !== null && !Number.isNaN(edadMin)) {
+        if (item.edad === null || item.edad < edadMin) return false;
+      }
+      if (edadMax !== null && !Number.isNaN(edadMax)) {
+        if (item.edad === null || item.edad > edadMax) return false;
+      }
+      if (!q) return true;
+      const coincideNombre = normalizarTexto(item.nombreCompleto).includes(q);
+      const coincideTel =
+        qDigitos.length >= 3 &&
+        (item.telefono ?? "").replace(/\D/g, "").includes(qDigitos);
+      return coincideNombre || coincideTel;
+    });
+  }, [
+    detalle,
+    tabActiva,
+    todosIntegrantesMinisterio,
+    busquedaIntegrante,
+    filtroEstadoInt,
+    filtroSexoInt,
+    filtroEdadMinInt,
+    filtroEdadMaxInt
+  ]);
+
+  const listaActual = useMemo(() => {
+    return [...listaActualBase].sort((a, b) => {
+      switch (sort.key) {
+        case "nombre":
+          return compareSortable(a.nombreCompleto, b.nombreCompleto, sort.dir);
+        case "edad":
+          return compareSortable(a.edad, b.edad, sort.dir);
+        case "estado":
+          return compareSortable(a.estado, b.estado, sort.dir);
+        case "telefono":
+          return compareSortable(a.telefono, b.telefono, sort.dir);
+      }
+    });
+  }, [listaActualBase, sort]);
+
+  const listaActualPaginada = useMemo(() => {
+    const inicio = (page - 1) * pageSize;
+    return listaActual.slice(inicio, inicio + pageSize);
+  }, [listaActual, page, pageSize]);
 
   async function manejarQuitar(personaId: string, nombre: string) {
     setQuitandoId(personaId);
@@ -290,7 +486,7 @@ export function DetalleMinisterioView({
     const validacion = ActualizarMinisterioSchema.safeParse({
       nombre: editNombre,
       descripcion: editDescripcion,
-      esSensible: editEsSensible,
+      esSensible: true,
       requiereSeguimiento: editRequiereSeguimiento,
       colorAcento: editColorAcento,
       logoUrl: editLogoUrl.trim() ? editLogoUrl.trim() : null
@@ -320,34 +516,44 @@ export function DetalleMinisterioView({
     }
   }
 
-  const listaActualBase: IntegranteDetalleMinisterioDto[] = useMemo(() => {
-    if (!detalle) return [];
-    return tabActiva === "TITULAR_LIDER"
-      ? detalle.titulares
-      : tabActiva === "SERVIDOR_COLABORADOR"
-        ? detalle.servidores
-        : detalle.asistentes;
-  }, [detalle, tabActiva]);
-
-  const listaActual = useMemo(() => {
-    return [...listaActualBase].sort((a, b) => {
-      switch (sort.key) {
-        case "nombre":
-          return compareSortable(a.nombreCompleto, b.nombreCompleto, sort.dir);
-        case "edad":
-          return compareSortable(a.edad, b.edad, sort.dir);
-        case "estado":
-          return compareSortable(a.estado, b.estado, sort.dir);
-        case "telefono":
-          return compareSortable(a.telefono, b.telefono, sort.dir);
-      }
-    });
-  }, [listaActualBase, sort]);
-
-  const listaActualPaginada = useMemo(() => {
-    const inicio = (page - 1) * pageSize;
-    return listaActual.slice(inicio, inicio + pageSize);
-  }, [listaActual, page, pageSize]);
+  async function manejarCrearCelula(e: FormEvent) {
+    e.preventDefault();
+    if (!detalle) return;
+    setErrorCelula(null);
+    if (celNombre.trim().length < 2) {
+      setErrorCelula("Escribí un nombre de al menos 2 caracteres.");
+      return;
+    }
+    setGuardandoCelula(true);
+    try {
+      await samiWebApi.crearCelula({
+        nombre: celNombre.trim(),
+        descripcion: celDescripcion.trim(),
+        ministerioId: detalle.id,
+        diaSemana: celDia !== "" ? Number(celDia) : null,
+        horario: celHorario.trim() || null,
+        frecuencia: celFrecuencia,
+        lugar: celLugar.trim(),
+        colorAcento: detalle.colorAcento || "#005A70",
+        encargadosIds: celEncargadosIds
+      });
+      setModalNuevaCelula(false);
+      setCelNombre("");
+      setCelDescripcion("");
+      setCelLugar("");
+      setCelEncargadosIds([]);
+      setConfirmacion(`Célula creada dentro de ${detalle.nombre}.`);
+      await cargar(true);
+    } catch (err) {
+      setErrorCelula(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos crear la célula."
+      );
+    } finally {
+      setGuardandoCelula(false);
+    }
+  }
 
   function manejarOrdenar(campo: IntegranteSortField) {
     setSort((prev) => nextSortState(prev, campo));
@@ -392,15 +598,21 @@ export function DetalleMinisterioView({
     .join("")
     .toUpperCase();
 
+  const totalIntegrantes =
+    detalle.kpis.totalTitulares +
+    detalle.kpis.totalServidores +
+    detalle.kpis.totalAsistentes;
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4">
+      {/* Barra superior de navegación escritorio */}
+      <div className="hidden flex-wrap items-center justify-between gap-3 lg:flex">
         <Link
           href="/ministerios"
-          className="inline-flex min-h-[40px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+          className="inline-flex min-h-[38px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
         >
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-          <span>Volver al Tablero de Ministerios</span>
+          <span>Volver a Ministerios</span>
         </Link>
 
         {otrosMinisterios.length > 1 ? (
@@ -420,7 +632,7 @@ export function DetalleMinisterioView({
                   router.push(`/ministerios/${e.target.value}`);
                 }
               }}
-              className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-semibold text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-semibold text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
             >
               {otrosMinisterios.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -432,112 +644,53 @@ export function DetalleMinisterioView({
         ) : null}
       </div>
 
-      {/* Cabecera estilo SAAC con personalización visual (color + logo) */}
-      <header className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="h-2 w-full" style={{ backgroundColor: acento }} />
-        <div className="flex flex-col justify-between gap-4 p-6 lg:flex-row lg:items-start">
-          <div className="flex items-start gap-4">
-            {detalle.logoUrl && !logoConError ? (
-              <img
-                src={detalle.logoUrl}
-                alt={`Logo del ministerio ${detalle.nombre}`}
-                decoding="async"
-                onError={() => setLogoConError(true)}
-                className="h-14 w-14 shrink-0 rounded-2xl border border-[#E6E3DC] object-cover dark:border-[#2B2E2C]"
-              />
-            ) : (
-              <div
-                aria-hidden="true"
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-lg font-bold text-white"
-                style={{ backgroundColor: acento }}
-              >
-                {inicialesMinisterio || "MN"}
-              </div>
-            )}
-
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-                  {detalle.nombre}
-                </h1>
-                {detalle.esSensible ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FDECEC] px-2.5 py-0.5 text-xs font-semibold text-[#B91C1C] dark:bg-red-950/60 dark:text-red-300">
-                    <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Ministerio Sensible</span>
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
-                    Área de Apoyo
-                  </span>
-                )}
-                {detalle.requiereSeguimiento === false ? (
-                  <span className="rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
-                    Sin seguimiento operativo
-                  </span>
-                ) : null}
-                {esSoloLectura ? (
-                  <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] dark:bg-amber-950/50 dark:text-amber-200">
-                    Solo vista (Supervisión)
-                  </span>
-                ) : null}
-              </div>
-              <p className="mt-1.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-                {detalle.descripcion ||
-                  "Sin descripción cargada para este ministerio."}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2.5">
-            {esAdmin ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorEdit(null);
-                  setModalEditarAbierto(true);
-                }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              >
-                <Pencil className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                <span>Personalizar y editar</span>
-              </button>
-            ) : null}
-
-            {puedeGestionarEfectivo ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setModalImportarAbierto(true)}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                >
-                  <FileSpreadsheet className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                  <span>Importar Excel</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOmitidosMasivo([]);
-                    setModalAgregarAbierto(true);
-                  }}
-                  style={{ backgroundColor: acento }}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
-                >
-                  <UserPlus className="h-4 w-4" />
-                  <span>Agregar integrantes</span>
-                </button>
-              </>
-            ) : null}
-          </div>
-        </div>
-      </header>
+      {/* Subsecciones del Ministerio (Móvil + Web) */}
+      <SubSectionTabs<SubSeccionMinisterio>
+        ariaLabel="Subsecciones del ministerio"
+        accentColor={acento}
+        activeId={subSeccion}
+        onChange={setSubSeccion}
+        items={[
+          { id: "inicio", label: "Inicio", Icon: LayoutGrid },
+          {
+            id: "cumpleanos",
+            label: "Cumpleaños",
+            count: detalle.cumpleanosDelMes.length,
+            Icon: Cake
+          },
+          {
+            id: "integrantes",
+            label: "Integrantes",
+            count: totalIntegrantes,
+            Icon: Users
+          },
+          {
+            id: "celulas",
+            label: "Células",
+            count: celulasMinisterio.length,
+            Icon: BookOpen
+          },
+          { id: "agenda", label: "Agenda", Icon: CalendarDays }
+        ]}
+      />
 
       {confirmacion ? (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-4 text-base font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+          className="flex items-center justify-between gap-2 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] px-4 py-3 text-sm font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
         >
-          <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>{confirmacion}</span>
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{confirmacion}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setConfirmacion(null)}
+            aria-label="Cerrar aviso"
+            className="text-current opacity-70 hover:opacity-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       ) : null}
 
@@ -568,47 +721,192 @@ export function DetalleMinisterioView({
         </div>
       ) : null}
 
-      {/* 4 Tarjetas KPI del Ministerio */}
-      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-            Titulares / Líderes
-          </p>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-            {detalle.kpis.totalTitulares}
-          </p>
-        </div>
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 1: INICIO                                             */}
+      {/* ================================================================ */}
+      {subSeccion === "inicio" ? (
+        <div className="space-y-4">
+          <header className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="h-2 w-full" style={{ backgroundColor: acento }} />
+            <div className="flex flex-col justify-between gap-4 p-5 sm:p-6 lg:flex-row lg:items-start">
+              <div className="flex items-start gap-4">
+                {detalle.logoUrl && !logoConError ? (
+                  <img
+                    src={detalle.logoUrl}
+                    alt={`Logo del ministerio ${detalle.nombre}`}
+                    decoding="async"
+                    onError={() => setLogoConError(true)}
+                    className="h-14 w-14 shrink-0 rounded-2xl border border-[#E6E3DC] bg-white object-cover dark:border-[#2B2E2C]"
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-lg font-bold text-white"
+                    style={{ backgroundColor: acento }}
+                  >
+                    {inicialesMinisterio || "MN"}
+                  </div>
+                )}
 
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-            Servidores / Colaboradores
-          </p>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-            {detalle.kpis.totalServidores}
-          </p>
-        </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                      {detalle.nombre}
+                    </h1>
+                    {esSoloLectura ? (
+                      <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] dark:bg-amber-950/50 dark:text-amber-200">
+                        Solo vista
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-1.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+                    {detalle.descripcion ||
+                      "Sin descripción cargada para este ministerio."}
+                  </p>
+                </div>
+              </div>
 
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-            Asistentes
-          </p>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-            {detalle.kpis.totalAsistentes}
-          </p>
-        </div>
+              {esAdmin ? (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorEdit(null);
+                      setModalEditarAbierto(true);
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <Pencil className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+                    <span>Personalizar y editar</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </header>
 
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-            Cumpleaños del Mes
-          </p>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
-            {detalle.kpis.totalCumpleanosDelMes}
-          </p>
-        </div>
-      </section>
+          {/* 4 Tarjetas KPI del Ministerio (clicables para navegar rápido) */}
+          <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => {
+                setTabActiva("TITULAR_LIDER");
+                setSubSeccion("integrantes");
+              }}
+              className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Titulares / Líderes
+              </p>
+              <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                {detalle.kpis.totalTitulares}
+              </p>
+            </button>
 
-      {/* Cumpleaños del mes dentro del ministerio */}
-      {detalle.cumpleanosDelMes.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setTabActiva("SERVIDOR_COLABORADOR");
+                setSubSeccion("integrantes");
+              }}
+              className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Servidores / Colaboradores
+              </p>
+              <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                {detalle.kpis.totalServidores}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTabActiva("ASISTENTE_MINISTERIO");
+                setSubSeccion("integrantes");
+              }}
+              className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Asistentes
+              </p>
+              <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                {detalle.kpis.totalAsistentes}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubSeccion("celulas")}
+              className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Células propias
+              </p>
+              <p
+                className="mt-2 text-3xl font-bold tabular-nums"
+                style={{ color: acento }}
+              >
+                {celulasMinisterio.length}
+              </p>
+            </button>
+          </section>
+
+          {/* Resumen rápido de cumpleaños si hay */}
+          {detalle.cumpleanosDelMes.length > 0 ? (
+            <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Cake
+                    className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                    aria-hidden="true"
+                  />
+                  <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Próximos cumpleaños del mes ({detalle.cumpleanosDelMes.length})
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSubSeccion("cumpleanos")}
+                  className="text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                >
+                  Ver todos
+                </button>
+              </div>
+              <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                {detalle.cumpleanosDelMes.slice(0, 3).map((c) => (
+                  <div
+                    key={c.personaId}
+                    className="flex items-center justify-between gap-2 py-2"
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                          c.esHoy
+                            ? "bg-[#FEF3E6] text-[#B45309]"
+                            : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                        }`}
+                      >
+                        {c.esHoy ? "Hoy" : `Día ${c.diaDelMes}`}
+                      </span>
+                      <span className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {c.nombreCompleto}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                      {c.edadQueCumple} años
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 2: CUMPLEAÑOS                                         */}
+      {/* ================================================================ */}
+      {subSeccion === "cumpleanos" ? (
         <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
           <div className="mb-3 flex items-center gap-2">
             <Cake
@@ -620,299 +918,629 @@ export function DetalleMinisterioView({
             </h2>
           </div>
 
-          <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-            {detalle.cumpleanosDelMes.map((c) => {
-              const digitos = c.telefono.replace(/\D/g, "");
-              return (
-                <div
-                  key={c.personaId}
-                  className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
-                        c.esHoy
-                          ? "bg-[#FEF3E6] text-[#B45309]"
-                          : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]"
-                      }`}
-                    >
-                      {c.esHoy ? `Hoy · Día ${c.diaDelMes}` : `Día ${c.diaDelMes}`}
-                    </span>
-                    <Link
-                      href={`/personas/${c.personaId}`}
-                      className="text-base font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE]"
-                    >
-                      {c.nombreCompleto}
-                    </Link>
-                    <span className="text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                      Cumple {c.edadQueCumple} años
-                    </span>
-                  </div>
-
-                  <a
-                    href={`https://wa.me/${digitos}?text=${encodeURIComponent(`¡Feliz cumpleaños ${c.nombreCompleto}! Bendiciones desde ${detalle.nombre} · Iglesia Río de Vida.`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+          {detalle.cumpleanosDelMes.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+              No hay cumpleaños registrados este mes en {detalle.nombre}.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+              {detalle.cumpleanosDelMes.map((c) => {
+                const digitos = c.telefono.replace(/\D/g, "");
+                return (
+                  <div
+                    key={c.personaId}
+                    className="flex flex-wrap items-center justify-between gap-2.5 py-3"
                   >
-                    <MessageCircle className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
-                    <span>Saludar por WhatsApp</span>
-                  </a>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
+                          c.esHoy
+                            ? "bg-[#FEF3E6] text-[#B45309]"
+                            : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                        }`}
+                      >
+                        {c.esHoy
+                          ? `Hoy · Día ${c.diaDelMes}`
+                          : `Día ${c.diaDelMes}`}
+                      </span>
+                      <Link
+                        href={`/personas/${c.personaId}`}
+                        className="text-base font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE]"
+                      >
+                        {c.nombreCompleto}
+                      </Link>
+                      <span className="text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                        Cumple {c.edadQueCumple} años
+                      </span>
+                    </div>
+
+                    {digitos ? (
+                      <a
+                        href={`https://wa.me/${digitos}?text=${encodeURIComponent(`¡Feliz cumpleaños ${c.nombreCompleto}! Bendiciones desde ${detalle.nombre} · Iglesia Río de Vida.`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
+                        <span>Saludar por WhatsApp</span>
+                      </a>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 3: INTEGRANTES (con buscador + filtros propios)       */}
+      {/* ================================================================ */}
+      {subSeccion === "integrantes" ? (
+        <section className="space-y-3.5">
+          {/* Acciones movidas desde Inicio: Importar Excel + Agregar integrantes */}
+          {puedeGestionarEfectivo ? (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setModalImportarAbierto(true)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+                <span>Importar Excel</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOmitidosMasivo([]);
+                  setModalAgregarAbierto(true);
+                }}
+                style={{ backgroundColor: acento }}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
+              >
+                <UserPlus className="h-4 w-4" />
+                <span>Agregar integrantes</span>
+              </button>
+            </div>
+          ) : null}
+
+          {/* Buscador y filtros EXCLUSIVOS para integrantes de este ministerio */}
+          <div className="space-y-2.5 rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[200px] flex-1">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                />
+                <input
+                  type="text"
+                  value={busquedaIntegrante}
+                  onChange={(e) => setBusquedaIntegrante(e.target.value)}
+                  placeholder={`Buscar en integrantes de ${detalle.nombre}...`}
+                  aria-label="Buscar integrante del ministerio"
+                  className="min-h-[42px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-9 pr-8 text-[15px] text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+                {busquedaIntegrante ? (
+                  <button
+                    type="button"
+                    onClick={() => setBusquedaIntegrante("")}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78746C] hover:text-[#1C1B18]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMostrarFiltrosInt((v) => !v)}
+                className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold transition ${
+                  mostrarFiltrosInt || filtrosIntegrantesActivosCount > 0
+                    ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                    : "border-[#E6E3DC] bg-white text-[#1C1B18] hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                }`}
+              >
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                <span>Filtros</span>
+                {filtrosIntegrantesActivosCount > 0 ? (
+                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#005A70] px-1 text-[11px] font-bold text-white">
+                    {filtrosIntegrantesActivosCount}
+                  </span>
+                ) : null}
+              </button>
+
+              {busquedaIntegrante || filtrosIntegrantesActivosCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBusquedaIntegrante("");
+                    setFiltroEstadoInt("");
+                    setFiltroSexoInt("");
+                    setFiltroEdadMinInt("");
+                    setFiltroEdadMaxInt("");
+                  }}
+                  className="inline-flex min-h-[42px] items-center rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#57534E] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                >
+                  Limpiar
+                </button>
+              ) : null}
+            </div>
+
+            {mostrarFiltrosInt ? (
+              <div className="grid grid-cols-2 gap-2.5 border-t border-[#EFECE6] pt-3 dark:border-[#2B2E2C] sm:grid-cols-4">
+                <div>
+                  <label
+                    htmlFor="min-int-estado"
+                    className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                  >
+                    Estado
+                  </label>
+                  <select
+                    id="min-int-estado"
+                    value={filtroEstadoInt}
+                    onChange={(e) =>
+                      setFiltroEstadoInt(
+                        e.target.value as EstadoPersonaDto | ""
+                      )
+                    }
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Todos</option>
+                    <option value="VISITANTE_NUEVO">
+                      {ETIQUETA_ESTADO_PERSONA.VISITANTE_NUEVO}
+                    </option>
+                    <option value="ASISTENTE_RECURRENTE">
+                      {ETIQUETA_ESTADO_PERSONA.ASISTENTE_RECURRENTE}
+                    </option>
+                    <option value="EN_DISCIPULADO">
+                      {ETIQUETA_ESTADO_PERSONA.EN_DISCIPULADO}
+                    </option>
+                    <option value="MIEMBRO_BAUTIZADO">
+                      {ETIQUETA_ESTADO_PERSONA.MIEMBRO_BAUTIZADO}
+                    </option>
+                    <option value="LIDER_ACTIVO">
+                      {ETIQUETA_ESTADO_PERSONA.LIDER_ACTIVO}
+                    </option>
+                  </select>
                 </div>
-              );
-            })}
+
+                <div>
+                  <label
+                    htmlFor="min-int-sexo"
+                    className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                  >
+                    Sexo
+                  </label>
+                  <select
+                    id="min-int-sexo"
+                    value={filtroSexoInt}
+                    onChange={(e) =>
+                      setFiltroSexoInt(e.target.value as SexoDto | "")
+                    }
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Todos</option>
+                    <option value="MASCULINO">Masculino</option>
+                    <option value="FEMENINO">Femenino</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="min-int-edad-min"
+                    className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                  >
+                    Edad desde
+                  </label>
+                  <input
+                    id="min-int-edad-min"
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={filtroEdadMinInt}
+                    onChange={(e) => setFiltroEdadMinInt(e.target.value)}
+                    placeholder="Mín"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="min-int-edad-max"
+                    className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                  >
+                    Edad hasta
+                  </label>
+                  <input
+                    id="min-int-edad-max"
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={filtroEdadMaxInt}
+                    onChange={(e) => setFiltroEdadMaxInt(e.target.value)}
+                    placeholder="Máx"
+                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            {/* Selector de nivel de rol dentro del ministerio */}
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {(
+                [
+                  {
+                    id: "TODOS",
+                    label: `Todos (${totalIntegrantes})`,
+                    Icon: null
+                  },
+                  {
+                    id: "TITULAR_LIDER",
+                    label: `Líderes (${detalle.titulares.length})`,
+                    Icon: Star
+                  },
+                  {
+                    id: "SERVIDOR_COLABORADOR",
+                    label: `Colaboradores (${detalle.servidores.length})`,
+                    Icon: Users
+                  },
+                  {
+                    id: "ASISTENTE_MINISTERIO",
+                    label: `Asistentes (${detalle.asistentes.length})`,
+                    Icon: UserCheck
+                  }
+                ] as const
+              ).map((t) => {
+                const activo = tabActiva === t.id;
+                const IconComp = t.Icon;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTabActiva(t.id)}
+                    style={activo ? { backgroundColor: acento } : undefined}
+                    className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition sm:text-sm ${
+                      activo
+                        ? "text-white"
+                        : "bg-[#F5F3EE] text-[#57534E] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                    }`}
+                  >
+                    {IconComp ? (
+                      <IconComp className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : null}
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            {listaActual.length === 0 ? (
+              <div className="p-8 text-center">
+                <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  {busquedaIntegrante || filtrosIntegrantesActivosCount > 0
+                    ? "Ningún integrante del ministerio coincide con los filtros"
+                    : "Todavía no hay integrantes en este nivel"}
+                </p>
+                {puedeGestionarEfectivo &&
+                !busquedaIntegrante &&
+                filtrosIntegrantesActivosCount === 0 ? (
+                  <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                    Usá &ldquo;Agregar integrantes&rdquo; para sumar personas.
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                {/* Vista móvil: tarjetas compactas sin scroll lateral */}
+                <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:hidden">
+                  {listaActualPaginada.map((item) => (
+                    <div
+                      key={item.personaId}
+                      className="flex items-center justify-between gap-2.5 px-3.5 py-3"
+                    >
+                      <Link
+                        href={`/personas/${item.personaId}`}
+                        className="min-w-0 flex-1"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {item.nombreCompleto}
+                          </span>
+                          {tabActiva === "TODOS" ? (
+                            <span className="rounded-full bg-[#F2EFE9] px-2 py-0.5 text-[10.5px] font-semibold text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]">
+                              {item.rolLabel}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                          <span>{item.telefono || "Sin teléfono"}</span>
+                          {item.edad !== null ? (
+                            <span>· {item.edad} años</span>
+                          ) : null}
+                          <EstadoBadge estado={item.estado} />
+                        </div>
+                      </Link>
+
+                      {puedeGestionarEfectivo ? (
+                        <button
+                          type="button"
+                          disabled={quitandoId === item.personaId}
+                          onClick={() =>
+                            void manejarQuitar(
+                              item.personaId,
+                              item.nombreCompleto
+                            )
+                          }
+                          aria-label={`Quitar a ${item.nombreCompleto}`}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5]"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Vista escritorio: tabla ordenable */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="w-full min-w-[680px] border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
+                        <th className="px-5 py-3">
+                          <SortableHeader
+                            label="Persona"
+                            sortKey="nombre"
+                            currentSort={sort}
+                            onSort={manejarOrdenar}
+                          />
+                        </th>
+                        {tabActiva === "TODOS" ? (
+                          <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                            Rol
+                          </th>
+                        ) : null}
+                        <th className="px-4 py-3">
+                          <SortableHeader
+                            label="Edad / Sexo"
+                            sortKey="edad"
+                            currentSort={sort}
+                            onSort={manejarOrdenar}
+                          />
+                        </th>
+                        <th className="px-4 py-3">
+                          <SortableHeader
+                            label="Estado"
+                            sortKey="estado"
+                            currentSort={sort}
+                            onSort={manejarOrdenar}
+                          />
+                        </th>
+                        <th className="px-4 py-3">
+                          <SortableHeader
+                            label="Teléfono"
+                            sortKey="telefono"
+                            currentSort={sort}
+                            onSort={manejarOrdenar}
+                          />
+                        </th>
+                        <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                          Acciones
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {listaActualPaginada.map((item) => (
+                        <tr
+                          key={item.personaId}
+                          className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+                        >
+                          <td className="px-5 py-3.5">
+                            <Link
+                              href={`/personas/${item.personaId}`}
+                              className="text-base font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
+                            >
+                              {item.nombreCompleto}
+                            </Link>
+                          </td>
+                          {tabActiva === "TODOS" ? (
+                            <td className="px-4 py-3.5 text-xs font-semibold text-[#57534E] dark:text-[#C8C4BC]">
+                              {item.rolLabel}
+                            </td>
+                          ) : null}
+                          <td className="px-4 py-3.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                            {item.edad !== null ? `${item.edad} años` : "—"} ·{" "}
+                            {item.sexo === "MASCULINO"
+                              ? "Masculino"
+                              : item.sexo === "FEMENINO"
+                                ? "Femenino"
+                                : "—"}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <EstadoBadge estado={item.estado} />
+                          </td>
+                          <td className="px-4 py-3.5 text-sm tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {item.telefono || "Sin teléfono"}
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <Link
+                                href={`/personas/${item.personaId}`}
+                                className="inline-flex min-h-[38px] items-center rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                              >
+                                Ver ficha
+                              </Link>
+                              {puedeGestionarEfectivo ? (
+                                <button
+                                  type="button"
+                                  disabled={quitandoId === item.personaId}
+                                  onClick={() =>
+                                    void manejarQuitar(
+                                      item.personaId,
+                                      item.nombreCompleto
+                                    )
+                                  }
+                                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5]"
+                                >
+                                  <X
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Quitar</span>
+                                </button>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <PaginationBar
+                  totalItems={listaActual.length}
+                  page={page}
+                  pageSize={pageSize}
+                  pageSizeOptions={[10, 15, 30, 50]}
+                  itemLabel="integrantes"
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
+                />
+              </>
+            )}
           </div>
         </section>
       ) : null}
 
-      {/* Pestañas de 3 niveles + Tabla SAAC */}
-      <section className="space-y-3">
-        <div className="inline-flex flex-wrap gap-2 rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <button
-            type="button"
-            onClick={() => setTabActiva("TITULAR_LIDER")}
-            style={
-              tabActiva === "TITULAR_LIDER"
-                ? { backgroundColor: acento }
-                : undefined
-            }
-            className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold transition ${
-              tabActiva === "TITULAR_LIDER"
-                ? "text-white"
-                : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
-            }`}
-          >
-            <Star className="h-4 w-4" aria-hidden="true" />
-            <span>Titulares / Líderes ({detalle.titulares.length})</span>
-          </button>
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 4: CÉLULAS PROPIAS DEL MINISTERIO                     */}
+      {/* ================================================================ */}
+      {subSeccion === "celulas" ? (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              Células de {detalle.nombre} ({celulasMinisterio.length})
+            </h2>
+            {puedeGestionarEfectivo ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorCelula(null);
+                  setModalNuevaCelula(true);
+                }}
+                style={{ backgroundColor: acento }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Nueva Célula</span>
+              </button>
+            ) : null}
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setTabActiva("SERVIDOR_COLABORADOR")}
-            style={
-              tabActiva === "SERVIDOR_COLABORADOR"
-                ? { backgroundColor: acento }
-                : undefined
-            }
-            className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold transition ${
-              tabActiva === "SERVIDOR_COLABORADOR"
-                ? "text-white"
-                : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
-            }`}
-          >
-            <Users className="h-4 w-4" aria-hidden="true" />
-            <span>Servidores / Colaboradores ({detalle.servidores.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTabActiva("ASISTENTE_MINISTERIO")}
-            style={
-              tabActiva === "ASISTENTE_MINISTERIO"
-                ? { backgroundColor: acento }
-                : undefined
-            }
-            className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold transition ${
-              tabActiva === "ASISTENTE_MINISTERIO"
-                ? "text-white"
-                : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
-            }`}
-          >
-            <UserCheck className="h-4 w-4" aria-hidden="true" />
-            <span>Asistentes ({detalle.asistentes.length})</span>
-          </button>
-        </div>
-
-        <div className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          {listaActual.length === 0 ? (
-            <div className="p-10 text-center">
-              <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                Todavía no hay integrantes cargados en este nivel
+          {celulasMinisterio.length === 0 ? (
+            <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <BookOpen
+                className="mx-auto h-8 w-8 text-[#78746C]"
+                aria-hidden="true"
+              />
+              <p className="mt-2 text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Este ministerio todavía no tiene células asociadas
               </p>
               <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                Usá el botón &ldquo;Agregar integrantes&rdquo; para sumar
-                personas filtrando por edad, sexo o etapa.
+                Las células creadas aquí serán visibles exclusivamente dentro de{" "}
+                {detalle.nombre} y para sus encargados.
               </p>
             </div>
           ) : (
-            <>
-              {/* Vista móvil: tarjetas compactas sin scroll lateral */}
-              <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:hidden">
-                {listaActualPaginada.map((item) => (
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+              {celulasMinisterio.map((c) => (
+                <article
+                  key={c.id}
+                  className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                >
                   <div
-                    key={item.personaId}
-                    className="flex items-center justify-between gap-2.5 px-3.5 py-3"
-                  >
-                    <Link
-                      href={`/personas/${item.personaId}`}
-                      className="min-w-0 flex-1"
-                    >
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                          {item.nombreCompleto}
-                        </span>
-                        {item.esExcepcionAutorizada ? (
-                          <span className="rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[10.5px] font-semibold text-[#B45309]">
-                            Excepción
+                    className="h-1.5 w-full"
+                    style={{ backgroundColor: c.colorAcento || acento }}
+                  />
+                  <div className="space-y-3 p-4 sm:p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {c.nombre}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                          {ETIQUETA_FRECUENCIA[c.frecuencia]}
+                          {c.diaSemana !== null
+                            ? ` · ${DIAS_SEMANA[c.diaSemana]}`
+                            : ""}
+                          {c.horario ? ` ${c.horario} hs` : ""}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+                        {c.totalEncargados + c.totalAsistentes} pers.
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      {c.encargados.length > 0 ? (
+                        <p className="flex items-center gap-1.5 truncate">
+                          <Star className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]" />
+                          <span className="truncate">
+                            Encargado(s):{" "}
+                            <strong className="text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {c.encargados
+                                .map((e) => e.nombreCompleto)
+                                .join(", ")}
+                            </strong>
                           </span>
-                        ) : null}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                        <span>{item.telefono || "Sin teléfono"}</span>
-                        {item.edad !== null ? (
-                          <span>· {item.edad} años</span>
-                        ) : null}
-                        <EstadoBadge estado={item.estado} />
-                      </div>
-                    </Link>
+                        </p>
+                      ) : null}
+                      {c.lugar ? (
+                        <p className="flex items-center gap-1.5 truncate">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{c.lugar}</span>
+                        </p>
+                      ) : null}
+                    </div>
 
-                    {puedeGestionarEfectivo ? (
-                      <button
-                        type="button"
-                        disabled={quitandoId === item.personaId}
-                        onClick={() =>
-                          void manejarQuitar(
-                            item.personaId,
-                            item.nombreCompleto
-                          )
-                        }
-                        aria-label={`Quitar a ${item.nombreCompleto}`}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5]"
+                    <div className="flex flex-wrap gap-2 border-t border-[#EFECE6] pt-3 dark:border-[#2B2E2C]">
+                      <Link
+                        href={`/celulas/${c.id}?tab=encuentros`}
+                        style={{ backgroundColor: c.colorAcento || acento }}
+                        className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white transition hover:opacity-90"
                       >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    ) : null}
+                        <ClipboardCheck className="h-3.5 w-3.5" />
+                        <span>Encuentros y asistencia</span>
+                      </Link>
+                      <Link
+                        href={`/celulas/${c.id}`}
+                        className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      >
+                        <span>Abrir</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
                   </div>
-                ))}
-              </div>
-
-              {/* Vista escritorio: tabla ordenable */}
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full min-w-[680px] border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
-                      <th className="px-5 py-3">
-                        <SortableHeader
-                          label="Persona"
-                          sortKey="nombre"
-                          currentSort={sort}
-                          onSort={manejarOrdenar}
-                        />
-                      </th>
-                      <th className="px-4 py-3">
-                        <SortableHeader
-                          label="Edad / Sexo"
-                          sortKey="edad"
-                          currentSort={sort}
-                          onSort={manejarOrdenar}
-                        />
-                      </th>
-                      <th className="px-4 py-3">
-                        <SortableHeader
-                          label="Estado"
-                          sortKey="estado"
-                          currentSort={sort}
-                          onSort={manejarOrdenar}
-                        />
-                      </th>
-                      <th className="px-4 py-3">
-                        <SortableHeader
-                          label="Teléfono"
-                          sortKey="telefono"
-                          currentSort={sort}
-                          onSort={manejarOrdenar}
-                        />
-                      </th>
-                      <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                        Acciones
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-                    {listaActualPaginada.map((item) => (
-                      <tr
-                        key={item.personaId}
-                        className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
-                      >
-                        <td className="px-5 py-3.5">
-                          <Link
-                            href={`/personas/${item.personaId}`}
-                            className="text-base font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
-                          >
-                            {item.nombreCompleto}
-                          </Link>
-                          {item.esExcepcionAutorizada ? (
-                            <span className="ml-2 inline-block rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]">
-                              Excepción autorizada
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="px-4 py-3.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                          {item.edad !== null ? `${item.edad} años` : "—"} ·{" "}
-                          {item.sexo === "MASCULINO"
-                            ? "Masculino"
-                            : item.sexo === "FEMENINO"
-                              ? "Femenino"
-                              : "—"}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <EstadoBadge estado={item.estado} />
-                        </td>
-                        <td className="px-4 py-3.5 text-sm tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                          {item.telefono || "Sin teléfono"}
-                        </td>
-                        <td className="px-5 py-3.5 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            <Link
-                              href={`/personas/${item.personaId}`}
-                              className="inline-flex min-h-[38px] items-center rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                            >
-                              Ver ficha
-                            </Link>
-                            {puedeGestionarEfectivo ? (
-                              <button
-                                type="button"
-                                disabled={quitandoId === item.personaId}
-                                onClick={() =>
-                                  void manejarQuitar(
-                                    item.personaId,
-                                    item.nombreCompleto
-                                  )
-                                }
-                                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5]"
-                              >
-                                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Quitar</span>
-                              </button>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <PaginationBar
-                totalItems={listaActual.length}
-                page={page}
-                pageSize={pageSize}
-                pageSizeOptions={[10, 15, 30, 50]}
-                itemLabel="integrantes"
-                onPageChange={setPage}
-                onPageSizeChange={setPageSize}
-              />
-            </>
+                </article>
+              ))}
+            </div>
           )}
-        </div>
-      </section>
+        </section>
+      ) : null}
 
-      {/* Programación, Cronogramas Recurrentes, Suscripciones y Reuniones de Equipo */}
-      <AgendaWorkspace
-        ministerioId={detalle.id}
-        ministerioNombre={detalle.nombre}
-        colorAcento={acento}
-      />
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 5: AGENDA DEL MINISTERIO                              */}
+      {/* ================================================================ */}
+      {subSeccion === "agenda" ? (
+        <AgendaWorkspace
+          ministerioId={detalle.id}
+          ministerioNombre={detalle.nombre}
+          colorAcento={acento}
+          soloLectura={!puedeGestionarEfectivo}
+        />
+      ) : null}
 
       {/* Modal Importar Excel preseleccionado para este ministerio */}
       <ImportarLoteModal
@@ -931,7 +1559,7 @@ export function DetalleMinisterioView({
         abierto={modalAgregarAbierto}
         ministerioId={detalle.id}
         ministerioNombre={detalle.nombre}
-        esSensible={detalle.esSensible}
+        esSensible={true}
         esAdmin={esAdmin}
         personas={todasPersonas}
         idsYaActivos={idsYaActivos}
@@ -944,12 +1572,200 @@ export function DetalleMinisterioView({
         }}
       />
 
-      {/* Modal Editar Información y Personalización del Ministerio */}
+      {/* Modal Crear Célula dentro de este ministerio */}
+      <BottomSheet
+        open={modalNuevaCelula && puedeGestionarEfectivo}
+        title={`Nueva Célula · ${detalle.nombre}`}
+        onClose={() => setModalNuevaCelula(false)}
+        closeOnBackdropClick={false}
+      >
+        <form
+          onSubmit={(e) => void manejarCrearCelula(e)}
+          className="space-y-4"
+        >
+          {errorCelula ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]"
+            >
+              {errorCelula}
+            </div>
+          ) : null}
+
+          <div>
+            <label
+              htmlFor="min-cel-nombre"
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Nombre de la célula *
+            </label>
+            <input
+              id="min-cel-nombre"
+              type="text"
+              required
+              value={celNombre}
+              onChange={(e) => setCelNombre(e.target.value)}
+              placeholder="Ej. Célula Zona Norte"
+              className="min-h-[44px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label
+                htmlFor="min-cel-dia"
+                className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+              >
+                Día
+              </label>
+              <select
+                id="min-cel-dia"
+                value={celDia}
+                onChange={(e) => setCelDia(e.target.value)}
+                className="min-h-[42px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3 text-sm text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                {DIAS_SEMANA.map((d, idx) => (
+                  <option key={d} value={String(idx)}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="min-cel-hora"
+                className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+              >
+                Horario
+              </label>
+              <input
+                id="min-cel-hora"
+                type="time"
+                value={celHorario}
+                onChange={(e) => setCelHorario(e.target.value)}
+                className="min-h-[42px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3 text-sm text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="min-cel-frec"
+                className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+              >
+                Frecuencia
+              </label>
+              <select
+                id="min-cel-frec"
+                value={celFrecuencia}
+                onChange={(e) =>
+                  setCelFrecuencia(e.target.value as FrecuenciaCelulaDto)
+                }
+                className="min-h-[42px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3 text-sm text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="SEMANAL">Semanal</option>
+                <option value="QUINCENAL">Quincenal</option>
+                <option value="MENSUAL">Mensual</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="min-cel-lugar"
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Lugar habitual
+            </label>
+            <input
+              id="min-cel-lugar"
+              type="text"
+              value={celLugar}
+              onChange={(e) => setCelLugar(e.target.value)}
+              placeholder="Ej. Salón anexo o casa anfitriona"
+              className="min-h-[44px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              Encargados de la célula (del equipo del ministerio)
+            </p>
+            <div className="max-h-36 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              {[...detalle.titulares, ...detalle.servidores].length === 0 ? (
+                <p className="p-3 text-xs text-[#6E6B63]">
+                  Podés asignar encargados luego desde la ficha de la célula.
+                </p>
+              ) : (
+                [...detalle.titulares, ...detalle.servidores].map((int) => {
+                  const marcado = celEncargadosIds.includes(int.personaId);
+                  return (
+                    <label
+                      key={int.personaId}
+                      className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={marcado}
+                        onChange={() =>
+                          setCelEncargadosIds((prev) =>
+                            marcado
+                              ? prev.filter((id) => id !== int.personaId)
+                              : [...prev, int.personaId]
+                          )
+                        }
+                        className="h-4 w-4 accent-[#005A70]"
+                      />
+                      <span className="font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {int.nombreCompleto}
+                      </span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="min-cel-desc"
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Descripción (opcional)
+            </label>
+            <textarea
+              id="min-cel-desc"
+              rows={2}
+              value={celDescripcion}
+              onChange={(e) => setCelDescripcion(e.target.value)}
+              className="w-full rounded-xl border border-transparent bg-[#F2EFE9] p-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setModalNuevaCelula(false)}
+              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoCelula}
+              className="min-h-[44px] rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoCelula ? "Creando..." : "Crear Célula"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      {/* Modal Editar Información y Personalización del Ministerio (SIN tag Ministerio Sensible) */}
       <BottomSheet
         open={modalEditarAbierto && esAdmin}
         title="Personalizar y editar ministerio"
         subtitle="Modificá el nombre, identidad visual (color y logo) o descripción."
         onClose={() => setModalEditarAbierto(false)}
+        closeOnBackdropClick={false}
       >
         <form
           onSubmit={(e) => void manejarGuardarEdicion(e)}
@@ -998,9 +1814,12 @@ export function DetalleMinisterioView({
           </div>
 
           {/* Personalización visual del portal: Color de acento + Logo */}
-          <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 space-y-3 dark:border-[#2B2E2C] dark:bg-[#242725]">
+          <div className="space-y-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
             <p className="flex items-center gap-1.5 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-              <Palette className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+              <Palette
+                className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                aria-hidden="true"
+              />
               <span>Identidad Visual del Portal</span>
             </p>
 
@@ -1036,11 +1855,17 @@ export function DetalleMinisterioView({
                 <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#57534E] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]">
                   <input
                     type="color"
-                    value={/^#[0-9A-Fa-f]{6}$/.test(editColorAcento) ? editColorAcento : "#005A70"}
+                    value={
+                      /^#[0-9A-Fa-f]{6}$/.test(editColorAcento)
+                        ? editColorAcento
+                        : "#005A70"
+                    }
                     onChange={(e) => setEditColorAcento(e.target.value)}
                     className="h-5 w-5 cursor-pointer border-0 bg-transparent p-0"
                   />
-                  <span className="tabular-nums">{editColorAcento.toUpperCase()}</span>
+                  <span className="tabular-nums">
+                    {editColorAcento.toUpperCase()}
+                  </span>
                 </label>
               </div>
             </div>
@@ -1113,19 +1938,6 @@ export function DetalleMinisterioView({
               </div>
             </div>
           </div>
-
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
-            <input
-              type="checkbox"
-              checked={editEsSensible}
-              onChange={(e) => setEditEsSensible(e.target.checked)}
-              className="mt-1 h-5 w-5 accent-[#005A70]"
-            />
-            <span className="text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-              <strong>Ministerio Sensible</strong> (exige Miembro Bautizado o
-              Líder Activo sin excepciones para Líderes y Servidores).
-            </span>
-          </label>
 
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
             <input

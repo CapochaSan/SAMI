@@ -8,6 +8,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Optional,
   Param,
   Patch,
   Post,
@@ -41,6 +42,7 @@ import { PermisosMinisterioService } from "../infrastructure/auth/permisos-minis
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
+import { PrismaService } from "../infrastructure/prisma/prisma.service";
 
 @ApiTags("Agenda y Cronogramas")
 @ApiBearerAuth()
@@ -50,23 +52,71 @@ export class AgendaController {
   constructor(
     @Inject(AgendaService) private readonly agendaService: AgendaService,
     @Inject(PermisosMinisterioService)
-    private readonly permisosMinisterioService: PermisosMinisterioService
+    private readonly permisosMinisterioService: PermisosMinisterioService,
+    @Optional()
+    @Inject(PrismaService)
+    private readonly prisma?: PrismaService
   ) {}
 
   private async asegurarPermisoGestionMinisterio(
     user: AuthenticatedUser,
     ministerioId?: string | null
   ): Promise<void> {
-    if (!ministerioId) return;
+    if (user.rol === RolSistema.ADMIN_PASTOR) return;
+    if (!ministerioId) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          "Solo los Pastores o Administradores pueden modificar actividades generales de la iglesia."
+      });
+    }
     const alcance =
       await this.permisosMinisterioService.resolverAlcanceUsuario(user);
     if (!alcance.puedeGestionar(ministerioId)) {
       throw new ForbiddenException({
         statusCode: 403,
         message:
-          "No tenés permisos de gestión sobre el ministerio seleccionado."
+          "Tu usuario tiene acceso de solo lectura en este ministerio y no puede modificar horarios ni reuniones."
       });
     }
+  }
+
+  private async obtenerMinisterioDeCronograma(
+    cronogramaId: string
+  ): Promise<string | null> {
+    if (typeof this.prisma?.$queryRaw !== "function") return null;
+    const rows = await this.prisma.$queryRaw<
+      Array<{ ministerio_id: string | null }>
+    >`
+      SELECT ministerio_id FROM cronogramas_actividad WHERE id = ${cronogramaId} LIMIT 1
+    `;
+    return rows[0]?.ministerio_id ?? null;
+  }
+
+  private async obtenerMinisterioDeReunion(
+    reunionId: string
+  ): Promise<string | null> {
+    if (typeof this.prisma?.$queryRaw !== "function") return null;
+    const rows = await this.prisma.$queryRaw<
+      Array<{ ministerio_id: string | null }>
+    >`
+      SELECT ministerio_id FROM reuniones_agenda WHERE id = ${reunionId} LIMIT 1
+    `;
+    return rows[0]?.ministerio_id ?? null;
+  }
+
+  private async obtenerMinisterioDeNota(notaId: string): Promise<string | null> {
+    if (typeof this.prisma?.$queryRaw !== "function") return null;
+    const rows = await this.prisma.$queryRaw<
+      Array<{ ministerio_id: string | null }>
+    >`
+      SELECT r.ministerio_id
+      FROM notas_reunion n
+      INNER JOIN reuniones_agenda r ON r.id = n.reunion_id
+      WHERE n.id = ${notaId}
+      LIMIT 1
+    `;
+    return rows[0]?.ministerio_id ?? null;
   }
 
   private asegurarIglesia(user: AuthenticatedUser): string {
@@ -133,6 +183,8 @@ export class AgendaController {
     body: ActualizarCronogramaDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    const minId = await this.obtenerMinisterioDeCronograma(id);
+    await this.asegurarPermisoGestionMinisterio(user, minId);
     return this.agendaService.actualizarCronograma({
       id,
       iglesiaId: this.asegurarIglesia(user),
@@ -148,6 +200,8 @@ export class AgendaController {
     @Param("id") id: string,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    const minId = await this.obtenerMinisterioDeCronograma(id);
+    await this.asegurarPermisoGestionMinisterio(user, minId);
     return this.agendaService.eliminarCronograma({
       id,
       iglesiaId: this.asegurarIglesia(user),
@@ -226,6 +280,8 @@ export class AgendaController {
     body: ActualizarReunionAgendaDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    const minId = await this.obtenerMinisterioDeReunion(id);
+    await this.asegurarPermisoGestionMinisterio(user, minId);
     return this.agendaService.actualizarReunion({
       id,
       iglesiaId: this.asegurarIglesia(user),
@@ -241,6 +297,8 @@ export class AgendaController {
     @Param("id") id: string,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    const minId = await this.obtenerMinisterioDeReunion(id);
+    await this.asegurarPermisoGestionMinisterio(user, minId);
     return this.agendaService.eliminarReunion({
       id,
       iglesiaId: this.asegurarIglesia(user),
@@ -258,6 +316,8 @@ export class AgendaController {
     body: CrearNotaReunionDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    const minId = await this.obtenerMinisterioDeReunion(reunionId);
+    await this.asegurarPermisoGestionMinisterio(user, minId);
     return this.agendaService.agregarNota({
       reunionId,
       iglesiaId: this.asegurarIglesia(user),
@@ -276,6 +336,8 @@ export class AgendaController {
     body: ActualizarNotaReunionDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    const minId = await this.obtenerMinisterioDeNota(notaId);
+    await this.asegurarPermisoGestionMinisterio(user, minId);
     return this.agendaService.actualizarNota({
       notaId,
       iglesiaId: this.asegurarIglesia(user),
@@ -290,6 +352,8 @@ export class AgendaController {
     @Param("notaId") notaId: string,
     @CurrentUser() user: AuthenticatedUser
   ) {
+    const minId = await this.obtenerMinisterioDeNota(notaId);
+    await this.asegurarPermisoGestionMinisterio(user, minId);
     return this.agendaService.eliminarNota({
       notaId,
       iglesiaId: this.asegurarIglesia(user)

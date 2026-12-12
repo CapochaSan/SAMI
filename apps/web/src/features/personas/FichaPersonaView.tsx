@@ -104,6 +104,9 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     useState(false);
   const [suscriptoSeguimiento, setSuscriptoSeguimiento] = useState(false);
   const [cambiandoSuscripcion, setCambiandoSuscripcion] = useState(false);
+  const [puedeModificarPersonas, setPuedeModificarPersonas] = useState(
+    () => usuario?.rol === RolSistema.ADMIN_PASTOR
+  );
 
   // Vincular cuenta de usuario desde la ficha (solo ADMIN_PASTOR)
   const [mostrandoVincularUsuario, setMostrandoVincularUsuario] =
@@ -153,6 +156,28 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
   useEffect(() => {
     void cargarDetalle();
   }, [cargarDetalle]);
+
+  useEffect(() => {
+    if (!usuario) return;
+    if (usuario.rol === RolSistema.ADMIN_PASTOR) {
+      setPuedeModificarPersonas(true);
+      return;
+    }
+    let activo = true;
+    samiWebApi
+      .obtenerMiAlcance()
+      .then((alc) => {
+        if (activo) {
+          setPuedeModificarPersonas(Boolean(alc.puedeModificarPersonas));
+        }
+      })
+      .catch(() => {
+        if (activo) setPuedeModificarPersonas(false);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [usuario]);
 
   useEffect(() => {
     if (
@@ -395,7 +420,8 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     persona.estado !== "LIDER_ACTIVO" &&
     persona.estado !== "INACTIVO";
 
-  const mostrarBotonPromover = rolPuedePromover && estadoPermitePromocion;
+  const mostrarBotonPromover =
+    puedeModificarPersonas && rolPuedePromover && estadoPermitePromocion;
   const digitosTelefono = (persona.telefono ?? "").replace(/\D/g, "");
 
   return (
@@ -509,14 +535,16 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
           </div>
 
           <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col lg:items-end">
-            <button
-              type="button"
-              onClick={() => setModalEditarAbierto(true)}
-              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
-            >
-              <Pencil aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-              <span>Editar datos</span>
-            </button>
+            {puedeModificarPersonas ? (
+              <button
+                type="button"
+                onClick={() => setModalEditarAbierto(true)}
+                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+              >
+                <Pencil aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+                <span>Editar datos</span>
+              </button>
+            ) : null}
 
             {mostrarBotonPromover ? (
               <button
@@ -586,8 +614,9 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
           </div>
         </div>
 
-        {/* Avance de Etapa Espiritual Intermedia */}
-        {rolPuedePromover &&
+        {/* Avance de Etapa de Integración Intermedia */}
+        {puedeModificarPersonas &&
+        rolPuedePromover &&
         (persona.estado === "VISITANTE_NUEVO" ||
           persona.estado === "ASISTENTE_RECURRENTE") ? (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]">
@@ -670,6 +699,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             personaId={persona.id}
             personaApellido={persona.apellido}
             grupoFamiliar={persona.grupoFamiliar ?? null}
+            soloLectura={!puedeModificarPersonas}
             onActualizado={(msg, grupoActualizado) => {
               setMensajeConfirmacion(msg);
               if (grupoActualizado !== undefined) {

@@ -45,6 +45,8 @@ interface UsuarioTablaItem {
   activo: boolean;
   esAncianoOPastor: boolean;
   verTodosMinisterios: boolean;
+  puedeModificarPersonas?: boolean;
+  verTodasCelulas?: boolean;
   permisosMinisterios: PermisoMinisterioUsuarioDto[];
   proveedorAuth: string;
   personaId: string | null;
@@ -157,6 +159,8 @@ export function UsuariosInvitacionesView() {
   const [usuarioPermisos, setUsuarioPermisos] =
     useState<UsuarioTablaItem | null>(null);
   const [permVerTodos, setPermVerTodos] = useState(false);
+  const [permModificarPersonas, setPermModificarPersonas] = useState(false);
+  const [permVerTodasCelulas, setPermVerTodasCelulas] = useState(false);
   const [permMapa, setPermMapa] = useState<
     Record<string, "" | NivelAccesoMinisterioDto>
   >({});
@@ -197,6 +201,8 @@ export function UsuariosInvitacionesView() {
   function abrirModalPermisos(u: UsuarioTablaItem) {
     setUsuarioPermisos(u);
     setPermVerTodos(u.verTodosMinisterios);
+    setPermModificarPersonas(Boolean(u.puedeModificarPersonas));
+    setPermVerTodasCelulas(Boolean(u.verTodasCelulas));
     const mapa: Record<string, "" | NivelAccesoMinisterioDto> = {};
     for (const p of u.permisosMinisterios) {
       mapa[p.ministerioId] = p.nivelAcceso;
@@ -220,6 +226,8 @@ export function UsuariosInvitacionesView() {
         usuarioPermisos.id,
         {
           verTodosMinisterios: permVerTodos,
+          puedeModificarPersonas: permModificarPersonas,
+          verTodasCelulas: permVerTodasCelulas,
           permisosMinisterios
         }
       );
@@ -653,7 +661,7 @@ export function UsuariosInvitacionesView() {
                             className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
                           >
                             <UsersRound className="h-3 w-3 text-[#005A70]" />
-                            <span>Ministerios</span>
+                            <span>Permisos</span>
                           </button>
                         ) : null}
                         <button
@@ -781,6 +789,17 @@ export function UsuariosInvitacionesView() {
                                   <span>Consejería</span>
                                 </span>
                               ) : null}
+                          {u.rol !== "ADMIN_PASTOR" && u.puedeModificarPersonas ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+                              <span>Modifica personas</span>
+                            </span>
+                          ) : null}
+                          {u.rol !== "ADMIN_PASTOR" && u.verTodasCelulas ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+                              <Eye aria-hidden="true" className="h-3 w-3" />
+                              <span>Vista: Células</span>
+                            </span>
+                          ) : null}
                           {u.rol !== "ADMIN_PASTOR" && u.verTodosMinisterios ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
                               <Eye aria-hidden="true" className="h-3 w-3" />
@@ -1425,10 +1444,10 @@ export function UsuariosInvitacionesView() {
       {/* BottomSheet Permisos y Ministerios Asociados por Usuario */}
       <BottomSheet
         open={Boolean(usuarioPermisos)}
-        title="Ministerios y Vistas Personalizadas"
+        title="Permisos y Vistas Personalizadas"
         subtitle={
           usuarioPermisos
-            ? `Configurá qué ministerios puede gestionar o supervisar ${usuarioPermisos.email}.`
+            ? `Configurá qué puede gestionar o consultar ${usuarioPermisos.email}.`
             : undefined
         }
         onClose={() => setUsuarioPermisos(null)}
@@ -1437,19 +1456,49 @@ export function UsuariosInvitacionesView() {
           onSubmit={(e) => void manejarGuardarPermisos(e)}
           className="space-y-4"
         >
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
-            <input
-              type="checkbox"
-              checked={permVerTodos}
-              onChange={(e) => setPermVerTodos(e.target.checked)}
-              className="mt-1 h-5 w-5 accent-[#005A70]"
-            />
-            <span className="text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
-              <strong>Permitir vista de todos los ministerios</strong>{" "}
-              (ideal para diáconos o supervisores que necesitan consultar todos
-              los portales sin modificar integrantes).
-            </span>
-          </label>
+          <div className="space-y-2.5">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <input
+                type="checkbox"
+                checked={permModificarPersonas}
+                onChange={(e) => setPermModificarPersonas(e.target.checked)}
+                className="mt-0.5 h-5 w-5 accent-[#005A70]"
+              />
+              <span className="text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
+                <strong>Puede modificar personas existentes</strong> (editar
+                datos personales, avanzar etapas, promover a miembro y gestionar
+                familias). Sin este permiso, solo puede agregar personas nuevas.
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <input
+                type="checkbox"
+                checked={permVerTodasCelulas}
+                onChange={(e) => setPermVerTodasCelulas(e.target.checked)}
+                className="mt-0.5 h-5 w-5 accent-[#005A70]"
+              />
+              <span className="text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
+                <strong>Acceso de solo lectura a Células</strong> (permite ver
+                el resumen, células y encuentros de la iglesia aunque no sea
+                encargado de célula).
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <input
+                type="checkbox"
+                checked={permVerTodos}
+                onChange={(e) => setPermVerTodos(e.target.checked)}
+                className="mt-0.5 h-5 w-5 accent-[#005A70]"
+              />
+              <span className="text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
+                <strong>Permitir vista de todos los ministerios</strong>{" "}
+                (consulta de solo lectura en todos los portales ministeriales
+                sin modificar horarios ni integrantes).
+              </span>
+            </label>
+          </div>
 
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">

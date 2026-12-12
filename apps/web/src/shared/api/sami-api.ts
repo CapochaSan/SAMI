@@ -7,6 +7,7 @@ import {
   ActualizarReunionAgendaDto,
   AsignacionMasivaMinisterioOutput,
   AsignarAMinisterioOutput,
+  AsistenciaEncuentroItemDto,
   AuditoriaConfidencialItemDto,
   AuthResponseDto,
   AvanzarEtapaPersonaDto,
@@ -24,6 +25,8 @@ import {
   CrearReunionAgendaDto,
   DashboardResumenWebDto,
   DetalleMinisterioWebDto,
+  EncuentroCelulaDetalleDto,
+  EncuentroCelulaResumenDto,
   EstadoPersonaDto,
   FamiliaConsultaItemDto,
   FormatoReporteExportableDto,
@@ -36,6 +39,7 @@ import {
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
   MinisterioWebItemDto,
+  NotaPersonalCelulaVisibleDto,
   NotaReunionDto,
   PermisoMinisterioUsuarioDto,
   PersonaDetalleDto,
@@ -167,6 +171,8 @@ export const samiWebApi = {
       activo: boolean;
       esAncianoOPastor: boolean;
       verTodosMinisterios: boolean;
+      puedeModificarPersonas?: boolean;
+      verTodasCelulas?: boolean;
       permisosMinisterios: PermisoMinisterioUsuarioDto[];
       proveedorAuth: string;
       personaId: string | null;
@@ -1011,6 +1017,11 @@ export const samiWebApi = {
   obtenerMiAlcance(): Promise<{
     esAdminGlobal: boolean;
     verTodosMinisterios: boolean;
+    puedeModificarPersonas: boolean;
+    verTodasCelulas: boolean;
+    esEncargadoDeCelula: boolean;
+    puedeAccederCelulas: boolean;
+    celulasEncargadoIds: string[];
     permisosMinisterios: PermisoMinisterioUsuarioDto[];
     tieneSeguimientoHabilitado: boolean;
   }> {
@@ -1018,6 +1029,11 @@ export const samiWebApi = {
       return Promise.resolve({
         esAdminGlobal: true,
         verTodosMinisterios: true,
+        puedeModificarPersonas: true,
+        verTodasCelulas: true,
+        esEncargadoDeCelula: true,
+        puedeAccederCelulas: true,
+        celulasEncargadoIds: [],
         permisosMinisterios: [],
         tieneSeguimientoHabilitado: false
       });
@@ -1265,6 +1281,155 @@ export const samiWebApi = {
     celulaId: string
   ): Promise<{ eliminada: boolean; id: string; mensaje: string }> {
     return webApiRequest(`/celulas/${celulaId}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  // --- Encuentros y Asistencia de Célula ---
+  listarEncuentrosCelula(params?: {
+    celulaId?: string;
+    ministerioId?: string;
+  }): Promise<{
+    total: number;
+    items: EncuentroCelulaResumenDto[];
+  }> {
+    if (esSesionDemo()) {
+      return Promise.resolve({ total: 0, items: [] });
+    }
+    const qs = new URLSearchParams();
+    if (params?.celulaId) qs.set("celulaId", params.celulaId);
+    if (params?.ministerioId) qs.set("ministerioId", params.ministerioId);
+    const query = qs.toString();
+    return webApiRequest(
+      `/celulas/encuentros/listado${query ? `?${query}` : ""}`,
+      { method: "GET", requireAuth: true }
+    );
+  },
+
+  obtenerDetalleEncuentroCelula(
+    encuentroId: string
+  ): Promise<EncuentroCelulaDetalleDto> {
+    return webApiRequest(`/celulas/encuentros/${encuentroId}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearEncuentroCelula(
+    celulaId: string,
+    payload: {
+      fecha: string;
+      tema?: string;
+      lugar?: string;
+      notasGenerales?: string;
+    }
+  ): Promise<{ encuentro: EncuentroCelulaDetalleDto; mensaje: string }> {
+    return webApiRequest(`/celulas/${celulaId}/encuentros`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarEncuentroCelula(
+    encuentroId: string,
+    payload: {
+      fecha?: string;
+      tema?: string;
+      lugar?: string;
+      notasGenerales?: string;
+    }
+  ): Promise<{ encuentro: EncuentroCelulaDetalleDto; mensaje: string }> {
+    return webApiRequest(`/celulas/encuentros/${encuentroId}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  guardarAsistenciaEncuentroCelula(
+    encuentroId: string,
+    asistencias: Array<{
+      personaId: string;
+      presente: boolean;
+      nota?: string;
+    }>
+  ): Promise<{
+    encuentro: EncuentroCelulaDetalleDto;
+    asistencias?: AsistenciaEncuentroItemDto[];
+    mensaje: string;
+  }> {
+    return webApiRequest(`/celulas/encuentros/${encuentroId}/asistencia`, {
+      method: "PUT",
+      body: { asistencias },
+      requireAuth: true
+    });
+  },
+
+  eliminarEncuentroCelula(
+    encuentroId: string
+  ): Promise<{ eliminado: boolean; id: string; mensaje: string }> {
+    return webApiRequest(`/celulas/encuentros/${encuentroId}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  // --- Seguimiento Personal Privado de Célula (Cifrado + ACL) ---
+  listarNotasPersonalesCelula(celulaId?: string): Promise<{
+    misNotas: NotaPersonalCelulaVisibleDto[];
+    compartidasConmigo: NotaPersonalCelulaVisibleDto[];
+  }> {
+    if (esSesionDemo()) {
+      return Promise.resolve({ misNotas: [], compartidasConmigo: [] });
+    }
+    const qs = celulaId ? `?celulaId=${encodeURIComponent(celulaId)}` : "";
+    return webApiRequest(`/celulas/notas-personales/mias${qs}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearNotaPersonalCelula(payload: {
+    celulaId: string;
+    personaId: string;
+    tituloResumen?: string;
+    contenido: string;
+  }): Promise<{ id: string; mensaje: string }> {
+    return webApiRequest("/celulas/notas-personales", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  compartirNotaPersonalCelula(
+    notaId: string,
+    payload: { destinatarioUsuarioId: string; motivo: string }
+  ): Promise<{ notaId: string; mensaje: string }> {
+    return webApiRequest(`/celulas/notas-personales/${notaId}/compartir`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  revocarNotaPersonalCelula(
+    notaId: string,
+    destinatarioUsuarioId: string
+  ): Promise<{ notaId: string; mensaje: string }> {
+    return webApiRequest(`/celulas/notas-personales/${notaId}/revocar`, {
+      method: "POST",
+      body: { destinatarioUsuarioId },
+      requireAuth: true
+    });
+  },
+
+  eliminarNotaPersonalCelula(
+    notaId: string
+  ): Promise<{ eliminada: boolean; id: string; mensaje: string }> {
+    return webApiRequest(`/celulas/notas-personales/${notaId}`, {
       method: "DELETE",
       requireAuth: true
     });

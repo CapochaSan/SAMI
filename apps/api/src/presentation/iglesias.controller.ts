@@ -120,6 +120,11 @@ export class IglesiasController {
     return {
       esAdminGlobal: alcance.esAdminGlobal,
       verTodosMinisterios: alcance.verTodosMinisterios,
+      puedeModificarPersonas: alcance.puedeModificarPersonas,
+      verTodasCelulas: alcance.verTodasCelulas,
+      esEncargadoDeCelula: alcance.celulasEncargadoIds.length > 0,
+      puedeAccederCelulas: alcance.puedeAccederCelulas,
+      celulasEncargadoIds: alcance.celulasEncargadoIds,
       permisosMinisterios,
       tieneSeguimientoHabilitado
     };
@@ -228,6 +233,14 @@ export class IglesiasController {
           activo: u.activo,
           esAncianoOPastor: u.esAncianoOPastor,
           verTodosMinisterios: perm?.verTodosMinisterios ?? false,
+          puedeModificarPersonas:
+            u.rol === RolSistema.ADMIN_PASTOR
+              ? true
+              : (perm?.puedeModificarPersonas ?? false),
+          verTodasCelulas:
+            u.rol === RolSistema.ADMIN_PASTOR
+              ? true
+              : (perm?.verTodasCelulas ?? false),
           permisosMinisterios: perm?.permisosMinisterios ?? [],
           proveedorAuth: u.proveedorAuth,
           personaId: u.personaId,
@@ -412,6 +425,8 @@ export class IglesiasController {
     await this.permisosMinisterioService.actualizarPermisosUsuario({
       usuarioId: objetivoUsuarioId,
       verTodosMinisterios: body.verTodosMinisterios,
+      puedeModificarPersonas: body.puedeModificarPersonas,
+      verTodasCelulas: body.verTodasCelulas,
       permisosMinisterios: body.permisosMinisterios
     });
     return {
