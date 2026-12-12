@@ -69,9 +69,9 @@ export function SeguimientoPersonalCelulaTab({
         samiWebApi.listarNotasPersonalesCelula(),
         samiWebApi.listarUsuariosActivos().catch(() => [])
       ]);
-      setMisNotas(resNotas.misNotas);
-      setCompartidas(resNotas.compartidasConmigo);
-      setUsuariosActivos(resUsers);
+      setMisNotas(resNotas.misNotas ?? resNotas.propias ?? []);
+      setCompartidas(resNotas.compartidasConmigo ?? []);
+      setUsuariosActivos(Array.isArray(resUsers) ? resUsers : []);
     } catch (err) {
       setError(
         err instanceof ApiClientError

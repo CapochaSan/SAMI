@@ -56,6 +56,7 @@ import {
 import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { SuscripcionesSeguimientoService } from "../infrastructure/auth/suscripciones-seguimiento.service";
 import { AgendaService } from "../infrastructure/agenda/agenda.service";
+import { CelulaAsistenciaRecordatorioService } from "../infrastructure/notifications/celula-asistencia-recordatorio.service";
 import { CumpleanosDailyCron } from "../infrastructure/notifications/cumpleanos-daily.cron";
 import { SmtpEmailNotificationStrategy } from "../infrastructure/notifications/smtp-email-notification.strategy";
 import {
@@ -86,6 +87,7 @@ import { NotasConfidencialesController } from "./notas-confidenciales.controller
 import { PersonasController } from "./personas.controller";
 import { ReportesController } from "./reportes.controller";
 import { SeguimientosController } from "./seguimientos.controller";
+import { TareasMinisterioController } from "./tareas-ministerio.controller";
 
 @Module({
   imports: [AuthModule],
@@ -99,6 +101,7 @@ import { SeguimientosController } from "./seguimientos.controller";
     PersonasController,
     ReportesController,
     MinisteriosController,
+    TareasMinisterioController,
     SeguimientosController,
     NotasConfidencialesController
   ],
@@ -120,6 +123,7 @@ import { SeguimientosController } from "./seguimientos.controller";
       useClass: SamiReporteFormatter
     },
     CumpleanosDailyCron,
+    CelulaAsistenciaRecordatorioService,
     AgendaService,
     PermisosMinisterioService,
     SuscripcionesSeguimientoService,

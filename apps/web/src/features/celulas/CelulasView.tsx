@@ -2,10 +2,13 @@
 
 import {
   ArrowUpRight,
+  BellRing,
   BookOpen,
   CalendarClock,
   Check,
   ClipboardCheck,
+  Download,
+  FileSpreadsheet,
   LayoutGrid,
   Lock,
   MapPin,
@@ -16,6 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -112,6 +116,13 @@ export function CelulasView() {
   const [filtroMinisterio, setFiltroMinisterio] = useState<string>("TODOS");
   const [filtroCelulaEncuentro, setFiltroCelulaEncuentro] =
     useState<string>("TODAS");
+  const [busquedaEncuentro, setBusquedaEncuentro] = useState("");
+  const [encDesde, setEncDesde] = useState("");
+  const [encHasta, setEncHasta] = useState("");
+  const [pageEnc, setPageEnc] = useState(1);
+  const [pageSizeEnc, setPageSizeEnc] = useState(12);
+  const [exportandoEnc, setExportandoEnc] = useState(false);
+  const [enviandoRecordatorio, setEnviandoRecordatorio] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
 
@@ -202,6 +213,10 @@ export function CelulasView() {
     setPage(1);
   }, [busqueda, filtroMinisterio]);
 
+  useEffect(() => {
+    setPageEnc(1);
+  }, [filtroCelulaEncuentro, busquedaEncuentro, encDesde, encHasta]);
+
   const celulasGestionables = useMemo(() => {
     if (esAdmin) return celulas;
     const setEnc = new Set(celulasEncargadoIds);
@@ -268,9 +283,146 @@ export function CelulasView() {
   }, [celulasFiltradas, page, pageSize]);
 
   const encuentrosFiltrados = useMemo(() => {
-    if (filtroCelulaEncuentro === "TODAS") return encuentros;
-    return encuentros.filter((e) => e.celulaId === filtroCelulaEncuentro);
-  }, [encuentros, filtroCelulaEncuentro]);
+    const q = busquedaEncuentro.trim();
+    return encuentros.filter((e) => {
+      if (
+        filtroCelulaEncuentro !== "TODAS" &&
+        e.celulaId !== filtroCelulaEncuentro
+      ) {
+        return false;
+      }
+      const iso = e.fecha.slice(0, 10);
+      if (encDesde && iso < encDesde) return false;
+      if (encHasta && iso > encHasta) return false;
+      if (!q) return true;
+      return (
+        coincideTextoNormalizado(e.tema, q) ||
+        coincideTextoNormalizado(e.lugar, q) ||
+        coincideTextoNormalizado(e.celulaNombre, q) ||
+        coincideTextoNormalizado(e.notasGenerales, q)
+      );
+    });
+  }, [
+    encuentros,
+    filtroCelulaEncuentro,
+    busquedaEncuentro,
+    encDesde,
+    encHasta
+  ]);
+
+  const encuentrosPaginados = useMemo(() => {
+    const inicio = (pageEnc - 1) * pageSizeEnc;
+    return encuentrosFiltrados.slice(inicio, inicio + pageSizeEnc);
+  }, [encuentrosFiltrados, pageEnc, pageSizeEnc]);
+
+  async function manejarEnviarRecordatorioMasivo() {
+    setEnviandoRecordatorio(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.enviarRecordatorioAsistenciaMasivo({
+        soloPendientes: false
+      });
+      setConfirmacion(res.mensaje);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos enviar el recordatorio por correo."
+      );
+    } finally {
+      setEnviandoRecordatorio(false);
+    }
+  }
+
+  async function manejarExportarEncuentros(formato: "pdf" | "csv") {
+    if (encuentrosFiltrados.length === 0) return;
+    setExportandoEnc(true);
+    setError(null);
+    try {
+      const promedioPct = Math.round(
+        encuentrosFiltrados.reduce((acc, e) => {
+          const pct =
+            e.totalIntegrantes > 0
+              ? (e.totalPresentes / e.totalIntegrantes) * 100
+              : 0;
+          return acc + pct;
+        }, 0) / encuentrosFiltrados.length
+      );
+
+      const res = await samiWebApi.exportarTablaFiltrada({
+        formato,
+        titulo: "Encuentros y Asistencia de Células",
+        subtitulo: `${encuentrosFiltrados.length} encuentro(s) filtrados${encDesde || encHasta ? ` · Período ${encDesde || "..."} a ${encHasta || "..."}` : ""}`,
+        nombreArchivoBase: `SAMI-Encuentros-Celulas-${new Date().toISOString().slice(0, 10)}`,
+        resumen: [
+          `Encuentros exportados: ${encuentrosFiltrados.length}`,
+          `Asistencia promedio del listado: ${promedioPct}%`
+        ],
+        kpiCards: [
+          {
+            etiqueta: "Encuentros",
+            valor: String(encuentrosFiltrados.length),
+            color: "#005A70"
+          },
+          {
+            etiqueta: "Asistencia prom.",
+            valor: `${promedioPct}%`,
+            color: "#0F766E"
+          },
+          {
+            etiqueta: "Total presentes",
+            valor: String(
+              encuentrosFiltrados.reduce((a, e) => a + e.totalPresentes, 0)
+            ),
+            color: "#B45309"
+          }
+        ],
+        graficos: [
+          {
+            titulo: "Asistencia (%) en los encuentros recientes",
+            maxValor: 100,
+            unidad: "%",
+            barras: encuentrosFiltrados.slice(0, 10).map((e) => {
+              const pct =
+                e.totalIntegrantes > 0
+                  ? Math.round((e.totalPresentes / e.totalIntegrantes) * 100)
+                  : 0;
+              return {
+                etiqueta: `${e.fecha.slice(5, 10)} · ${e.celulaNombre}`,
+                valor: pct,
+                etiquetaValor: `${pct}% (${e.totalPresentes}/${e.totalIntegrantes})`,
+                color: e.celulaColor || "#005A70"
+              };
+            })
+          }
+        ],
+        columnas: ["Fecha", "Célula", "Tema visto", "Lugar", "Asistencia"],
+        proporcionesColumnas: [14, 22, 32, 18, 14],
+        filas: encuentrosFiltrados.map((e) => {
+          const pct =
+            e.totalIntegrantes > 0
+              ? Math.round((e.totalPresentes / e.totalIntegrantes) * 100)
+              : 0;
+          return [
+            e.fecha.slice(0, 10),
+            e.celulaNombre,
+            e.tema || "Sin tema",
+            e.lugar || "—",
+            `${e.totalPresentes}/${e.totalIntegrantes} (${pct}%)`
+          ];
+        })
+      });
+      descargarBlobArchivo(res.blob, res.filename);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos exportar los encuentros."
+      );
+    } finally {
+      setExportandoEnc(false);
+    }
+  }
 
   const candidatosEncargado = useMemo(() => {
     const q = busquedaEncargado.trim();
@@ -401,6 +553,22 @@ export function CelulasView() {
           <BookOpen className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]" />
           <span>Células y Grupos Pequeños</span>
         </h1>
+
+        {esAdmin && celulas.length > 0 ? (
+          <button
+            type="button"
+            disabled={enviandoRecordatorio}
+            onClick={() => void manejarEnviarRecordatorioMasivo()}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+          >
+            <BellRing className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
+            <span>
+              {enviandoRecordatorio
+                ? "Enviando recordatorios..."
+                : "Recordar asistencia a encargados"}
+            </span>
+          </button>
+        ) : null}
       </header>
 
       {/* Subsecciones de Células (Móvil + Web) */}
@@ -739,53 +907,138 @@ export function CelulasView() {
       ) : null}
 
       {/* ================================================================ */}
-      {/* SUBSECCIÓN 3: ENCUENTROS (Resumen + abrir para notas/asistencia) */}
+      {/* SUBSECCIÓN 3: ENCUENTROS (Filtros, paginación, exportar y abrir) */}
       {/* ================================================================ */}
       {subSeccion === "encuentros" ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            {celulas.length > 1 ? (
-              <select
-                aria-label="Filtrar encuentros por célula"
-                value={filtroCelulaEncuentro}
-                onChange={(e) => setFiltroCelulaEncuentro(e.target.value)}
-                className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              >
-                <option value="TODAS">Todas las células</option>
-                {celulas.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                Encuentros registrados ({encuentrosFiltrados.length})
-              </h2>
-            )}
+          <section className="space-y-2.5 rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[180px] flex-1">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                />
+                <input
+                  type="text"
+                  value={busquedaEncuentro}
+                  onChange={(e) => setBusquedaEncuentro(e.target.value)}
+                  placeholder="Buscar por tema, lugar, célula o nota..."
+                  aria-label="Buscar encuentros"
+                  className="min-h-[40px] w-full rounded-xl bg-[#F2EFE9] pl-9 pr-3 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#005A70]/30 dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
 
-            {celulasGestionables.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setErrorEnc(null);
-                  const celDef =
-                    filtroCelulaEncuentro !== "TODAS"
-                      ? celulasGestionables.find(
-                          (c) => c.id === filtroCelulaEncuentro
-                        ) ?? celulasGestionables[0]
-                      : celulasGestionables[0];
-                  setEncCelulaId(celDef?.id ?? "");
-                  setEncLugar(celDef?.lugar ?? "");
-                  setModalCrearEncuentro(true);
-                }}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657]"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Nuevo encuentro</span>
-              </button>
-            ) : null}
-          </div>
+              {celulas.length > 1 ? (
+                <select
+                  aria-label="Filtrar encuentros por célula"
+                  value={filtroCelulaEncuentro}
+                  onChange={(e) => setFiltroCelulaEncuentro(e.target.value)}
+                  className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="TODAS">Todas las células</option>
+                  {celulas.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
+              <input
+                type="date"
+                aria-label="Desde fecha"
+                value={encDesde}
+                onChange={(e) => setEncDesde(e.target.value)}
+                className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-xs tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+              <input
+                type="date"
+                aria-label="Hasta fecha"
+                value={encHasta}
+                onChange={(e) => setEncHasta(e.target.value)}
+                className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-xs tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+
+              {busquedaEncuentro ||
+              filtroCelulaEncuentro !== "TODAS" ||
+              encDesde ||
+              encHasta ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBusquedaEncuentro("");
+                    setFiltroCelulaEncuentro("TODAS");
+                    setEncDesde("");
+                    setEncHasta("");
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>Limpiar</span>
+                </button>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {encuentrosFiltrados.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={exportandoEnc}
+                      onClick={() => void manejarExportarEncuentros("pdf")}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] disabled:opacity-50 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    >
+                      <Download className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
+                      <span>Exportar PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={exportandoEnc}
+                      onClick={() => void manejarExportarEncuentros("csv")}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] disabled:opacity-50 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F766E]" />
+                      <span>Exportar Excel</span>
+                    </button>
+                  </>
+                ) : null}
+                {esAdmin && celulas.length > 0 ? (
+                  <button
+                    type="button"
+                    disabled={enviandoRecordatorio}
+                    onClick={() => void manejarEnviarRecordatorioMasivo()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] disabled:opacity-50 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] lg:hidden"
+                  >
+                    <BellRing className="h-3.5 w-3.5 text-[#005A70]" />
+                    <span>Recordar asistencia</span>
+                  </button>
+                ) : null}
+              </div>
+
+              {celulasGestionables.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorEnc(null);
+                    const celDef =
+                      filtroCelulaEncuentro !== "TODAS"
+                        ? celulasGestionables.find(
+                            (c) => c.id === filtroCelulaEncuentro
+                          ) ?? celulasGestionables[0]
+                        : celulasGestionables[0];
+                    setEncCelulaId(celDef?.id ?? "");
+                    setEncLugar(celDef?.lugar ?? "");
+                    setModalCrearEncuentro(true);
+                  }}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white hover:bg-[#004657] sm:text-sm"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Nuevo encuentro</span>
+                </button>
+              ) : null}
+            </div>
+          </section>
 
           {encuentrosFiltrados.length === 0 ? (
             <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
@@ -794,7 +1047,9 @@ export function CelulasView() {
                 aria-hidden="true"
               />
               <p className="mt-2 text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                Todavía no hay encuentros cargados
+                {encuentros.length === 0
+                  ? "Todavía no hay encuentros cargados"
+                  : "No hay encuentros que coincidan con esos filtros"}
               </p>
               <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
                 Registrá cada reunión para llevar tema, notas generales y
@@ -802,61 +1057,81 @@ export function CelulasView() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {encuentrosFiltrados.map((e) => (
-                <button
-                  key={e.id}
-                  type="button"
-                  onClick={() => setEncuentroAbiertoId(e.id)}
-                  className="group relative overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
-                >
-                  <span
-                    aria-hidden="true"
-                    style={{ backgroundColor: e.celulaColor || "#005A70" }}
-                    className="absolute bottom-0 left-0 top-0 w-1.5"
-                  />
-                  <div className="pl-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          style={{
-                            backgroundColor: `${e.celulaColor || "#005A70"}1A`,
-                            color: e.celulaColor || "#005A70"
-                          }}
-                          className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                        >
-                          {e.celulaNombre}
-                        </span>
-                        <span className="text-xs font-semibold tabular-nums text-[#78746C]">
-                          {formatearFechaCorta(e.fecha)}
+            <div className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <div className="grid grid-cols-1 gap-3 p-3.5 md:grid-cols-2 sm:p-4">
+                {encuentrosPaginados.map((e) => (
+                  <button
+                    key={e.id}
+                    type="button"
+                    onClick={() => setEncuentroAbiertoId(e.id)}
+                    className="group relative overflow-hidden rounded-2xl border border-[#E6E3DC] bg-[#F7F5F0]/55 p-4 text-left transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/60 dark:hover:bg-[#1C1E1D]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{ backgroundColor: e.celulaColor || "#005A70" }}
+                      className="absolute bottom-0 left-0 top-0 w-1.5"
+                    />
+                    <div className="pl-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            style={{
+                              backgroundColor: `${e.celulaColor || "#005A70"}1A`,
+                              color: e.celulaColor || "#005A70"
+                            }}
+                            className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                          >
+                            {e.celulaNombre}
+                          </span>
+                          <span className="text-xs font-semibold tabular-nums text-[#78746C]">
+                            {formatearFechaCorta(e.fecha)}
+                          </span>
+                        </div>
+
+                        <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                          {e.totalPresentes} / {e.totalIntegrantes} presentes
                         </span>
                       </div>
 
-                      <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
-                        {e.totalPresentes} / {e.totalIntegrantes} presentes
-                      </span>
-                    </div>
+                      <h3 className="mt-2 text-base font-semibold text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
+                        <HighlightedText
+                          text={e.tema || "Encuentro de célula"}
+                          query={busquedaEncuentro}
+                        />
+                      </h3>
 
-                    <h3 className="mt-2 text-base font-semibold text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
-                      {e.tema || "Encuentro de célula"}
-                    </h3>
-
-                    <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                      {e.lugar ? (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5" />
-                          <span>{e.lugar}</span>
-                        </span>
-                      ) : null}
-                      {e.notasGenerales ? (
-                        <span className="line-clamp-1">
-                          {e.notasGenerales}
-                        </span>
-                      ) : null}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                        {e.lugar ? (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5" />
+                            <span>
+                              <HighlightedText
+                                text={e.lugar}
+                                query={busquedaEncuentro}
+                              />
+                            </span>
+                          </span>
+                        ) : null}
+                        {e.notasGenerales ? (
+                          <span className="line-clamp-1">
+                            {e.notasGenerales}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                </button>
-              ))}
+                  </button>
+                ))}
+              </div>
+
+              <PaginationBar
+                totalItems={encuentrosFiltrados.length}
+                page={pageEnc}
+                pageSize={pageSizeEnc}
+                pageSizeOptions={[12, 24, 50]}
+                itemLabel="encuentros"
+                onPageChange={setPageEnc}
+                onPageSizeChange={setPageSizeEnc}
+              />
             </div>
           )}
         </div>

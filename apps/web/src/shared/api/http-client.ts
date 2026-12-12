@@ -225,19 +225,25 @@ export async function webApiRequest<TResponse>(
 }
 
 export async function webApiDownload(
-  path: string
+  path: string,
+  options?: { method?: "GET" | "POST"; body?: unknown }
 ): Promise<{ blob: Blob; filename: string }> {
   const headers: Record<string, string> = {};
   const session = obtenerSesionWeb();
   if (session?.accessToken) {
     headers["Authorization"] = `Bearer ${session.accessToken}`;
   }
+  const method = options?.method ?? "GET";
+  if (options?.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
 
   let response: Response;
   try {
     response = await fetch(`${getApiBaseUrl()}${path}`, {
-      method: "GET",
-      headers
+      method,
+      headers,
+      body: options?.body !== undefined ? JSON.stringify(options.body) : undefined
     });
   } catch {
     throw new ApiClientError(

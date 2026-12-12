@@ -54,6 +54,7 @@ import { PermisosMinisterioService } from "../infrastructure/auth/permisos-minis
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
+import { CelulaAsistenciaRecordatorioService } from "../infrastructure/notifications/celula-asistencia-recordatorio.service";
 import { CIPHER_SERVICE } from "../infrastructure/persistence/persistence.tokens";
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 
@@ -176,7 +177,9 @@ export class CelulasController {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(PermisosMinisterioService)
     private readonly permisosMinisterioService: PermisosMinisterioService,
-    @Inject(CIPHER_SERVICE) private readonly cipher: ICipherService
+    @Inject(CIPHER_SERVICE) private readonly cipher: ICipherService,
+    @Inject(CelulaAsistenciaRecordatorioService)
+    private readonly recordatorioService: CelulaAsistenciaRecordatorioService
   ) {}
 
   private async hidratarDetalle(
@@ -837,6 +840,56 @@ export class CelulasController {
   }
 
   // =========================================================================
+  // 2B. RECORDATORIOS DE ASISTENCIA POR EMAIL (Manual por Pastor/Admin)
+  // =========================================================================
+
+  @Post("recordatorio-asistencia/enviar")
+  @HttpCode(HttpStatus.OK)
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary:
+      "Enviar recordatorio manual por email a los encargados de células pendientes (o a una célula específica)"
+  })
+  public async enviarRecordatorioAsistenciaMasivo(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body()
+    body?: {
+      celulaId?: string;
+      soloPendientes?: boolean;
+      mensajePastor?: string;
+    }
+  ) {
+    return this.recordatorioService.procesarRecordatorios({
+      iglesiaId: usuario.iglesiaId!,
+      celulaId: body?.celulaId?.trim() || undefined,
+      soloVencidas: body?.soloPendientes ?? false,
+      esManual: true,
+      mensajePastor: body?.mensajePastor ?? null
+    });
+  }
+
+  @Post(":id/recordatorio-asistencia")
+  @HttpCode(HttpStatus.OK)
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary:
+      "Enviar recordatorio manual por email a los encargados de una célula puntual"
+  })
+  public async enviarRecordatorioAsistenciaCelula(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") celulaId: string,
+    @Body() body?: { mensajePastor?: string }
+  ) {
+    return this.recordatorioService.procesarRecordatorios({
+      iglesiaId: usuario.iglesiaId!,
+      celulaId,
+      soloVencidas: false,
+      esManual: true,
+      mensajePastor: body?.mensajePastor ?? null
+    });
+  }
+
+  // =========================================================================
   // 3. NOTAS PERSONALES PRIVADAS Y COMPARTIBLES (AES-256-GCM + ACL)
   // =========================================================================
 
@@ -855,6 +908,7 @@ export class CelulasController {
     @Query("celulaId") celulaId?: string
   ): Promise<{
     propias: NotaPersonalCelulaVisibleDto[];
+    misNotas: NotaPersonalCelulaVisibleDto[];
     compartidasConmigo: NotaPersonalCelulaVisibleDto[];
   }> {
     const userId = usuario.userId;
@@ -944,7 +998,7 @@ export class CelulasController {
       else compartidasConmigo.push(dto);
     }
 
-    return { propias, compartidasConmigo };
+    return { propias, misNotas: propias, compartidasConmigo };
   }
 
   @Post("notas-personales")

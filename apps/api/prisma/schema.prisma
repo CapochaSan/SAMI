@@ -551,10 +551,11 @@ model CelulaRecord {
   horario      String?            @db.VarChar(10)
   frecuencia   FrecuenciaCelulaDb @default(SEMANAL)
   lugar        String             @default("") @db.VarChar(180)
-  colorAcento  String             @default("#005A70") @map("color_acento") @db.VarChar(16)
-  activa       Boolean            @default(true)
-  creadoEn     DateTime           @default(now()) @map("creado_en")
-  actualizadoEn DateTime          @updatedAt @map("actualizado_en")
+  colorAcento                  String             @default("#005A70") @map("color_acento") @db.VarChar(16)
+  activa                       Boolean            @default(true)
+  ultimoRecordatorioAsistencia DateTime?          @map("ultimo_recordatorio_asistencia")
+  creadoEn                     DateTime           @default(now()) @map("creado_en")
+  actualizadoEn                DateTime           @updatedAt @map("actualizado_en")
 
   integrantes  IntegranteCelulaRecord[]
   seguimientos SeguimientoCelulaRecord[]
@@ -672,4 +673,54 @@ model AccesoNotaCelulaRecord {
   @@index([notaId, usuarioDestinatarioId, activo])
   @@index([usuarioDestinatarioId, activo])
   @@map("accesos_nota_celula")
+}
+
+enum EstadoAsignacionTareaDb {
+  PENDIENTE
+  CONFIRMADA
+  COMPLETADA
+  CANCELADA
+}
+
+/// Catálogo de tipos de tarea propios de cada ministerio (ej. Enseñanza, Alabanza, Proyección, Cocina).
+model TipoTareaMinisterioRecord {
+  id            String   @id @default(uuid())
+  iglesiaId     String   @map("iglesia_id")
+  ministerioId  String   @map("ministerio_id")
+  nombre        String   @db.VarChar(100)
+  descripcion   String   @default("") @db.VarChar(300)
+  color         String   @default("#005A70") @db.VarChar(16)
+  icono         String   @default("check-square") @db.VarChar(48)
+  activo        Boolean  @default(true)
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  asignaciones AsignacionTareaMinisterioRecord[]
+
+  @@index([iglesiaId, ministerioId, activo])
+  @@map("tipos_tarea_ministerio")
+}
+
+/// Asignación concreta de una tarea a un integrante del equipo para una fecha/horario.
+model AsignacionTareaMinisterioRecord {
+  id           String                  @id @default(uuid())
+  iglesiaId    String                  @map("iglesia_id")
+  ministerioId String                  @map("ministerio_id")
+  tipoTareaId  String                  @map("tipo_tarea_id")
+  personaId    String                  @map("persona_id")
+  fecha        DateTime                @db.Date
+  horaInicio   String?                 @map("hora_inicio") @db.VarChar(5)
+  tituloEvento String                  @default("") @map("titulo_evento") @db.VarChar(140)
+  notas        String                  @default("") @db.Text
+  estado       EstadoAsignacionTareaDb @default(PENDIENTE)
+  creadoPorId  String                  @map("creado_por_id") @db.VarChar(64)
+  creadoEn     DateTime                @default(now()) @map("creado_en")
+  actualizadoEn DateTime               @updatedAt @map("actualizado_en")
+
+  tipoTarea TipoTareaMinisterioRecord @relation(fields: [tipoTareaId], references: [id], onDelete: Cascade)
+
+  @@index([iglesiaId, ministerioId, fecha])
+  @@index([personaId, fecha])
+  @@index([tipoTareaId])
+  @@map("asignaciones_tarea_ministerio")
 }

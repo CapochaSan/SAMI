@@ -2,15 +2,19 @@
 
 import {
   BarChart3,
+  BookOpen,
   Cake,
+  Download,
   FileSpreadsheet,
   FileText,
+  LayoutGrid,
   Printer,
   TrendingUp,
   Users,
+  UsersRound,
   X
 } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -23,6 +27,7 @@ import {
   XAxis,
   YAxis
 } from "recharts";
+import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -33,7 +38,12 @@ import {
   TipoReporteExportableDto
 } from "../../shared/contracts";
 import { BentoCard } from "../../shared/ui/BentoCard";
+import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
+import { ReporteCelulasTab } from "./ReporteCelulasTab";
+import { ReporteMinisteriosTab } from "./ReporteMinisteriosTab";
+
+type TabReporte = "general" | "ministerios" | "celulas";
 
 // Paleta sobria SAAC derivada de #005A70 + neutros cálidos
 const COLORES_ETARIO = [
@@ -96,17 +106,29 @@ const BOTONES_EXPORTACION: BotonExportConfig[] = [
 export function ReportesView() {
   const { usuario } = useAuth();
   const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
+  const esLider = usuario?.rol === RolSistema.LIDER_MINISTERIO;
+
+  const [alcanceCargado, setAlcanceCargado] = useState(esAdmin);
+  const [puedeVerMinisterios, setPuedeVerMinisterios] = useState(
+    esAdmin || esLider
+  );
+  const [puedeVerCelulas, setPuedeVerCelulas] = useState(esAdmin);
+  const [tabActiva, setTabActiva] = useState<TabReporte>(
+    esAdmin ? "general" : esLider ? "ministerios" : "celulas"
+  );
+
   const [reporte, setReporte] =
     useState<ReportesCongregacionalesResponseDto | null>(null);
   const [ministeriosDisponibles, setMinisteriosDisponibles] = useState<
     MinisterioWebItemDto[]
   >([]);
-  const [ministerioId, setMinisterioId] = useState("");
-  const [cargando, setCargando] = useState(true);
+  const [cargando, setCargando] = useState(esAdmin);
   const [error, setError] = useState<string | null>(null);
 
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
+  const [desdeAplicado, setDesdeAplicado] = useState("");
+  const [hastaAplicado, setHastaAplicado] = useState("");
 
   const [exportandoId, setExportandoId] = useState<string | null>(null);
   const [mensajeExportacion, setMensajeExportacion] = useState<string | null>(
@@ -114,19 +136,60 @@ export function ReportesView() {
   );
   const [errorExportacion, setErrorExportacion] = useState<string | null>(null);
 
+  useEffect(() => {
+    let activo = true;
+    async function cargarAlcance() {
+      try {
+        const alc = await samiWebApi.obtenerMiAlcance();
+        if (!activo) return;
+        const verMin =
+          alc.esAdminGlobal ||
+          esLider ||
+          alc.verTodosMinisterios ||
+          alc.permisosMinisterios.length > 0;
+        const verCel = alc.esAdminGlobal || alc.puedeAccederCelulas;
+        setPuedeVerMinisterios(verMin);
+        setPuedeVerCelulas(verCel);
+        if (!alc.esAdminGlobal) {
+          setTabActiva((prev) => {
+            if (prev === "general") {
+              return verMin ? "ministerios" : "celulas";
+            }
+            return prev;
+          });
+        }
+      } catch {
+        // Mantener valores por rol
+      } finally {
+        if (activo) setAlcanceCargado(true);
+      }
+    }
+    void cargarAlcance();
+    samiWebApi
+      .listarMinisterios()
+      .then((res) => {
+        if (activo) setMinisteriosDisponibles(res.items);
+      })
+      .catch(() => {
+        if (activo) setMinisteriosDisponibles([]);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [esLider]);
+
   const cargarReportes = useCallback(
-    async (rango?: {
-      desde?: string;
-      hasta?: string;
-      ministerioId?: string;
-    }) => {
+    async (rango?: { desde?: string; hasta?: string }) => {
+      if (!esAdmin) {
+        setCargando(false);
+        return;
+      }
       setCargando(true);
       setError(null);
       try {
         const data = await samiWebApi.obtenerReportesResumen({
           desde: rango?.desde || undefined,
-          hasta: rango?.hasta || undefined,
-          ministerioId: rango?.ministerioId || undefined
+          hasta: rango?.hasta || undefined
         });
         setReporte(data);
       } catch (err) {
@@ -139,32 +202,149 @@ export function ReportesView() {
         setCargando(false);
       }
     },
-    []
+    [esAdmin]
   );
 
   useEffect(() => {
-    void cargarReportes();
-    samiWebApi
-      .listarMinisterios()
-      .then((res) => setMinisteriosDisponibles(res.items))
-      .catch(() => setMinisteriosDisponibles([]));
-  }, [cargarReportes]);
+    if (esAdmin && tabActiva === "general") {
+      void cargarReportes({
+        desde: desdeAplicado || undefined,
+        hasta: hastaAplicado || undefined
+      });
+    }
+  }, [esAdmin, tabActiva, desdeAplicado, hastaAplicado, cargarReportes]);
+
+  const tabsDisponibles = useMemo(() => {
+    const lista: Array<{
+      id: TabReporte;
+      label: string;
+      Icon: typeof LayoutGrid;
+    }> = [];
+    if (esAdmin) {
+      lista.push({ id: "general", label: "General", Icon: LayoutGrid });
+    }
+    if (puedeVerMinisterios) {
+      lista.push({ id: "ministerios", label: "Ministerios", Icon: UsersRound });
+    }
+    if (puedeVerCelulas) {
+      lista.push({ id: "celulas", label: "Células", Icon: BookOpen });
+    }
+    return lista;
+  }, [esAdmin, puedeVerMinisterios, puedeVerCelulas]);
 
   function manejarAplicarPeriodo(e: FormEvent) {
     e.preventDefault();
-    void cargarReportes({ desde, hasta, ministerioId });
-  }
-
-  function manejarCambioMinisterio(nuevoMinisterioId: string) {
-    setMinisterioId(nuevoMinisterioId);
-    void cargarReportes({ desde, hasta, ministerioId: nuevoMinisterioId });
+    setDesdeAplicado(desde);
+    setHastaAplicado(hasta);
   }
 
   function manejarLimpiarPeriodo() {
     setDesde("");
     setHasta("");
-    setMinisterioId("");
-    void cargarReportes();
+    setDesdeAplicado("");
+    setHastaAplicado("");
+  }
+
+  async function manejarExportarEjecutivoPdf() {
+    if (!reporte) return;
+    setExportandoId("ejecutivo-pdf");
+    setMensajeExportacion(null);
+    setErrorExportacion(null);
+    try {
+      const res = await samiWebApi.exportarTablaFiltrada({
+        formato: "pdf",
+        titulo: "Informe Ejecutivo Congregacional",
+        subtitulo:
+          desdeAplicado || hastaAplicado
+            ? `Período ${desdeAplicado || "Inicio"} a ${hastaAplicado || "Hoy"}`
+            : "Resumen general y métricas de toma de decisiones",
+        nombreArchivoBase: `SAMI-Informe-Ejecutivo-${new Date().toISOString().slice(0, 10)}`,
+        resumen: [
+          `Total personas activas: ${reporte.kpis.totalActivos}`,
+          `Membresía bautizada o liderazgo: ${reporte.kpis.membresiaActivaTotal} (${reporte.kpis.porcentajeMembresiaSobreActivos}%)`,
+          `Personas sirviendo en ministerios: ${reporte.kpis.personasUnicasEnMinisterios} (${reporte.kpis.porcentajeSirviendoPct}%)`
+        ],
+        kpiCards: [
+          {
+            etiqueta: "Activos",
+            valor: String(reporte.kpis.totalActivos),
+            color: "#005A70"
+          },
+          {
+            etiqueta: "Membresía",
+            valor: `${reporte.kpis.porcentajeMembresiaSobreActivos}%`,
+            detalle: `${reporte.kpis.membresiaActivaTotal} miembros`,
+            color: "#0F766E"
+          },
+          {
+            etiqueta: "Visitantes",
+            valor: String(reporte.kpis.visitantesNuevosPeriodo),
+            detalle: `Retención ${reporte.kpis.tasaRetencionRecurrentePct}%`,
+            color: "#B45309"
+          },
+          {
+            etiqueta: "Sirviendo",
+            valor: `${reporte.kpis.porcentajeSirviendoPct}%`,
+            detalle: `${reporte.kpis.personasUnicasEnMinisterios} personas`,
+            color: "#334155"
+          }
+        ],
+        graficos: [
+          {
+            titulo: "Integración Congregacional por Etapa",
+            maxValor: Math.max(1, ...reporte.embudo.map((e) => e.cantidad)),
+            barras: reporte.embudo.map((e) => ({
+              etiqueta: e.etiqueta,
+              valor: e.cantidad,
+              etiquetaValor: `${e.cantidad} (${e.porcentaje}%)`,
+              color: COLORES_EMBUDO[e.estado] ?? "#005A70"
+            }))
+          },
+          {
+            titulo: "Distribución Etaria",
+            maxValor: Math.max(
+              1,
+              ...reporte.distribucionEtaria.map((d) => d.cantidad)
+            ),
+            barras: reporte.distribucionEtaria.map((d, idx) => ({
+              etiqueta: d.etiqueta,
+              valor: d.cantidad,
+              etiquetaValor: `${d.cantidad} (${d.porcentaje}%)`,
+              color: COLORES_ETARIO[idx % COLORES_ETARIO.length] ?? "#005A70"
+            }))
+          }
+        ],
+        columnas: [
+          "Ministerio",
+          "Titulares",
+          "Colaboradores",
+          "Asistentes",
+          "Cobertura",
+          "Total"
+        ],
+        proporcionesColumnas: [30, 12, 16, 14, 16, 12],
+        filas: reporte.capacidadMinisterios.map((m) => [
+          m.nombre,
+          String(m.titulares),
+          String(m.servidores),
+          String(m.asistentes),
+          m.ratioAsistentesPorLider !== null
+            ? `1 : ${m.ratioAsistentesPorLider}`
+            : "—",
+          String(m.total)
+        ])
+      });
+      descargarBlobArchivo(res.blob, res.filename);
+      setMensajeExportacion(`Descarga lista: "${res.filename}".`);
+    } catch (err) {
+      setErrorExportacion(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos generar el informe ejecutivo."
+      );
+    } finally {
+      setExportandoId(null);
+    }
   }
 
   async function manejarExportar(btn: BotonExportConfig) {
@@ -241,50 +421,19 @@ export function ReportesView() {
         </div>
       </div>
 
-      <header className="flex flex-col justify-between gap-4 print:hidden sm:flex-row sm:items-end">
-        <div>
-          <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-            <BarChart3 className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-            <span>Reportes</span>
-          </h1>
-          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            Indicadores de crecimiento, distribución etaria, equipos y descargas
-            en PDF y CSV
-            {reporte?.alcance === "MINISTERIOS_ASIGNADOS"
-              ? " (alcance: tus ministerios)."
-              : "."}
-          </p>
-        </div>
+      <header className="flex flex-col justify-between gap-3 print:hidden sm:flex-row sm:items-end">
+        <h1 className="hidden items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:flex">
+          <BarChart3
+            className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]"
+            aria-hidden="true"
+          />
+          <span>Reportes</span>
+        </h1>
 
         <form
           onSubmit={manejarAplicarPeriodo}
           className="flex flex-wrap items-end gap-2"
         >
-          {ministeriosDisponibles.length > 0 ? (
-            <div>
-              <label
-                htmlFor="rep-ministerio"
-                className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-              >
-                Ministerio
-              </label>
-              <select
-                id="rep-ministerio"
-                value={ministerioId}
-                onChange={(e) => manejarCambioMinisterio(e.target.value)}
-                className="h-10 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              >
-                <option value="">
-                  {esAdmin ? "Toda la congregación" : "Todos mis ministerios"}
-                </option>
-                {ministeriosDisponibles.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.nombre}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
           <div>
             <label
               htmlFor="rep-desde"
@@ -297,7 +446,7 @@ export function ReportesView() {
               type="date"
               value={desde}
               onChange={(e) => setDesde(e.target.value)}
-              className="h-10 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              className="h-9 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] sm:h-10 sm:text-sm"
             />
           </div>
           <div>
@@ -312,20 +461,20 @@ export function ReportesView() {
               type="date"
               value={hasta}
               onChange={(e) => setHasta(e.target.value)}
-              className="h-10 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              className="h-9 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] sm:h-10 sm:text-sm"
             />
           </div>
           <button
             type="submit"
-            className="h-10 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+            className="h-9 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white transition hover:bg-[#004657] sm:h-10 sm:px-4 sm:text-sm"
           >
             Aplicar
           </button>
-          {desde || hasta || ministerioId ? (
+          {desde || hasta ? (
             <button
               type="button"
               onClick={manejarLimpiarPeriodo}
-              className="inline-flex h-10 items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="inline-flex h-9 items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE] sm:h-10 sm:text-sm"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Limpiar</span>
@@ -334,21 +483,74 @@ export function ReportesView() {
         </form>
       </header>
 
+      {/* Subsecciones de Reportes según permisos del usuario */}
+      {alcanceCargado && tabsDisponibles.length === 0 ? (
+        <BentoCard>
+          <p className="py-6 text-center text-sm text-[#6E6B63]">
+            Tu usuario todavía no tiene ministerios ni células asignadas para
+            consultar reportes.
+          </p>
+        </BentoCard>
+      ) : (
+        <div className="print:hidden">
+          <SubSectionTabs<TabReporte>
+            ariaLabel="Secciones de reportes"
+            activeId={tabActiva}
+            onChange={setTabActiva}
+            items={tabsDisponibles}
+          />
+        </div>
+      )}
+
+      {tabActiva === "ministerios" && puedeVerMinisterios ? (
+        <ReporteMinisteriosTab
+          ministerios={ministeriosDisponibles}
+          esAdmin={esAdmin}
+          desde={desdeAplicado}
+          hasta={hastaAplicado}
+        />
+      ) : null}
+
+      {tabActiva === "celulas" && puedeVerCelulas ? (
+        <ReporteCelulasTab
+          ministerios={ministeriosDisponibles}
+          desde={desdeAplicado}
+          hasta={hastaAplicado}
+        />
+      ) : null}
+
+      {tabActiva === "general" && esAdmin ? (
+        <>
       {/* Centro de Exportación Oficial (1 clic) - estilo SAAC */}
       <BentoCard className="print:hidden">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
             CENTRO DE EXPORTACIÓN OFICIAL (1 CLIC)
           </p>
-          <button
-            type="button"
-            disabled={cargando || !reporte}
-            onClick={manejarExportarVistaPdf}
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#005A70] bg-[#E6F2F4] px-4 text-sm font-semibold text-[#005A70] transition hover:bg-[#005A70] hover:text-white disabled:opacity-50 dark:border-[#67C6D4] dark:bg-[#005A70]/25 dark:text-[#7DD3DF] dark:hover:bg-[#005A70] dark:hover:text-white"
-          >
-            <Printer className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Exportar Vista Actual (PDF)</span>
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={cargando || !reporte || exportandoId !== null}
+              onClick={() => void manejarExportarEjecutivoPdf()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white transition hover:bg-[#004657] disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {exportandoId === "ejecutivo-pdf"
+                  ? "Generando PDF..."
+                  : "Informe Ejecutivo con Gráficos (PDF)"}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={cargando || !reporte}
+              onClick={manejarExportarVistaPdf}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#005A70] bg-[#E6F2F4] px-3.5 text-xs font-semibold text-[#005A70] transition hover:bg-[#005A70] hover:text-white disabled:opacity-50 dark:border-[#67C6D4] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+            >
+              <Printer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Imprimir Vista</span>
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
           {BOTONES_EXPORTACION.map((btn) => {
@@ -890,6 +1092,8 @@ export function ReportesView() {
           </div>
         </>
       )}
+        </>
+      ) : null}
     </div>
   );
 }

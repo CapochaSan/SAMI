@@ -245,4 +245,53 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
       text: cuerpoTexto
     });
   }
+
+  public async enviarRecordatorioAsistenciaCelula(params: {
+    emailDestino: string;
+    nombreEncargado: string;
+    nombreCelula: string;
+    celulaId: string;
+    frecuenciaTexto: string;
+    mensajePastor?: string | null;
+    esManual?: boolean;
+  }): Promise<void> {
+    const appUrl =
+      process.env["WEB_APP_URL"]?.replace(/\/$/, "") ||
+      process.env["NEXT_PUBLIC_APP_URL"]?.replace(/\/$/, "") ||
+      "https://sami.iglesiariodevida.org";
+    const enlace = `${appUrl}/celulas/${params.celulaId}?tab=encuentros`;
+
+    const asunto = `Recordatorio de asistencia · ${params.nombreCelula}`;
+    const lineas = [
+      `Hola ${params.nombreEncargado},`,
+      "",
+      params.esManual
+        ? `El equipo pastoral te envía un recordatorio para cargar la asistencia y notas del último encuentro de tu célula "${params.nombreCelula}".`
+        : `Te recordamos cargar la asistencia y el tema visto en el último encuentro de tu célula "${params.nombreCelula}" (${params.frecuenciaTexto}).`,
+      ...(params.mensajePastor?.trim()
+        ? ["", `Mensaje pastoral: "${params.mensajePastor.trim()}"`]
+        : []),
+      "",
+      "Podés cargarla en menos de un minuto desde este enlace:",
+      enlace,
+      "",
+      "¡Muchas gracias por tu servicio y cuidado hacia cada integrante!",
+      "SAMI · Iglesia Río de Vida (Río II)"
+    ];
+
+    const cuerpoTexto = lineas.join("\n");
+
+    if (!this.tieneProveedorConfigurado()) {
+      this.logger.log(
+        `[MODO PREVIEW SIN SMTP/BREVO] Recordatorio Asistencia Célula -> Para: ${params.emailDestino} | Célula: ${params.nombreCelula} | Link: ${enlace}`
+      );
+      return;
+    }
+
+    await this.enviarCorreoSeguro({
+      to: params.emailDestino,
+      subject: asunto,
+      text: cuerpoTexto
+    });
+  }
 }

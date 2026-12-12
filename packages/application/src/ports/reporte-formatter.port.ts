@@ -1,4 +1,8 @@
-import { FormatoReporteExportableDto } from "@sami/contracts";
+import {
+  FormatoReporteExportableDto,
+  GraficoBarrasPdfDto,
+  KpiCardPdfDto
+} from "@sami/contracts";
 
 export interface SeccionReporteExportable {
   titulo: string;
@@ -22,6 +26,8 @@ export interface DocumentoReporteExportable {
   filas: string[][];
   secciones?: SeccionReporteExportable[];
   resumen: string[];
+  kpiCards?: KpiCardPdfDto[];
+  graficos?: GraficoBarrasPdfDto[];
 }
 
 export interface ArchivoExportadoReporte {

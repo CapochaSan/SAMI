@@ -10,4 +10,5 @@ export * from "./schemas/busqueda.schemas";
 export * from "./schemas/reportes.schemas";
 export * from "./schemas/agenda.schemas";
 export * from "./schemas/celula.schemas";
+export * from "./schemas/tarea-ministerio.schemas";
 export * from "./dtos";

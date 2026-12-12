@@ -3,6 +3,7 @@
 import {
   ArrowRight,
   CheckCircle2,
+  Download,
   FileSpreadsheet,
   Search,
   X
@@ -10,6 +11,7 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -92,6 +94,7 @@ export function DirectorioPersonasView() {
   const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exportando, setExportando] = useState(false);
   const [usandoBusquedaDifusa, setUsandoBusquedaDifusa] = useState(false);
 
   useEffect(() => {
@@ -256,6 +259,104 @@ export function DirectorioPersonasView() {
     setFiltros(FILTROS_PERSONA_VACIOS);
   }
 
+  async function manejarExportarFiltradas(formato: "pdf" | "csv") {
+    if (personasOrdenadas.length === 0) return;
+    setExportando(true);
+    setError(null);
+    try {
+      const conteoEstados = new Map<string, number>();
+      for (const p of personasOrdenadas) {
+        const et = ETIQUETA_ESTADO_PERSONA[p.estado] ?? p.estado;
+        conteoEstados.set(et, (conteoEstados.get(et) ?? 0) + 1);
+      }
+      const criterios: string[] = [];
+      if (busqueda.trim()) criterios.push(`Búsqueda: "${busqueda.trim()}"`);
+      if (filtros.estado)
+        criterios.push(`Estado: ${ETIQUETA_ESTADO_PERSONA[filtros.estado]}`);
+      if (filtros.sexo)
+        criterios.push(
+          `Sexo: ${filtros.sexo === "MASCULINO" ? "Masculino" : "Femenino"}`
+        );
+      if (filtros.edadMin || filtros.edadMax) {
+        criterios.push(
+          `Edad: ${filtros.edadMin || "0"} a ${filtros.edadMax || "+"} años`
+        );
+      }
+
+      const res = await samiWebApi.exportarTablaFiltrada({
+        formato,
+        titulo: "Listado de Personas",
+        subtitulo:
+          criterios.length > 0
+            ? `Filtros aplicados: ${criterios.join(" · ")}`
+            : "Directorio congregacional completo",
+        nombreArchivoBase: `SAMI-Personas-${new Date().toISOString().slice(0, 10)}`,
+        resumen: [
+          `Total en listado exportado: ${personasOrdenadas.length} persona(s)`,
+          ...(criterios.length > 0 ? [`Filtros: ${criterios.join(" · ")}`] : [])
+        ],
+        kpiCards: [
+          {
+            etiqueta: "Personas listadas",
+            valor: String(personasOrdenadas.length),
+            color: "#005A70"
+          },
+          {
+            etiqueta: "Miembros / Líderes",
+            valor: String(
+              personasOrdenadas.filter(
+                (p) =>
+                  p.estado === "MIEMBRO_BAUTIZADO" ||
+                  p.estado === "LIDER_ACTIVO"
+              ).length
+            ),
+            color: "#0F766E"
+          },
+          {
+            etiqueta: "Con teléfono",
+            valor: String(
+              personasOrdenadas.filter((p) => Boolean(p.telefono)).length
+            ),
+            color: "#334155"
+          }
+        ],
+        graficos:
+          conteoEstados.size > 1
+            ? [
+                {
+                  titulo: "Distribución por etapa",
+                  barras: [...conteoEstados.entries()].map(([et, cant]) => ({
+                    etiqueta: et,
+                    valor: cant,
+                    etiquetaValor: `${cant}`,
+                    color: "#005A70"
+                  }))
+                }
+              ]
+            : undefined,
+        columnas: ["Nombre", "Teléfono", "Correo", "Edad", "Estado", "Primera visita"],
+        proporcionesColumnas: [26, 17, 21, 8, 16, 12],
+        filas: personasOrdenadas.map((p) => [
+          p.nombreCompleto,
+          p.telefono || "—",
+          p.email || "—",
+          p.edad !== null ? `${p.edad}` : "—",
+          ETIQUETA_ESTADO_PERSONA[p.estado] ?? p.estado,
+          formatearFechaCorta(p.fechaVisita)
+        ])
+      });
+      descargarBlobArchivo(res.blob, res.filename);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos exportar el listado filtrado."
+      );
+    } finally {
+      setExportando(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2.5">
@@ -264,6 +365,29 @@ export function DirectorioPersonasView() {
         </h1>
 
         <div className="flex flex-wrap items-center gap-2">
+          {personasOrdenadas.length > 0 ? (
+            <>
+              <button
+                type="button"
+                disabled={exportando}
+                onClick={() => void manejarExportarFiltradas("pdf")}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                <Download className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
+                <span>PDF</span>
+              </button>
+              <button
+                type="button"
+                disabled={exportando}
+                onClick={() => void manejarExportarFiltradas("csv")}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F766E]" />
+                <span>Excel</span>
+              </button>
+            </>
+          ) : null}
+
           {puedeImportar ? (
             <button
               type="button"

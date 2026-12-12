@@ -8,6 +8,7 @@ import {
   Cake,
   CalendarDays,
   CheckCircle2,
+  CheckSquare,
   ClipboardCheck,
   FileSpreadsheet,
   LayoutGrid,
@@ -65,11 +66,13 @@ import { useAuth } from "../auth/AuthContext";
 import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
 import { ImportarLoteModal } from "../personas/ImportarLoteModal";
 import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
+import { TareasMinisterioTab } from "./TareasMinisterioTab";
 
 type SubSeccionMinisterio =
   | "inicio"
   | "cumpleanos"
   | "integrantes"
+  | "tareas"
   | "celulas"
   | "agenda";
 
@@ -663,6 +666,11 @@ export function DetalleMinisterioView({
             label: "Integrantes",
             count: totalIntegrantes,
             Icon: Users
+          },
+          {
+            id: "tareas",
+            label: "Tareas",
+            Icon: CheckSquare
           },
           {
             id: "celulas",
@@ -1412,6 +1420,19 @@ export function DetalleMinisterioView({
             )}
           </div>
         </section>
+      ) : null}
+
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 3B: TAREAS DEL EQUIPO                                 */}
+      {/* ================================================================ */}
+      {subSeccion === "tareas" ? (
+        <TareasMinisterioTab
+          ministerioId={detalle.id}
+          ministerioNombre={detalle.nombre}
+          colorAcento={acento}
+          integrantes={todosIntegrantesMinisterio}
+          puedeGestionar={puedeGestionarEfectivo}
+        />
       ) : null}
 
       {/* ================================================================ */}

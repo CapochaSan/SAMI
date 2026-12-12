@@ -6,6 +6,7 @@ import {
   ActualizarPersonaDto,
   ActualizarReunionAgendaDto,
   AsignacionMasivaMinisterioOutput,
+  AsignacionTareaMinisterioDto,
   AsignarAMinisterioOutput,
   AsistenciaEncuentroItemDto,
   AuditoriaConfidencialItemDto,
@@ -27,7 +28,9 @@ import {
   DetalleMinisterioWebDto,
   EncuentroCelulaDetalleDto,
   EncuentroCelulaResumenDto,
+  EstadoAsignacionTareaDto,
   EstadoPersonaDto,
+  ExportarTablaPersonalizadaDto,
   FamiliaConsultaItemDto,
   FormatoReporteExportableDto,
   FrecuenciaCelulaDto,
@@ -49,7 +52,9 @@ import {
   RegistrarContactoOperativoOutput,
   RegistrarMiembroDirectoOutput,
   RegistrarVisitanteOutput,
+  ReporteCelulasResponseDto,
   ReportesCongregacionalesResponseDto,
+  ReporteTareasMinisterioResponseDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnCelulaDto,
   RolEnMinisterioDto,
@@ -60,6 +65,7 @@ import {
   TipoIncorporacionDto,
   TipoReporteExportableDto,
   TipoSeguimientoCelulaDto,
+  TipoTareaMinisterioDto,
   UsuarioActivoItemDto,
   UsuarioPerfilDto,
   UsuarioSinIglesiaDto
@@ -1378,11 +1384,12 @@ export const samiWebApi = {
 
   // --- Seguimiento Personal Privado de Célula (Cifrado + ACL) ---
   listarNotasPersonalesCelula(celulaId?: string): Promise<{
+    propias?: NotaPersonalCelulaVisibleDto[];
     misNotas: NotaPersonalCelulaVisibleDto[];
     compartidasConmigo: NotaPersonalCelulaVisibleDto[];
   }> {
     if (esSesionDemo()) {
-      return Promise.resolve({ misNotas: [], compartidasConmigo: [] });
+      return Promise.resolve({ propias: [], misNotas: [], compartidasConmigo: [] });
     }
     const qs = celulaId ? `?celulaId=${encodeURIComponent(celulaId)}` : "";
     return webApiRequest(`/celulas/notas-personales/mias${qs}`, {
@@ -1432,6 +1439,268 @@ export const samiWebApi = {
     return webApiRequest(`/celulas/notas-personales/${notaId}`, {
       method: "DELETE",
       requireAuth: true
+    });
+  },
+
+  // --- Recordatorios de Asistencia de Células (Manual por Pastor/Admin) ---
+  enviarRecordatorioAsistenciaCelula(
+    celulaId: string,
+    mensajePastor?: string
+  ): Promise<{
+    celulasNotificadas: number;
+    correosEnviados: number;
+    encargadosSinCorreo: number;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/celulas/${celulaId}/recordatorio-asistencia`, {
+      method: "POST",
+      body: mensajePastor ? { mensajePastor } : {},
+      requireAuth: true
+    });
+  },
+
+  enviarRecordatorioAsistenciaMasivo(payload?: {
+    soloPendientes?: boolean;
+    mensajePastor?: string;
+  }): Promise<{
+    celulasNotificadas: number;
+    correosEnviados: number;
+    encargadosSinCorreo: number;
+    mensaje: string;
+  }> {
+    return webApiRequest("/celulas/recordatorio-asistencia/enviar", {
+      method: "POST",
+      body: payload ?? { soloPendientes: true },
+      requireAuth: true
+    });
+  },
+
+  // --- Tareas de Equipo por Ministerio ---
+  listarTiposTareaMinisterio(ministerioId: string): Promise<{
+    items: TipoTareaMinisterioDto[];
+    puedeGestionar: boolean;
+  }> {
+    if (esSesionDemo()) {
+      return Promise.resolve({ items: [], puedeGestionar: true });
+    }
+    return webApiRequest(`/ministerios/${ministerioId}/tareas/tipos`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearTipoTareaMinisterio(
+    ministerioId: string,
+    payload: {
+      nombre: string;
+      descripcion?: string;
+      color?: string;
+      icono?: string;
+    }
+  ): Promise<{ item: TipoTareaMinisterioDto; mensaje: string }> {
+    return webApiRequest(`/ministerios/${ministerioId}/tareas/tipos`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarTipoTareaMinisterio(
+    ministerioId: string,
+    tipoId: string,
+    payload: {
+      nombre?: string;
+      descripcion?: string;
+      color?: string;
+      icono?: string;
+    }
+  ): Promise<{ id: string; mensaje: string }> {
+    return webApiRequest(
+      `/ministerios/${ministerioId}/tareas/tipos/${tipoId}`,
+      {
+        method: "PATCH",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  eliminarTipoTareaMinisterio(
+    ministerioId: string,
+    tipoId: string
+  ): Promise<{ eliminado: boolean; mensaje: string }> {
+    return webApiRequest(
+      `/ministerios/${ministerioId}/tareas/tipos/${tipoId}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  listarAsignacionesTareaMinisterio(
+    ministerioId: string,
+    filtros?: {
+      desde?: string;
+      hasta?: string;
+      personaId?: string;
+      tipoTareaId?: string;
+    }
+  ): Promise<{
+    items: AsignacionTareaMinisterioDto[];
+    puedeGestionar: boolean;
+  }> {
+    if (esSesionDemo()) {
+      return Promise.resolve({ items: [], puedeGestionar: true });
+    }
+    const qs = new URLSearchParams();
+    if (filtros?.desde) qs.set("desde", filtros.desde);
+    if (filtros?.hasta) qs.set("hasta", filtros.hasta);
+    if (filtros?.personaId) qs.set("personaId", filtros.personaId);
+    if (filtros?.tipoTareaId) qs.set("tipoTareaId", filtros.tipoTareaId);
+    const q = qs.toString();
+    return webApiRequest(
+      `/ministerios/${ministerioId}/tareas/asignaciones${q ? `?${q}` : ""}`,
+      {
+        method: "GET",
+        requireAuth: true
+      }
+    );
+  },
+
+  crearAsignacionTareaMinisterio(
+    ministerioId: string,
+    payload: {
+      tipoTareaId: string;
+      personaIds: string[];
+      fecha: string;
+      horaInicio?: string | null;
+      tituloEvento?: string;
+      notas?: string;
+      estado?: EstadoAsignacionTareaDto;
+    }
+  ): Promise<{ ids: string[]; mensaje: string }> {
+    return webApiRequest(`/ministerios/${ministerioId}/tareas/asignaciones`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarAsignacionTareaMinisterio(
+    ministerioId: string,
+    asigId: string,
+    payload: {
+      tipoTareaId?: string;
+      personaId?: string;
+      fecha?: string;
+      horaInicio?: string | null;
+      tituloEvento?: string;
+      notas?: string;
+      estado?: EstadoAsignacionTareaDto;
+    }
+  ): Promise<{ id: string; mensaje: string }> {
+    return webApiRequest(
+      `/ministerios/${ministerioId}/tareas/asignaciones/${asigId}`,
+      {
+        method: "PATCH",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  eliminarAsignacionTareaMinisterio(
+    ministerioId: string,
+    asigId: string
+  ): Promise<{ eliminada: boolean; mensaje: string }> {
+    return webApiRequest(
+      `/ministerios/${ministerioId}/tareas/asignaciones/${asigId}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  // --- Reportes Avanzados (Células, Tareas y Exportación Filtrada con Gráficos PDF) ---
+  obtenerReportesCelulas(filtros?: {
+    celulaIds?: string[];
+    ministerioId?: string;
+    desde?: string;
+    hasta?: string;
+  }): Promise<ReporteCelulasResponseDto> {
+    if (esSesionDemo()) {
+      return Promise.resolve({
+        generadoEn: new Date().toISOString(),
+        periodo: { desde: null, hasta: null },
+        kpis: {
+          totalCelulasAnalizadas: 0,
+          totalEncuentros: 0,
+          porcentajeAsistenciaPromedio: 0,
+          promedioPresentesPorEncuentro: 0,
+          miembrosConBajaAsistencia: 0
+        },
+        asistenciaPorCelula: [],
+        asistenciaPorMiembro: [],
+        evolucionAsistencia: [],
+        temasHablados: []
+      });
+    }
+    const qs = new URLSearchParams();
+    if (filtros?.celulaIds && filtros.celulaIds.length > 0) {
+      qs.set("celulaIds", filtros.celulaIds.join(","));
+    }
+    if (filtros?.ministerioId) qs.set("ministerioId", filtros.ministerioId);
+    if (filtros?.desde) qs.set("desde", filtros.desde);
+    if (filtros?.hasta) qs.set("hasta", filtros.hasta);
+    const q = qs.toString();
+    return webApiRequest(`/reportes/celulas${q ? `?${q}` : ""}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  obtenerReporteTareasMinisterio(filtros?: {
+    ministerioId?: string;
+    desde?: string;
+    hasta?: string;
+  }): Promise<ReporteTareasMinisterioResponseDto> {
+    if (esSesionDemo()) {
+      return Promise.resolve({
+        generadoEn: new Date().toISOString(),
+        ministerioId: filtros?.ministerioId ?? null,
+        ministerioNombre: "Demo",
+        kpis: {
+          totalAsignaciones: 0,
+          completadas: 0,
+          confirmadas: 0,
+          pendientes: 0,
+          tasaCumplimientoPct: 0,
+          personasParticipantes: 0
+        },
+        porTipoTarea: [],
+        porPersona: [],
+        proximasAsignaciones: []
+      });
+    }
+    const qs = new URLSearchParams();
+    if (filtros?.ministerioId) qs.set("ministerioId", filtros.ministerioId);
+    if (filtros?.desde) qs.set("desde", filtros.desde);
+    if (filtros?.hasta) qs.set("hasta", filtros.hasta);
+    const q = qs.toString();
+    return webApiRequest(`/reportes/tareas-ministerio${q ? `?${q}` : ""}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  exportarTablaFiltrada(
+    payload: ExportarTablaPersonalizadaDto
+  ): Promise<{ blob: Blob; filename: string }> {
+    return webApiDownload("/reportes/exportar-tabla", {
+      method: "POST",
+      body: payload
     });
   }
 };

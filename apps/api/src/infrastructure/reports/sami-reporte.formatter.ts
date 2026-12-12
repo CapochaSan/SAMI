@@ -193,6 +193,159 @@ export class SamiReporteFormatter implements IReporteFormatter {
 
       let y = 160;
 
+      // Tarjetas KPI ejecutivas (si existen)
+      if (documento.kpiCards && documento.kpiCards.length > 0) {
+        const cards = documento.kpiCards.slice(0, 4);
+        const gap = 8;
+        const cardWidth = (pageWidth - gap * (cards.length - 1)) / cards.length;
+        const cardHeight = 56;
+
+        if (y + cardHeight > bottomLimit) {
+          doc.addPage();
+          y = doc.page.margins.top;
+        }
+
+        cards.forEach((card, idx) => {
+          const cx = left + idx * (cardWidth + gap);
+          const color = normalizarHexColor(card.color);
+          doc
+            .roundedRect(cx, y, cardWidth, cardHeight, 6)
+            .fill("#F7F5F0")
+            .strokeColor("#E6E3DC")
+            .lineWidth(0.6)
+            .stroke();
+          doc.rect(cx, y, cardWidth, 3).fill(color);
+
+          doc
+            .fillColor("#6E6B63")
+            .font("Helvetica-Bold")
+            .fontSize(7)
+            .text(card.etiqueta.toUpperCase(), cx + 8, y + 9, {
+              width: cardWidth - 16,
+              ellipsis: true,
+              lineBreak: false
+            });
+
+          doc
+            .fillColor("#1C1B18")
+            .font("Helvetica-Bold")
+            .fontSize(15)
+            .text(card.valor, cx + 8, y + 21, {
+              width: cardWidth - 16,
+              ellipsis: true,
+              lineBreak: false
+            });
+
+          if (card.detalle) {
+            doc
+              .fillColor("#78746C")
+              .font("Helvetica")
+              .fontSize(7)
+              .text(card.detalle, cx + 8, y + 41, {
+                width: cardWidth - 16,
+                ellipsis: true,
+                lineBreak: false
+              });
+          }
+        });
+
+        y += cardHeight + 14;
+      }
+
+      // Gráficos vectoriales de barras horizontales (para toma de decisiones)
+      if (documento.graficos && documento.graficos.length > 0) {
+        for (const grafico of documento.graficos) {
+          if (!grafico.barras || grafico.barras.length === 0) continue;
+          const barras = grafico.barras.slice(0, 12);
+          const rowH = 19;
+          const headerH = grafico.subtitulo ? 34 : 22;
+          const blockH = headerH + barras.length * rowH + 14;
+
+          if (y + blockH > bottomLimit) {
+            doc.addPage();
+            y = doc.page.margins.top;
+          }
+
+          doc
+            .roundedRect(left, y, pageWidth, blockH, 6)
+            .fill("#FFFFFF")
+            .strokeColor("#E6E3DC")
+            .lineWidth(0.7)
+            .stroke();
+
+          doc
+            .fillColor("#1C1B18")
+            .font("Helvetica-Bold")
+            .fontSize(10)
+            .text(grafico.titulo, left + 12, y + 8, {
+              width: pageWidth - 24
+            });
+
+          if (grafico.subtitulo) {
+            doc
+              .fillColor("#6E6B63")
+              .font("Helvetica")
+              .fontSize(8)
+              .text(grafico.subtitulo, left + 12, y + 21, {
+                width: pageWidth - 24
+              });
+          }
+
+          const maxVal =
+            grafico.maxValor && grafico.maxValor > 0
+              ? grafico.maxValor
+              : Math.max(1, ...barras.map((b) => b.valor));
+
+          const labelW = 148;
+          const valueW = 62;
+          const trackX = left + 12 + labelW + 8;
+          const trackW = Math.max(80, pageWidth - 24 - labelW - valueW - 16);
+          let by = y + headerH + 4;
+
+          for (const b of barras) {
+            const pct = Math.max(0, Math.min(1, b.valor / maxVal));
+            const fillW = Math.max(pct > 0 ? 4 : 0, Math.round(trackW * pct));
+            const barColor = normalizarHexColor(b.color);
+
+            doc
+              .fillColor("#1C1B18")
+              .font("Helvetica")
+              .fontSize(8.2)
+              .text(b.etiqueta, left + 12, by + 2, {
+                width: labelW,
+                ellipsis: true,
+                lineBreak: false
+              });
+
+            doc
+              .roundedRect(trackX, by + 2, trackW, 10, 4)
+              .fill("#EFECE6");
+
+            if (fillW > 0) {
+              doc
+                .roundedRect(trackX, by + 2, fillW, 10, 4)
+                .fill(barColor);
+            }
+
+            const valorTxt =
+              b.etiquetaValor ?? `${b.valor}${grafico.unidad ?? ""}`;
+            doc
+              .fillColor("#1C1B18")
+              .font("Helvetica-Bold")
+              .fontSize(8.2)
+              .text(valorTxt, trackX + trackW + 8, by + 2, {
+                width: valueW,
+                align: "right",
+                lineBreak: false
+              });
+
+            by += rowH;
+          }
+
+          y += blockH + 14;
+        }
+      }
+
       // Resumen superior
       if (documento.resumen.length > 0) {
         const alturaResumen = 18 + documento.resumen.length * 14;

@@ -380,6 +380,13 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
           usuario.rol === RolSistema.ADMIN_PASTOR || puedeAccederCelulas
         );
       }
+      if (item.href === "/reportes") {
+        return (
+          usuario.rol === RolSistema.ADMIN_PASTOR ||
+          usuario.rol === RolSistema.LIDER_MINISTERIO ||
+          puedeAccederCelulas
+        );
+      }
       return item.roles.includes(usuario.rol);
     });
   }, [usuario, isDemoMode, tieneNotasCompartidas, puedeAccederCelulas]);
