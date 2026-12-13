@@ -14,7 +14,16 @@ import {
   UsersRound,
   X
 } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  FormEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from "react";
+import { createPortal } from "react-dom";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -199,29 +208,97 @@ export function UsuariosInvitacionesView() {
     }
   }, []);
 
-  const [menuGestionUsuarioId, setMenuGestionUsuarioId] = useState<
-    string | null
-  >(null);
+  const [menuGestion, setMenuGestion] = useState<{
+    usuario: UsuarioTablaItem;
+    top: number;
+    left: number;
+    openUpward: boolean;
+  } | null>(null);
+  const menuPortalRef = useRef<HTMLDivElement | null>(null);
   const [busquedaPermMin, setBusquedaPermMin] = useState("");
   const [soloAsignadosPermMin, setSoloAsignadosPermMin] = useState(false);
 
   useEffect(() => {
-    if (!menuGestionUsuarioId) return;
+    if (!menuGestion) return;
     function cerrarMenu(e: MouseEvent) {
       const target = e.target as HTMLElement | null;
       if (target?.closest("[data-usuario-menu]")) return;
-      setMenuGestionUsuarioId(null);
+      setMenuGestion(null);
     }
     function cerrarConEsc(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuGestionUsuarioId(null);
+      if (e.key === "Escape") setMenuGestion(null);
+    }
+    function cerrarEnScrollOResize() {
+      setMenuGestion(null);
     }
     document.addEventListener("mousedown", cerrarMenu);
     document.addEventListener("keydown", cerrarConEsc);
+    window.addEventListener("scroll", cerrarEnScrollOResize, true);
+    window.addEventListener("resize", cerrarEnScrollOResize);
     return () => {
       document.removeEventListener("mousedown", cerrarMenu);
       document.removeEventListener("keydown", cerrarConEsc);
+      window.removeEventListener("scroll", cerrarEnScrollOResize, true);
+      window.removeEventListener("resize", cerrarEnScrollOResize);
     };
-  }, [menuGestionUsuarioId]);
+  }, [menuGestion]);
+
+  useEffect(() => {
+    if (!menuGestion) return;
+    const frame = window.requestAnimationFrame(() => {
+      const firstItem = menuPortalRef.current?.querySelector<HTMLButtonElement>(
+        '[role="menuitem"]:not([disabled])'
+      );
+      firstItem?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [menuGestion]);
+
+  function alternarMenuGestion(
+    u: UsuarioTablaItem,
+    triggerEl: HTMLButtonElement
+  ) {
+    if (menuGestion?.usuario.id === u.id) {
+      setMenuGestion(null);
+      return;
+    }
+    const rect = triggerEl.getBoundingClientRect();
+    const menuWidth = 232;
+    const estimatedHeight = 232;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
+    const left = Math.max(
+      12,
+      Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)
+    );
+    const top = openUpward ? rect.top - 6 : rect.bottom + 6;
+    setMenuGestion({ usuario: u, top, left, openUpward });
+  }
+
+  function manejarTecladoMenu(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const items = Array.from(
+      menuPortalRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"]:not([disabled])'
+      ) ?? []
+    );
+    if (items.length === 0) return;
+    const idxActual = items.indexOf(
+      document.activeElement as HTMLButtonElement
+    );
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      items[(idxActual + 1) % items.length]?.focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      items[(idxActual - 1 + items.length) % items.length]?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      items[0]?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  }
 
   function abrirModalPermisos(u: UsuarioTablaItem) {
     setUsuarioPermisos(u);
@@ -642,14 +719,14 @@ export function UsuariosInvitacionesView() {
                 )
                 .map((u) => {
                   const esYo = usuarioActual?.id === u.id;
-                  const menuAbierto = menuGestionUsuarioId === u.id;
+                  const menuAbierto = menuGestion?.usuario.id === u.id;
                   return (
                     <div
                       key={u.id}
                       className="flex items-center justify-between gap-2.5 p-3.5"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="break-all text-[15px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
+                        <p className="break-all text-[15.5px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
                           {u.email}
                           {esYo ? (
                             <span className="ml-1.5 text-xs font-medium text-[#78746C]">
@@ -675,106 +752,24 @@ export function UsuariosInvitacionesView() {
                         </div>
                       </div>
 
-                      <div data-usuario-menu className="relative shrink-0">
+                      <div data-usuario-menu className="shrink-0">
                         <button
                           type="button"
                           aria-haspopup="menu"
                           aria-expanded={menuAbierto}
-                          onClick={() =>
-                            setMenuGestionUsuarioId((prev) =>
-                              prev === u.id ? null : u.id
-                            )
+                          onClick={(e) =>
+                            alternarMenuGestion(u, e.currentTarget)
                           }
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] transition active:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] transition active:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                         >
                           <span>Gestionar</span>
                           <ChevronDown
                             aria-hidden="true"
-                            className={`h-3.5 w-3.5 text-[#6E6B63] transition-transform dark:text-[#9E9B93] ${
+                            className={`h-4 w-4 text-[#6E6B63] transition-transform dark:text-[#9E9B93] ${
                               menuAbierto ? "rotate-180" : ""
                             }`}
                           />
                         </button>
-
-                        {menuAbierto ? (
-                          <div
-                            role="menu"
-                            aria-label={`Acciones para ${u.email}`}
-                            className="absolute right-0 z-30 mt-1.5 w-52 overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-lg dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
-                          >
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setMenuGestionUsuarioId(null);
-                                setUsuarioEditandoRol(u);
-                                setNuevoRolEdit(u.rol as RolSistema);
-                                setNuevoEsAnciano(u.esAncianoOPastor);
-                              }}
-                              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-                            >
-                              <Shield className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" />
-                              <span>Cambiar rol</span>
-                            </button>
-
-                            {u.rol !== "ADMIN_PASTOR" ? (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setMenuGestionUsuarioId(null);
-                                  abrirModalPermisos(u);
-                                }}
-                                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-                              >
-                                <UsersRound className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" />
-                                <span>Permisos</span>
-                              </button>
-                            ) : null}
-
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setMenuGestionUsuarioId(null);
-                                setUsuarioResetClave(u);
-                                setNuevaClave("");
-                                setErrorClave(null);
-                              }}
-                              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-                            >
-                              <KeyRound className="h-4 w-4 shrink-0 text-[#B45309] dark:text-[#FCD39D]" />
-                              <span>Resetear clave</span>
-                            </button>
-
-                            {!esYo ? (
-                              <>
-                                <div className="my-1 border-t border-[#EFECE6] dark:border-[#2B2E2C]" />
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  disabled={cambiandoEstadoId === u.id}
-                                  onClick={() => {
-                                    setMenuGestionUsuarioId(null);
-                                    void manejarCambiarEstado(u);
-                                  }}
-                                  className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold disabled:opacity-50 ${
-                                    u.activo
-                                      ? "text-[#B91C1C] hover:bg-[#FDECEC] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
-                                      : "text-[#005A70] hover:bg-[#E6F2F4] dark:text-[#7DD3DF] dark:hover:bg-[#005A70]/25"
-                                  }`}
-                                >
-                                  <Power className="h-4 w-4 shrink-0" />
-                                  <span>
-                                    {u.activo
-                                      ? "Desactivar cuenta"
-                                      : "Activar cuenta"}
-                                  </span>
-                                </button>
-                              </>
-                            ) : null}
-                          </div>
-                        ) : null}
                       </div>
                     </div>
                   );
@@ -929,78 +924,27 @@ export function UsuariosInvitacionesView() {
                           </span>
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                      <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                        <div data-usuario-menu className="inline-flex justify-end">
                           <button
                             type="button"
-                            onClick={() => {
-                              setUsuarioEditandoRol(u);
-                              setNuevoRolEdit(u.rol as RolSistema);
-                              setNuevoEsAnciano(u.esAncianoOPastor);
-                            }}
-                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                            aria-haspopup="menu"
+                            aria-expanded={menuGestion?.usuario.id === u.id}
+                            onClick={(e) =>
+                              alternarMenuGestion(u, e.currentTarget)
+                            }
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] shadow-saac transition hover:bg-[#F5F3EE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70]/50 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
                           >
-                            <Shield
+                            <span>Gestionar</span>
+                            <ChevronDown
                               aria-hidden="true"
-                              className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]"
-                            />
-                            <span>Rol</span>
-                          </button>
-
-                          {u.rol !== "ADMIN_PASTOR" ? (
-                            <button
-                              type="button"
-                              onClick={() => abrirModalPermisos(u)}
-                              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                            >
-                              <UsersRound
-                                aria-hidden="true"
-                                className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]"
-                              />
-                              <span>Ministerios</span>
-                            </button>
-                          ) : null}
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setUsuarioResetClave(u);
-                              setNuevaClave("");
-                              setErrorClave(null);
-                            }}
-                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                          >
-                            <KeyRound
-                              aria-hidden="true"
-                              className="h-3.5 w-3.5 text-[#B45309] dark:text-[#FCD39D]"
-                            />
-                            <span>Clave</span>
-                          </button>
-
-                          {!esYo ? (
-                            <button
-                              type="button"
-                              disabled={cambiandoEstadoId === u.id}
-                              onClick={() => void manejarCambiarEstado(u)}
-                              className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl px-3 text-xs font-semibold transition disabled:opacity-50 ${
-                                u.activo
-                                  ? "bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
-                                  : "bg-[#E6F2F4] text-[#005A70] hover:bg-[#D4E9ED] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                              className={`h-4 w-4 text-[#6E6B63] transition-transform dark:text-[#9E9B93] ${
+                                menuGestion?.usuario.id === u.id
+                                  ? "rotate-180"
+                                  : ""
                               }`}
-                            >
-                              <Power
-                                aria-hidden="true"
-                                className="h-3.5 w-3.5"
-                              />
-                              <span>
-                                {cambiandoEstadoId === u.id
-                                  ? "..."
-                                  : u.activo
-                                    ? "Desactivar"
-                                    : "Activar"}
-                              </span>
-                            </button>
-                          ) : null}
+                            />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1743,6 +1687,116 @@ export function UsuariosInvitacionesView() {
           </div>
         </form>
       </BottomSheet>
+      {/* Menú contextual flotante "Gestionar ▾" en Portal (evita recorte por overflow de tabla) */}
+      {menuGestion && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              ref={menuPortalRef}
+              data-usuario-menu
+              role="menu"
+              aria-label={`Acciones para ${menuGestion.usuario.email}`}
+              onKeyDown={manejarTecladoMenu}
+              style={{
+                position: "fixed",
+                top: `${menuGestion.top}px`,
+                left: `${menuGestion.left}px`,
+                width: "232px",
+                transform: menuGestion.openUpward
+                  ? "translateY(-100%)"
+                  : undefined
+              }}
+              className="z-50 overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const u = menuGestion.usuario;
+                  setMenuGestion(null);
+                  setUsuarioEditandoRol(u);
+                  setNuevoRolEdit(u.rol as RolSistema);
+                  setNuevoEsAnciano(u.esAncianoOPastor);
+                }}
+                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] focus:bg-[#F5F3EE] focus:outline-none dark:text-[#F3F2EE] dark:hover:bg-[#242725] dark:focus:bg-[#242725]"
+              >
+                <Shield
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                />
+                <span>Cambiar Rol</span>
+              </button>
+
+              {menuGestion.usuario.rol !== "ADMIN_PASTOR" ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    const u = menuGestion.usuario;
+                    setMenuGestion(null);
+                    abrirModalPermisos(u);
+                  }}
+                  className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] focus:bg-[#F5F3EE] focus:outline-none dark:text-[#F3F2EE] dark:hover:bg-[#242725] dark:focus:bg-[#242725]"
+                >
+                  <UsersRound
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                  />
+                  <span>Permisos de Ministerios</span>
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const u = menuGestion.usuario;
+                  setMenuGestion(null);
+                  setUsuarioResetClave(u);
+                  setNuevaClave("");
+                  setErrorClave(null);
+                }}
+                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] focus:bg-[#F5F3EE] focus:outline-none dark:text-[#F3F2EE] dark:hover:bg-[#242725] dark:focus:bg-[#242725]"
+              >
+                <KeyRound
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-[#B45309] dark:text-[#FCD39D]"
+                />
+                <span>Resetear Clave</span>
+              </button>
+
+              {usuarioActual?.id !== menuGestion.usuario.id ? (
+                <>
+                  <div className="my-1 border-t border-[#EFECE6] dark:border-[#2B2E2C]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={cambiandoEstadoId === menuGestion.usuario.id}
+                    onClick={() => {
+                      const u = menuGestion.usuario;
+                      setMenuGestion(null);
+                      void manejarCambiarEstado(u);
+                    }}
+                    className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition focus:outline-none disabled:opacity-50 ${
+                      menuGestion.usuario.activo
+                        ? "text-[#B91C1C] hover:bg-[#FDECEC] focus:bg-[#FDECEC] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E] dark:focus:bg-[#3A1E1E]"
+                        : "text-[#005A70] hover:bg-[#E6F2F4] focus:bg-[#E6F2F4] dark:text-[#7DD3DF] dark:hover:bg-[#005A70]/25 dark:focus:bg-[#005A70]/25"
+                    }`}
+                  >
+                    <Power aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <span>
+                      {cambiandoEstadoId === menuGestion.usuario.id
+                        ? "Actualizando..."
+                        : menuGestion.usuario.activo
+                          ? "Desactivar cuenta"
+                          : "Activar cuenta"}
+                    </span>
+                  </button>
+                </>
+              ) : null}
+            </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 }

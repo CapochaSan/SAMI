@@ -70,10 +70,10 @@ export function PaginationBar({
             disabled={safePage <= 1}
             onClick={() => onPageChange(safePage - 1)}
             aria-label="Página anterior"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-40 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-40 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
           >
-            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Anterior</span>
+            <ChevronLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Anterior</span>
           </button>
 
           <span className="px-2 font-semibold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -85,10 +85,10 @@ export function PaginationBar({
             disabled={safePage >= totalPages}
             onClick={() => onPageChange(safePage + 1)}
             aria-label="Página siguiente"
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-40 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-40 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
           >
-            <span className="hidden sm:inline">Siguiente</span>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Siguiente</span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </button>
         </div>
       ) : null}
