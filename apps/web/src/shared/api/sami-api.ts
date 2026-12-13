@@ -734,6 +734,27 @@ export const samiWebApi = {
     });
   },
 
+  actualizarEncargadoMinisterio(
+    ministerioId: string,
+    personaId: string,
+    esEncargado: boolean
+  ): Promise<{
+    ministerioId: string;
+    personaId: string;
+    rolEnMinisterio: RolEnMinisterioDto;
+    esEncargado: boolean;
+    mensaje: string;
+  }> {
+    return webApiRequest(
+      `/ministerios/${ministerioId}/asignaciones/${personaId}/encargado`,
+      {
+        method: "PATCH",
+        body: { esEncargado },
+        requireAuth: true
+      }
+    );
+  },
+
   asignarAMinisterio(
     ministerioId: string,
     payload: {

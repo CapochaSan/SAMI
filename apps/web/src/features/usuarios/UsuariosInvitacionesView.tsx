@@ -2,6 +2,7 @@
 
 import {
   CheckCircle2,
+  ChevronDown,
   Eye,
   KeyRound,
   Mail,
@@ -198,11 +199,37 @@ export function UsuariosInvitacionesView() {
     }
   }, []);
 
+  const [menuGestionUsuarioId, setMenuGestionUsuarioId] = useState<
+    string | null
+  >(null);
+  const [busquedaPermMin, setBusquedaPermMin] = useState("");
+  const [soloAsignadosPermMin, setSoloAsignadosPermMin] = useState(false);
+
+  useEffect(() => {
+    if (!menuGestionUsuarioId) return;
+    function cerrarMenu(e: MouseEvent) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-usuario-menu]")) return;
+      setMenuGestionUsuarioId(null);
+    }
+    function cerrarConEsc(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuGestionUsuarioId(null);
+    }
+    document.addEventListener("mousedown", cerrarMenu);
+    document.addEventListener("keydown", cerrarConEsc);
+    return () => {
+      document.removeEventListener("mousedown", cerrarMenu);
+      document.removeEventListener("keydown", cerrarConEsc);
+    };
+  }, [menuGestionUsuarioId]);
+
   function abrirModalPermisos(u: UsuarioTablaItem) {
     setUsuarioPermisos(u);
     setPermVerTodos(u.verTodosMinisterios);
     setPermModificarPersonas(Boolean(u.puedeModificarPersonas));
     setPermVerTodasCelulas(Boolean(u.verTodasCelulas));
+    setBusquedaPermMin("");
+    setSoloAsignadosPermMin(false);
     const mapa: Record<string, "" | NivelAccesoMinisterioDto> = {};
     for (const p of u.permisosMinisterios) {
       mapa[p.ministerioId] = p.nivelAcceso;
@@ -583,7 +610,7 @@ export function UsuariosInvitacionesView() {
       </section>
 
       {/* Tabla principal de Usuarios estilo SAAC */}
-      <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+      <section className="rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
         <div className="flex items-center justify-between border-b border-[#EFECE6] px-5 py-4 dark:border-[#2B2E2C]">
           <div>
             <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -606,7 +633,7 @@ export function UsuariosInvitacionesView() {
           </p>
         ) : (
           <>
-            {/* Vista móvil compacta */}
+            {/* Vista móvil compacta con botón desplegable "Gestionar ▾" */}
             <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:hidden">
               {usuariosFiltrados
                 .slice(
@@ -615,81 +642,138 @@ export function UsuariosInvitacionesView() {
                 )
                 .map((u) => {
                   const esYo = usuarioActual?.id === u.id;
+                  const menuAbierto = menuGestionUsuarioId === u.id;
                   return (
-                    <div key={u.id} className="space-y-2.5 p-3.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                            {u.email} {esYo ? "(Vos)" : ""}
-                          </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${badgeRolEstilo(u.rol)}`}
-                            >
-                              {ETIQUETA_ROL[u.rol] ?? u.rol}
+                    <div
+                      key={u.id}
+                      className="flex items-center justify-between gap-2.5 p-3.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="break-all text-[15px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {u.email}
+                          {esYo ? (
+                            <span className="ml-1.5 text-xs font-medium text-[#78746C]">
+                              (Vos)
                             </span>
-                            <span
-                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                u.activo
-                                  ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
-                                  : "bg-[#FDECEC] text-[#B91C1C]"
-                              }`}
-                            >
-                              {u.activo ? "Activo" : "Inactivo"}
-                            </span>
-                          </div>
+                          ) : null}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${badgeRolEstilo(u.rol)}`}
+                          >
+                            {ETIQUETA_ROL[u.rol] ?? u.rol}
+                          </span>
+                          <span
+                            className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${
+                              u.activo
+                                ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                                : "bg-[#FDECEC] text-[#B91C1C] dark:bg-[#3A1E1E] dark:text-[#FCA5A5]"
+                            }`}
+                          >
+                            {u.activo ? "Activo" : "Inactivo"}
+                          </span>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap gap-1.5">
+                      <div data-usuario-menu className="relative shrink-0">
                         <button
                           type="button"
-                          onClick={() => {
-                            setUsuarioEditandoRol(u);
-                            setNuevoRolEdit(u.rol as RolSistema);
-                            setNuevoEsAnciano(u.esAncianoOPastor);
-                          }}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          aria-haspopup="menu"
+                          aria-expanded={menuAbierto}
+                          onClick={() =>
+                            setMenuGestionUsuarioId((prev) =>
+                              prev === u.id ? null : u.id
+                            )
+                          }
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] transition active:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                         >
-                          <Shield className="h-3 w-3 text-[#005A70]" />
-                          <span>Rol</span>
-                        </button>
-                        {u.rol !== "ADMIN_PASTOR" ? (
-                          <button
-                            type="button"
-                            onClick={() => abrirModalPermisos(u)}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                          >
-                            <UsersRound className="h-3 w-3 text-[#005A70]" />
-                            <span>Permisos</span>
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUsuarioResetClave(u);
-                            setNuevaClave("");
-                            setErrorClave(null);
-                          }}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                        >
-                          <KeyRound className="h-3 w-3 text-[#B45309]" />
-                          <span>Clave</span>
-                        </button>
-                        {!esYo ? (
-                          <button
-                            type="button"
-                            disabled={cambiandoEstadoId === u.id}
-                            onClick={() => void manejarCambiarEstado(u)}
-                            className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold ${
-                              u.activo
-                                ? "bg-[#F5F3EE] text-[#B91C1C]"
-                                : "bg-[#E6F2F4] text-[#005A70]"
+                          <span>Gestionar</span>
+                          <ChevronDown
+                            aria-hidden="true"
+                            className={`h-3.5 w-3.5 text-[#6E6B63] transition-transform dark:text-[#9E9B93] ${
+                              menuAbierto ? "rotate-180" : ""
                             }`}
+                          />
+                        </button>
+
+                        {menuAbierto ? (
+                          <div
+                            role="menu"
+                            aria-label={`Acciones para ${u.email}`}
+                            className="absolute right-0 z-30 mt-1.5 w-52 overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-lg dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
                           >
-                            <Power className="h-3 w-3" />
-                            <span>{u.activo ? "Desactivar" : "Activar"}</span>
-                          </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setMenuGestionUsuarioId(null);
+                                setUsuarioEditandoRol(u);
+                                setNuevoRolEdit(u.rol as RolSistema);
+                                setNuevoEsAnciano(u.esAncianoOPastor);
+                              }}
+                              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                            >
+                              <Shield className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" />
+                              <span>Cambiar rol</span>
+                            </button>
+
+                            {u.rol !== "ADMIN_PASTOR" ? (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setMenuGestionUsuarioId(null);
+                                  abrirModalPermisos(u);
+                                }}
+                                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                              >
+                                <UsersRound className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" />
+                                <span>Permisos</span>
+                              </button>
+                            ) : null}
+
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setMenuGestionUsuarioId(null);
+                                setUsuarioResetClave(u);
+                                setNuevaClave("");
+                                setErrorClave(null);
+                              }}
+                              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                            >
+                              <KeyRound className="h-4 w-4 shrink-0 text-[#B45309] dark:text-[#FCD39D]" />
+                              <span>Resetear clave</span>
+                            </button>
+
+                            {!esYo ? (
+                              <>
+                                <div className="my-1 border-t border-[#EFECE6] dark:border-[#2B2E2C]" />
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  disabled={cambiandoEstadoId === u.id}
+                                  onClick={() => {
+                                    setMenuGestionUsuarioId(null);
+                                    void manejarCambiarEstado(u);
+                                  }}
+                                  className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold disabled:opacity-50 ${
+                                    u.activo
+                                      ? "text-[#B91C1C] hover:bg-[#FDECEC] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
+                                      : "text-[#005A70] hover:bg-[#E6F2F4] dark:text-[#7DD3DF] dark:hover:bg-[#005A70]/25"
+                                  }`}
+                                >
+                                  <Power className="h-4 w-4 shrink-0" />
+                                  <span>
+                                    {u.activo
+                                      ? "Desactivar cuenta"
+                                      : "Activar cuenta"}
+                                  </span>
+                                </button>
+                              </>
+                            ) : null}
+                          </div>
                         ) : null}
                       </div>
                     </div>
@@ -1500,62 +1584,145 @@ export function UsuariosInvitacionesView() {
             </label>
           </div>
 
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-              Permisos por ministerio específico
-            </p>
-            {ministerios.length === 0 ? (
-              <p className="rounded-xl bg-[#F7F5F0] p-4 text-sm text-[#6E6B63]">
-                Todavía no hay ministerios creados.
-              </p>
-            ) : (
-              <div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
-                {ministerios.map((m) => {
-                  const nivel = permMapa[m.id] ?? "";
-                  return (
-                    <div
-                      key={m.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFECE6] bg-white px-3.5 py-2.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: m.colorAcento || "#005A70" }}
-                        />
-                        <span className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                          {m.nombre}
-                        </span>
+          <div className="space-y-2.5">
+            {(() => {
+              const asignadosCount = Object.values(permMapa).filter(
+                (v) => v === "GESTION" || v === "SOLO_LECTURA"
+              ).length;
+              const ministeriosFiltradosPerm = ministerios.filter((m) => {
+                if (soloAsignadosPermMin) {
+                  const n = permMapa[m.id] ?? "";
+                  if (n !== "GESTION" && n !== "SOLO_LECTURA") return false;
+                }
+                if (busquedaPermMin.trim()) {
+                  return coincideTextoNormalizado(
+                    m.nombre,
+                    busquedaPermMin.trim()
+                  );
+                }
+                return true;
+              });
+
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                      Permisos por ministerio específico
+                    </p>
+                    <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                      {asignadosCount} de {ministerios.length} asignados
+                    </span>
+                  </div>
+
+                  {ministerios.length === 0 ? (
+                    <p className="rounded-xl bg-[#F7F5F0] p-4 text-sm text-[#6E6B63]">
+                      Todavía no hay ministerios creados.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <div className="relative flex-1">
+                          <Search
+                            aria-hidden="true"
+                            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                          />
+                          <input
+                            type="text"
+                            value={busquedaPermMin}
+                            onChange={(e) => setBusquedaPermMin(e.target.value)}
+                            placeholder="Buscar ministerio..."
+                            aria-label="Buscar ministerio para asignar permisos"
+                            className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] pl-9 pr-9 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          />
+                          {busquedaPermMin ? (
+                            <button
+                              type="button"
+                              onClick={() => setBusquedaPermMin("")}
+                              aria-label="Limpiar búsqueda de ministerios"
+                              className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#78746C] hover:text-[#1C1B18]"
+                            >
+                              <X className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          ) : null}
+                        </div>
+
+                        <button
+                          type="button"
+                          aria-pressed={soloAsignadosPermMin}
+                          onClick={() => setSoloAsignadosPermMin((v) => !v)}
+                          className={`inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border px-3.5 text-xs font-semibold transition ${
+                            soloAsignadosPermMin
+                              ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                              : "border-[#E6E3DC] bg-white text-[#57534E] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
+                          }`}
+                        >
+                          Solo asignados ({asignadosCount})
+                        </button>
                       </div>
 
-                      <div className="inline-flex rounded-lg border border-[#E6E3DC] bg-[#F7F5F0] p-0.5 dark:border-[#2B2E2C] dark:bg-[#242725]">
-                        {(
-                          [
-                            { v: "", label: "Sin acceso" },
-                            { v: "SOLO_LECTURA", label: "Solo vista" },
-                            { v: "GESTION", label: "Gestión" }
-                          ] as const
-                        ).map((opt) => (
-                          <button
-                            key={opt.label}
-                            type="button"
-                            onClick={() =>
-                              setPermMapa((prev) => ({ ...prev, [m.id]: opt.v }))
-                            }
-                            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-                              nivel === opt.v
-                                ? "bg-[#005A70] text-white"
-                                : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93]"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                      {ministeriosFiltradosPerm.length === 0 ? (
+                        <p className="rounded-xl bg-[#F7F5F0] p-4 text-center text-sm text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
+                          No hay ministerios que coincidan con este filtro.
+                        </p>
+                      ) : (
+                        <div className="max-h-[300px] space-y-2 overflow-y-auto pr-1">
+                          {ministeriosFiltradosPerm.map((m) => {
+                            const nivel = permMapa[m.id] ?? "";
+                            return (
+                              <div
+                                key={m.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFECE6] bg-white px-3.5 py-2.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{
+                                      backgroundColor:
+                                        m.colorAcento || "#005A70"
+                                    }}
+                                  />
+                                  <span className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                                    {m.nombre}
+                                  </span>
+                                </div>
+
+                                <div className="inline-flex rounded-lg border border-[#E6E3DC] bg-[#F7F5F0] p-0.5 dark:border-[#2B2E2C] dark:bg-[#242725]">
+                                  {(
+                                    [
+                                      { v: "", label: "Sin acceso" },
+                                      { v: "SOLO_LECTURA", label: "Solo vista" },
+                                      { v: "GESTION", label: "Gestión" }
+                                    ] as const
+                                  ).map((opt) => (
+                                    <button
+                                      key={opt.label}
+                                      type="button"
+                                      onClick={() =>
+                                        setPermMapa((prev) => ({
+                                          ...prev,
+                                          [m.id]: opt.v
+                                        }))
+                                      }
+                                      className={`min-h-[36px] rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                                        nivel === opt.v
+                                          ? "bg-[#005A70] text-white"
+                                          : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93]"
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">

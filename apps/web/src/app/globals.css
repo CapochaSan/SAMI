@@ -24,6 +24,26 @@
     background-color: #141514;
     color: #f3f2ee;
   }
+
+  /* Prevención de zoom accidental en doble toque y auto-zoom en Safari iOS (PWA móvil) */
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  summary,
+  [role="button"],
+  [role="tab"] {
+    touch-action: manipulation;
+  }
+
+  @media (max-width: 1023px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+    select,
+    textarea {
+      font-size: max(16px, 1rem);
+    }
+  }
 }
 
 /* ============================================================================

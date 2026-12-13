@@ -1221,7 +1221,7 @@ export function CelulasView() {
                 required
                 value={encFecha}
                 onChange={(e) => setEncFecha(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="box-border block min-h-[46px] w-full max-w-full min-w-0 appearance-none rounded-xl border border-[#E6E3DC] bg-white px-3 text-base tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
               />
             </div>
           </div>

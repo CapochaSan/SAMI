@@ -76,11 +76,7 @@ type SubSeccionMinisterio =
   | "celulas"
   | "agenda";
 
-type TabRol =
-  | "TODOS"
-  | "TITULAR_LIDER"
-  | "SERVIDOR_COLABORADOR"
-  | "ASISTENTE_MINISTERIO";
+type TabRol = "TODOS" | "SIERVOS" | "ASISTENTE_MINISTERIO";
 
 type IntegranteSortField = "nombre" | "edad" | "estado" | "telefono";
 
@@ -211,6 +207,9 @@ export function DetalleMinisterioView({
   const [filtroEdadMaxInt, setFiltroEdadMaxInt] = useState("");
 
   const [quitandoId, setQuitandoId] = useState<string | null>(null);
+  const [cambiandoEncargadoId, setCambiandoEncargadoId] = useState<
+    string | null
+  >(null);
   const [sort, setSort] = useState<SortState<IntegranteSortField>>({
     key: "nombre",
     dir: "asc"
@@ -354,23 +353,35 @@ export function DetalleMinisterioView({
     ]);
   }, [detalle]);
 
+  const siervosUnificados = useMemo(() => {
+    if (!detalle) return [];
+    const encargados = detalle.titulares.map((i) => ({
+      ...i,
+      esEncargado: true,
+      esSiervo: true,
+      rolLabel: "Siervo · Encargado"
+    }));
+    const otrosSiervos = detalle.servidores.map((i) => ({
+      ...i,
+      esEncargado: false,
+      esSiervo: true,
+      rolLabel: "Siervo"
+    }));
+    return [...encargados, ...otrosSiervos];
+  }, [detalle]);
+
   const todosIntegrantesMinisterio = useMemo(() => {
     if (!detalle) return [];
     return [
-      ...detalle.titulares.map((i) => ({
-        ...i,
-        rolLabel: "Titular / Líder"
-      })),
-      ...detalle.servidores.map((i) => ({
-        ...i,
-        rolLabel: "Servidor / Colaborador"
-      })),
+      ...siervosUnificados,
       ...detalle.asistentes.map((i) => ({
         ...i,
+        esEncargado: false,
+        esSiervo: false,
         rolLabel: "Asistente"
       }))
     ];
-  }, [detalle]);
+  }, [detalle, siervosUnificados]);
 
   const filtrosIntegrantesActivosCount = useMemo(() => {
     let n = 0;
@@ -383,17 +394,23 @@ export function DetalleMinisterioView({
 
   const listaActualBase = useMemo(() => {
     if (!detalle) return [];
-    const base: Array<IntegranteDetalleMinisterioDto & { rolLabel: string }> =
+    const base: Array<
+      IntegranteDetalleMinisterioDto & {
+        rolLabel: string;
+        esEncargado: boolean;
+        esSiervo: boolean;
+      }
+    > =
       tabActiva === "TODOS"
         ? todosIntegrantesMinisterio
-        : tabActiva === "TITULAR_LIDER"
-          ? detalle.titulares.map((i) => ({ ...i, rolLabel: "Titular / Líder" }))
-          : tabActiva === "SERVIDOR_COLABORADOR"
-            ? detalle.servidores.map((i) => ({
-                ...i,
-                rolLabel: "Servidor / Colaborador"
-              }))
-            : detalle.asistentes.map((i) => ({ ...i, rolLabel: "Asistente" }));
+        : tabActiva === "SIERVOS"
+          ? siervosUnificados
+          : detalle.asistentes.map((i) => ({
+              ...i,
+              esEncargado: false,
+              esSiervo: false,
+              rolLabel: "Asistente"
+            }));
 
     const q = normalizarTexto(busquedaIntegrante.trim());
     const qDigitos = busquedaIntegrante.replace(/\D/g, "");
@@ -424,6 +441,7 @@ export function DetalleMinisterioView({
     detalle,
     tabActiva,
     todosIntegrantesMinisterio,
+    siervosUnificados,
     busquedaIntegrante,
     filtroEstadoInt,
     filtroSexoInt,
@@ -433,6 +451,9 @@ export function DetalleMinisterioView({
 
   const listaActual = useMemo(() => {
     return [...listaActualBase].sort((a, b) => {
+      if (tabActiva === "SIERVOS" && a.esEncargado !== b.esEncargado) {
+        return a.esEncargado ? -1 : 1;
+      }
       switch (sort.key) {
         case "nombre":
           return compareSortable(a.nombreCompleto, b.nombreCompleto, sort.dir);
@@ -444,7 +465,32 @@ export function DetalleMinisterioView({
           return compareSortable(a.telefono, b.telefono, sort.dir);
       }
     });
-  }, [listaActualBase, sort]);
+  }, [listaActualBase, sort, tabActiva]);
+
+  async function manejarToggleEncargado(
+    personaId: string,
+    esEncargado: boolean
+  ) {
+    setCambiandoEncargadoId(personaId);
+    setError(null);
+    try {
+      const res = await samiWebApi.actualizarEncargadoMinisterio(
+        ministerioId,
+        personaId,
+        esEncargado
+      );
+      setConfirmacion(res.mensaje);
+      await cargar(true);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar la marca de Encargado."
+      );
+    } finally {
+      setCambiandoEncargadoId(null);
+    }
+  }
 
   const listaActualPaginada = useMemo(() => {
     const inicio = (page - 1) * pageSize;
@@ -792,38 +838,28 @@ export function DetalleMinisterioView({
             </div>
           </header>
 
-          {/* 4 Tarjetas KPI del Ministerio (clicables para navegar rápido) */}
+          {/* 4 Tarjetas KPI del Ministerio (unificando Siervos + Encargados) */}
           <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
             <button
               type="button"
               onClick={() => {
-                setTabActiva("TITULAR_LIDER");
+                setTabActiva("SIERVOS");
                 setSubSeccion("integrantes");
               }}
               className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
             >
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                Titulares / Líderes
+                Siervos
               </p>
-              <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                {detalle.kpis.totalTitulares}
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setTabActiva("SERVIDOR_COLABORADOR");
-                setSubSeccion("integrantes");
-              }}
-              className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                Servidores / Colaboradores
-              </p>
-              <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                {detalle.kpis.totalServidores}
-              </p>
+              <div className="mt-2 flex items-baseline gap-2">
+                <p className="text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                  {siervosUnificados.length}
+                </p>
+                <span className="text-xs font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
+                  {detalle.kpis.totalTitulares}{" "}
+                  {detalle.kpis.totalTitulares === 1 ? "encargado" : "encargados"}
+                </span>
+              </div>
             </button>
 
             <button
@@ -855,6 +891,19 @@ export function DetalleMinisterioView({
                 style={{ color: acento }}
               >
                 {celulasMinisterio.length}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubSeccion("cumpleanos")}
+              className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                Cumpleaños mes
+              </p>
+              <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                {detalle.cumpleanosDelMes.length}
               </p>
             </button>
           </section>
@@ -1174,7 +1223,7 @@ export function DetalleMinisterioView({
               </div>
             ) : null}
 
-            {/* Selector de nivel de rol dentro del ministerio */}
+            {/* Selector de categoría dentro del ministerio: Todos · Siervos · Asistentes */}
             <div className="flex flex-wrap gap-1.5 pt-1">
               {(
                 [
@@ -1184,13 +1233,8 @@ export function DetalleMinisterioView({
                     Icon: null
                   },
                   {
-                    id: "TITULAR_LIDER",
-                    label: `Líderes (${detalle.titulares.length})`,
-                    Icon: Star
-                  },
-                  {
-                    id: "SERVIDOR_COLABORADOR",
-                    label: `Colaboradores (${detalle.servidores.length})`,
+                    id: "SIERVOS",
+                    label: `Siervos (${siervosUnificados.length})`,
                     Icon: Users
                   },
                   {
@@ -1242,23 +1286,35 @@ export function DetalleMinisterioView({
               </div>
             ) : (
               <>
-                {/* Vista móvil: tarjetas compactas sin scroll lateral */}
+                {/* Vista móvil: tarjetas compactas con marca identitaria de Encargado */}
                 <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:hidden">
                   {listaActualPaginada.map((item) => (
                     <div
                       key={item.personaId}
-                      className="flex items-center justify-between gap-2.5 px-3.5 py-3"
+                      className={`flex items-center justify-between gap-2.5 px-3.5 py-3 ${
+                        item.esEncargado
+                          ? "border-l-[3px] border-l-[#005A70] bg-[#E6F2F4]/25 dark:border-l-[#67C6D4] dark:bg-[#005A70]/10"
+                          : ""
+                      }`}
                     >
                       <Link
                         href={`/personas/${item.personaId}`}
                         className="min-w-0 flex-1"
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          <span className="break-words text-[15.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                             {item.nombreCompleto}
                           </span>
-                          {tabActiva === "TODOS" ? (
-                            <span className="rounded-full bg-[#F2EFE9] px-2 py-0.5 text-[10.5px] font-semibold text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]">
+                          {item.esEncargado ? (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#B7DDE3] bg-[#E6F2F4] px-2 py-0.5 text-[11px] font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                              <Star
+                                className="h-3 w-3 fill-current"
+                                aria-hidden="true"
+                              />
+                              <span>Encargado</span>
+                            </span>
+                          ) : tabActiva === "TODOS" ? (
+                            <span className="rounded-full bg-[#F2EFE9] px-2 py-0.5 text-[11px] font-semibold text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]">
                               {item.rolLabel}
                             </span>
                           ) : null}
@@ -1273,20 +1329,55 @@ export function DetalleMinisterioView({
                       </Link>
 
                       {puedeGestionarEfectivo ? (
-                        <button
-                          type="button"
-                          disabled={quitandoId === item.personaId}
-                          onClick={() =>
-                            void manejarQuitar(
-                              item.personaId,
-                              item.nombreCompleto
-                            )
-                          }
-                          aria-label={`Quitar a ${item.nombreCompleto}`}
-                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5]"
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {item.esSiervo ? (
+                            <button
+                              type="button"
+                              disabled={cambiandoEncargadoId === item.personaId}
+                              onClick={() =>
+                                void manejarToggleEncargado(
+                                  item.personaId,
+                                  !item.esEncargado
+                                )
+                              }
+                              title={
+                                item.esEncargado
+                                  ? "Quitar marca de Encargado"
+                                  : "Designar como Encargado"
+                              }
+                              aria-label={
+                                item.esEncargado
+                                  ? `Quitar Encargado a ${item.nombreCompleto}`
+                                  : `Marcar a ${item.nombreCompleto} como Encargado`
+                              }
+                              className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition disabled:opacity-50 ${
+                                item.esEncargado
+                                  ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                                  : "bg-[#F5F3EE] text-[#78746C] dark:bg-[#242725] dark:text-[#9E9B93]"
+                              }`}
+                            >
+                              <Star
+                                className={`h-4 w-4 ${item.esEncargado ? "fill-current" : ""}`}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          ) : null}
+
+                          <button
+                            type="button"
+                            disabled={quitandoId === item.personaId}
+                            onClick={() =>
+                              void manejarQuitar(
+                                item.personaId,
+                                item.nombreCompleto
+                              )
+                            }
+                            aria-label={`Quitar a ${item.nombreCompleto}`}
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#242725] dark:text-[#FCA5A5]"
+                          >
+                            <X className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
                       ) : null}
                     </div>
                   ))}
@@ -1294,7 +1385,7 @@ export function DetalleMinisterioView({
 
                 {/* Vista escritorio: tabla ordenable */}
                 <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full min-w-[680px] border-collapse text-left">
+                  <table className="w-full min-w-[740px] border-collapse text-left">
                     <thead>
                       <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
                         <th className="px-5 py-3">
@@ -1305,12 +1396,10 @@ export function DetalleMinisterioView({
                             onSort={manejarOrdenar}
                           />
                         </th>
-                        {tabActiva === "TODOS" ? (
-                          <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                            Rol
-                          </th>
-                        ) : null}
-                        <th className="px-4 py-3">
+                        <th className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                          Rol
+                        </th>
+                        <th className="whitespace-nowrap px-4 py-3">
                           <SortableHeader
                             label="Edad / Sexo"
                             sortKey="edad"
@@ -1318,7 +1407,7 @@ export function DetalleMinisterioView({
                             onSort={manejarOrdenar}
                           />
                         </th>
-                        <th className="px-4 py-3">
+                        <th className="whitespace-nowrap px-4 py-3">
                           <SortableHeader
                             label="Estado"
                             sortKey="estado"
@@ -1326,7 +1415,7 @@ export function DetalleMinisterioView({
                             onSort={manejarOrdenar}
                           />
                         </th>
-                        <th className="px-4 py-3">
+                        <th className="whitespace-nowrap px-4 py-3">
                           <SortableHeader
                             label="Teléfono"
                             sortKey="telefono"
@@ -1334,7 +1423,7 @@ export function DetalleMinisterioView({
                             onSort={manejarOrdenar}
                           />
                         </th>
-                        <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                        <th className="whitespace-nowrap px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
                           Acciones
                         </th>
                       </tr>
@@ -1343,9 +1432,13 @@ export function DetalleMinisterioView({
                       {listaActualPaginada.map((item) => (
                         <tr
                           key={item.personaId}
-                          className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+                          className={`transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524] ${
+                            item.esEncargado
+                              ? "border-l-[3px] border-l-[#005A70] bg-[#E6F2F4]/20 dark:border-l-[#67C6D4] dark:bg-[#005A70]/10"
+                              : ""
+                          }`}
                         >
-                          <td className="px-5 py-3.5">
+                          <td className="px-5 py-3">
                             <Link
                               href={`/personas/${item.personaId}`}
                               className="text-base font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
@@ -1353,30 +1446,73 @@ export function DetalleMinisterioView({
                               {item.nombreCompleto}
                             </Link>
                           </td>
-                          {tabActiva === "TODOS" ? (
-                            <td className="px-4 py-3.5 text-xs font-semibold text-[#57534E] dark:text-[#C8C4BC]">
-                              {item.rolLabel}
-                            </td>
-                          ) : null}
-                          <td className="px-4 py-3.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                            {item.edad !== null ? `${item.edad} años` : "—"} ·{" "}
-                            {item.sexo === "MASCULINO"
-                              ? "Masculino"
-                              : item.sexo === "FEMENINO"
-                                ? "Femenino"
-                                : "—"}
+                          <td className="whitespace-nowrap px-4 py-3">
+                            {item.esEncargado ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#B7DDE3] bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                                <Star
+                                  className="h-3 w-3 fill-current"
+                                  aria-hidden="true"
+                                />
+                                <span>Siervo · Encargado</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]">
+                                {item.rolLabel}
+                              </span>
+                            )}
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="whitespace-nowrap px-4 py-3 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                            {item.edad !== null ? `${item.edad} años` : "—"}
+                            {item.sexo
+                              ? ` · ${item.sexo === "MASCULINO" ? "Masc." : "Fem."}`
+                              : ""}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
                             <EstadoBadge estado={item.estado} />
                           </td>
-                          <td className="px-4 py-3.5 text-sm tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                          <td className="whitespace-nowrap px-4 py-3 text-sm tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
                             {item.telefono || "Sin teléfono"}
                           </td>
-                          <td className="px-5 py-3.5 text-right">
-                            <div className="inline-flex items-center gap-2">
+                          <td className="whitespace-nowrap px-5 py-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {puedeGestionarEfectivo && item.esSiervo ? (
+                                <button
+                                  type="button"
+                                  disabled={
+                                    cambiandoEncargadoId === item.personaId
+                                  }
+                                  onClick={() =>
+                                    void manejarToggleEncargado(
+                                      item.personaId,
+                                      !item.esEncargado
+                                    )
+                                  }
+                                  title={
+                                    item.esEncargado
+                                      ? "Quitar marca de Encargado"
+                                      : "Designar como Encargado"
+                                  }
+                                  className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl px-3 text-xs font-semibold transition disabled:opacity-50 ${
+                                    item.esEncargado
+                                      ? "bg-[#E6F2F4] text-[#005A70] hover:bg-[#D5E9ED] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                                      : "bg-[#F5F3EE] text-[#57534E] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                                  }`}
+                                >
+                                  <Star
+                                    className={`h-3.5 w-3.5 ${item.esEncargado ? "fill-current" : ""}`}
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {item.esEncargado
+                                      ? "Encargado"
+                                      : "Hacer encargado"}
+                                  </span>
+                                </button>
+                              ) : null}
+
                               <Link
                                 href={`/personas/${item.personaId}`}
-                                className="inline-flex min-h-[38px] items-center rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                                className="inline-flex min-h-[38px] items-center rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
                               >
                                 Ver ficha
                               </Link>

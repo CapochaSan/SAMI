@@ -10,6 +10,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Eye,
+  EyeOff,
   FileText,
   MapPin,
   Pencil,
@@ -113,6 +115,7 @@ export function AgendaWorkspace({
   const [subTabMobile, setSubTabMobile] = useState<"calendario" | "horarios">(
     "calendario"
   );
+  const [ocultarRutinaFija, setOcultarRutinaFija] = useState(false);
   const [filtroMinisterioGlobal, setFiltroMinisterioGlobal] = useState("");
 
   const [data, setData] = useState<CalendarioAgendaResponseDto | null>(null);
@@ -230,16 +233,39 @@ export function AgendaWorkspace({
     }
   }, [reunionActiva]);
 
+  const esOcurrenciaRutinaFija = useCallback((oc: OcurrenciaCalendarioDto) => {
+    return (
+      oc.origen === "CRONOGRAMA" &&
+      !oc.reunionId &&
+      !oc.suspendido &&
+      oc.tipo !== "REPROGRAMACION" &&
+      oc.tipo !== "SUSPENSION_GLOBAL" &&
+      oc.cantidadNotas === 0
+    );
+  }, []);
+
   const ocurrenciasPorFecha = useMemo(() => {
     const mapa = new Map<string, OcurrenciaCalendarioDto[]>();
     if (!data) return mapa;
     for (const oc of data.ocurrencias) {
+      if (ocultarRutinaFija && esOcurrenciaRutinaFija(oc)) {
+        continue;
+      }
       const lista = mapa.get(oc.fecha) ?? [];
       lista.push(oc);
       mapa.set(oc.fecha, lista);
     }
+    // En cada fecha, mostrar primero los eventos destacados/especiales y luego la rutina fija
+    for (const [, lista] of mapa) {
+      lista.sort((a, b) => {
+        const aRutina = esOcurrenciaRutinaFija(a) ? 1 : 0;
+        const bRutina = esOcurrenciaRutinaFija(b) ? 1 : 0;
+        if (aRutina !== bRutina) return aRutina - bRutina;
+        return a.horaInicio.localeCompare(b.horaInicio);
+      });
+    }
     return mapa;
-  }, [data]);
+  }, [data, ocultarRutinaFija, esOcurrenciaRutinaFija]);
 
   function cambiarMes(delta: number) {
     const next = new Date(anio, mes + delta, 1);
@@ -1171,7 +1197,30 @@ export function AgendaWorkspace({
               </select>
             ) : null}
 
-            <p className="hidden text-xs text-[#78746C] dark:text-[#9E9B93] md:block">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={ocultarRutinaFija}
+              onClick={() => setOcultarRutinaFija((v) => !v)}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold transition md:min-h-[40px] ${
+                ocultarRutinaFija
+                  ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                  : "border-[#E6E3DC] bg-[#F7F5F0] text-[#57534E] hover:bg-[#EFECE6] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#C8C4BC]"
+              }`}
+            >
+              {ocultarRutinaFija ? (
+                <EyeOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span className="whitespace-nowrap">
+                {ocultarRutinaFija
+                  ? "Solo eventos especiales"
+                  : "Ocultar rutina fija"}
+              </span>
+            </button>
+
+            <p className="hidden text-xs text-[#78746C] dark:text-[#9E9B93] xl:block">
               Tocá un evento para ver notas, mover fecha o hacer una excepción.
             </p>
           </div>
@@ -1489,50 +1538,84 @@ export function AgendaWorkspace({
                         </div>
 
                         <div className="space-y-1">
-                          {items.map((oc) => (
-                            <button
-                              key={oc.clave}
-                              type="button"
-                              onClick={() => manejarClickOcurrencia(oc)}
-                              className={`block w-full rounded-lg border px-1.5 py-1 text-left text-[11.5px] leading-tight transition hover:opacity-90 ${
-                                oc.suspendido
-                                  ? "border-[#F3C6C6] bg-[#FDECEC] text-[#B91C1C] line-through dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
-                                  : oc.tipo === "REPROGRAMACION"
-                                    ? "border-[#F3D7B3] bg-[#FEF3E6] text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
-                                    : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                              }`}
-                              style={
-                                !oc.suspendido && oc.tipo !== "REPROGRAMACION"
-                                  ? {
-                                      borderLeftWidth: "3px",
-                                      borderLeftColor: oc.colorAcento
-                                    }
-                                  : undefined
-                              }
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="font-bold tabular-nums">
-                                  {oc.horaInicio}
-                                </span>
-                                {oc.cantidadNotas > 0 ? (
-                                  <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#005A70] dark:text-[#67C6D4]">
-                                    <FileText className="h-2.5 w-2.5" />
-                                    {oc.cantidadNotas}
+                          {items.map((oc) => {
+                            const esRutina = esOcurrenciaRutinaFija(oc);
+
+                            if (esRutina) {
+                              return (
+                                <button
+                                  key={oc.clave}
+                                  type="button"
+                                  onClick={() => manejarClickOcurrencia(oc)}
+                                  title={`${oc.horaInicio} hs · ${oc.titulo}${oc.rolServicio ? ` · Servicio: ${oc.rolServicio}` : ""}`}
+                                  className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[11.5px] leading-snug text-[#57534E] transition hover:bg-[#F5F3EE] hover:text-[#1C1B18] dark:text-[#B8B4AC] dark:hover:bg-[#242725] dark:hover:text-[#F3F2EE]"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                    style={{
+                                      backgroundColor:
+                                        oc.colorAcento || colorAcento
+                                    }}
+                                  />
+                                  <span className="shrink-0 font-semibold tabular-nums text-[#78746C] dark:text-[#9E9B93]">
+                                    {oc.horaInicio}
                                   </span>
+                                  <span className="truncate font-medium">
+                                    {oc.titulo}
+                                  </span>
+                                </button>
+                              );
+                            }
+
+                            return (
+                              <button
+                                key={oc.clave}
+                                type="button"
+                                onClick={() => manejarClickOcurrencia(oc)}
+                                className={`block w-full rounded-lg border px-1.5 py-1 text-left text-[11.5px] leading-tight shadow-[0_1px_2px_rgba(28,27,24,0.04)] transition hover:opacity-95 ${
+                                  oc.suspendido
+                                    ? "border-[#F3C6C6] bg-[#FDECEC] text-[#B91C1C] line-through dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+                                    : oc.tipo === "REPROGRAMACION"
+                                      ? "border-[#F3D7B3] bg-[#FEF3E6] text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
+                                      : "border-[#CFE2E6] bg-[#E6F2F4]/70 text-[#1C1B18] dark:border-[#1E4B55] dark:bg-[#005A70]/25 dark:text-[#F3F2EE]"
+                                }`}
+                                style={
+                                  !oc.suspendido && oc.tipo !== "REPROGRAMACION"
+                                    ? {
+                                        borderLeftWidth: "3px",
+                                        borderLeftColor:
+                                          oc.colorAcento || colorAcento
+                                      }
+                                    : undefined
+                                }
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="font-bold tabular-nums">
+                                    {oc.horaInicio}
+                                  </span>
+                                  {oc.cantidadNotas > 0 ? (
+                                    <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#005A70] dark:text-[#67C6D4]">
+                                      <FileText className="h-2.5 w-2.5" />
+                                      {oc.cantidadNotas}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <p className="truncate font-semibold">
+                                  {oc.titulo}
+                                </p>
+                                {oc.rolServicio ? (
+                                  <p className="truncate text-[10px] opacity-80">
+                                    Servicio: {oc.rolServicio}
+                                  </p>
+                                ) : oc.motivoEstado ? (
+                                  <p className="truncate text-[10px] not-italic no-underline opacity-85">
+                                    {oc.motivoEstado}
+                                  </p>
                                 ) : null}
-                              </div>
-                              <p className="truncate font-semibold">{oc.titulo}</p>
-                              {oc.rolServicio ? (
-                                <p className="truncate text-[10px] opacity-80">
-                                  Servicio: {oc.rolServicio}
-                                </p>
-                              ) : oc.motivoEstado ? (
-                                <p className="truncate text-[10px] not-italic no-underline opacity-85">
-                                  {oc.motivoEstado}
-                                </p>
-                              ) : null}
-                            </button>
-                          ))}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     );

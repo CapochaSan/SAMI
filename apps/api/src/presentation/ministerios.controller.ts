@@ -76,11 +76,13 @@ function serializarMinisterio(
     logoUrl: ministerio.logoUrl,
     titularId: ministerio.titularId,
     titularesIds: ministerio.titularesIds,
+    encargadosIds: ministerio.encargadosIds,
     integrantesActivos: ministerio.integrantes
       .filter((i) => i.activa)
       .map((i) => ({
         personaId: i.personaId,
         rolEnMinisterio: i.rolEnMinisterio,
+        esEncargado: i.rolEnMinisterio === "TITULAR_LIDER",
         esExcepcionAutorizada: i.esExcepcionAutorizada,
         fechaAsignacion: i.fechaAsignacion.toISOString()
       }))
@@ -341,6 +343,53 @@ export class MinisteriosController {
       actorUsuarioId: usuario.userId
     });
     return this.asignarIntegrantesMasivoUseCase.ejecutar(datos);
+  }
+
+  @Patch(":id/asignaciones/:personaId/encargado")
+  @HttpCode(HttpStatus.OK)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({
+    summary: "Marcar o desmarcar a un Siervo como Encargado del ministerio",
+    description:
+      "Actualiza la responsabilidad de Encargado (rinde cuenta ante los ancianos) sobre un Siervo activo del ministerio."
+  })
+  public async actualizarEncargado(
+    @Param("id") ministerioId: string,
+    @Param("personaId") personaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: { esEncargado?: boolean }
+  ) {
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    if (!alcance.puedeGestionar(ministerioId)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          "Solo tenés permiso de lectura sobre este ministerio y no podés modificar sus integrantes."
+      });
+    }
+    const ministerio = await this.ministerioRepository.buscarPorId(ministerioId);
+    if (!ministerio) {
+      throw new DomainError(
+        "MINISTERIO_NO_ENCONTRADO",
+        "No se encontró el ministerio solicitado."
+      );
+    }
+    const esEncargado = Boolean(body?.esEncargado);
+    const actualizada = ministerio.actualizarResponsabilidadEncargado(
+      personaId,
+      esEncargado
+    );
+    await this.ministerioRepository.guardar(ministerio);
+    return {
+      ministerioId: ministerio.id,
+      personaId,
+      rolEnMinisterio: actualizada.rolEnMinisterio,
+      esEncargado,
+      mensaje: esEncargado
+        ? "Siervo designado como Encargado del ministerio."
+        : "Se quitó la marca de Encargado; continúa como Siervo del ministerio."
+    };
   }
 
   @Delete(":id/asignaciones/:personaId")

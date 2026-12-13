@@ -63,9 +63,9 @@ const ETIQUETA_ESTADO_CIVIL: Record<string, string> = {
 };
 
 function etiquetaRolMinisterio(rol: string): string {
-  if (rol === "TITULAR_LIDER") return "Titular / Líder";
+  if (rol === "TITULAR_LIDER") return "Siervo · Encargado";
   if (rol === "ASISTENTE_MINISTERIO") return "Asistente del Ministerio";
-  return "Servidor / Colaborador";
+  return "Siervo";
 }
 
 function formatearFecha(iso: string | null): string {

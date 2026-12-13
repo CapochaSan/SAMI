@@ -25,10 +25,23 @@ export function normalizarRolEnMinisterio(rol: string): RolEnMinisterio {
   return RolEnMinisterio.TITULAR_LIDER;
 }
 
+export function esAsignacionEncargado(rol: RolEnMinisterio): boolean {
+  return rol === RolEnMinisterio.TITULAR_LIDER;
+}
+
+export function esAsignacionSiervo(rol: RolEnMinisterio): boolean {
+  return (
+    rol === RolEnMinisterio.TITULAR_LIDER ||
+    rol === RolEnMinisterio.SERVIDOR_COLABORADOR
+  );
+}
+
 export interface AsignacionMinisterio {
   readonly personaId: string;
   readonly ministerioId: string;
   readonly rolEnMinisterio: RolEnMinisterio;
+  /** Responsabilidad de Encargado del ministerio (rinde cuenta ante los ancianos). */
+  readonly esEncargado?: boolean;
   readonly fechaAsignacion: Date;
   readonly asignadoPorId: string;
   readonly esExcepcionAutorizada: boolean;
@@ -105,10 +118,16 @@ export class Ministerio {
       props.excepcionAprobadaPorAdminId?.trim() || null;
     this._excepcionMotivo = props.excepcionMotivo?.trim() || null;
     this._integrantes = props.integrantes
-      ? props.integrantes.map((item) => ({
-          ...item,
-          rolEnMinisterio: normalizarRolEnMinisterio(item.rolEnMinisterio)
-        }))
+      ? props.integrantes.map((item) => {
+          const rolNormalizado = normalizarRolEnMinisterio(
+            item.rolEnMinisterio
+          );
+          return {
+            ...item,
+            rolEnMinisterio: rolNormalizado,
+            esEncargado: esAsignacionEncargado(rolNormalizado)
+          };
+        })
       : [];
   }
 
@@ -154,6 +173,10 @@ export class Ministerio {
       activos.unshift(this._titularId);
     }
     return activos;
+  }
+
+  public get encargadosIds(): string[] {
+    return this.titularesIds;
   }
 
   public get titularEsExcepcionAdmin(): boolean {
@@ -490,6 +513,60 @@ export class Ministerio {
       );
       if (otroTitular) {
         this._titularId = otroTitular.personaId;
+      } else {
+        this.removerTitular();
+      }
+    }
+
+    return actualizada;
+  }
+
+  /**
+   * Marca o desmarca a un Siervo activo del ministerio como Encargado (rinde cuenta ante los ancianos).
+   * Los Asistentes del Ministerio no pueden ser marcados como Encargados sin primero pasar a Siervo.
+   */
+  public actualizarResponsabilidadEncargado(
+    personaId: string,
+    esEncargado: boolean
+  ): AsignacionMinisterio {
+    const idx = this._integrantes.findIndex(
+      (a) => a.personaId === personaId && a.activa
+    );
+    if (idx === -1) {
+      throw new DomainError(
+        "PERSONA_NO_ENCONTRADA",
+        `La persona indicada no tiene una asignación activa en el ministerio "${this._nombre}".`
+      );
+    }
+
+    const actual = this._integrantes[idx]!;
+    if (!esAsignacionSiervo(actual.rolEnMinisterio)) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "ASISTENTE_NO_PUEDE_SER_ENCARGADO",
+        "Solo los Siervos del ministerio pueden ser designados como Encargados."
+      );
+    }
+
+    const nuevoRol = esEncargado
+      ? RolEnMinisterio.TITULAR_LIDER
+      : RolEnMinisterio.SERVIDOR_COLABORADOR;
+
+    const actualizada: AsignacionMinisterio = {
+      ...actual,
+      rolEnMinisterio: nuevoRol,
+      esEncargado
+    };
+    this._integrantes[idx] = actualizada;
+
+    if (esEncargado && !this._titularId) {
+      this._titularId = personaId;
+    } else if (!esEncargado && this._titularId === personaId) {
+      const otroEncargado = this._integrantes.find(
+        (a) => a.activa && a.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER
+      );
+      if (otroEncargado) {
+        this._titularId = otroEncargado.personaId;
       } else {
         this.removerTitular();
       }

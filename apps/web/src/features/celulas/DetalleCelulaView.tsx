@@ -748,13 +748,14 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                 return (
                   <li
                     key={i.personaId}
-                    className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3"
+                    className="space-y-2.5 px-4 py-3.5"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    {/* Fila 1: Nombre completo + badge de rol + botón compacto de WhatsApp a la derecha */}
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                         <Link
                           href={`/personas/${i.personaId}`}
-                          className="text-sm font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
+                          className="break-words text-[16px] font-semibold leading-snug text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
                         >
                           <HighlightedText
                             text={i.nombreCompleto}
@@ -762,9 +763,9 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                           />
                         </Link>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${
                             i.rolEnCelula === "ENCARGADO"
-                              ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                              ? "border border-[#B7DDE3] bg-[#E6F2F4] text-[#005A70] dark:border-[#1E4B55] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
                               : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]"
                           }`}
                         >
@@ -772,29 +773,38 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                             ? "Encargado"
                             : "Asistente"}
                         </span>
-                        <EstadoBadge estado={i.estado} />
                       </div>
-                      <p className="mt-0.5 text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                        {i.telefono || "Sin teléfono"}
-                        {i.edad !== null ? ` · ${i.edad} años` : ""}
-                      </p>
-                    </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
                       {digitos.length >= 6 ? (
                         <a
                           href={`https://wa.me/${digitos}`}
                           target="_blank"
                           rel="noopener noreferrer"
+                          aria-label={`Escribir por WhatsApp a ${i.nombreCompleto}`}
                           title="Escribir por WhatsApp"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F2F4] text-[#005A70] hover:bg-[#D2EAEE] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E6F2F4] px-3 text-[13px] font-semibold text-[#005A70] transition active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#D2EAEE] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
                         >
-                          <MessageCircle className="h-3.5 w-3.5" />
+                          <MessageCircle
+                            className="h-4 w-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="hidden sm:inline">WhatsApp</span>
                         </a>
                       ) : null}
+                    </div>
+
+                    {/* Fila 2: Píldora de estado (nowrap) + teléfono/edad a la izquierda, selector de rol + quitar a la derecha */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <EstadoBadge estado={i.estado} />
+                        <span className="text-[13.5px] tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                          {i.telefono || "Sin teléfono"}
+                          {i.edad !== null ? ` · ${i.edad} años` : ""}
+                        </span>
+                      </div>
 
                       {puedeGestionar ? (
-                        <>
+                        <div className="flex shrink-0 items-center gap-1.5">
                           <select
                             aria-label={`Rol de ${i.nombreCompleto}`}
                             value={i.rolEnCelula}
@@ -804,7 +814,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                                 e.target.value as RolEnCelulaDto
                               )
                             }
-                            className="h-8 rounded-lg border border-[#E6E3DC] bg-[#F5F3EE] px-2 text-xs font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                            className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-sm font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                           >
                             <option value="ENCARGADO">Encargado</option>
                             <option value="ASISTENTE">Asistente</option>
@@ -813,12 +823,13 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                           <button
                             type="button"
                             onClick={() => void manejarQuitar(i.personaId)}
+                            aria-label={`Quitar a ${i.nombreCompleto} de la célula`}
                             title="Quitar de la célula"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#F5F3EE] text-[#B91C1C] transition hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
                           >
-                            <UserMinus className="h-3.5 w-3.5" />
+                            <UserMinus className="h-4 w-4" aria-hidden="true" />
                           </button>
-                        </>
+                        </div>
                       ) : null}
                     </div>
                   </li>
@@ -1002,7 +1013,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                     required
                     value={encFecha}
                     onChange={(e) => setEncFecha(e.target.value)}
-                    className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    className="box-border block min-h-[46px] w-full max-w-full min-w-0 appearance-none rounded-xl border border-[#E6E3DC] bg-white px-3 text-base tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                   />
                 </div>
                 <div>

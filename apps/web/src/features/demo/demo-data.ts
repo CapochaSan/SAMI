@@ -399,6 +399,7 @@ export function obtenerDemoMinisterioDetalle(
       edad: p.edad,
       fechaNacimiento: p.fechaNacimiento,
       rolEnMinisterio: asig.rolEnMinisterio,
+      esEncargado: asig.rolEnMinisterio === "TITULAR_LIDER",
       esExcepcionAutorizada: asig.esExcepcionAutorizada,
       justificacionExcepcion: null,
       fechaAsignacion: asig.fechaAsignacion
@@ -425,6 +426,8 @@ export function obtenerDemoMinisterioDetalle(
     }
   }
 
+  const siervos = [...titulares, ...servidores];
+
   return {
     id: min.id,
     nombre: min.nombre,
@@ -437,12 +440,15 @@ export function obtenerDemoMinisterioDetalle(
     kpis: {
       totalTitulares: titulares.length,
       totalServidores: servidores.length,
+      totalSiervos: siervos.length,
+      totalEncargados: titulares.length,
       totalAsistentes: asistentes.length,
-      totalIntegrantes: titulares.length + servidores.length + asistentes.length,
+      totalIntegrantes: siervos.length + asistentes.length,
       totalCumpleanosDelMes: cumpleanosDelMes.length
     },
     titulares,
     servidores,
+    siervos,
     asistentes,
     cumpleanosDelMes
   };

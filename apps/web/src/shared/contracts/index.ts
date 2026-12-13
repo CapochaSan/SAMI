@@ -368,9 +368,11 @@ export interface MinisterioWebItemDto {
   colorAcento?: string;
   logoUrl?: string | null;
   titularId: string | null;
+  encargadosIds?: string[];
   integrantesActivos: Array<{
     personaId: string;
     rolEnMinisterio: RolEnMinisterioDto;
+    esEncargado?: boolean;
     esExcepcionAutorizada: boolean;
     fechaAsignacion: string;
   }>;

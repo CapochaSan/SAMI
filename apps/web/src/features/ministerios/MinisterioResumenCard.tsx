@@ -25,11 +25,11 @@ export function MinisterioResumenCard({
   onSumarClick,
   onOrganizarClick
 }: MinisterioResumenCardProps) {
-  const titulares = ministerio.integrantesActivos.filter(
-    (i) => i.rolEnMinisterio === "TITULAR_LIDER"
+  const encargados = ministerio.integrantesActivos.filter(
+    (i) => i.rolEnMinisterio === "TITULAR_LIDER" || i.esEncargado
   );
-  const servidores = ministerio.integrantesActivos.filter(
-    (i) => i.rolEnMinisterio === "SERVIDOR_COLABORADOR"
+  const siervos = ministerio.integrantesActivos.filter(
+    (i) => i.rolEnMinisterio !== "ASISTENTE_MINISTERIO"
   );
   const asistentes = ministerio.integrantesActivos.filter(
     (i) => i.rolEnMinisterio === "ASISTENTE_MINISTERIO"
@@ -44,11 +44,11 @@ export function MinisterioResumenCard({
     .join("")
     .toUpperCase();
 
-  const nombresTitulares = titulares
-    .map((t) => mapaPersonas.get(t.personaId)?.nombreCompleto ?? "Titular")
+  const nombresEncargados = encargados
+    .map((t) => mapaPersonas.get(t.personaId)?.nombreCompleto ?? "Encargado")
     .slice(0, 2);
   const esSoloLectura = ministerio.nivelAccesoUsuario === "SOLO_LECTURA";
-  const equipoServidor = titulares.length + servidores.length;
+  const equipoServidor = siervos.length;
   const ratio =
     equipoServidor > 0 && asistentes.length > 0
       ? Math.round((asistentes.length / equipoServidor) * 10) / 10
@@ -109,22 +109,18 @@ export function MinisterioResumenCard({
             </p>
           ) : null}
 
-          {/* 3 Contadores compactos estilo SAAC */}
-          <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#F7F5F0] p-2.5 text-center dark:bg-[#242725]">
-            <div>
+          {/* 2 Contadores unificados estilo SAAC: Siervos (+ Encargados) y Asistentes */}
+          <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-[#F7F5F0] p-2.5 text-center dark:bg-[#242725]">
+            <div className="border-r border-[#E6E3DC] pr-2 dark:border-[#2B2E2C]">
               <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                Titulares
+                Siervos
               </p>
               <p className="mt-0.5 text-[18px] font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                {titulares.length}
+                {siervos.length}
               </p>
-            </div>
-            <div className="border-x border-[#E6E3DC] dark:border-[#2B2E2C]">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                Colab.
-              </p>
-              <p className="mt-0.5 text-[18px] font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                {servidores.length}
+              <p className="text-[11px] font-medium tabular-nums text-[#005A70] dark:text-[#67C6D4]">
+                {encargados.length}{" "}
+                {encargados.length === 1 ? "encargado" : "encargados"}
               </p>
             </div>
             <div>
@@ -134,32 +130,35 @@ export function MinisterioResumenCard({
               <p className="mt-0.5 text-[18px] font-bold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
                 {asistentes.length}
               </p>
+              <p className="text-[11px] font-medium text-[#78746C] dark:text-[#9E9B93]">
+                Participantes
+              </p>
             </div>
           </div>
 
-          {/* Resumen de Titulares + Ratio de cobertura */}
+          {/* Resumen de Encargados + Ratio de cobertura */}
           <div className="mt-3 space-y-1 text-[13px] text-[#6E6B63] dark:text-[#9E9B93]">
             <p className="flex items-center gap-1.5 truncate">
               <Star
                 className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
                 aria-hidden="true"
               />
-              {nombresTitulares.length > 0 ? (
+              {nombresEncargados.length > 0 ? (
                 <span className="truncate">
                   <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                    {nombresTitulares.join(", ")}
+                    {nombresEncargados.join(", ")}
                   </strong>
-                  {titulares.length > 2
-                    ? ` +${titulares.length - 2} más`
+                  {encargados.length > 2
+                    ? ` +${encargados.length - 2} más`
                     : ""}
                 </span>
               ) : (
-                <span className="italic">Sin titular asignado</span>
+                <span className="italic">Sin encargado designado</span>
               )}
             </p>
             {ratio !== null ? (
               <p className="text-[12px] tabular-nums text-[#78746C] dark:text-[#9E9B93]">
-                Cobertura: 1 líder/colab. cada{" "}
+                Cobertura: 1 siervo cada{" "}
                 <strong className="text-[#1C1B18] dark:text-[#F3F2EE]">
                   {ratio}
                 </strong>{" "}

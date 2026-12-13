@@ -556,9 +556,11 @@ export function ImportarLoteModal({
                         Asistente (no requiere bautismo)
                       </option>
                       <option value="SERVIDOR_COLABORADOR">
-                        Colaborador / Servidor
+                        Siervo (requiere bautismo)
                       </option>
-                      <option value="TITULAR_LIDER">Titular / Líder</option>
+                      <option value="TITULAR_LIDER">
+                        Siervo · Encargado (requiere bautismo)
+                      </option>
                     </select>
                   </div>
                 ) : null}

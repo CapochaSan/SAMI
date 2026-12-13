@@ -82,7 +82,8 @@ erDiagram
         uuid id PK
         uuid persona_id FK
         uuid ministerio_id FK
-        enum rol_en_ministerio
+        enum rol_en_ministerio "TITULAR_LIDER (Siervo Encargado) | SERVIDOR_COLABORADOR (Siervo) | ASISTENTE_MINISTERIO"
+        boolean es_encargado "Proyeccion dominio/DTO (rol == TITULAR_LIDER)"
         boolean activa
         timestamp fecha_asignacion
         varchar asignado_por_id

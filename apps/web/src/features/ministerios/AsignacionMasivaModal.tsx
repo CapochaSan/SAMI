@@ -74,7 +74,16 @@ export function AsignacionMasivaModal({
   );
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
 
-  const [rol, setRol] = useState<RolEnMinisterioDto>("ASISTENTE_MINISTERIO");
+  const [tipoRol, setTipoRol] = useState<"SIERVO" | "ASISTENTE">(
+    "ASISTENTE"
+  );
+  const [marcarEncargado, setMarcarEncargado] = useState(false);
+  const rol: RolEnMinisterioDto =
+    tipoRol === "ASISTENTE"
+      ? "ASISTENTE_MINISTERIO"
+      : marcarEncargado
+        ? "TITULAR_LIDER"
+        : "SERVIDOR_COLABORADOR";
   const [seleccionados, setSeleccionados] = useState<Set<string>>(new Set());
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -183,30 +192,55 @@ export function AsignacionMasivaModal({
           </div>
         ) : null}
 
-        {/* Selector de Rol de 3 niveles */}
-        <div>
-          <label
-            htmlFor="masivo-rol"
-            className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-          >
+        {/* Selector unificado: Siervo (+ indicador Encargado) o Asistente */}
+        <div className="space-y-2.5">
+          <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
             Rol a asignar *
-          </label>
-          <select
-            id="masivo-rol"
-            value={rol}
-            onChange={(e) => setRol(e.target.value as RolEnMinisterioDto)}
-            className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
-          >
-            <option value="ASISTENTE_MINISTERIO">
-              Asistente del Ministerio (No requiere bautismo)
-            </option>
-            <option value="SERVIDOR_COLABORADOR">
-              Servidor / Colaborador (Requiere bautismo)
-            </option>
-            <option value="TITULAR_LIDER">
-              Titular / Líder (Requiere bautismo)
-            </option>
-          </select>
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setTipoRol("SIERVO")}
+              className={`min-h-[46px] rounded-xl border px-3 text-sm font-semibold transition ${
+                tipoRol === "SIERVO"
+                  ? "border-[#005A70] bg-[#005A70] text-white"
+                  : "border-[#E6E3DC] bg-[#F2EFE9] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              }`}
+            >
+              Siervo (Bautizado)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTipoRol("ASISTENTE");
+                setMarcarEncargado(false);
+              }}
+              className={`min-h-[46px] rounded-xl border px-3 text-sm font-semibold transition ${
+                tipoRol === "ASISTENTE"
+                  ? "border-[#005A70] bg-[#005A70] text-white"
+                  : "border-[#E6E3DC] bg-[#F2EFE9] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              }`}
+            >
+              Asistente (Abierto)
+            </button>
+          </div>
+
+          {tipoRol === "SIERVO" ? (
+            <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-[#B7DDE3] bg-[#E6F2F4]/60 px-3.5 py-2.5 dark:border-[#1E4B55] dark:bg-[#005A70]/20">
+              <input
+                type="checkbox"
+                checked={marcarEncargado}
+                onChange={(e) => setMarcarEncargado(e.target.checked)}
+                className="mt-0.5 h-5 w-5 shrink-0 accent-[#005A70]"
+              />
+              <span className="text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
+                <strong>Designar como Encargado</strong>{" "}
+                <span className="text-[#57534E] dark:text-[#C8C4BC]">
+                  (rinde cuenta ante los ancianos por la marcha del ministerio)
+                </span>
+              </span>
+            </label>
+          ) : null}
         </div>
 
         {/* Buscador + Botón Filtros plegable */}
@@ -411,9 +445,9 @@ export function AsignacionMasivaModal({
                     className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
                   >
                     <option value="">Cualquier rol</option>
-                    <option value="TITULAR_LIDER">Es Líder / Titular</option>
-                    <option value="NO_ES_LIDER">No es Líder</option>
-                    <option value="SERVIDOR_COLABORADOR">Es Colaborador</option>
+                    <option value="TITULAR_LIDER">Es Encargado</option>
+                    <option value="NO_ES_LIDER">No es Encargado</option>
+                    <option value="SERVIDOR_COLABORADOR">Es Siervo</option>
                     <option value="ASISTENTE_MINISTERIO">Es Asistente</option>
                     <option value="NO_ES_ASISTENTE">No es Asistente</option>
                   </select>

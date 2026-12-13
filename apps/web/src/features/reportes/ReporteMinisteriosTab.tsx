@@ -313,12 +313,12 @@ export function ReporteMinisteriosTab({
         </div>
       ) : (
         <>
-          {/* Cobertura: Líderes+Colaboradores vs Asistentes */}
+          {/* Cobertura: Siervos vs Asistentes */}
           <BentoCard>
             <div className="mb-3 flex items-center gap-2">
               <Users className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
               <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                Cobertura por Ministerio (Líderes + Colaboradores vs Asistentes)
+                Cobertura por Ministerio (Siervos vs Asistentes)
               </h3>
             </div>
 
@@ -340,7 +340,7 @@ export function ReporteMinisteriosTab({
                       <Tooltip />
                       <Bar
                         dataKey="equipoServidor"
-                        name="Líderes + Colaboradores"
+                        name="Siervos"
                         fill="#005A70"
                         radius={[6, 6, 0, 0]}
                       />
@@ -364,12 +364,12 @@ export function ReporteMinisteriosTab({
                         {m.nombre}
                       </p>
                       <p className="mt-1 text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                        {m.titulares} tit. · {m.servidores} colab. ·{" "}
+                        {m.equipoServidor} siervos ({m.titulares} enc.) ·{" "}
                         {m.asistentes} asist.
                       </p>
                       <p className="mt-1.5 text-xs font-semibold text-[#005A70] dark:text-[#7DD3DF]">
                         {m.ratioAsistentesPorLider !== null
-                          ? `1 líder/colab. abarca ${m.ratioAsistentesPorLider} asistentes`
+                          ? `1 siervo abarca ${m.ratioAsistentesPorLider} asistentes`
                           : "Sin asistentes registrados"}
                       </p>
                     </div>

@@ -65,7 +65,7 @@ export function BottomSheet({
         mouseDownEnBackdropRef.current = false;
       }}
     >
-      <div className="sami-animate-sheet max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-[#E6E3DC] bg-white p-6 shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D] lg:max-w-xl lg:rounded-2xl lg:p-7">
+      <div className="sami-animate-sheet max-h-[90vh] w-full overflow-x-hidden overflow-y-auto rounded-t-3xl border border-[#E6E3DC] bg-white p-6 shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D] lg:max-w-xl lg:rounded-2xl lg:p-7">
         <div
           aria-hidden="true"
           className="mx-auto mb-4 h-1 w-10 rounded-full bg-[#E6E3DC] dark:bg-[#2B2E2C] lg:hidden"

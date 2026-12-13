@@ -536,6 +536,46 @@ export function MinisteriosView() {
     });
   }, [ministerios, busquedaMinisterio]);
 
+  async function manejarToggleEncargado(
+    ministerio: MinisterioWebItemDto,
+    personaId: string,
+    esEncargado: boolean
+  ) {
+    setErrorGeneral(null);
+    try {
+      const res = await samiWebApi.actualizarEncargadoMinisterio(
+        ministerio.id,
+        personaId,
+        esEncargado
+      );
+      setMinisterios((prev) =>
+        prev.map((m) =>
+          m.id === ministerio.id
+            ? {
+                ...m,
+                integrantesActivos: m.integrantesActivos.map((i) =>
+                  i.personaId === personaId
+                    ? {
+                        ...i,
+                        rolEnMinisterio: res.rolEnMinisterio,
+                        esEncargado: res.esEncargado
+                      }
+                    : i
+                )
+              }
+            : m
+        )
+      );
+      setConfirmacion(res.mensaje);
+    } catch (err) {
+      setErrorGeneral(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar la responsabilidad de Encargado."
+      );
+    }
+  }
+
   function alternarMinisterioEnOrganizador(id: string) {
     setVerTodosCarrusel(false);
     setIdsOrganizador((prev) => {
@@ -878,6 +918,9 @@ export function MinisteriosView() {
                           onQuitar={(m, pId, pNom) =>
                             void manejarQuitarIntegrante(m, pId, pNom)
                           }
+                          onToggleEncargado={(m, pId, flag) =>
+                            void manejarToggleEncargado(m, pId, flag)
+                          }
                           onSumarClick={(minId) => {
                             setOmitidosMasivo([]);
                             setMinisterioMasivoId(minId);
@@ -902,6 +945,9 @@ export function MinisteriosView() {
                         quitandoKey={quitandoKey}
                         onQuitar={(m, pId, pNom) =>
                           void manejarQuitarIntegrante(m, pId, pNom)
+                        }
+                        onToggleEncargado={(m, pId, flag) =>
+                          void manejarToggleEncargado(m, pId, flag)
                         }
                         onSumarClick={(minId) => {
                           setOmitidosMasivo([]);
@@ -1001,7 +1047,7 @@ export function MinisteriosView() {
       <BottomSheet
         open={mostrarCrear && esAdmin}
         title="Nuevo Ministerio"
-        subtitle="Todos los ministerios requieren bautismo para Líderes y Colaboradores."
+        subtitle="Todos los ministerios requieren bautismo para sus Siervos."
         onClose={() => setMostrarCrear(false)}
       >
         {errorCrear ? (
@@ -1152,32 +1198,25 @@ export function MinisteriosView() {
             </select>
           </div>
 
-          <div>
-            <p className="mb-2 text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]">
-              Rol en el equipo *
+          <div className="space-y-2.5">
+            <p className="text-lg font-semibold text-[#18181B] dark:text-[#F4F4F5]">
+              Rol en el ministerio *
             </p>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => setAsigRol("TITULAR_LIDER")}
+                onClick={() => {
+                  if (asigRol === "ASISTENTE_MINISTERIO") {
+                    setAsigRol("SERVIDOR_COLABORADOR");
+                  }
+                }}
                 className={`min-h-[46px] rounded-xl border px-3 text-sm font-semibold ${
-                  asigRol === "TITULAR_LIDER"
+                  asigRol !== "ASISTENTE_MINISTERIO"
                     ? "border-[#005A70] bg-[#005A70] text-white"
                     : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                 }`}
               >
-                Titular / Líder
-              </button>
-              <button
-                type="button"
-                onClick={() => setAsigRol("SERVIDOR_COLABORADOR")}
-                className={`min-h-[46px] rounded-xl border px-3 text-sm font-semibold ${
-                  asigRol === "SERVIDOR_COLABORADOR"
-                    ? "border-[#005A70] bg-[#005A70] text-white"
-                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                }`}
-              >
-                Servidor / Colaborador
+                Siervo (Bautizado)
               </button>
               <button
                 type="button"
@@ -1191,6 +1230,27 @@ export function MinisteriosView() {
                 Asistente
               </button>
             </div>
+
+            {asigRol !== "ASISTENTE_MINISTERIO" ? (
+              <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-[#B7DDE3] bg-[#E6F2F4]/60 px-3.5 py-2.5 dark:border-[#1E4B55] dark:bg-[#005A70]/20">
+                <input
+                  type="checkbox"
+                  checked={asigRol === "TITULAR_LIDER"}
+                  onChange={(e) =>
+                    setAsigRol(
+                      e.target.checked ? "TITULAR_LIDER" : "SERVIDOR_COLABORADOR"
+                    )
+                  }
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-[#005A70]"
+                />
+                <span className="text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
+                  <strong>Designar como Encargado</strong>{" "}
+                  <span className="text-[#57534E] dark:text-[#C8C4BC]">
+                    (rinde cuenta ante los ancianos por el ministerio)
+                  </span>
+                </span>
+              </label>
+            ) : null}
           </div>
 
           {evaluacionModal.mensaje ? (

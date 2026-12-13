@@ -53,7 +53,8 @@ erDiagram
         uuid id PK
         uuid persona_id FK
         uuid ministerio_id FK
-        enum rol_en_ministerio "TITULAR_LIDER | SERVIDOR_EQUIPO"
+        enum rol_en_ministerio "Siervo Encargado (TITULAR_LIDER) | Siervo (SERVIDOR_COLABORADOR) | ASISTENTE_MINISTERIO"
+        boolean es_encargado "Derivado en dominio/API: true si rol_en_ministerio = TITULAR_LIDER"
         boolean es_excepcion_autorizada "RN-03"
         string justificacion_excepcion "Nullable"
         uuid autorizado_por_usuario_id FK

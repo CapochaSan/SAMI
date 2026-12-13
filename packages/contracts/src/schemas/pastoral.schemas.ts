@@ -336,6 +336,7 @@ export interface IntegranteDetalleMinisterioDto {
   edad: number | null;
   fechaNacimiento: string | null;
   rolEnMinisterio: RolEnMinisterioDto;
+  esEncargado: boolean;
   esExcepcionAutorizada: boolean;
   justificacionExcepcion: string | null;
   fechaAsignacion: string;
@@ -349,6 +350,7 @@ export interface CumpleaneroMinisterioDto {
   edadQueCumple: number;
   esHoy: boolean;
   rolEnMinisterio: RolEnMinisterioDto;
+  esEncargado?: boolean;
 }
 
 export interface DetalleMinisterioOutput {
@@ -363,12 +365,15 @@ export interface DetalleMinisterioOutput {
   kpis: {
     totalTitulares: number;
     totalServidores: number;
+    totalSiervos?: number;
+    totalEncargados?: number;
     totalAsistentes: number;
     totalIntegrantes: number;
     totalCumpleanosDelMes: number;
   };
   titulares: IntegranteDetalleMinisterioDto[];
   servidores: IntegranteDetalleMinisterioDto[];
+  siervos?: IntegranteDetalleMinisterioDto[];
   asistentes: IntegranteDetalleMinisterioDto[];
   cumpleanosDelMes: CumpleaneroMinisterioDto[];
 }

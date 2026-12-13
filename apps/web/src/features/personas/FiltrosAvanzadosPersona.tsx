@@ -363,9 +363,9 @@ export function FiltrosAvanzadosModal({
                 className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
               >
                 <option value="">Cualquier rol</option>
-                <option value="TITULAR_LIDER">Es Líder / Titular</option>
-                <option value="NO_ES_LIDER">No es Líder / Titular</option>
-                <option value="SERVIDOR_COLABORADOR">Es Colaborador / Servidor</option>
+                <option value="TITULAR_LIDER">Es Encargado</option>
+                <option value="NO_ES_LIDER">No es Encargado</option>
+                <option value="SERVIDOR_COLABORADOR">Es Siervo</option>
                 <option value="ASISTENTE_MINISTERIO">Es Asistente</option>
                 <option value="NO_ES_ASISTENTE">No es Asistente</option>
               </select>

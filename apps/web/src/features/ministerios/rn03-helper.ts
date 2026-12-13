@@ -10,9 +10,9 @@ export interface ResultadoEvaluacionRN03 {
 }
 
 /**
- * Validación orientativa en UI para los 3 niveles de rol en Ministerios.
- * Todos los ministerios requieren que Titulares/Líderes y Servidores/Colaboradores
- * sean Miembro Bautizado o Líder Activo. Asistentes no requieren bautismo.
+ * Validación orientativa en UI para el modelo unificado de Ministerios:
+ * Todos los Siervos (incluidos los marcados como Encargados) requieren ser
+ * Miembro Bautizado o Líder Activo. Los Asistentes del Ministerio no requieren bautismo.
  */
 export function evaluarElegibilidadRN03(
   persona: PersonaListaItemDto,
@@ -52,6 +52,6 @@ export function evaluarElegibilidadRN03(
 
   return {
     tipo: "BLOQUEADO",
-    mensaje: `${persona.nombreCompleto} aún no es Miembro Bautizado. Todos los ministerios requieren que Líderes y Colaboradores estén bautizados. Podés sumarlo como Asistente del Ministerio.`
+    mensaje: `${persona.nombreCompleto} aún no es Miembro Bautizado. Todos los ministerios requieren que sus Siervos estén bautizados. Podés sumarlo como Asistente del Ministerio.`
   };
 }

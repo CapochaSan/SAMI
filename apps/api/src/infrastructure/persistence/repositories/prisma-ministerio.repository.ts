@@ -40,13 +40,17 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
     const existentes = await this.prisma.asignacionMinisterioRecord.findMany({
       where: { ministerioId: ministerio.id, activa: true }
     });
-    const personasActivasEnDb = new Set(existentes.map((e) => e.personaId));
+    const existentesPorPersona = new Map(
+      existentes.map((e) => [e.personaId, e])
+    );
     const personasActivasEnDominio = new Set(
       ministerio.integrantes.filter((i) => i.activa).map((i) => i.personaId)
     );
 
     for (const integrante of ministerio.integrantes) {
-      if (integrante.activa && !personasActivasEnDb.has(integrante.personaId)) {
+      if (!integrante.activa) continue;
+      const existente = existentesPorPersona.get(integrante.personaId);
+      if (!existente) {
         await this.prisma.asignacionMinisterioRecord.create({
           data: {
             personaId: integrante.personaId,
@@ -58,6 +62,16 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
             esExcepcionAutorizada: integrante.esExcepcionAutorizada,
             autorizadoPorAdminId: integrante.autorizadoPorAdminId,
             justificacionExcepcion: integrante.justificacionExcepcion
+          }
+        });
+      } else if (
+        existente.rolEnMinisterio !==
+        (integrante.rolEnMinisterio as RolEnMinisterioDb)
+      ) {
+        await this.prisma.asignacionMinisterioRecord.update({
+          where: { id: existente.id },
+          data: {
+            rolEnMinisterio: integrante.rolEnMinisterio as RolEnMinisterioDb
           }
         });
       }

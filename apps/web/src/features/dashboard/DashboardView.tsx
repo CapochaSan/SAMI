@@ -324,7 +324,27 @@ export function DashboardView() {
   }
 
   const totalActivos = resumen.embudo.totalActivos;
-  const totalLideres = resumen.embudo.LIDER_ACTIVO;
+  const { totalSiervosUnicos, totalEncargadosUnicos } = (() => {
+    const siervosSet = new Set<string>();
+    const encargadosSet = new Set<string>();
+    for (const min of ministerios) {
+      for (const integ of min.integrantesActivos) {
+        if (integ.rolEnMinisterio !== "ASISTENTE_MINISTERIO") {
+          siervosSet.add(integ.personaId);
+        }
+        if (
+          integ.rolEnMinisterio === "TITULAR_LIDER" ||
+          Boolean(integ.esEncargado)
+        ) {
+          encargadosSet.add(integ.personaId);
+        }
+      }
+    }
+    return {
+      totalSiervosUnicos: siervosSet.size,
+      totalEncargadosUnicos: encargadosSet.size
+    };
+  })();
   const totalMembresia =
     resumen.embudo.MIEMBRO_BAUTIZADO + resumen.embudo.LIDER_ACTIVO;
   const porcentajeMembresia =
@@ -395,10 +415,14 @@ export function DashboardView() {
                       ·
                     </span>
                     <Link
-                      href="/personas?estado=LIDER_ACTIVO"
+                      href="/ministerios"
                       className="font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
                     >
-                      {totalLideres} {totalLideres === 1 ? "líder" : "líderes"}
+                      {totalSiervosUnicos}{" "}
+                      {totalSiervosUnicos === 1 ? "siervo" : "siervos"}
+                      {totalEncargadosUnicos > 0
+                        ? ` (${totalEncargadosUnicos} ${totalEncargadosUnicos === 1 ? "encargado" : "encargados"})`
+                        : ""}
                     </Link>
                   </p>
                 </div>

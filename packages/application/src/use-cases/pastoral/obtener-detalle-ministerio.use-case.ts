@@ -79,6 +79,7 @@ export class ObtenerDetalleMinisterioUseCase
         edad: rango?.edad ?? null,
         fechaNacimiento: fechaNac ? fechaNac.toISOString() : null,
         rolEnMinisterio: rolNormalizado,
+        esEncargado: rolNormalizado === RolEnMinisterio.TITULAR_LIDER,
         esExcepcionAutorizada: asig.esExcepcionAutorizada,
         justificacionExcepcion: asig.justificacionExcepcion,
         fechaAsignacion: asig.fechaAsignacion.toISOString()
@@ -102,7 +103,8 @@ export class ObtenerDetalleMinisterioUseCase
           diaDelMes,
           edadQueCumple,
           esHoy: diaDelMes === diaActual,
-          rolEnMinisterio: rolNormalizado
+          rolEnMinisterio: rolNormalizado,
+          esEncargado: rolNormalizado === RolEnMinisterio.TITULAR_LIDER
         });
       }
     }
@@ -117,6 +119,8 @@ export class ObtenerDetalleMinisterioUseCase
     asistentes.sort(ordenarPorNombre);
     cumpleanosDelMes.sort((a, b) => a.diaDelMes - b.diaDelMes);
 
+    const siervos = [...titulares, ...servidores];
+
     return {
       id: ministerio.id,
       nombre: ministerio.nombre,
@@ -129,13 +133,15 @@ export class ObtenerDetalleMinisterioUseCase
       kpis: {
         totalTitulares: titulares.length,
         totalServidores: servidores.length,
+        totalSiervos: siervos.length,
+        totalEncargados: titulares.length,
         totalAsistentes: asistentes.length,
-        totalIntegrantes:
-          titulares.length + servidores.length + asistentes.length,
+        totalIntegrantes: siervos.length + asistentes.length,
         totalCumpleanosDelMes: cumpleanosDelMes.length
       },
       titulares,
       servidores,
+      siervos,
       asistentes,
       cumpleanosDelMes
     };
