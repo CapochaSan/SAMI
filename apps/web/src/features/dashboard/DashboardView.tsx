@@ -36,12 +36,11 @@ interface KpiEstadoConfig {
   titulo: string;
 }
 
-const KPIS_EMBUDO: KpiEstadoConfig[] = [
+const KPIS_RECORRIDO: KpiEstadoConfig[] = [
   { estado: "VISITANTE_NUEVO", titulo: "Visitantes" },
   { estado: "ASISTENTE_RECURRENTE", titulo: "Recurrentes" },
   { estado: "EN_DISCIPULADO", titulo: "Discipulado" },
-  { estado: "MIEMBRO_BAUTIZADO", titulo: "Miembros" },
-  { estado: "LIDER_ACTIVO", titulo: "Líderes" }
+  { estado: "MIEMBRO_BAUTIZADO", titulo: "Miembros" }
 ];
 
 interface ContactoEnEspera {
@@ -325,6 +324,7 @@ export function DashboardView() {
   }
 
   const totalActivos = resumen.embudo.totalActivos;
+  const totalLideres = resumen.embudo.LIDER_ACTIVO;
   const totalMembresia =
     resumen.embudo.MIEMBRO_BAUTIZADO + resumen.embudo.LIDER_ACTIVO;
   const porcentajeMembresia =
@@ -352,7 +352,7 @@ export function DashboardView() {
 
         <Link
           href={esVistaGlobal ? "/personas" : "/ministerios"}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+          className="hidden min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657] lg:inline-flex"
         >
           <Users className="h-4 w-4" aria-hidden="true" />
           <span>
@@ -380,14 +380,28 @@ export function DashboardView() {
               </Link>
             }
           >
-            <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="flex flex-wrap items-end justify-between gap-2.5">
               <div>
-                <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                <p className="text-[13.5px] text-[#78746C] dark:text-[#9E9B93]">
                   Personas activas acompañadas
                 </p>
-                <p className="mt-0.5 text-[32px] font-bold leading-tight tracking-tight text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
-                  {totalActivos}
-                </p>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <p className="text-[32px] font-bold leading-none tracking-tight text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                    {totalActivos}
+                  </p>
+                  <p className="text-[15px] font-medium text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                    <span>activas</span>
+                    <span className="mx-1.5 opacity-60" aria-hidden="true">
+                      ·
+                    </span>
+                    <Link
+                      href="/personas?estado=LIDER_ACTIVO"
+                      className="font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      {totalLideres} {totalLideres === 1 ? "líder" : "líderes"}
+                    </Link>
+                  </p>
+                </div>
               </div>
               <span className="rounded-full bg-[#E6F2F4] px-3 py-1 text-[12.5px] font-semibold text-[#005A70] tabular-nums dark:bg-[#005A70]/30 dark:text-[#67C6D4]">
                 {porcentajeMembresia}% membresía oficial
@@ -402,20 +416,20 @@ export function DashboardView() {
               />
             </div>
 
-            {/* Sub-tarjetas arena suaves (calco SAAC) */}
-            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-              {KPIS_EMBUDO.map((kpi) => {
+            {/* Sub-tarjetas arena suaves: grilla simétrica 2x2 en móvil y 4 columnas en pantallas amplias */}
+            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {KPIS_RECORRIDO.map((kpi) => {
                 const cantidad = resumen.embudo[kpi.estado];
                 return (
                   <Link
                     key={kpi.estado}
                     href={`/personas?estado=${kpi.estado}`}
-                    className="rounded-xl bg-[#F5F3EE] p-3 transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:hover:bg-[#2E312F]"
+                    className="rounded-xl bg-[#F5F3EE] p-3.5 transition [@media(hover:hover)]:hover:bg-[#EAE6DE] active:bg-[#EAE6DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70]/50 dark:bg-[#242725] [@media(hover:hover)]:dark:hover:bg-[#2E312F]"
                   >
-                    <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                    <p className="truncate text-[11.5px] font-semibold uppercase tracking-wider text-[#6E6B63] dark:text-[#9E9B93]">
                       {kpi.titulo}
                     </p>
-                    <p className="mt-1.5 text-[20px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                    <p className="mt-1.5 text-[22px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
                       {cantidad}
                     </p>
                   </Link>
@@ -614,60 +628,68 @@ export function DashboardView() {
             </div>
           ) : (
             <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-              {resumen.cumpleanosDelMes.map((persona) => (
-                <div
-                  key={persona.personaId}
-                  className="flex flex-col justify-between gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
-                >
-                  <div className="flex items-center gap-3.5">
-                    <div
-                      className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl font-bold tabular-nums ${
-                        persona.esHoy
-                          ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
-                          : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
-                      }`}
-                    >
-                      <span className="text-[16px] leading-none">
-                        {persona.diaDelMes}
-                      </span>
-                      <span className="text-[10px] uppercase">
-                        {resumen.mesActualNombre.slice(0, 3)}
-                      </span>
-                    </div>
-
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/personas/${persona.personaId}`}
-                          className="text-[15.5px] font-semibold text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
-                        >
-                          {persona.nombreCompleto}
-                        </Link>
-                        {persona.esHoy ? (
-                          <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300">
-                            Hoy
-                          </span>
-                        ) : null}
+              {resumen.cumpleanosDelMes.map((persona) => {
+                const telefonoLimpio = persona.telefono?.trim() ?? "";
+                return (
+                  <div
+                    key={persona.personaId}
+                    className="flex items-center justify-between gap-2.5 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <div
+                        className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl font-bold tabular-nums ${
+                          persona.esHoy
+                            ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
+                            : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                        }`}
+                      >
+                        <span className="text-[16px] leading-none">
+                          {persona.diaDelMes}
+                        </span>
+                        <span className="text-[10px] uppercase">
+                          {resumen.mesActualNombre.slice(0, 3)}
+                        </span>
                       </div>
-                      <p className="text-[13.5px] text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
-                        Cumple {persona.edadQueCumple} años · {persona.telefono}
-                      </p>
-                    </div>
-                  </div>
 
-                  {persona.telefono ? (
-                    <a
-                      href={construirEnlaceSaludoWhatsApp(persona)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-[13.5px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                    >
-                      <MessageCircle className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-                      <span>Saludar por WhatsApp</span>
-                    </a>
-                  ) : null}
-                </div>
-              ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Link
+                            href={`/personas/${persona.personaId}`}
+                            className="break-words text-[16px] font-semibold leading-snug text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
+                          >
+                            {persona.nombreCompleto}
+                          </Link>
+                          {persona.esHoy ? (
+                            <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300">
+                              Hoy
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-[13.5px] text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                          Cumple {persona.edadQueCumple} años
+                          {telefonoLimpio ? ` · ${telefonoLimpio}` : ""}
+                        </p>
+                      </div>
+                    </div>
+
+                    {telefonoLimpio ? (
+                      <a
+                        href={construirEnlaceSaludoWhatsApp(persona)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Saludar por WhatsApp a ${persona.nombreCompleto}`}
+                        className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E6F2F4] px-3 text-[13.5px] font-semibold text-[#005A70] transition active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#D5E9ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70]/50 dark:bg-[#005A70]/30 dark:text-[#7DD3DF] [@media(hover:hover)]:dark:hover:bg-[#005A70]/45"
+                      >
+                        <MessageCircle
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>Saludar</span>
+                      </a>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           )}
         </BentoCard>
@@ -709,24 +731,24 @@ export function DashboardView() {
                   <Link
                     key={min.id}
                     href={`/ministerios/${min.id}`}
-                    className="block rounded-xl p-1.5 -m-1.5 transition hover:bg-[#F7F5F0] dark:hover:bg-[#242725]"
+                    className="-mx-2 block rounded-xl px-2 py-2 transition active:bg-[#EFECE6] [@media(hover:hover)]:hover:bg-[#F7F5F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70]/50 dark:active:bg-[#2A2E2C] [@media(hover:hover)]:dark:hover:bg-[#242725]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        <span className="truncate text-[15px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                           {min.nombre}
                         </span>
                         <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold ${
                             min.esSensible
-                              ? "bg-[#FDECEC] text-[#B91C1C] dark:bg-red-950/60 dark:text-red-300"
-                              : "bg-[#F2EFE9] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]"
+                              ? "border-[#F3C6C6] bg-[#FDECEC] text-[#991B1B] dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-200"
+                              : "border-[#DCD8CE] bg-[#EFECE6] text-[#3F3D38] dark:border-[#3A3E3C] dark:bg-[#272B29] dark:text-[#E5E3DD]"
                           }`}
                         >
                           {min.esSensible ? "Sensible" : "Apoyo"}
                         </span>
                       </div>
-                      <span className="shrink-0 text-[13px] font-semibold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                      <span className="shrink-0 text-[13.5px] font-semibold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
                         {integrantes} int.
                       </span>
                     </div>

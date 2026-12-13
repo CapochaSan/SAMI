@@ -42,6 +42,7 @@ import {
   DIAS_SEMANA_CORTOS,
   DIAS_SEMANA_LABELS,
   formatearDatetimeLocalInput,
+  formatearEtiquetaSuscripcion,
   formatearFechaHoraLegible,
   formatearReglaCronograma,
   formatearYyyyMmDd,
@@ -109,6 +110,9 @@ export function AgendaWorkspace({
   const [fechaSeleccionadaMobile, setFechaSeleccionadaMobile] =
     useState(hoyStr);
   const [modoMobile, setModoMobile] = useState<"mes" | "lista">("mes");
+  const [subTabMobile, setSubTabMobile] = useState<"calendario" | "horarios">(
+    "calendario"
+  );
   const [filtroMinisterioGlobal, setFiltroMinisterioGlobal] = useState("");
 
   const [data, setData] = useState<CalendarioAgendaResponseDto | null>(null);
@@ -667,11 +671,60 @@ export function AgendaWorkspace({
     [data]
   );
 
+  const totalHorariosFijos =
+    cronogramasGenerales.length + cronogramasPropios.length;
+
   return (
-    <div className="space-y-5">
-      {/* Cabecera contextual */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
+    <div className="space-y-4 md:space-y-5">
+      {/* Segmented Control móvil (< md): Calendario inmediato vs Horarios fijos */}
+      <div
+        role="tablist"
+        aria-label="Secciones de agenda"
+        className="grid grid-cols-2 gap-1 rounded-2xl border border-[#E6E3DC] bg-[#EFECE6] p-1 dark:border-[#2B2E2C] dark:bg-[#242725] md:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTabMobile === "calendario"}
+          onClick={() => setSubTabMobile("calendario")}
+          className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-[14px] font-semibold transition ${
+            subTabMobile === "calendario"
+              ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              : "text-[#6E6B63] dark:text-[#9E9B93]"
+          }`}
+        >
+          <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Calendario</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTabMobile === "horarios"}
+          onClick={() => setSubTabMobile("horarios")}
+          className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-[14px] font-semibold transition ${
+            subTabMobile === "horarios"
+              ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              : "text-[#6E6B63] dark:text-[#9E9B93]"
+          }`}
+        >
+          <Repeat className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Horarios fijos</span>
+          {totalHorariosFijos > 0 ? (
+            <span className="rounded-full bg-[#E6F2F4] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+              {totalHorariosFijos}
+            </span>
+          ) : null}
+        </button>
+      </div>
+
+      {/* Cabecera contextual (en móvil solo se muestran las acciones dentro de "Horarios fijos"; en escritorio siempre visible) */}
+      <div
+        className={`flex-col justify-between gap-3 sm:flex-row sm:items-end ${
+          subTabMobile === "horarios" ? "flex" : "hidden md:flex"
+        }`}
+      >
+        <div className="hidden md:block">
           <h2 className="flex items-center gap-2 text-[19px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
             <CalendarDays
               className="h-5 w-5"
@@ -696,7 +749,7 @@ export function AgendaWorkspace({
             <button
               type="button"
               onClick={() => abrirNuevoCronograma(esVistaGlobal && esAdmin)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
               <Repeat className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
               <span>
@@ -708,7 +761,7 @@ export function AgendaWorkspace({
               type="button"
               onClick={() => abrirNuevoEvento({ tipo: "REUNION_EQUIPO" })}
               style={{ backgroundColor: colorAcento }}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
             >
               <Plus className="h-4 w-4" />
               <span>Reunión / Evento</span>
@@ -723,7 +776,7 @@ export function AgendaWorkspace({
                     titulo: "Actividades suspendidas (Evento Especial)"
                   })
                 }
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] px-3.5 text-sm font-semibold text-[#B45309] transition hover:bg-[#FDE6CC] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] px-3.5 text-sm font-semibold text-[#B45309] transition hover:bg-[#FDE6CC] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
               >
                 <Ban className="h-4 w-4" />
                 <span>Suspensión global</span>
@@ -762,7 +815,11 @@ export function AgendaWorkspace({
       ) : null}
 
       {/* Fila Superior: Horarios Fijos + Reuniones Generales / Suscripciones */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div
+        className={`grid-cols-1 gap-4 lg:grid-cols-2 ${
+          subTabMobile === "horarios" ? "grid" : "hidden md:grid"
+        }`}
+      >
         {/* Tarjeta A: Reuniones Generales de la Iglesia (y suscripciones) */}
         <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -921,8 +978,10 @@ export function AgendaWorkspace({
                               style={{ backgroundColor: s.ministerioColor }}
                             />
                             <span>
-                              {s.ministerioNombre}
-                              {s.rolServicio ? ` (${s.rolServicio})` : ""}
+                              {formatearEtiquetaSuscripcion(
+                                s.ministerioNombre,
+                                s.rolServicio
+                              )}
                             </span>
                             {esVistaGlobal && puedeGestionar ? (
                               <button
@@ -1034,44 +1093,48 @@ export function AgendaWorkspace({
       </div>
 
       {/* Calendario Mensual Interactivo (Móvil estilo Apple/Google + Escritorio grilla completa) */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5">
+      <section
+        className={`rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5 ${
+          subTabMobile === "calendario" ? "block" : "hidden md:block"
+        }`}
+      >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 sm:mb-4">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => cambiarMes(-1)}
               aria-label="Mes anterior"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] sm:h-10 sm:w-10"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] transition active:bg-[#EAE6DE] [@media(hover:hover)]:hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] sm:h-10 sm:w-10"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <h3 className="min-w-[140px] text-center text-[15px] font-semibold capitalize text-[#1C1B18] dark:text-[#F3F2EE] sm:min-w-[180px] sm:text-base">
+            <h3 className="min-w-[136px] text-center text-[15.5px] font-semibold capitalize text-[#1C1B18] dark:text-[#F3F2EE] sm:min-w-[180px] sm:text-base">
               {nombreMesAnio(anio, mes)}
             </h3>
             <button
               type="button"
               onClick={() => cambiarMes(1)}
               aria-label="Mes siguiente"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] sm:h-10 sm:w-10"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] transition active:bg-[#EAE6DE] [@media(hover:hover)]:hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] sm:h-10 sm:w-10"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={irAHoy}
-              className="ml-0.5 inline-flex h-9 items-center rounded-xl border border-[#E6E3DC] px-2.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#F3F2EE] dark:hover:bg-[#242725] sm:ml-1 sm:h-10 sm:px-3"
+              className="ml-0.5 inline-flex h-11 items-center rounded-xl border border-[#E6E3DC] px-3 text-[13px] font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#F3F2EE] dark:hover:bg-[#242725] sm:ml-1 sm:h-10"
             >
               Hoy
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Switcher Mes / Lista exclusivo móvil */}
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto">
+            {/* Switcher Mes / Agenda exclusivo móvil */}
             <div className="inline-flex rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-0.5 dark:border-[#2B2E2C] dark:bg-[#242725] md:hidden">
               <button
                 type="button"
                 onClick={() => setModoMobile("mes")}
-                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                className={`min-h-[38px] rounded-lg px-3 py-1 text-[13px] font-semibold transition ${
                   modoMobile === "mes"
                     ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
                     : "text-[#6E6B63] dark:text-[#9E9B93]"
@@ -1082,7 +1145,7 @@ export function AgendaWorkspace({
               <button
                 type="button"
                 onClick={() => setModoMobile("lista")}
-                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                className={`min-h-[38px] rounded-lg px-3 py-1 text-[13px] font-semibold transition ${
                   modoMobile === "lista"
                     ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
                     : "text-[#6E6B63] dark:text-[#9E9B93]"
@@ -1097,7 +1160,7 @@ export function AgendaWorkspace({
                 aria-label="Filtrar calendario por ministerio"
                 value={filtroMinisterioGlobal}
                 onChange={(e) => setFiltroMinisterioGlobal(e.target.value)}
-                className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] sm:min-h-[40px] sm:text-sm"
+                className="min-h-[44px] flex-1 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-[14px] font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] md:min-h-[40px] md:flex-none md:text-sm"
               >
                 <option value="">Toda la iglesia y ministerios</option>
                 {ministerios.map((m) => (
@@ -1146,7 +1209,7 @@ export function AgendaWorkspace({
                             onClick={() =>
                               setFechaSeleccionadaMobile(celda.fecha)
                             }
-                            className={`flex flex-col items-center justify-center rounded-xl py-1.5 transition ${
+                            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl py-1.5 transition ${
                               !celda.esMesActual ? "opacity-35" : ""
                             }`}
                           >
@@ -1216,9 +1279,9 @@ export function AgendaWorkspace({
                                 })
                               }
                               style={{ backgroundColor: colorAcento }}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-white"
+                              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-[13.5px] font-semibold text-white shadow-sm transition active:scale-[0.98]"
                             >
-                              <Plus className="h-3.5 w-3.5" />
+                              <Plus className="h-4 w-4" aria-hidden="true" />
                               <span>Agendar</span>
                             </button>
                           ) : null}
@@ -1482,7 +1545,11 @@ export function AgendaWorkspace({
       </section>
 
       {/* Lista de Reuniones de Equipo, Especiales y Actas del Mes */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+      <section
+        className={`rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] ${
+          subTabMobile === "calendario" ? "block" : "hidden md:block"
+        }`}
+      >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">

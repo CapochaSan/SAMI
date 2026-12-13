@@ -65,7 +65,7 @@ export function SortableHeader<K extends string>({
     <button
       type="button"
       onClick={() => onSort(sortKey)}
-      className={`inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider transition hover:text-[#005A70] dark:hover:text-[#67C6D4] ${
+      className={`inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider transition hover:text-[#005A70] dark:hover:text-[#67C6D4] ${
         active
           ? "text-[#005A70] dark:text-[#67C6D4]"
           : "text-[#78746C] dark:text-[#9E9B93]"

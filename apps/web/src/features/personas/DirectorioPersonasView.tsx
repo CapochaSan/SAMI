@@ -3,14 +3,16 @@
 import {
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   Download,
   FileSpreadsheet,
   Search,
+  Upload,
   X
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -78,6 +80,8 @@ export function DirectorioPersonasView() {
   });
   const [modalFiltrosAbierto, setModalFiltrosAbierto] = useState(false);
   const [modalImportarAbierto, setModalImportarAbierto] = useState(false);
+  const [menuAccionesAbierto, setMenuAccionesAbierto] = useState(false);
+  const menuAccionesRef = useRef<HTMLDivElement | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
   const [celulas, setCelulas] = useState<CelulaResumenDto[]>([]);
@@ -96,6 +100,29 @@ export function DirectorioPersonasView() {
   const [error, setError] = useState<string | null>(null);
   const [exportando, setExportando] = useState(false);
   const [usandoBusquedaDifusa, setUsandoBusquedaDifusa] = useState(false);
+
+  useEffect(() => {
+    if (!menuAccionesAbierto) return;
+    function manejarClickAfuera(e: MouseEvent) {
+      if (
+        menuAccionesRef.current &&
+        !menuAccionesRef.current.contains(e.target as Node)
+      ) {
+        setMenuAccionesAbierto(false);
+      }
+    }
+    function manejarTeclaEsc(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMenuAccionesAbierto(false);
+      }
+    }
+    document.addEventListener("mousedown", manejarClickAfuera);
+    document.addEventListener("keydown", manejarTeclaEsc);
+    return () => {
+      document.removeEventListener("mousedown", manejarClickAfuera);
+      document.removeEventListener("keydown", manejarTeclaEsc);
+    };
+  }, [menuAccionesAbierto]);
 
   useEffect(() => {
     samiWebApi
@@ -360,51 +387,106 @@ export function DirectorioPersonasView() {
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2.5">
-        <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:block">
-          Personas
-        </h1>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {personasOrdenadas.length > 0 ? (
-            <>
-              <button
-                type="button"
-                disabled={exportando}
-                onClick={() => void manejarExportarFiltradas("pdf")}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              >
-                <Download className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
-                <span>PDF</span>
-              </button>
-              <button
-                type="button"
-                disabled={exportando}
-                onClick={() => void manejarExportarFiltradas("csv")}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-[#0F766E]" />
-                <span>Excel</span>
-              </button>
-            </>
-          ) : null}
-
-          {puedeImportar ? (
-            <button
-              type="button"
-              onClick={() => setModalImportarAbierto(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-sm font-semibold text-white transition hover:bg-[#004657]"
-            >
-              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-              <span>Importar Excel</span>
-            </button>
-          ) : null}
-
-          <span className="inline-flex shrink-0 items-center rounded-full bg-[#E6F2F4] px-3 py-1 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-[20px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:text-[22px]">
+            Personas
+          </h1>
+          <span className="inline-flex shrink-0 items-center rounded-full bg-[#E6F2F4] px-3 py-1 text-[12.5px] font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
             {cargando
               ? "Actualizando..."
               : `${personasOrdenadas.length} persona${personasOrdenadas.length === 1 ? "" : "s"}`}
           </span>
         </div>
+
+        {puedeImportar || personasOrdenadas.length > 0 ? (
+          <div ref={menuAccionesRef} className="relative">
+            <button
+              type="button"
+              disabled={exportando}
+              aria-haspopup="menu"
+              aria-expanded={menuAccionesAbierto}
+              onClick={() => setMenuAccionesAbierto((prev) => !prev)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] shadow-saac transition [@media(hover:hover)]:hover:bg-[#F5F3EE] disabled:opacity-50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] [@media(hover:hover)]:dark:hover:bg-[#242725]"
+            >
+              <span>
+                {exportando
+                  ? "Exportando..."
+                  : puedeImportar
+                    ? "Exportar / Importar"
+                    : "Exportar"}
+              </span>
+              <ChevronDown
+                aria-hidden="true"
+                className={`h-4 w-4 text-[#6E6B63] transition-transform dark:text-[#9E9B93] ${
+                  menuAccionesAbierto ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {menuAccionesAbierto ? (
+              <div
+                role="menu"
+                aria-label="Opciones de exportación e importación"
+                className="absolute right-0 z-30 mt-1.5 w-56 overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-lg dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={exportando || personasOrdenadas.length === 0}
+                  onClick={() => {
+                    setMenuAccionesAbierto(false);
+                    void manejarExportarFiltradas("pdf");
+                  }}
+                  className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-40 dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                >
+                  <Download
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                  />
+                  <span>Exportar PDF</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={exportando || personasOrdenadas.length === 0}
+                  onClick={() => {
+                    setMenuAccionesAbierto(false);
+                    void manejarExportarFiltradas("csv");
+                  }}
+                  className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-40 dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                >
+                  <FileSpreadsheet
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-[#0F766E] dark:text-[#5EEAD4]"
+                  />
+                  <span>Exportar Excel (CSV)</span>
+                </button>
+
+                {puedeImportar ? (
+                  <>
+                    <div className="my-1 border-t border-[#EFECE6] dark:border-[#2B2E2C]" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuAccionesAbierto(false);
+                        setModalImportarAbierto(true);
+                      }}
+                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/70 dark:text-[#7DD3DF] dark:hover:bg-[#005A70]/25"
+                    >
+                      <Upload
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0"
+                      />
+                      <span>Importar Excel</span>
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       {/* Barra superior limpia con buscador + botón Filtros estilo SAAC */}
@@ -423,7 +505,7 @@ export function DirectorioPersonasView() {
               type="text"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por nombre, apellido o teléfono..."
+              placeholder="Nombre, apellido o teléfono..."
               className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#8E8A82] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
             />
           </div>
@@ -499,48 +581,48 @@ export function DirectorioPersonasView() {
         </div>
       ) : (
         <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          {/* Vista móvil: tarjetas compactas sin scroll lateral */}
+          {/* Vista móvil: filas en 2 líneas claras sin truncar nombres */}
           <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:hidden">
             {personasPaginadas.map((persona) => (
               <Link
                 key={persona.id}
                 href={`/personas/${persona.id}`}
-                className="flex items-center justify-between gap-2.5 px-3.5 py-3 transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+                className="flex min-h-[68px] items-center gap-3 px-3.5 py-3 transition active:bg-[#F5F3EE] [@media(hover:hover)]:hover:bg-[#FAF8F4] dark:active:bg-[#242725] [@media(hover:hover)]:dark:hover:bg-[#222524]"
               >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F2EFE9] text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  >
-                    {inicialesPersona(persona.nombreCompleto)}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F2EFE9] text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  {inicialesPersona(persona.nombreCompleto)}
+                </span>
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="break-words text-[16px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
                       {persona.nombreCompleto}
                     </p>
-                    <p className="mt-0.5 truncate text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="mt-1 h-4 w-4 shrink-0 text-[#78746C] dark:text-[#9E9B93]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1">
+                    <p className="text-[14px] tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
                       {persona.telefono ?? "Sin teléfono"}
                       {persona.edad !== null ? ` · ${persona.edad} años` : ""}
                     </p>
+                    <EstadoBadge estado={persona.estado} />
                   </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <EstadoBadge estado={persona.estado} />
-                  <ArrowRight
-                    aria-hidden="true"
-                    className="h-4 w-4 text-[#78746C]"
-                  />
                 </div>
               </Link>
             ))}
           </div>
 
-          {/* Vista escritorio: tabla ordenable */}
+          {/* Vista escritorio: tabla ordenable con alta densidad escaneable */}
           <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[740px] border-collapse text-left">
+            <table className="w-full min-w-[820px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
-                  <th scope="col" className="px-5 py-3.5">
+                  <th scope="col" className="px-5 py-3">
                     <SortableHeader
                       label="Persona"
                       sortKey="nombre"
@@ -548,7 +630,7 @@ export function DirectorioPersonasView() {
                       onSort={(k) => setSort((prev) => nextSortState(prev, k))}
                     />
                   </th>
-                  <th scope="col" className="px-4 py-3.5">
+                  <th scope="col" className="whitespace-nowrap px-4 py-3">
                     <SortableHeader
                       label="Teléfono / Correo"
                       sortKey="telefono"
@@ -556,7 +638,7 @@ export function DirectorioPersonasView() {
                       onSort={(k) => setSort((prev) => nextSortState(prev, k))}
                     />
                   </th>
-                  <th scope="col" className="px-4 py-3.5">
+                  <th scope="col" className="whitespace-nowrap px-4 py-3">
                     <SortableHeader
                       label="Edad / Sexo"
                       sortKey="edad"
@@ -564,7 +646,7 @@ export function DirectorioPersonasView() {
                       onSort={(k) => setSort((prev) => nextSortState(prev, k))}
                     />
                   </th>
-                  <th scope="col" className="px-4 py-3.5">
+                  <th scope="col" className="whitespace-nowrap px-4 py-3">
                     <SortableHeader
                       label="Estado"
                       sortKey="estado"
@@ -572,7 +654,7 @@ export function DirectorioPersonasView() {
                       onSort={(k) => setSort((prev) => nextSortState(prev, k))}
                     />
                   </th>
-                  <th scope="col" className="px-4 py-3.5">
+                  <th scope="col" className="whitespace-nowrap px-4 py-3">
                     <SortableHeader
                       label="Primera Visita"
                       sortKey="fechaVisita"
@@ -582,7 +664,7 @@ export function DirectorioPersonasView() {
                   </th>
                   <th
                     scope="col"
-                    className="px-5 py-3.5 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                    className="whitespace-nowrap px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
                   >
                     Acciones
                   </th>
@@ -594,7 +676,7 @@ export function DirectorioPersonasView() {
                     key={persona.id}
                     className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
                   >
-                    <td className="px-5 py-3.5">
+                    <td className="px-5 py-2.5">
                       <div className="flex items-center gap-3">
                         <span
                           aria-hidden="true"
@@ -618,8 +700,8 @@ export function DirectorioPersonasView() {
                       </div>
                     </td>
 
-                    <td className="px-4 py-3.5">
-                      <p className="text-base font-medium tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                    <td className="whitespace-nowrap px-4 py-2.5">
+                      <p className="text-[15px] font-medium tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
                         {persona.telefono ?? (
                           <span className="text-sm font-normal text-[#78746C] dark:text-[#9E9B93]">
                             Sin teléfono
@@ -628,25 +710,25 @@ export function DirectorioPersonasView() {
                       </p>
                     </td>
 
-                    <td className="px-4 py-3.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
                       {persona.edad !== null ? `${persona.edad} años` : "—"}
                       {persona.sexo
                         ? ` · ${persona.sexo === "MASCULINO" ? "Masc." : "Fem."}`
                         : ""}
                     </td>
 
-                    <td className="px-4 py-3.5">
+                    <td className="whitespace-nowrap px-4 py-2.5">
                       <EstadoBadge estado={persona.estado} />
                     </td>
 
-                    <td className="px-4 py-3.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
                       {formatearFechaCorta(persona.fechaVisita)}
                     </td>
 
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="whitespace-nowrap px-5 py-2.5 text-right">
                       <Link
                         href={`/personas/${persona.id}`}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
                       >
                         <span>Ver ficha</span>
                         <ArrowRight aria-hidden="true" className="h-4 w-4" />

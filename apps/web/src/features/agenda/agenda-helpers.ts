@@ -28,13 +28,48 @@ export const SEMANAS_MES_LABELS: Record<number, string> = {
   5: "Último"
 };
 
+const DIAS_SEMANA_PLURAL = [
+  "domingos",
+  "lunes",
+  "martes",
+  "miércoles",
+  "jueves",
+  "viernes",
+  "sábados"
+] as const;
+
+function normalizarComparacionTexto(texto: string): string {
+  return texto
+    .trim()
+    .toLocaleLowerCase("es")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+export function formatearEtiquetaSuscripcion(
+  ministerioNombre: string,
+  rolServicio?: string | null
+): string {
+  const nombreLimpio = ministerioNombre.trim();
+  const rolLimpio = rolServicio?.trim() ?? "";
+  if (!rolLimpio) return nombreLimpio;
+  if (
+    normalizarComparacionTexto(rolLimpio) ===
+    normalizarComparacionTexto(nombreLimpio)
+  ) {
+    return nombreLimpio;
+  }
+  return `${nombreLimpio} (${rolLimpio})`;
+}
+
 export function formatearReglaCronograma(cron: CronogramaActividadDto): string {
   const dia = DIAS_SEMANA_LABELS[cron.diaSemana] ?? "Día";
   if (cron.frecuencia === "MENSUAL_ORDINAL" && cron.semanaDelMes) {
     const ord = SEMANAS_MES_LABELS[cron.semanaDelMes] ?? `${cron.semanaDelMes}°`;
     return `${ord} ${dia.toLowerCase()} de cada mes · ${cron.horaInicio} hs`;
   }
-  return `Todos los ${dia.toLowerCase()}s · ${cron.horaInicio} hs`;
+  const diaPlural = DIAS_SEMANA_PLURAL[cron.diaSemana] ?? dia.toLowerCase();
+  return `Todos los ${diaPlural} · ${cron.horaInicio} hs`;
 }
 
 export function formatearYyyyMmDd(d: Date): string {

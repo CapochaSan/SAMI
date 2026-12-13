@@ -172,6 +172,44 @@ function inicialesDeEmail(email: string): string {
   return base.slice(0, 2).toUpperCase();
 }
 
+function configurarFabContextual(pathname: string): {
+  label: string;
+  ariaLabel: string;
+  modo: "menu" | "visitante";
+  ocultarEnMobile: boolean;
+} {
+  if (pathname === "/agenda" || pathname.startsWith("/agenda/")) {
+    return {
+      label: "Nuevo",
+      ariaLabel: "Abrir acciones rápidas",
+      modo: "menu",
+      ocultarEnMobile: true
+    };
+  }
+  if (pathname === "/personas" || pathname.startsWith("/personas/")) {
+    return {
+      label: "Persona",
+      ariaLabel: "Agregar persona",
+      modo: "menu",
+      ocultarEnMobile: false
+    };
+  }
+  if (pathname === "/dashboard") {
+    return {
+      label: "Visitante",
+      ariaLabel: "Registrar nuevo visitante",
+      modo: "visitante",
+      ocultarEnMobile: false
+    };
+  }
+  return {
+    label: "Nuevo",
+    ariaLabel: "Abrir acciones rápidas",
+    modo: "menu",
+    ocultarEnMobile: false
+  };
+}
+
 function tituloSeccionMobile(pathname: string): string {
   if (pathname.startsWith("/personas")) return "Personas";
   if (pathname.startsWith("/familias")) return "Familias";
@@ -553,6 +591,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   }
 
   const esInicio = pathname === "/dashboard";
+  const fabConfig = configurarFabContextual(pathname);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F5F0] text-[#1C1B18] dark:bg-[#141514] dark:text-[#F3F2EE] lg:flex-row">
@@ -812,8 +851,8 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        {/* Contenido principal con padding compacto en móvil */}
-        <main className="flex-1 px-3.5 py-4 pb-28 print:p-0 print:pb-0 sm:px-6 lg:px-8 lg:py-7 lg:pb-12">
+        {/* Contenido principal con espacio inferior seguro para evitar solapamiento con FAB y Bottom Tab Bar */}
+        <main className="flex-1 px-3.5 py-4 pb-[calc(9.5rem+env(safe-area-inset-bottom))] print:p-0 print:pb-0 sm:px-6 lg:px-8 lg:py-7 lg:pb-24">
           <div className="relative mx-auto min-h-[60vh] max-w-[1160px] print:max-w-none">
             <div className="print:hidden">
               <DemoTutorialBanner />
@@ -840,25 +879,27 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      {/* FAB flotante esquina inferior derecha */}
+      {/* FAB flotante contextual esquina inferior derecha (oculto en Agenda móvil para no duplicar "+ Agendar") */}
       <button
         type="button"
         onClick={() => {
-          setModoAcciones("menu");
+          setModoAcciones(fabConfig.modo);
           setAccionesAbiertas(true);
         }}
-        aria-label="Abrir acciones rápidas"
-        className="fixed bottom-[82px] right-3.5 z-30 inline-flex h-11 items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-3.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#004657] print:hidden lg:bottom-6 lg:right-6 lg:h-12 lg:px-4"
+        aria-label={fabConfig.ariaLabel}
+        className={`fixed bottom-[calc(5.125rem+env(safe-area-inset-bottom))] right-3.5 z-30 min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-md transition active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#004657] print:hidden lg:bottom-6 lg:right-6 lg:h-12 ${
+          fabConfig.ocultarEnMobile ? "hidden lg:inline-flex" : "inline-flex"
+        }`}
       >
-        <Plus className="h-5 w-5" aria-hidden="true" />
-        <span>Nuevo</span>
+        <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
+        <span>{fabConfig.label}</span>
       </button>
 
       {/* Bottom Tab Bar móvil (< 1024px): 5 opciones (Inicio · Ministerios · Agenda · Células · Más) */}
       <nav
         ref={mobileNavRef}
         aria-label="Navegación móvil"
-        className="fixed bottom-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-0.5 rounded-2xl border border-[#E6E3DC] bg-white/90 p-1 shadow-md backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/90 lg:hidden"
+        className="fixed bottom-[calc(0.625rem+env(safe-area-inset-bottom))] left-2.5 right-2.5 z-30 flex items-center justify-between gap-0.5 rounded-2xl border border-[#E6E3DC] bg-white/90 p-1 shadow-md backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/90 lg:hidden"
       >
         <div
           aria-hidden="true"

@@ -508,28 +508,45 @@ export function QuickActionsSheet({
               </div>
             ) : null}
 
-            <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() =>
-                  initialMode === "visitante"
-                    ? cerrarYResetear()
-                    : setModo("menu")
-                }
-                className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
-              >
-                {initialMode === "visitante" ? "Cancelar" : "Volver"}
-              </button>
-              <button
-                type="submit"
-                disabled={enviando}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-6 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
-              >
-                <Check aria-hidden="true" className="h-4 w-4" />
-                <span>
-                  {enviando ? "Guardando..." : "Registrar Visitante"}
-                </span>
-              </button>
+            <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:items-center sm:justify-between">
+              {initialMode === "visitante" && esLiderOPastor ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorForm(null);
+                    setModo("menu");
+                  }}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-3 text-sm font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/70 dark:text-[#7DD3DF] dark:hover:bg-[#005A70]/25"
+                >
+                  Más acciones (Miembro, reportes...)
+                </button>
+              ) : (
+                <span className="hidden sm:inline" />
+              )}
+
+              <div className="flex flex-col-reverse gap-2.5 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() =>
+                    initialMode === "visitante"
+                      ? cerrarYResetear()
+                      : setModo("menu")
+                  }
+                  className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+                >
+                  {initialMode === "visitante" ? "Cancelar" : "Volver"}
+                </button>
+                <button
+                  type="submit"
+                  disabled={enviando}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-6 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+                >
+                  <Check aria-hidden="true" className="h-4 w-4" />
+                  <span>
+                    {enviando ? "Guardando..." : "Registrar Visitante"}
+                  </span>
+                </button>
+              </div>
             </div>
           </form>
         ) : (

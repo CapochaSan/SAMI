@@ -95,7 +95,49 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
 
 ---
 
-## Fase 5: Portales Colaborativos por Ministerio, Agenda y Cronogramas — **COMPLETADA**
-- [x] **Espacios de Trabajo por Ministerio (`/ministerios/[id]`):** Vistas dedicadas con branding personalizado (color y logo local), selector multi-portal e integración en vivo de cronogramas, calendario y reuniones de equipo.
-- [x] **Programación y Cronogramas Recurrentes + Reuniones Generales (`/agenda` y `/ministerios/[id]`):** Soporte para múltiples horarios fijos semanales (ej. todos los viernes 21h, ensayos martes) y mensuales ordinales (ej. 3er viernes de cada mes), Reuniones Generales de la Iglesia (ej. Reunión General Domingo 10h, Estudio y Oración Miércoles 20h) con suscripción de ministerios (Música, Ujieres, etc.), reprogramaciones puntuales por excepción y suspensiones globales (ej. Finde Aniversario).
-- [x] **Reuniones de Equipo y Actas/Notas (`notas_reunion`):** Calendario interactivo mensual para agendar reuniones de equipo, mover fecha/horario, cancelar, y crear, editar o eliminar notas/actas (totalmente separadas del secreto pastoral RN-06).
+## Fase 5: Portales Colaborativos, Agenda, Familias, Importación Masiva y Producción — **COMPLETADA**
+- [x] **Espacios de Trabajo por Ministerio (`/ministerios/[id]`):** Vistas dedicadas con branding personalizado (color acento y carga de logo local almacenado en `TEXT`, migración `20261211110000_logo_url_text`), selector multi-portal e integración en vivo de cronogramas, calendario y reuniones de equipo.
+- [x] **Programación y Cronogramas Recurrentes + Reuniones Generales (`/agenda` y `/ministerios/[id]`, migración `20261211120000`):** Soporte para múltiples horarios fijos semanales (ej. viernes 21h, ensayos martes) y mensuales ordinales (ej. 3er viernes de cada mes), Reuniones Generales de la Iglesia (ej. Domingo 10h, Miércoles 20h) con suscripción de ministerios (Música, Ujieres, etc.), reprogramaciones puntuales por excepción y suspensiones globales (ej. Finde Aniversario), con manejo consistente de zona horaria de Argentina.
+- [x] **Reuniones de Equipo y Actas/Notas (`notas_reunion`):** Calendario interactivo mensual para agendar reuniones de equipo, mover fecha/horario, cancelar, y crear, editar o eliminar notas/actas (aisladas del secreto pastoral RN-06).
+- [x] **Personalización por Usuario (`/configuracion`):** Preferencias individuales por cuenta (sin afectar globalmente a otros usuarios): selector de temas (*Clásico*, *Turquesa*, *Monocromo*, *Oscuro*, *Petróleo Noche*, *Navideño* con easter eggs y *Personalizado*) y selección de logos institucionales precargados para login y barra lateral.
+- [x] **Grupos Familiares Completos (`/familias` y `/personas/[id]`, migración `20261211130000`):** Incorporación de roles `ESPOSO` y `ESPOSA` (además de `PADRE`, `MADRE`, `HIJO`, `INTEGRANTE`), vista dedicada con tarjetas compactas desplegables, resaltado de coincidencias en búsqueda, renombrado/edición de familia y vinculación multi-selección sin recargar la página.
+- [x] **Flexibilidad de Carga e Importación por Lote (Excel / CSV / Google Sheets):** Teléfono opcional para niños y adolescentes (`20261211154500_telefono_opcional`), `fechaPrimeraVisita`, `fechaBautismo` e `iglesiaBautismo` opcionales, corrección de desfase de fechas en tarjetas e importación masiva (`POST /api/v1/personas/importar-lote`) con mapeo dinámico de columnas independiente del formato de origen.
+- [x] **Seguimiento Pastoral por Suscripción (`20261211143000_suscripciones_seguimiento`):** Modelo de suscripción voluntaria para evitar sobrecargar la bandeja con personas no asignadas a cada líder.
+- [x] **Endurecimiento de Seguridad, Legal, SEO, UX y Despliegue en Producción (Vercel + Render + Supabase):**
+  - Auditoría y hardening ante IDOR por `iglesiaId`, escalamiento de privilegios en registro, fuerza bruta en login/OTP (rate limiting), validación estricta de imágenes subidas, consultas parametrizadas anti-SQLi, extensión de vigencia JWT, cabeceras HTTPS/HSTS y `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+  - Páginas legales (`/privacidad`, `/terminos`), aviso de cookies, metadatos SEO, `robots.txt`, `sitemap.xml`, texto alternativo en imágenes y navegación con indicador deslizante + skeletons de transición.
+  - Documentación completa: `docs/04-reglas-de-seguridad.md`, `docs/05-reglas-de-logueo.md`, `docs/06-reglas-de-datos.md`, `docs/07-manual-de-usuario.md` y `docs/08-guia-despliegue-produccion.md`.
+
+---
+
+## Fase 6: Células, Tareas Ministeriales, Permisos Granulares, UX Mobile-First y Reportes Avanzados — **COMPLETADA**
+- [x] **Rediseño Mobile-First y Sub-secciones en Web y Móvil (`SubSectionTabs`):**
+  - Barra inferior móvil renovada (`Inicio · Minist. · Agenda · Células · Más`), menú `"Más"` con acceso completo a todas las secciones de la app (incluyendo Personas, Familias, Reportes, Usuarios y Configuración), barra superior contextual con logo del ministerio y selector rápido `⌃⌄`, tarjetas compactas y paginación variable en tablas/listados.
+  - **Calendario Móvil estilo Apple / Google Calendar:** Vista exclusiva para celular (`Mes` con grilla compacta con indicadores + timeline del día seleccionado, y vista `Agenda`) aplicada en `/agenda`, portales de ministerio y `Tareas`.
+- [x] **Evolución de Portales Ministeriales (`/ministerios/[id]`):**
+  - Reorganización en **6 sub-secciones**: `Inicio`, `Cumpleaños`, `Integrantes` (buscador y filtros exclusivos de integrantes del ministerio, importación Excel y alta de integrantes), `Tareas`, `Células` (solo células propias del ministerio) y `Agenda`.
+  - Unificación de la política de membresía en ministerios: eliminación de la distinción/etiqueta `"Ministerio Sensible"` (todos los ministerios requieren bautismo para titulares y colaboradores, manteniendo asistentes abiertos).
+  - Vinculación directa de usuarios desde la ficha de persona y listado de correos pendientes sin iglesia al enviar invitaciones en `/usuarios`.
+- [x] **Tareas de Equipo por Ministerio (`20261212183000_tareas_ministerio_y_recordatorios_celula`):**
+  - Catálogo personalizable de tipos de tarea por ministerio (`tipos_tarea_ministerio`) con nombre, descripción, color y **selector buscable de +40 íconos uniformes** en español (guitarra, proyector, enseñanza/biblia, consola, transmisión, cocina, cobro, recepción, manos, etc.).
+  - Asignaciones por fecha (`asignaciones_tarea_ministerio`) con visualización general en **Calendario** y **Listado diario**, filtros por **Persona** (con atajo *"Mis tareas"*) y por **Tipo de tarea**, más exportación a PDF (con gráfico) y Excel.
+- [x] **Módulo Completo de Células / Grupos Pequeños (`/celulas` y `/celulas/[id]`, migraciones `20261212000000` y `20261212163000`):**
+  - Acceso exclusivo para encargados de célula, `ADMIN_PASTOR` o usuarios con permiso de solo lectura (`verTodasCelulas`); vínculo opcional con un ministerio y filtro por célula en el directorio.
+  - **4 sub-secciones**: `Inicio` (resumen y KPIs globales de las células visibles), `Células` (tarjetas de gestión), `Encuentros` (búsqueda, filtros por célula y rango de fechas, paginación, exportación PDF/Excel, notas generales y toma de asistencia integrante por integrante) y `Seguimiento Personal` (notas privadas cifradas con AES-256-GCM y compartición revocable con el mismo estándar de seguridad que Consejería).
+  - **Recordatorios de Asistencia por Correo (Automáticos y Manuales):** Cron diario (`CelulaAsistenciaRecordatorioService`, `@Cron('0 9 * * *')`) adaptado a la frecuencia de cada célula (`SEMANAL` / `QUINCENAL` / `MENSUAL`) sin envíos duplicados, más botón y endpoints de envío manual para `ADMIN_PASTOR` (`POST /api/v1/celulas/:id/recordatorio-asistencia` y `POST /api/v1/celulas/recordatorio-asistencia/enviar`).
+- [x] **Permisos Granulares por Usuario (`PermisosMinisterioService`):**
+  - Niveles por ministerio `GESTION` vs `SOLO_LECTURA` (los perfiles de solo lectura quedan bloqueados en backend y UI para editar horarios, reuniones, actas, tareas o integrantes).
+  - Permiso `puedeModificarPersonas`: solo `ADMIN_PASTOR` o líderes expresamente habilitados pueden modificar datos de personas, avanzar etapas o editar familias; el resto únicamente puede registrar altas.
+  - Permisos de supervisión de solo lectura `verTodosMinisterios` y `verTodasCelulas` configurables desde `/usuarios`, con consistencia estricta en `/dashboard` y `/reportes`.
+- [x] **Reportes Multi-Pestaña y Exportación Filtrada con Gráficos Vectoriales (`/reportes` y vistas operativas):**
+  - Pestañas dinámicas según rol: **`General`** (exclusivo `ADMIN_PASTOR`, incluye PDF Ejecutivo con gráficos vectoriales), **`Ministerios`** (1 o todos los ministerios autorizados, comparativa Líderes+Colaboradores vs Asistentes y reporte de **Tareas por Ministerio** con distribución de carga por persona) y **`Células`** (filtro por ministerio, buscador y **multi-selección de células**, `% de Asistencia por Célula`, evolución temporal, `% de Asistencia por Miembro` con filtro de baja asistencia `< 50%` y registro de temas tratados).
+  - Generador nativo de gráficos vectoriales y KPIs en PDF (`SamiReporteFormatter` sobre `pdfkit`) + endpoint genérico `POST /api/v1/reportes/exportar-tabla` para exportar en 1 clic a **PDF (con gráfico)** y **Excel (CSV UTF-8 BOM)** respetando los filtros activos desde **Personas**, **Encuentros**, **Tareas** y todas las pestañas de **Reportes**.
+
+---
+
+## Backlog Futuro / Próximas Iteraciones (Pendiente)
+- [ ] **Paridad de App Móvil Nativa (`apps/mobile` — Expo):** Incorporar en la app nativa los módulos de Agenda, Células (encuentros y toma de asistencia), Tareas de Ministerio y Familias.
+- [ ] **Notificaciones Push (PWA Web Push / Expo Push):** Alertas nativas en celular/escritorio para tareas asignadas, reuniones reprogramadas, recordatorios de asistencia de células y cumpleaños.
+- [ ] **Integración de Calendario Externo (`.ics` / Google Calendar):** Exportación y suscripción de cronogramas ministeriales y reuniones generales a calendarios personales.
+- [ ] **Pruebas E2E Automatizadas en Navegador (Playwright):** Cobertura automatizada de flujos críticos multi-rol en `apps/web` (login, permisos granulares, ministerios, tareas, células y reportes).
+- [ ] **Biblioteca de Materiales de Células y Discipulado:** Adjuntar guías de estudio o enlaces de referencia a los encuentros de célula y seguimiento de series temáticas.
