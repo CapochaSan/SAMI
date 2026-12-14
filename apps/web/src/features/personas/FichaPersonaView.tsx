@@ -2,7 +2,6 @@
 
 import {
   ArrowLeft,
-  ArrowRight,
   ArrowUpRight,
   Award,
   Bell,
@@ -10,39 +9,59 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardList,
+  ExternalLink,
+  HeartHandshake,
   Link2,
   Lock,
+  MapPin,
   MessageCircle,
   Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
   Unlink,
-  Users
+  User,
+  UserCheck,
+  Users,
+  X
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   EliminarPersonaPorErrorSchema,
+  EstadoPersonaDto,
   PersonaDetalleDto,
+  PersonaListaItemDto,
   PromoverAMiembroOutput,
+  RegistrarSeguimientoOperativoPersonaSchema,
   RolSistema
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { CelebrationFeedback } from "../../shared/ui/CelebrationFeedback";
+import { SubSectionTabItem, SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
 import { registrarPersonaReciente } from "../busqueda/recientes-storage";
 import { NotasConfidencialesPersonaPanel } from "../consejeria/NotasConfidencialesPersonaPanel";
+import { CambiarEstadoPersonaModal } from "./CambiarEstadoPersonaModal";
+import { DisciplinaPastoralModal } from "./DisciplinaPastoralModal";
 import { EditarPersonaModal } from "./EditarPersonaModal";
 import { EstadoBadge } from "./estado-badge";
 import { GrupoFamiliarCard } from "./GrupoFamiliarCard";
 import { PromoverMiembroModal } from "./PromoverMiembroModal";
 
+type TabFichaPersona = "general" | "vinculos" | "consejeria" | "perfil";
+
 const ETIQUETA_TIPO_SEGUIMIENTO: Record<string, string> = {
   SEGUIMIENTO_INICIAL: "Seguimiento inicial de bienvenida",
   REINGRESO_VISITA: "Nueva visita / reingreso",
-  CAMBIO_ESTADO: "Cambio de vínculo en la iglesia",
+  CAMBIO_ESTADO: "Cambio de estado en la iglesia",
   ASIGNACION_MINISTERIO: "Asignación a ministerio",
   CONTACTO_PASTORAL: "Contacto pastoral operativo",
   REACTIVACION: "Reactivación pastoral",
@@ -62,10 +81,23 @@ const ETIQUETA_ESTADO_CIVIL: Record<string, string> = {
   UNION_DE_HECHO: "Unión de hecho"
 };
 
-function etiquetaRolMinisterio(rol: string): string {
-  if (rol === "TITULAR_LIDER") return "Siervo · Encargado";
-  if (rol === "ASISTENTE_MINISTERIO") return "Asistente del Ministerio";
-  return "Siervo";
+const ETIQUETA_TIPO_INCORPORACION: Record<string, string> = {
+  BAUTISMO_LOCAL: "Bautismo Local",
+  TRASLADO_CERTIFICADO: "Traslado Certificado"
+};
+
+const ETIQUETA_ROL_USUARIO: Record<string, string> = {
+  ADMIN_PASTOR: "Pastor / Administrador",
+  LIDER_MINISTERIO: "Encargado / Líder",
+  SERVIDOR: "Siervo",
+  MIEMBRO: "Miembro"
+};
+
+function normalizarTexto(txt: string): string {
+  return txt
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 }
 
 function formatearFecha(iso: string | null): string {
@@ -86,20 +118,26 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
   const [persona, setPersona] = useState<PersonaDetalleDto | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [modalAbierto, setModalAbierto] = useState(false);
+  const [tabActiva, setTabActiva] = useState<TabFichaPersona>("general");
+
+  // Modales
+  const [modalPromoverAbierto, setModalPromoverAbierto] = useState(false);
   const [modalEditarAbierto, setModalEditarAbierto] = useState(false);
+  const [modalCambiarEstadoAbierto, setModalCambiarEstadoAbierto] =
+    useState(false);
+  const [modalDisciplinaAbierto, setModalDisciplinaAbierto] = useState(false);
   const [modalEliminarAbierto, setModalEliminarAbierto] = useState(false);
   const [motivoEliminacion, setMotivoEliminacion] = useState("");
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
   const [eliminando, setEliminando] = useState(false);
-  const [avanzandoEtapa, setAvanzandoEtapa] = useState(false);
+
+  // Feedback
   const [mensajeConfirmacion, setMensajeConfirmacion] = useState<string | null>(
     null
   );
   const [mostrarCelebracion, setMostrarCelebracion] = useState(false);
-  const [tabActiva, setTabActiva] = useState<"operativa" | "consejeria">(
-    "operativa"
-  );
+
+  // Permisos y RN-06
   const [tieneNotasConfidencialesPersona, setTieneNotasConfidencialesPersona] =
     useState(false);
   const [suscriptoSeguimiento, setSuscriptoSeguimiento] = useState(false);
@@ -108,7 +146,22 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     () => usuario?.rol === RolSistema.ADMIN_PASTOR
   );
 
-  // Vincular cuenta de usuario desde la ficha (solo ADMIN_PASTOR)
+  // Selector buscable de Discipulador / Mentor
+  const [mostrandoSelectorDiscipulador, setMostrandoSelectorDiscipulador] =
+    useState(false);
+  const [personasCandidatasDiscipulador, setPersonasCandidatasDiscipulador] =
+    useState<PersonaListaItemDto[]>([]);
+  const [busquedaDiscipulador, setBusquedaDiscipulador] = useState("");
+  const [guardandoDiscipulador, setGuardandoDiscipulador] = useState(false);
+
+  // Nuevo seguimiento operativo rápido (Pestaña 4 - Sub-sección A)
+  const [notaSeguimientoRapido, setNotaSeguimientoRapido] = useState("");
+  const [tipoSeguimientoRapido, setTipoSeguimientoRapido] =
+    useState("CONTACTO_PASTORAL");
+  const [guardandoSeguimiento, setGuardandoSeguimiento] = useState(false);
+  const [errorSeguimiento, setErrorSeguimiento] = useState<string | null>(null);
+
+  // Vincular cuenta de usuario (Pestaña 4 - Sub-sección B)
   const [mostrandoVincularUsuario, setMostrandoVincularUsuario] =
     useState(false);
   const [usuariosDisponibles, setUsuariosDisponibles] = useState<
@@ -125,9 +178,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
 
   const cargarDetalle = useCallback(
     async (silencioso = false) => {
-      if (!silencioso) {
-        setCargando(true);
-      }
+      if (!silencioso) setCargando(true);
       setError(null);
       try {
         const data = await samiWebApi.obtenerPersonaDetalle(personaId);
@@ -145,9 +196,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             : "No pudimos cargar la ficha de esta persona."
         );
       } finally {
-        if (!silencioso) {
-          setCargando(false);
-        }
+        if (!silencioso) setCargando(false);
       }
     },
     [personaId]
@@ -201,6 +250,82 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     };
   }, [usuario, personaId]);
 
+  useEffect(() => {
+    if (!usuario || usuario.esAncianoOPastor) return;
+    let activo = true;
+    async function chequearAccesoConfidencial() {
+      try {
+        const res = await samiWebApi.consultarNotasConfidencialesPersona(
+          personaId
+        );
+        if (activo) {
+          setTieneNotasConfidencialesPersona(res.notas.length > 0);
+        }
+      } catch {
+        if (activo) setTieneNotasConfidencialesPersona(false);
+      }
+    }
+    void chequearAccesoConfidencial();
+    return () => {
+      activo = false;
+    };
+  }, [usuario, personaId]);
+
+  const candidatosDiscipuladorFiltrados = useMemo(() => {
+    const q = normalizarTexto(busquedaDiscipulador.trim());
+    return personasCandidatasDiscipulador
+      .filter((c) => c.id !== personaId)
+      .filter((c) =>
+        q
+          ? normalizarTexto(c.nombreCompleto).includes(q) ||
+            (c.telefono ?? "").includes(q)
+          : true
+      )
+      .slice(0, 30);
+  }, [personasCandidatasDiscipulador, busquedaDiscipulador, personaId]);
+
+  async function abrirSelectorDiscipulador() {
+    if (mostrandoSelectorDiscipulador) {
+      setMostrandoSelectorDiscipulador(false);
+      return;
+    }
+    setMostrandoSelectorDiscipulador(true);
+    if (personasCandidatasDiscipulador.length === 0) {
+      try {
+        const res = await samiWebApi.listarPersonas();
+        setPersonasCandidatasDiscipulador(res.items);
+      } catch {
+        setError("No pudimos cargar el listado de personas para discipulador.");
+      }
+    }
+  }
+
+  async function manejarAsignarDiscipulador(discipuladorId: string | null) {
+    if (!persona) return;
+    setGuardandoDiscipulador(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.actualizarPersona(persona.id, {
+        discipuladorId,
+        nota: discipuladorId
+          ? "Asignación de discipulador / mentor desde la ficha."
+          : "Se quitó el discipulador / mentor asignado."
+      });
+      setMostrandoSelectorDiscipulador(false);
+      setBusquedaDiscipulador("");
+      setMensajeConfirmacion(res.mensaje);
+      await cargarDetalle(true);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar el discipulador asignado."
+      );
+    } finally {
+      setGuardandoDiscipulador(false);
+    }
+  }
+
   async function manejarToggleSuscripcionSeguimiento() {
     if (!persona) return;
     setCambiandoSuscripcion(true);
@@ -226,33 +351,61 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     }
   }
 
-  useEffect(() => {
-    if (!usuario || usuario.esAncianoOPastor) return;
-    let activo = true;
-    async function chequearAccesoConfidencial() {
-      try {
-        const res = await samiWebApi.consultarNotasConfidencialesPersona(
-          personaId
-        );
-        if (activo) {
-          setTieneNotasConfidencialesPersona(res.notas.length > 0);
-        }
-      } catch {
-        if (activo) setTieneNotasConfidencialesPersona(false);
-      }
+  async function manejarGuardarSeguimientoRapido(e: FormEvent) {
+    e.preventDefault();
+    if (!persona) return;
+    setErrorSeguimiento(null);
+
+    const validacion = RegistrarSeguimientoOperativoPersonaSchema.safeParse({
+      tipo: tipoSeguimientoRapido,
+      nota: notaSeguimientoRapido
+    });
+    if (!validacion.success) {
+      setErrorSeguimiento(
+        validacion.error.issues[0]?.message ??
+          "Escribí una nota breve de al menos 3 caracteres."
+      );
+      return;
     }
-    void chequearAccesoConfidencial();
-    return () => {
-      activo = false;
-    };
-  }, [usuario, personaId]);
+
+    setGuardandoSeguimiento(true);
+    try {
+      const res = await samiWebApi.registrarSeguimientoOperativoPersona(
+        persona.id,
+        validacion.data
+      );
+      setNotaSeguimientoRapido("");
+      setMensajeConfirmacion(res.mensaje);
+      await cargarDetalle(true);
+    } catch (err) {
+      setErrorSeguimiento(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos guardar el seguimiento operativo."
+      );
+    } finally {
+      setGuardandoSeguimiento(false);
+    }
+  }
 
   function manejarPromocionExitosa(resultado: PromoverAMiembroOutput) {
-    setModalAbierto(false);
+    setModalPromoverAbierto(false);
     setMensajeConfirmacion(
       `¡Membresía registrada! ${resultado.nombreCompleto} ahora figura como Miembro Bautizado.`
     );
     setMostrarCelebracion(true);
+    void cargarDetalle(true);
+  }
+
+  function manejarCambioEstadoExitoso(
+    mensaje: string,
+    nuevoEstado: EstadoPersonaDto
+  ) {
+    setModalCambiarEstadoAbierto(false);
+    setMensajeConfirmacion(mensaje);
+    if (nuevoEstado === "MIEMBRO_BAUTIZADO") {
+      setMostrarCelebracion(true);
+    }
     void cargarDetalle(true);
   }
 
@@ -324,29 +477,6 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     }
   }
 
-  async function manejarAvanzarEtapa(
-    destino: "ASISTENTE_RECURRENTE" | "EN_DISCIPULADO"
-  ) {
-    if (!persona) return;
-    setAvanzandoEtapa(true);
-    setError(null);
-    try {
-      const res = await samiWebApi.avanzarEtapaPersona(persona.id, {
-        destino
-      });
-      setMensajeConfirmacion(res.mensaje);
-      void cargarDetalle(true);
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos actualizar la etapa de integración."
-      );
-    } finally {
-      setAvanzandoEtapa(false);
-    }
-  }
-
   async function manejarEliminarPorError(e: FormEvent) {
     e.preventDefault();
     if (!persona) return;
@@ -411,31 +541,91 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
 
   if (!persona) return null;
 
-  const rolPuedePromover =
+  const esAdminOPastor =
+    usuario?.rol === RolSistema.ADMIN_PASTOR ||
+    Boolean(usuario?.esAncianoOPastor);
+  const rolPuedeGestionarEstado =
     usuario?.rol === RolSistema.ADMIN_PASTOR ||
     usuario?.rol === RolSistema.LIDER_MINISTERIO;
+  const puedeVerConsejeria =
+    Boolean(usuario?.esAncianoOPastor) || tieneNotasConfidencialesPersona;
 
-  const estadoPermitePromocion =
-    persona.estado !== "MIEMBRO_BAUTIZADO" &&
-    persona.estado !== "LIDER_ACTIVO" &&
-    persona.estado !== "INACTIVO";
+  const ministeriosActivos = persona.asignacionesMinisterio.filter(
+    (a) => a.activa !== false
+  );
+  const ministeriosHistoricos = persona.asignacionesMinisterio.filter(
+    (a) => a.activa === false
+  );
+  const celulasActivas = (persona.celulas ?? []).filter(
+    (c) => c.activa !== false
+  );
+  const celulasHistoricas = (persona.celulas ?? []).filter(
+    (c) => c.activa === false
+  );
 
+  const estaSirviendo = Boolean(
+    persona.estaSirviendo ??
+      (ministeriosActivos.length > 0 ||
+        celulasActivas.some((c) => c.rolEnCelula === "ENCARGADO"))
+  );
+  const tieneDiscipulador = Boolean(
+    persona.tieneDiscipulador ?? persona.discipuladorId
+  );
+
+  const transicionesDisponibles = persona.transicionesDisponibles ?? [];
   const mostrarBotonPromover =
-    puedeModificarPersonas && rolPuedePromover && estadoPermitePromocion;
+    puedeModificarPersonas &&
+    rolPuedeGestionarEstado &&
+    (persona.estado === "VISITANTE_NUEVO" ||
+      persona.estado === "ASISTENTE_RECURRENTE" ||
+      persona.estado === "EN_DISCIPULADO" ||
+      persona.estado === "TRASLADADO");
+
   const digitosTelefono = (persona.telefono ?? "").replace(/\D/g, "");
 
+  const totalVinculos =
+    (persona.grupoFamiliar ? 1 : 0) +
+    ministeriosActivos.length +
+    celulasActivas.length;
+
+  const tabsFicha: Array<SubSectionTabItem<TabFichaPersona>> = [
+    { id: "general", label: "Información General", Icon: User },
+    {
+      id: "vinculos",
+      label: "Vínculos",
+      count: totalVinculos,
+      Icon: Users
+    },
+    ...(puedeVerConsejeria
+      ? [
+          {
+            id: "consejeria" as const,
+            label: "Consejería Confidencial",
+            Icon: Lock
+          }
+        ]
+      : []),
+    {
+      id: "perfil",
+      label: "Perfil",
+      count: persona.seguimientosOperativos.length,
+      Icon: ClipboardList
+    }
+  ];
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <CelebrationFeedback
         visible={mostrarCelebracion}
         message={mensajeConfirmacion ?? "¡Nueva membresía registrada!"}
         onComplete={() => setMostrarCelebracion(false)}
       />
 
+      {/* Navegación de regreso */}
       <div>
         <Link
           href="/personas"
-          className="inline-flex min-h-[40px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
         >
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           <span>Volver al Directorio de Personas</span>
@@ -445,10 +635,20 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       {mensajeConfirmacion ? (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-4 text-base font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+          className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-4 text-base font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
         >
-          <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
-          <span>{mensajeConfirmacion}</span>
+          <span className="flex items-center gap-2.5">
+            <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
+            <span>{mensajeConfirmacion}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setMensajeConfirmacion(null)}
+            aria-label="Cerrar aviso"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       ) : null}
 
@@ -461,18 +661,119 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         </div>
       ) : null}
 
-      {/* Cabecera de ficha */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-          <div className="flex-1">
-            <div className="flex flex-wrap items-center gap-3">
+      {/* Encabezado compacto persistente */}
+      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
                 {persona.nombreCompleto}
               </h1>
               <EstadoBadge estado={persona.estado} />
             </div>
 
-            <div className="mt-4 grid grid-cols-1 gap-x-8 gap-y-2 text-base text-[#6E6B63] sm:grid-cols-2 dark:text-[#9E9B93]">
+            {/* Indicadores derivados + bandera pastoral */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  estaSirviendo
+                    ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                    : "bg-[#F2EFE9] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]"
+                }`}
+              >
+                <HeartHandshake aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>{estaSirviendo ? "En Servicio" : "Sin servicio activo"}</span>
+              </span>
+
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  tieneDiscipulador
+                    ? "bg-[#E7F4EC] text-[#166534] dark:bg-emerald-950/50 dark:text-emerald-300"
+                    : "bg-[#F2EFE9] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]"
+                }`}
+              >
+                <UserCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>
+                  {tieneDiscipulador
+                    ? `En acompañamiento · ${persona.discipuladorNombre ?? "Asignado"}`
+                    : "Sin discipulador"}
+                </span>
+              </span>
+
+              {esAdminOPastor && persona.enDisciplina ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] ring-1 ring-[#F3D7B3] dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800">
+                  <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>En disciplina pastoral</span>
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {digitosTelefono ? (
+              <a
+                href={`https://wa.me/${digitosTelefono}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+              >
+                <MessageCircle
+                  aria-hidden="true"
+                  className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                />
+                <span>WhatsApp</span>
+              </a>
+            ) : null}
+
+            {puedeModificarPersonas ? (
+              <button
+                type="button"
+                onClick={() => setModalEditarAbierto(true)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+              >
+                <Pencil aria-hidden="true" className="h-4 w-4" />
+                <span>Editar datos</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      {/* 4 Pestañas Responsivas de la Ficha */}
+      <SubSectionTabs
+        items={tabsFicha}
+        activeId={tabActiva}
+        onChange={setTabActiva}
+        ariaLabel="Secciones de la ficha personal"
+      />
+
+      {/* ============================================================
+          PESTAÑA 1: INFORMACIÓN GENERAL
+      ============================================================ */}
+      {tabActiva === "general" ? (
+        <div className="space-y-5">
+          {/* Bloque 1: Datos Personales y Contacto */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                >
+                  <User className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Datos personales y contacto
+                  </h2>
+                  <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                    Información básica para el cuidado pastoral y contacto diario.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-x-8 gap-y-3 text-base text-[#6E6B63] sm:grid-cols-2 dark:text-[#9E9B93]">
               <p className="tabular-nums">
                 <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                   Teléfono:
@@ -485,11 +786,17 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                 </strong>{" "}
                 {persona.email ?? "Sin correo cargado"}
               </p>
-              <p className="tabular-nums">
-                <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                  Primera visita:
-                </strong>{" "}
-                {formatearFecha(persona.fechaVisita)}
+              <p className="flex items-center gap-1.5">
+                <MapPin
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-[#78746C]"
+                />
+                <span>
+                  <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Barrio / Zona:
+                  </strong>{" "}
+                  {persona.barrioZona ?? "Sin especificar"}
+                </span>
               </p>
               <p className="tabular-nums">
                 <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -515,89 +822,289 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                     persona.estadoCivil
                   : "Sin especificar"}
               </p>
-              {persona.fechaBautismo ? (
-                <p className="tabular-nums">
-                  <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                    Fecha de bautismo:
-                  </strong>{" "}
-                  {formatearFecha(persona.fechaBautismo)}
+              <p className="tabular-nums">
+                <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Primera visita:
+                </strong>{" "}
+                {formatearFecha(persona.fechaVisita)}
+              </p>
+            </div>
+          </section>
+
+          {/* Bloque 2: Ciclo de Vida y Estado */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Estado en la congregación
+                  </h2>
+                  <EstadoBadge estado={persona.estado} />
+                </div>
+                <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                  {persona.estado === "FALLECIDO"
+                    ? "Registro histórico terminal. Excluido automáticamente de listados activos y cumpleaños."
+                    : "Las transiciones de estado están guiadas por las reglas pastorales y dejan registro en el historial operativo."}
                 </p>
-              ) : null}
-              {persona.iglesiaOrigen ? (
-                <p>
-                  <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                    Iglesia de origen:
-                  </strong>{" "}
-                  {persona.iglesiaOrigen}
-                </p>
+              </div>
+
+              {puedeModificarPersonas && rolPuedeGestionarEstado ? (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {mostrarBotonPromover ? (
+                    <button
+                      type="button"
+                      onClick={() => setModalPromoverAbierto(true)}
+                      className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+                    >
+                      <Award aria-hidden="true" className="h-4 w-4" />
+                      <span>Promover a Miembro</span>
+                    </button>
+                  ) : null}
+
+                  {transicionesDisponibles.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setModalCambiarEstadoAbierto(true)}
+                      className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+                    >
+                      <RefreshCw
+                        aria-hidden="true"
+                        className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                      />
+                      <span>Cambiar estado</span>
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
-          </div>
+          </section>
 
-          <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col lg:items-end">
-            {puedeModificarPersonas ? (
-              <button
-                type="button"
-                onClick={() => setModalEditarAbierto(true)}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+          {/* Bloque 3: Membresía y Discipulador / Mentor */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="mb-4 flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
               >
-                <Pencil aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                <span>Editar datos</span>
-              </button>
-            ) : null}
+                <Award className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Membresía y acompañamiento
+                </h2>
+                <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                  Datos de bautismo, incorporación y discipulador asignado.
+                </p>
+              </div>
+            </div>
 
-            {mostrarBotonPromover ? (
-              <button
-                type="button"
-                onClick={() => setModalAbierto(true)}
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white transition hover:bg-[#004657]"
-              >
-                <Award aria-hidden="true" className="h-4 w-4" />
-                <span>Promover a Miembro Bautizado</span>
-              </button>
-            ) : null}
+            <div className="grid grid-cols-1 gap-x-8 gap-y-3 text-base text-[#6E6B63] sm:grid-cols-2 dark:text-[#9E9B93]">
+              <p className="tabular-nums">
+                <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Fecha de bautismo:
+                </strong>{" "}
+                {formatearFecha(persona.fechaBautismo)}
+              </p>
+              <p>
+                <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Tipo de incorporación:
+                </strong>{" "}
+                {persona.tipoIncorporacion
+                  ? ETIQUETA_TIPO_INCORPORACION[persona.tipoIncorporacion] ??
+                    persona.tipoIncorporacion
+                  : "Sin especificar"}
+              </p>
+              <p className="sm:col-span-2">
+                <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Iglesia de bautismo / origen:
+                </strong>{" "}
+                {persona.iglesiaOrigen ?? "No registrada"}
+              </p>
+            </div>
 
-            {digitosTelefono ? (
-              <a
-                href={`https://wa.me/${digitosTelefono}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-              >
-                <MessageCircle
-                  aria-hidden="true"
-                  className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
-                />
-                <span>Contactar por WhatsApp</span>
-              </a>
-            ) : null}
+            {/* Discipulador / Mentor asignado */}
+            <div className="mt-5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/60">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Discipulador / Mentor asignado
+                  </p>
+                  {persona.discipuladorId ? (
+                    <Link
+                      href={`/personas/${persona.discipuladorId}`}
+                      className="mt-0.5 inline-flex items-center gap-1 text-base font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>
+                        {persona.discipuladorNombre ?? "Ver ficha del discipulador"}
+                      </span>
+                      <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+                    </Link>
+                  ) : (
+                    <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      Sin discipulador asignado actualmente.
+                    </p>
+                  )}
+                </div>
 
-            {rolPuedePromover ? (
-              <button
-                type="button"
-                disabled={cambiandoSuscripcion}
-                onClick={() => void manejarToggleSuscripcionSeguimiento()}
-                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-60 ${
-                  suscriptoSeguimiento
-                    ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] hover:bg-[#D4E8EC] dark:border-[#67C6D4] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
-                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                }`}
-              >
-                {suscriptoSeguimiento ? (
-                  <>
-                    <BellOff aria-hidden="true" className="h-4 w-4" />
-                    <span>Dejar seguimiento</span>
-                  </>
-                ) : (
-                  <>
-                    <Bell aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                    <span>Suscribirme a seguimiento</span>
-                  </>
-                )}
-              </button>
-            ) : null}
+                {puedeModificarPersonas ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {persona.discipuladorId ? (
+                      <button
+                        type="button"
+                        disabled={guardandoDiscipulador}
+                        onClick={() => void manejarAsignarDiscipulador(null)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-3.5 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FDECEC] disabled:opacity-50 dark:bg-[#1C1E1D] dark:text-[#FCA5A5]"
+                      >
+                        <X aria-hidden="true" className="h-4 w-4" />
+                        <span>Quitar</span>
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => void abrirSelectorDiscipulador()}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+                    >
+                      <UserCheck aria-hidden="true" className="h-4 w-4" />
+                      <span>
+                        {mostrandoSelectorDiscipulador
+                          ? "Cerrar selector"
+                          : persona.discipuladorId
+                            ? "Cambiar discipulador"
+                            : "Asignar discipulador"}
+                      </span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
 
-            {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
+              {mostrandoSelectorDiscipulador ? (
+                <div className="mt-3.5 space-y-2.5">
+                  <div className="relative">
+                    <Search
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                    />
+                    <input
+                      type="text"
+                      value={busquedaDiscipulador}
+                      onChange={(e) => setBusquedaDiscipulador(e.target.value)}
+                      placeholder="Buscar persona por nombre o teléfono..."
+                      className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white pl-10 pr-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    />
+                  </div>
+                  <div className="max-h-56 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                    {candidatosDiscipuladorFiltrados.length === 0 ? (
+                      <p className="p-3.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                        No encontramos personas con ese criterio.
+                      </p>
+                    ) : (
+                      candidatosDiscipuladorFiltrados.map((cand) => {
+                        const esActual = persona.discipuladorId === cand.id;
+                        return (
+                          <div
+                            key={cand.id}
+                            className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-base font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                                {cand.nombreCompleto}
+                              </p>
+                              <p className="text-xs text-[#78746C]">
+                                {cand.telefono ?? "Sin teléfono"}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={guardandoDiscipulador || esActual}
+                              onClick={() =>
+                                void manejarAsignarDiscipulador(cand.id)
+                              }
+                              className="min-h-[40px] shrink-0 rounded-xl bg-[#E6F2F4] px-3.5 text-sm font-semibold text-[#005A70] hover:bg-[#D1E8EC] disabled:opacity-50 dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                            >
+                              {esActual ? "Actual" : "Seleccionar"}
+                            </button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </section>
+
+          {/* Bloque 4: Situación Pastoral / Disciplina (EXCLUSIVO ADMIN_PASTOR / Ancianos) */}
+          {esAdminOPastor ? (
+            <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                <div className="flex items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                      persona.enDisciplina
+                        ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/50 dark:text-amber-300"
+                        : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                    }`}
+                  >
+                    {persona.enDisciplina ? (
+                      <ShieldAlert className="h-5 w-5" />
+                    ) : (
+                      <ShieldCheck className="h-5 w-5" />
+                    )}
+                  </span>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        Situación Pastoral / Disciplina
+                      </h2>
+                      <span className="rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]">
+                        Solo Pastores y Ancianos
+                      </span>
+                    </div>
+
+                    {persona.enDisciplina ? (
+                      <div className="space-y-1 text-base text-[#1C1B18] dark:text-[#F3F2EE]">
+                        <p className="font-semibold text-[#B45309] dark:text-amber-300">
+                          Disciplina pastoral activa desde{" "}
+                          {formatearFecha(persona.fechaInicioDisciplina ?? null)}
+                        </p>
+                        {persona.motivoDisciplina ? (
+                          <p className="text-sm text-[#57534E] dark:text-[#C8C4BC]">
+                            {persona.motivoDisciplina}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                        Sin proceso de disciplina activo. Esta sección es
+                        invisible para otros roles.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setModalDisciplinaAbierto(true)}
+                  className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <ShieldAlert
+                    aria-hidden="true"
+                    className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                  />
+                  <span>
+                    {persona.enDisciplina
+                      ? "Actualizar / Levantar"
+                      : "Registrar situación"}
+                  </span>
+                </button>
+              </div>
+            </section>
+          ) : null}
+
+          {/* Acción de corrección (solo ADMIN_PASTOR) */}
+          {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
+            <div className="flex justify-end pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -605,95 +1112,21 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                   setMotivoEliminacion("");
                   setModalEliminarAbierto(true);
                 }}
-                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#FDECEC] px-4 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FAD7D7] dark:bg-[#3A1E1E] dark:text-[#FCA5A5]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#FDECEC] px-4 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FAD7D7] dark:bg-[#3A1E1E] dark:text-[#FCA5A5]"
               >
-                <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                <Trash2 aria-hidden="true" className="h-4 w-4" />
                 <span>Eliminar registro por error</span>
               </button>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Avance de Etapa de Integración Intermedia */}
-        {puedeModificarPersonas &&
-        rolPuedePromover &&
-        (persona.estado === "VISITANTE_NUEVO" ||
-          persona.estado === "ASISTENTE_RECURRENTE") ? (
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]">
-            <div>
-              <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                Proceso de Integración
-              </p>
-              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                Actualizá el proceso de integración o promovelo directamente a
-                Miembro Bautizado cuando corresponda.
-              </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {persona.estado === "VISITANTE_NUEVO" ? (
-                <button
-                  type="button"
-                  disabled={avanzandoEtapa}
-                  onClick={() =>
-                    void manejarAvanzarEtapa("ASISTENTE_RECURRENTE")
-                  }
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] disabled:opacity-50 dark:bg-[#242725] dark:text-[#F3F2EE]"
-                >
-                  <span>Pasar a Asistente Recurrente</span>
-                  <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
-                </button>
-              ) : null}
-              <button
-                type="button"
-                disabled={avanzandoEtapa}
-                onClick={() => void manejarAvanzarEtapa("EN_DISCIPULADO")}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] disabled:opacity-50 dark:bg-[#242725] dark:text-[#F3F2EE]"
-              >
-                <span>Pasar a En Discipulado</span>
-                <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </section>
-
-      {/* Pestañas Ficha Operativa vs Consejería Confidencial (RN-06) */}
-      {Boolean(usuario?.esAncianoOPastor) || tieneNotasConfidencialesPersona ? (
-        <div className="inline-flex flex-wrap gap-2 rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <button
-            type="button"
-            onClick={() => setTabActiva("operativa")}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${
-              tabActiva === "operativa"
-                ? "bg-[#005A70] text-white"
-                : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
-            }`}
-          >
-            <ClipboardList aria-hidden="true" className="h-4 w-4" />
-            <span>Ficha Operativa</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTabActiva("consejeria")}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${
-              tabActiva === "consejeria"
-                ? "bg-[#005A70] text-white"
-                : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
-            }`}
-          >
-            <Lock aria-hidden="true" className="h-4 w-4" />
-            <span>Consejería Confidencial</span>
-          </button>
+          ) : null}
         </div>
       ) : null}
 
-      {tabActiva === "consejeria" ? (
-        <NotasConfidencialesPersonaPanel
-          personaId={persona.id}
-          personaNombre={persona.nombreCompleto}
-        />
-      ) : (
-        <>
+      {/* ============================================================
+          PESTAÑA 2: VÍNCULOS (FAMILIA, MINISTERIOS Y CÉLULAS)
+      ============================================================ */}
+      {tabActiva === "vinculos" ? (
+        <div className="space-y-5">
           {/* Grupo Familiar */}
           <GrupoFamiliarCard
             personaId={persona.id}
@@ -712,12 +1145,12 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             }}
           />
 
-          {/* Asignaciones a Ministerios */}
-          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          {/* Ministerios y Equipos (activos e históricos) */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
             <div className="mb-4 flex items-center gap-2.5">
               <span
                 aria-hidden="true"
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
               >
                 <Users className="h-4 w-4" />
               </span>
@@ -726,20 +1159,23 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                   Ministerios y Equipos
                 </h2>
                 <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
-                  Participación actual en áreas de servicio congregacional.
+                  Participación activa e historial de servicio en áreas de la iglesia.
                 </p>
               </div>
             </div>
 
-            {persona.asignacionesMinisterio.length === 0 ? (
+            {ministeriosActivos.length === 0 ? (
               <p className="text-base text-[#6E6B63] dark:text-[#9E9B93]">
-                Esta persona todavía no tiene asignaciones activas en
-                ministerios.
+                Esta persona no tiene asignaciones activas en ministerios.
               </p>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {persona.asignacionesMinisterio.map((asig) => {
+                {ministeriosActivos.map((asig) => {
                   const color = asig.colorAcento || "#005A70";
+                  const esEncargado =
+                    asig.esEncargado ?? asig.rolEnMinisterio === "TITULAR_LIDER";
+                  const esAsistente =
+                    asig.rolEnMinisterio === "ASISTENTE_MINISTERIO";
                   const iniciales = asig.ministerioNombre
                     .trim()
                     .split(/\s+/)
@@ -750,7 +1186,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
 
                   return (
                     <Link
-                      key={asig.ministerioId}
+                      key={`${asig.ministerioId}-activo`}
                       href={`/ministerios/${asig.ministerioId}`}
                       className="group relative flex items-center gap-3.5 overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/70 dark:hover:border-[#33A1A6] dark:hover:bg-[#1C1E1D]"
                     >
@@ -786,45 +1222,86 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                             className="h-3.5 w-3.5 shrink-0 text-[#78746C] opacity-60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100"
                           />
                         </div>
-                        <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                          Rol:{" "}
-                          <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                            {etiquetaRolMinisterio(asig.rolEnMinisterio)}
-                          </strong>
-                        </p>
-                        {asig.esExcepcionAutorizada ? (
-                          <span className="mt-2 inline-block rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
-                            Ingreso por excepción autorizada
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                            {esAsistente ? "Asistente" : "Siervo"}
                           </span>
-                        ) : null}
+                          {esEncargado ? (
+                            <span className="rounded-full bg-[#005A70] px-2.5 py-0.5 text-xs font-semibold text-white">
+                              Encargado
+                            </span>
+                          ) : null}
+                          {asig.esExcepcionAutorizada ? (
+                            <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
+                              Excepción RN-03
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
                     </Link>
                   );
                 })}
               </div>
             )}
+
+            {ministeriosHistoricos.length > 0 ? (
+              <div className="mt-5 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]">
+                <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Participación histórica (finalizada)
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {ministeriosHistoricos.map((asig, idx) => (
+                    <Link
+                      key={`${asig.ministerioId}-hist-${idx}`}
+                      href={`/ministerios/${asig.ministerioId}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/40 px-3.5 py-2.5 text-sm text-[#6E6B63] transition hover:border-[#005A70] dark:border-[#2B2E2C] dark:bg-[#242725]/40 dark:text-[#9E9B93]"
+                    >
+                      <span className="truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {asig.ministerioNombre}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-[#EFECE6] px-2 py-0.5 text-xs font-semibold text-[#6E6B63] dark:bg-[#2B2E2C] dark:text-[#9E9B93]">
+                        {asig.esEncargado ||
+                        asig.rolEnMinisterio === "TITULAR_LIDER"
+                          ? "Ex Encargado"
+                          : "Finalizado"}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </section>
 
           {/* Células / Grupos Pequeños */}
-          {persona.celulas && persona.celulas.length > 0 ? (
-            <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-              <div className="mb-3 flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
-                >
-                  <BookOpen className="h-4 w-4" />
-                </span>
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="mb-4 flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+              >
+                <BookOpen className="h-4 w-4" />
+              </span>
+              <div>
                 <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                   Células y Grupos Pequeños
                 </h2>
+                <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                  Participación en células de discipulado y acompañamiento cercano.
+                </p>
               </div>
+            </div>
+
+            {celulasActivas.length === 0 ? (
+              <p className="text-base text-[#6E6B63] dark:text-[#9E9B93]">
+                Esta persona no participa actualmente en ninguna célula activa.
+              </p>
+            ) : (
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {persona.celulas.map((cel) => (
+                {celulasActivas.map((cel) => (
                   <Link
                     key={cel.celulaId}
                     href={`/celulas/${cel.celulaId}`}
-                    className="group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 px-4 py-3 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                    className="group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 px-4 py-3.5 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/70"
                   >
                     <span
                       aria-hidden="true"
@@ -832,155 +1309,173 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                       className="absolute bottom-0 left-0 top-0 w-1.5"
                     />
                     <div className="ml-1.5 min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                      <p className="truncate text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                         {cel.celulaNombre}
                       </p>
-                      <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      <span
+                        className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          cel.rolEnCelula === "ENCARGADO"
+                            ? "bg-[#005A70] text-white"
+                            : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                        }`}
+                      >
                         {cel.rolEnCelula === "ENCARGADO"
-                          ? "Encargado de célula"
+                          ? "Encargado"
                           : "Asistente"}
-                      </p>
+                      </span>
                     </div>
                     <ArrowUpRight className="h-4 w-4 shrink-0 text-[#78746C] opacity-60 group-hover:opacity-100" />
                   </Link>
                 ))}
               </div>
-            </section>
-          ) : null}
+            )}
 
-          {/* Cuenta de usuario asociada (solo ADMIN_PASTOR) */}
-          {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
-            <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
-                  >
-                    <Link2 className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                      Cuenta de usuario asociada
-                    </h2>
-                    <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                      {persona.usuarioVinculado
-                        ? persona.usuarioVinculado.email
-                        : "Sin cuenta de acceso vinculada"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {persona.usuarioVinculado ? (
-                    <button
-                      type="button"
-                      disabled={vinculandoUsuario}
-                      onClick={() =>
-                        void manejarVincularUsuario(
-                          persona.usuarioVinculado!.id,
-                          false
-                        )
-                      }
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
-                    >
-                      <Unlink className="h-3.5 w-3.5" />
-                      <span>Desvincular</span>
-                    </button>
-                  ) : null}
-
-                  <button
-                    type="button"
-                    onClick={() => void abrirSelectorUsuario()}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white hover:bg-[#004657]"
-                  >
-                    <Link2 className="h-3.5 w-3.5" />
-                    <span>
-                      {mostrandoVincularUsuario
-                        ? "Cerrar"
-                        : persona.usuarioVinculado
-                          ? "Cambiar cuenta"
-                          : "Asociar usuario"}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {mostrandoVincularUsuario ? (
-                <div className="mt-3.5 space-y-2.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
-                  <input
-                    type="text"
-                    value={busquedaUsuarioVinc}
-                    onChange={(e) => setBusquedaUsuarioVinc(e.target.value)}
-                    placeholder="Buscar cuenta por correo electrónico..."
-                    className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                  />
-                  <div className="max-h-44 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-                    {usuariosDisponibles
-                      .filter((u) =>
-                        busquedaUsuarioVinc.trim()
-                          ? u.email
-                              .toLowerCase()
-                              .includes(busquedaUsuarioVinc.trim().toLowerCase())
-                          : true
-                      )
-                      .map((u) => {
-                        const esActual = persona.usuarioVinculado?.id === u.id;
-                        return (
-                          <div
-                            key={u.id}
-                            className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-                                {u.email}
-                              </p>
-                              <p className="text-[11px] text-[#78746C]">
-                                {u.sinIglesia
-                                  ? "Cuenta sin iglesia asignada"
-                                  : u.personaId && !esActual
-                                    ? "Vinculada a otra ficha"
-                                    : u.rol}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={vinculandoUsuario || esActual}
-                              onClick={() =>
-                                void manejarVincularUsuario(u.id, true)
-                              }
-                              className="h-8 shrink-0 rounded-lg bg-[#E6F2F4] px-3 text-xs font-semibold text-[#005A70] hover:bg-[#D1E8EC] disabled:opacity-50 dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
-                            >
-                              {esActual ? "Actual" : "Vincular"}
-                            </button>
-                          </div>
-                        );
-                      })}
-                  </div>
-                </div>
-              ) : null}
-            </section>
-          ) : null}
-
-          {/* Línea de tiempo operativa */}
-          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-            <div className="mb-4 flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
-              >
-                <ClipboardList className="h-4 w-4" />
-              </span>
-              <div>
-                <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                  Historial de Seguimiento Operativo
-                </h2>
-                <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
-                  Registro cronológico de visitas, ediciones, contactos y
-                  cambios de etapa.
+            {celulasHistoricas.length > 0 ? (
+              <div className="mt-4 border-t border-[#EFECE6] pt-3.5 dark:border-[#2B2E2C]">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Células anteriores
                 </p>
+                <div className="flex flex-wrap gap-2">
+                  {celulasHistoricas.map((cel) => (
+                    <Link
+                      key={`${cel.celulaId}-hist`}
+                      href={`/celulas/${cel.celulaId}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/40 px-3 py-1.5 text-xs font-semibold text-[#6E6B63] dark:border-[#2B2E2C] dark:text-[#9E9B93]"
+                    >
+                      <span>{cel.celulaNombre}</span>
+                      <span>·</span>
+                      <span>
+                        {cel.rolEnCelula === "ENCARGADO"
+                          ? "Encargado"
+                          : "Asistente"}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
               </div>
+            ) : null}
+          </section>
+        </div>
+      ) : null}
+
+      {/* ============================================================
+          PESTAÑA 3: CONSEJERÍA CONFIDENCIAL (RN-06)
+      ============================================================ */}
+      {tabActiva === "consejeria" && puedeVerConsejeria ? (
+        <NotasConfidencialesPersonaPanel
+          personaId={persona.id}
+          personaNombre={persona.nombreCompleto}
+        />
+      ) : null}
+
+      {/* ============================================================
+          PESTAÑA 4: PERFIL (SUB-SECCIÓN A: SEGUIMIENTO / SUB-SECCIÓN B: USUARIO)
+      ============================================================ */}
+      {tabActiva === "perfil" ? (
+        <div className="space-y-5">
+          {/* Sub-sección A: Historial de Seguimiento Operativo (RN-04) */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                >
+                  <ClipboardList className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Historial de Seguimiento Operativo
+                  </h2>
+                  <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                    Registro cronológico de visitas, contactos y cambios de etapa (RN-04).
+                  </p>
+                </div>
+              </div>
+
+              {rolPuedeGestionarEstado ? (
+                <button
+                  type="button"
+                  disabled={cambiandoSuscripcion}
+                  onClick={() => void manejarToggleSuscripcionSeguimiento()}
+                  className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition disabled:opacity-60 ${
+                    suscriptoSeguimiento
+                      ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] hover:bg-[#D4E8EC] dark:border-[#67C6D4] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                      : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  }`}
+                >
+                  {suscriptoSeguimiento ? (
+                    <>
+                      <BellOff aria-hidden="true" className="h-4 w-4" />
+                      <span>Dejar seguimiento</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bell
+                        aria-hidden="true"
+                        className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                      />
+                      <span>Suscribirme a seguimiento</span>
+                    </>
+                  )}
+                </button>
+              ) : null}
             </div>
+
+            {/* Formulario rápido para nuevo seguimiento operativo */}
+            <form
+              onSubmit={(e) => void manejarGuardarSeguimientoRapido(e)}
+              className="mb-5 space-y-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/60"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="seg-rapido-nota"
+                  className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Registrar nuevo seguimiento operativo
+                </label>
+                <select
+                  aria-label="Tipo de seguimiento operativo"
+                  value={tipoSeguimientoRapido}
+                  onChange={(e) => setTipoSeguimientoRapido(e.target.value)}
+                  className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                >
+                  <option value="CONTACTO_PASTORAL">Contacto operativo</option>
+                  <option value="REINGRESO_VISITA">Nueva visita</option>
+                  <option value="ACTUALIZACION_DATOS">Nota administrativa</option>
+                </select>
+              </div>
+
+              {errorSeguimiento ? (
+                <p
+                  role="alert"
+                  className="text-sm font-semibold text-[#B91C1C] dark:text-[#FCA5A5]"
+                >
+                  {errorSeguimiento}
+                </p>
+              ) : null}
+
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <input
+                  id="seg-rapido-nota"
+                  type="text"
+                  value={notaSeguimientoRapido}
+                  onChange={(e) => setNotaSeguimientoRapido(e.target.value)}
+                  placeholder="Ej. Llamamos para confirmar asistencia del domingo (no escribir aquí temas confidenciales)..."
+                  className="min-h-[46px] flex-1 rounded-xl border border-[#E6E3DC] bg-white px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                />
+                <button
+                  type="submit"
+                  disabled={guardandoSeguimiento}
+                  className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+                >
+                  <Plus aria-hidden="true" className="h-4 w-4" />
+                  <span>
+                    {guardandoSeguimiento ? "Guardando..." : "Registrar"}
+                  </span>
+                </button>
+              </div>
+            </form>
 
             {persona.seguimientosOperativos.length === 0 ? (
               <p className="text-base text-[#6E6B63] dark:text-[#9E9B93]">
@@ -1018,9 +1513,161 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
               </ol>
             )}
           </section>
-        </>
-      )}
 
+          {/* Sub-sección B: Configuración de Usuario */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                >
+                  <Settings2 className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Configuración de Usuario SAMI
+                  </h2>
+                  <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                    Cuenta de acceso al sistema vinculada a esta ficha.
+                  </p>
+                </div>
+              </div>
+
+              {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href="/usuarios"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <ExternalLink aria-hidden="true" className="h-4 w-4" />
+                    <span>Gestionar en Usuarios</span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => void abrirSelectorUsuario()}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657]"
+                  >
+                    <Link2 aria-hidden="true" className="h-4 w-4" />
+                    <span>
+                      {mostrandoVincularUsuario
+                        ? "Cerrar"
+                        : persona.usuarioVinculado
+                          ? "Cambiar cuenta"
+                          : "Asociar usuario"}
+                    </span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            {persona.usuarioVinculado ? (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/60">
+                <div className="space-y-1">
+                  <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    {persona.usuarioVinculado.email}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                      {ETIQUETA_ROL_USUARIO[persona.usuarioVinculado.rol] ??
+                        persona.usuarioVinculado.rol}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        persona.usuarioVinculado.activo
+                          ? "bg-[#E7F4EC] text-[#166534] dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : "bg-[#FDECEC] text-[#B91C1C] dark:bg-[#3A1E1E] dark:text-[#FCA5A5]"
+                      }`}
+                    >
+                      {persona.usuarioVinculado.activo ? "Cuenta activa" : "Cuenta inactiva"}
+                    </span>
+                  </div>
+                </div>
+
+                {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
+                  <button
+                    type="button"
+                    disabled={vinculandoUsuario}
+                    onClick={() =>
+                      void manejarVincularUsuario(
+                        persona.usuarioVinculado!.id,
+                        false
+                      )
+                    }
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FDECEC] dark:bg-[#1C1E1D] dark:text-[#FCA5A5]"
+                  >
+                    <Unlink aria-hidden="true" className="h-4 w-4" />
+                    <span>Desvincular</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <p className="mt-4 text-base text-[#6E6B63] dark:text-[#9E9B93]">
+                Esta persona no tiene una cuenta de acceso a SAMI vinculada
+                actualmente.
+              </p>
+            )}
+
+            {usuario?.rol === RolSistema.ADMIN_PASTOR &&
+            mostrandoVincularUsuario ? (
+              <div className="mt-4 space-y-2.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
+                <input
+                  type="text"
+                  value={busquedaUsuarioVinc}
+                  onChange={(e) => setBusquedaUsuarioVinc(e.target.value)}
+                  placeholder="Buscar cuenta por correo electrónico..."
+                  className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                />
+                <div className="max-h-48 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                  {usuariosDisponibles
+                    .filter((u) =>
+                      busquedaUsuarioVinc.trim()
+                        ? u.email
+                            .toLowerCase()
+                            .includes(busquedaUsuarioVinc.trim().toLowerCase())
+                        : true
+                    )
+                    .map((u) => {
+                      const esActual = persona.usuarioVinculado?.id === u.id;
+                      return (
+                        <div
+                          key={u.id}
+                          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {u.email}
+                            </p>
+                            <p className="text-xs text-[#78746C]">
+                              {u.sinIglesia
+                                ? "Cuenta sin iglesia asignada"
+                                : u.personaId && !esActual
+                                  ? "Vinculada a otra ficha"
+                                  : ETIQUETA_ROL_USUARIO[u.rol] ?? u.rol}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={vinculandoUsuario || esActual}
+                            onClick={() =>
+                              void manejarVincularUsuario(u.id, true)
+                            }
+                            className="min-h-[40px] shrink-0 rounded-xl bg-[#E6F2F4] px-3.5 text-xs font-semibold text-[#005A70] hover:bg-[#D1E8EC] disabled:opacity-50 dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                          >
+                            {esActual ? "Actual" : "Vincular"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            ) : null}
+          </section>
+        </div>
+      ) : null}
+
+      {/* Modales */}
       <EditarPersonaModal
         abierto={modalEditarAbierto}
         persona={persona}
@@ -1032,11 +1679,31 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         }}
       />
 
+      <CambiarEstadoPersonaModal
+        abierto={modalCambiarEstadoAbierto}
+        persona={persona}
+        onCerrar={() => setModalCambiarEstadoAbierto(false)}
+        onExito={manejarCambioEstadoExitoso}
+      />
+
+      {esAdminOPastor ? (
+        <DisciplinaPastoralModal
+          abierto={modalDisciplinaAbierto}
+          persona={persona}
+          onCerrar={() => setModalDisciplinaAbierto(false)}
+          onGuardado={(msg) => {
+            setModalDisciplinaAbierto(false);
+            setMensajeConfirmacion(msg);
+            void cargarDetalle(true);
+          }}
+        />
+      ) : null}
+
       <PromoverMiembroModal
-        abierto={modalAbierto}
+        abierto={modalPromoverAbierto}
         personaId={persona.id}
         personaNombre={persona.nombreCompleto}
-        onCerrar={() => setModalAbierto(false)}
+        onCerrar={() => setModalPromoverAbierto(false)}
         onExito={manejarPromocionExitosa}
       />
 
@@ -1061,8 +1728,8 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
 
           <div className="rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] p-3.5 text-sm text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]">
             Usá esta opción únicamente si el registro fue cargado por error o
-            está duplicado. Para miembros que dejaron de asistir, pasalos a
-            estado <strong>Inactivo</strong>.
+            está duplicado. Para personas que dejaron de asistir, se trasladaron
+            o fallecieron, utilizá <strong>Cambiar estado</strong>.
           </div>
 
           <div>

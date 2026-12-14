@@ -4,7 +4,11 @@ import {
   InvalidStateTransitionError
 } from "../errors/domain-errors";
 import { generarIdDominio } from "../shared/id-generator";
-import { EstadoPersona } from "../states/estado-persona.enum";
+import {
+  EstadoPersona,
+  esEstadoActivo,
+  esEstadoSalida
+} from "../states/estado-persona.enum";
 import {
   IEstadoPersonaState,
   obtenerEstadoPersonaState
@@ -49,12 +53,17 @@ export interface PersonaProps {
   fechaNacimiento?: Date | null;
   sexo?: Sexo | null;
   estadoCivil?: EstadoCivil | null;
+  barrioZona?: string | null;
+  discipuladorId?: string | null;
   estado?: EstadoPersona;
   estadoPrevio?: EstadoPersona | null;
   fechaBautismo?: Date | null;
   bautismoAprobadoPorId?: string | null;
   tipoIncorporacion?: TipoIncorporacion | null;
   iglesiaOrigen?: string | null;
+  enDisciplina?: boolean;
+  fechaInicioDisciplina?: Date | null;
+  motivoDisciplina?: string | null;
   eliminado?: boolean;
   motivoEliminacion?: string | null;
   eliminadoPorId?: string | null;
@@ -77,10 +86,20 @@ export interface SolicitudActualizarDatosPersonales {
   fechaNacimiento?: Date | null;
   sexo?: Sexo | null;
   estadoCivil?: EstadoCivil | null;
+  barrioZona?: string | null;
+  discipuladorId?: string | null;
   iglesiaOrigen?: string | null;
   fechaBautismo?: Date | null;
   autorId: string;
   nota?: string;
+  fecha?: Date;
+}
+
+export interface SolicitudDisciplinaPastoral {
+  enDisciplina: boolean;
+  motivoDisciplina?: string | null;
+  fechaInicioDisciplina?: Date | null;
+  autorId: string;
   fecha?: Date;
 }
 
@@ -118,6 +137,7 @@ export interface SolicitudVisitaExistente {
 export interface SolicitudReactivacion {
   autorId: string;
   nota: string;
+  destino?: EstadoPersona;
   fecha?: Date;
 }
 
@@ -131,12 +151,17 @@ export class Persona {
   private _fechaNacimiento: Date | null;
   private _sexo: Sexo | null;
   private _estadoCivil: EstadoCivil | null;
+  private _barrioZona: string | null;
+  private _discipuladorId: string | null;
   private _estadoState: IEstadoPersonaState;
   private _estadoPrevio: EstadoPersona | null;
   private _fechaBautismo: Date | null;
   private _bautismoAprobadoPorId: string | null;
   private _tipoIncorporacion: TipoIncorporacion | null;
   private _iglesiaOrigen: string | null;
+  private _enDisciplina: boolean;
+  private _fechaInicioDisciplina: Date | null;
+  private _motivoDisciplina: string | null;
   private _eliminado: boolean;
   private _motivoEliminacion: string | null;
   private _eliminadoPorId: string | null;
@@ -191,6 +216,15 @@ export class Persona {
       : null;
     this._sexo = props.sexo ?? null;
     this._estadoCivil = props.estadoCivil ?? null;
+    this._barrioZona = props.barrioZona?.trim() || null;
+    this._discipuladorId = props.discipuladorId?.trim() || null;
+
+    if (this._discipuladorId && this._discipuladorId === this.id) {
+      throw new DomainError(
+        "PERSONA_INVALIDA",
+        "Una persona no puede asignarse a sí misma como discipulador."
+      );
+    }
 
     const estadoInicial = props.estado ?? EstadoPersona.VISITANTE_NUEVO;
     this._estadoState = obtenerEstadoPersonaState(estadoInicial);
@@ -201,6 +235,11 @@ export class Persona {
     this._bautismoAprobadoPorId = props.bautismoAprobadoPorId?.trim() || null;
     this._tipoIncorporacion = props.tipoIncorporacion ?? null;
     this._iglesiaOrigen = props.iglesiaOrigen?.trim() || null;
+    this._enDisciplina = props.enDisciplina ?? false;
+    this._fechaInicioDisciplina = props.fechaInicioDisciplina
+      ? new Date(props.fechaInicioDisciplina.getTime())
+      : null;
+    this._motivoDisciplina = props.motivoDisciplina?.trim() || null;
     this._eliminado = props.eliminado ?? false;
     this._motivoEliminacion = props.motivoEliminacion?.trim() || null;
     this._eliminadoPorId = props.eliminadoPorId?.trim() || null;
@@ -248,6 +287,32 @@ export class Persona {
 
   public get estadoCivil(): EstadoCivil | null {
     return this._estadoCivil;
+  }
+
+  public get barrioZona(): string | null {
+    return this._barrioZona;
+  }
+
+  public get discipuladorId(): string | null {
+    return this._discipuladorId;
+  }
+
+  public get tieneDiscipulador(): boolean {
+    return Boolean(this._discipuladorId);
+  }
+
+  public get enDisciplina(): boolean {
+    return this._enDisciplina;
+  }
+
+  public get fechaInicioDisciplina(): Date | null {
+    return this._fechaInicioDisciplina
+      ? new Date(this._fechaInicioDisciplina.getTime())
+      : null;
+  }
+
+  public get motivoDisciplina(): string | null {
+    return this._motivoDisciplina;
   }
 
   public get rangoEtario(): RangoEtario | null {
@@ -364,10 +429,54 @@ export class Persona {
   }
 
   public esMiembroOficial(): boolean {
-    return (
-      this.estado === EstadoPersona.MIEMBRO_BAUTIZADO ||
-      this.estado === EstadoPersona.LIDER_ACTIVO
-    );
+    return this.estado === EstadoPersona.MIEMBRO_BAUTIZADO;
+  }
+
+  /**
+   * Activa o levanta la bandera pastoral de disciplina (exclusivo para Pastores/Ancianos).
+   * No escribe el motivo sensible en el seguimiento operativo público (RN-04 / RN-06).
+   */
+  public actualizarDisciplinaPastoral(
+    solicitud: SolicitudDisciplinaPastoral
+  ): void {
+    if (!solicitud.autorId || solicitud.autorId.trim().length === 0) {
+      throw new BusinessRuleViolationError(
+        "RN-04",
+        "AUDITORIA_TRANSICION_REQUERIDA",
+        "Debe registrarse el responsable pastoral que actualiza la situación de disciplina."
+      );
+    }
+
+    if (solicitud.enDisciplina) {
+      const motivoLimpio = solicitud.motivoDisciplina?.trim() ?? "";
+      if (motivoLimpio.length < 5) {
+        throw new BusinessRuleViolationError(
+          "RN-04",
+          "AUDITORIA_TRANSICION_REQUERIDA",
+          "Para activar la situación de disciplina pastoral debés indicar un motivo claro (mínimo 5 caracteres)."
+        );
+      }
+
+      const fechaInicio =
+        solicitud.fechaInicioDisciplina ?? solicitud.fecha ?? new Date();
+      if (
+        !(fechaInicio instanceof Date) ||
+        Number.isNaN(fechaInicio.getTime())
+      ) {
+        throw new DomainError(
+          "PERSONA_INVALIDA",
+          "La fecha de inicio de disciplina indicada no es válida."
+        );
+      }
+
+      this._enDisciplina = true;
+      this._motivoDisciplina = motivoLimpio;
+      this._fechaInicioDisciplina = new Date(fechaInicio.getTime());
+    } else {
+      this._enDisciplina = false;
+      this._motivoDisciplina = null;
+      this._fechaInicioDisciplina = null;
+    }
   }
 
   public actualizarEmail(nuevoEmail: Email | null): void {
@@ -475,6 +584,28 @@ export class Persona {
     ) {
       this._estadoCivil = solicitud.estadoCivil;
       cambios.push("estado civil");
+    }
+
+    if (solicitud.barrioZona !== undefined) {
+      const nuevoBarrio = solicitud.barrioZona?.trim() || null;
+      if (nuevoBarrio !== this._barrioZona) {
+        this._barrioZona = nuevoBarrio;
+        cambios.push("barrio / zona");
+      }
+    }
+
+    if (solicitud.discipuladorId !== undefined) {
+      const nuevoDiscipulador = solicitud.discipuladorId?.trim() || null;
+      if (nuevoDiscipulador && nuevoDiscipulador === this.id) {
+        throw new DomainError(
+          "PERSONA_INVALIDA",
+          "Una persona no puede asignarse a sí misma como discipulador."
+        );
+      }
+      if (nuevoDiscipulador !== this._discipuladorId) {
+        this._discipuladorId = nuevoDiscipulador;
+        cambios.push("discipulador asignado");
+      }
     }
 
     if (solicitud.fechaVisita !== undefined) {
@@ -618,6 +749,14 @@ export class Persona {
       );
     }
 
+    if (this.estado === EstadoPersona.FALLECIDO) {
+      throw new InvalidStateTransitionError(
+        EstadoPersona.FALLECIDO,
+        EstadoPersona.MIEMBRO_BAUTIZADO,
+        `No se puede modificar el estado de ${this.nombreCompleto} porque se encuentra registrado como Fallecido.`
+      );
+    }
+
     if (this.estado === EstadoPersona.INACTIVO) {
       throw new InvalidStateTransitionError(
         EstadoPersona.INACTIVO,
@@ -692,8 +831,18 @@ export class Persona {
 
     const estadoAnterior = this._estadoState.codigo;
     const fechaBautismoEfectiva = solicitud.fechaBautismo ?? this._fechaBautismo;
+    const esReactivacionORetorno =
+      (estadoAnterior === EstadoPersona.INACTIVO ||
+        estadoAnterior === EstadoPersona.TRASLADADO) &&
+      esEstadoActivo(solicitud.destino);
+
     const bautismoAprobadoPorEfectivo =
-      solicitud.bautismoAprobadoPorId ?? this._bautismoAprobadoPorId;
+      solicitud.bautismoAprobadoPorId ??
+      this._bautismoAprobadoPorId ??
+      (esReactivacionORetorno &&
+      solicitud.destino === EstadoPersona.MIEMBRO_BAUTIZADO
+        ? solicitud.autorId.trim()
+        : null);
 
     this._estadoState.validarTransicion(solicitud.destino, {
       estadoPrevio: this._estadoPrevio,
@@ -710,11 +859,11 @@ export class Persona {
         bautismoAprobadoPorEfectivo?.trim() || null;
     }
 
-    const esReactivacion = estadoAnterior === EstadoPersona.INACTIVO;
-
-    if (solicitud.destino === EstadoPersona.INACTIVO) {
-      this._estadoPrevio = estadoAnterior;
-    } else if (esReactivacion) {
+    if (esEstadoSalida(solicitud.destino)) {
+      if (esEstadoActivo(estadoAnterior)) {
+        this._estadoPrevio = estadoAnterior;
+      }
+    } else if (esReactivacionORetorno) {
       this._estadoPrevio = null;
     }
 
@@ -722,7 +871,7 @@ export class Persona {
 
     const registroAuditado = new Seguimiento({
       personaId: this.id,
-      tipo: esReactivacion
+      tipo: esReactivacionORetorno
         ? TipoSeguimiento.REACTIVACION
         : TipoSeguimiento.CAMBIO_ESTADO,
       fecha: fechaTransicion,
@@ -739,20 +888,30 @@ export class Persona {
   }
 
   /**
-   * Reactiva pastoralmente a una persona en estado INACTIVO hacia su estadoPrevio guardado.
+   * Reactiva pastoralmente a una persona desde INACTIVO (hacia Asistente Recurrente,
+   * En Discipulado o Miembro Bautizado si su estado previo era Miembro Bautizado)
+   * o registra su retorno desde TRASLADADO hacia MIEMBRO_BAUTIZADO.
    */
   public reactivar(solicitud: SolicitudReactivacion): Seguimiento {
-    if (this.estado !== EstadoPersona.INACTIVO) {
+    if (
+      this.estado !== EstadoPersona.INACTIVO &&
+      this.estado !== EstadoPersona.TRASLADADO
+    ) {
       throw new DomainError(
         "REACTIVACION_INVALIDA",
-        "Solo se puede reactivar a una persona que actualmente se encuentre en estado Inactivo."
+        "Solo se puede reactivar o registrar retorno de una persona en estado Inactivo o Trasladado."
       );
     }
 
     const destino =
-      this._estadoPrevio && this._estadoPrevio !== EstadoPersona.INACTIVO
-        ? this._estadoPrevio
-        : EstadoPersona.ASISTENTE_RECURRENTE;
+      solicitud.destino ??
+      (this.estado === EstadoPersona.TRASLADADO
+        ? EstadoPersona.MIEMBRO_BAUTIZADO
+        : this._estadoPrevio === EstadoPersona.MIEMBRO_BAUTIZADO
+          ? EstadoPersona.MIEMBRO_BAUTIZADO
+          : this._estadoPrevio === EstadoPersona.EN_DISCIPULADO
+            ? EstadoPersona.EN_DISCIPULADO
+            : EstadoPersona.ASISTENTE_RECURRENTE);
 
     return this.transicionarEstado({
       destino,

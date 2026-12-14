@@ -28,6 +28,8 @@ export type FiltroParticipacionCelula =
   | "EN_CELULA"
   | "SIN_CELULA";
 
+export type FiltroServicioDerivado = "" | "SIRVIENDO" | "SIN_SERVICIO";
+
 export interface FiltrosAvanzadosPersonaState {
   estado: EstadoPersonaDto | "";
   sexo: SexoDto | "";
@@ -38,6 +40,8 @@ export interface FiltrosAvanzadosPersonaState {
   rolMinisterio: FiltroRolMinisterio;
   participacionCelula?: FiltroParticipacionCelula;
   celulaId?: string;
+  filtroServicio?: FiltroServicioDerivado;
+  sinDiscipulador?: boolean;
 }
 
 export const FILTROS_PERSONA_VACIOS: FiltrosAvanzadosPersonaState = {
@@ -49,7 +53,9 @@ export const FILTROS_PERSONA_VACIOS: FiltrosAvanzadosPersonaState = {
   ministerioId: "",
   rolMinisterio: "",
   participacionCelula: "TODOS",
-  celulaId: ""
+  celulaId: "",
+  filtroServicio: "",
+  sinDiscipulador: false
 };
 
 export function contarFiltrosAvanzadosActivos(
@@ -65,6 +71,8 @@ export function contarFiltrosAvanzadosActivos(
   if (f.rolMinisterio) n += 1;
   if (f.participacionCelula && f.participacionCelula !== "TODOS") n += 1;
   if (f.celulaId) n += 1;
+  if (f.filtroServicio) n += 1;
+  if (f.sinDiscipulador) n += 1;
   return n;
 }
 
@@ -129,6 +137,23 @@ export function aplicarFiltrosAvanzadosPersona(
     return false;
   }
   if (f.celulaId && !cels.some((c) => c.celulaId === f.celulaId)) {
+    return false;
+  }
+
+  const estaSirviendo =
+    persona.estaSirviendo ??
+    (mins.length > 0 || cels.some((c) => c.rolEnCelula === "ENCARGADO"));
+  if (f.filtroServicio === "SIRVIENDO" && !estaSirviendo) {
+    return false;
+  }
+  if (f.filtroServicio === "SIN_SERVICIO" && estaSirviendo) {
+    return false;
+  }
+
+  const tieneDiscipulador = Boolean(
+    persona.tieneDiscipulador ?? persona.discipuladorId
+  );
+  if (f.sinDiscipulador && tieneDiscipulador) {
     return false;
   }
 
@@ -203,9 +228,21 @@ export function FiltrosAvanzadosModal({
       value: "MIEMBRO_BAUTIZADO",
       label: ETIQUETA_ESTADO_PERSONA.MIEMBRO_BAUTIZADO
     },
-    { value: "LIDER_ACTIVO", label: ETIQUETA_ESTADO_PERSONA.LIDER_ACTIVO },
     ...(incluirInactivo
-      ? [{ value: "INACTIVO" as const, label: ETIQUETA_ESTADO_PERSONA.INACTIVO }]
+      ? [
+          {
+            value: "INACTIVO" as const,
+            label: ETIQUETA_ESTADO_PERSONA.INACTIVO
+          },
+          {
+            value: "TRASLADADO" as const,
+            label: ETIQUETA_ESTADO_PERSONA.TRASLADADO
+          },
+          {
+            value: "FALLECIDO" as const,
+            label: ETIQUETA_ESTADO_PERSONA.FALLECIDO
+          }
+        ]
       : [])
   ];
 
@@ -455,6 +492,55 @@ export function FiltrosAvanzadosModal({
                 </select>
               </div>
             ) : null}
+          </div>
+        </div>
+
+        {/* Sección de servicio y acompañamiento */}
+        <div className="space-y-3 rounded-2xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+            Servicio y Acompañamiento
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="filtro-av-servicio"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Estado de servicio (calculado)
+              </label>
+              <select
+                id="filtro-av-servicio"
+                value={filtros.filtroServicio ?? ""}
+                onChange={(e) =>
+                  onChange({
+                    ...filtros,
+                    filtroServicio: e.target.value as FiltroServicioDerivado
+                  })
+                }
+                className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                <option value="">Todos</option>
+                <option value="SIRVIENDO">Sirviendo activamente</option>
+                <option value="SIN_SERVICIO">Sin servicio activo</option>
+              </select>
+            </div>
+
+            <div className="flex items-end">
+              <label className="flex min-h-[46px] w-full cursor-pointer items-center gap-2.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]">
+                <input
+                  type="checkbox"
+                  checked={Boolean(filtros.sinDiscipulador)}
+                  onChange={(e) =>
+                    onChange({
+                      ...filtros,
+                      sinDiscipulador: e.target.checked
+                    })
+                  }
+                  className="h-4 w-4 accent-[#005A70]"
+                />
+                <span>Sin discipulador asignado</span>
+              </label>
+            </div>
           </div>
         </div>
 

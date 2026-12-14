@@ -5,8 +5,9 @@ export const ETIQUETA_ESTADO_PERSONA: Record<EstadoPersonaDto, string> = {
   ASISTENTE_RECURRENTE: "Asistente Recurrente",
   EN_DISCIPULADO: "En Discipulado",
   MIEMBRO_BAUTIZADO: "Miembro Bautizado",
-  LIDER_ACTIVO: "Líder Activo",
-  INACTIVO: "Inactivo"
+  INACTIVO: "Inactivo",
+  TRASLADADO: "Trasladado",
+  FALLECIDO: "Fallecido"
 };
 
 /**
@@ -20,11 +21,13 @@ const ESTILO_ESTADO: Record<EstadoPersonaDto, string> = {
   EN_DISCIPULADO:
     "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]",
   MIEMBRO_BAUTIZADO:
-    "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]",
-  LIDER_ACTIVO:
     "bg-[#E7F4EC] text-[#166534] dark:bg-emerald-950/60 dark:text-emerald-300",
   INACTIVO:
-    "bg-[#F2EFE9] text-[#78746C] dark:bg-[#242725] dark:text-[#9E9B93]"
+    "bg-[#F2EFE9] text-[#78746C] dark:bg-[#242725] dark:text-[#9E9B93]",
+  TRASLADADO:
+    "bg-[#EEF2FF] text-[#3730A3] dark:bg-indigo-950/60 dark:text-indigo-300",
+  FALLECIDO:
+    "bg-[#F4F3F1] text-[#57534E] ring-1 ring-[#D6D3CD] dark:bg-[#242725] dark:text-[#A8A29E] dark:ring-[#3A3E3B]"
 };
 
 export function EstadoBadge({ estado }: { estado: EstadoPersonaDto }) {

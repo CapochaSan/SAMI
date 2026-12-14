@@ -8,7 +8,8 @@ import {
   DomainError,
   EstadoPersona,
   NOMBRES_ESTADO_PERSONA,
-  RolEnMinisterio
+  RolEnMinisterio,
+  esEstadoActivo
 } from "@sami/domain";
 import { IUnitOfWork } from "../../ports/unit-of-work.port";
 import { UseCase } from "../../use-case.interface";
@@ -54,8 +55,8 @@ const ORDEN_EMBUDO: EstadoPersona[] = [
   EstadoPersona.ASISTENTE_RECURRENTE,
   EstadoPersona.EN_DISCIPULADO,
   EstadoPersona.MIEMBRO_BAUTIZADO,
-  EstadoPersona.LIDER_ACTIVO,
-  EstadoPersona.INACTIVO
+  EstadoPersona.INACTIVO,
+  EstadoPersona.TRASLADADO
 ];
 
 function redondear(valor: number): number {
@@ -114,27 +115,31 @@ export class ObtenerReportesCongregacionalesUseCase
         return true;
       };
 
+      // Excluir FALLECIDO de conteos operativos y embudo activo
+      const personasOperativas = personas.filter(
+        (p) => p.estado !== EstadoPersona.FALLECIDO
+      );
+
       // 1. Conteos por estado del embudo
       const conteoEstado = new Map<EstadoPersona, number>();
       for (const estado of ORDEN_EMBUDO) {
         conteoEstado.set(estado, 0);
       }
-      for (const persona of personas) {
+      for (const persona of personasOperativas) {
         conteoEstado.set(
           persona.estado,
           (conteoEstado.get(persona.estado) ?? 0) + 1
         );
       }
 
-      const personasActivas = personas.filter(
-        (p) => p.estado !== EstadoPersona.INACTIVO
+      const personasActivas = personasOperativas.filter((p) =>
+        esEstadoActivo(p.estado)
       );
       const totalActivos = personasActivas.length;
-      const totalPersonas = personas.length;
+      const totalPersonas = personasOperativas.length;
 
       const membresiaActivaTotal =
-        (conteoEstado.get(EstadoPersona.MIEMBRO_BAUTIZADO) ?? 0) +
-        (conteoEstado.get(EstadoPersona.LIDER_ACTIVO) ?? 0);
+        conteoEstado.get(EstadoPersona.MIEMBRO_BAUTIZADO) ?? 0;
 
       const porcentajeMembresiaSobreActivos =
         totalActivos > 0
@@ -179,12 +184,11 @@ export class ObtenerReportesCongregacionalesUseCase
             : 0;
 
       // Tasa de retención/conversión a ASISTENTE_RECURRENTE o superior
-      const progresaronDeVisitante = personas.filter(
+      const progresaronDeVisitante = personasOperativas.filter(
         (p) =>
           p.estado === EstadoPersona.ASISTENTE_RECURRENTE ||
           p.estado === EstadoPersona.EN_DISCIPULADO ||
-          p.estado === EstadoPersona.MIEMBRO_BAUTIZADO ||
-          p.estado === EstadoPersona.LIDER_ACTIVO
+          p.estado === EstadoPersona.MIEMBRO_BAUTIZADO
       ).length;
 
       const tasaRetencionRecurrentePct =

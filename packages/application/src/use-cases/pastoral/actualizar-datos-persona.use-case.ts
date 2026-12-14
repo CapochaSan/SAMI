@@ -127,6 +127,21 @@ export class ActualizarDatosPersonaUseCase
         }
       }
 
+      if (
+        entrada.datos.discipuladorId !== undefined &&
+        entrada.datos.discipuladorId !== null
+      ) {
+        const discipulador = await repos.personaRepository.buscarPorId(
+          entrada.datos.discipuladorId
+        );
+        if (!discipulador) {
+          throw new DomainError(
+            "PERSONA_NO_ENCONTRADA",
+            "No se encontró la persona seleccionada como discipulador."
+          );
+        }
+      }
+
       const seguimiento = persona.actualizarDatosPersonales({
         nombre: entrada.datos.nombre,
         apellido: entrada.datos.apellido,
@@ -142,6 +157,8 @@ export class ActualizarDatosPersonaUseCase
           entrada.datos.estadoCivil !== undefined
             ? (entrada.datos.estadoCivil as EstadoCivil | null)
             : undefined,
+        barrioZona: entrada.datos.barrioZona,
+        discipuladorId: entrada.datos.discipuladorId,
         fechaBautismo: entrada.datos.fechaBautismo,
         iglesiaOrigen: entrada.datos.iglesiaOrigen,
         autorId: actor.id,

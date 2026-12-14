@@ -2,11 +2,13 @@ import { Module } from "@nestjs/common";
 import {
   AceptarInvitacionUseCase,
   ActualizarDatosPersonaUseCase,
+  ActualizarDisciplinaPersonaUseCase,
   AdministrarUsuarioUseCase,
   AsignarAMinisterioUseCase,
   AsignarIntegrantesMasivoUseCase,
   AvanzarEtapaPersonaUseCase,
   BuscarGlobalUseCase,
+  CambiarEstadoPersonaUseCase,
   CompartirNotaPastoralUseCase,
   ConsultarAuditoriaNotaConfidencialUseCase,
   ConsultarNotasConfidencialesPersonaUseCase,
@@ -151,6 +153,17 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
     {
       provide: AvanzarEtapaPersonaUseCase,
       useFactory: (uow: IUnitOfWork) => new AvanzarEtapaPersonaUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: CambiarEstadoPersonaUseCase,
+      useFactory: (uow: IUnitOfWork) => new CambiarEstadoPersonaUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: ActualizarDisciplinaPersonaUseCase,
+      useFactory: (uow: IUnitOfWork) =>
+        new ActualizarDisciplinaPersonaUseCase(uow),
       inject: [UNIT_OF_WORK]
     },
     {

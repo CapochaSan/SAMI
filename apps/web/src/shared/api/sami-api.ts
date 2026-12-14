@@ -313,11 +313,14 @@ export const samiWebApi = {
     sexo?: SexoDto | "";
     edadMin?: number;
     edadMax?: number;
+    filtroServicio?: "SIRVIENDO" | "SIN_SERVICIO" | "";
+    sinDiscipulador?: boolean;
     signal?: AbortSignal;
   }): Promise<{ total: number; items: PersonaListaItemDto[] }> {
     if (esSesionDemo()) {
       const q = (filtros?.q ?? "").trim().toLowerCase();
       const items = DEMO_PERSONAS.filter((p) => {
+        if (!filtros?.estado && p.estado === "FALLECIDO") return false;
         if (filtros?.estado && p.estado !== filtros.estado) return false;
         if (filtros?.sexo && p.sexo !== filtros.sexo) return false;
         if (filtros?.edadMin !== undefined && (p.edad === null || p.edad < filtros.edadMin)) {
@@ -326,10 +329,20 @@ export const samiWebApi = {
         if (filtros?.edadMax !== undefined && (p.edad === null || p.edad > filtros.edadMax)) {
           return false;
         }
+        if (filtros?.filtroServicio === "SIRVIENDO" && !p.estaSirviendo) {
+          return false;
+        }
+        if (filtros?.filtroServicio === "SIN_SERVICIO" && p.estaSirviendo) {
+          return false;
+        }
+        if (filtros?.sinDiscipulador && p.tieneDiscipulador) {
+          return false;
+        }
         if (!q) return true;
         return (
           p.nombreCompleto.toLowerCase().includes(q) ||
-          (p.telefono ?? "").includes(q)
+          (p.telefono ?? "").includes(q) ||
+          (p.barrioZona ?? "").toLowerCase().includes(q)
         );
       });
       return Promise.resolve({ total: items.length, items });
@@ -345,6 +358,12 @@ export const samiWebApi = {
     }
     if (filtros?.edadMax !== undefined) {
       params.set("edadMax", String(filtros.edadMax));
+    }
+    if (filtros?.filtroServicio) {
+      params.set("filtroServicio", filtros.filtroServicio);
+    }
+    if (filtros?.sinDiscipulador) {
+      params.set("sinDiscipulador", "true");
     }
     const qs = params.toString();
     return webApiRequest<{ total: number; items: PersonaListaItemDto[] }>(
@@ -437,7 +456,7 @@ export const samiWebApi = {
 
   actualizarPersona(
     personaId: string,
-    payload: ActualizarPersonaDto
+    payload: Partial<ActualizarPersonaDto>
   ): Promise<{
     personaId: string;
     nombreCompleto: string;
@@ -460,6 +479,75 @@ export const samiWebApi = {
   }> {
     return webApiRequest(`/personas/${personaId}/etapa`, {
       method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  cambiarEstadoPersona(
+    personaId: string,
+    payload: {
+      destino: EstadoPersonaDto;
+      nota: string;
+      tipoIncorporacion?: "BAUTISMO_LOCAL" | "TRASLADO_CERTIFICADO";
+      fechaBautismo?: string | Date | null;
+      iglesiaOrigen?: string | null;
+    }
+  ): Promise<{
+    personaId: string;
+    nombreCompleto: string;
+    estadoAnterior: EstadoPersonaDto;
+    estadoActual: EstadoPersonaDto;
+    estadoNombreLegible: string;
+    ministeriosCerrados: string[];
+    celulasCerradas?: number;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/personas/${personaId}/estado`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarDisciplinaPersona(
+    personaId: string,
+    payload: {
+      enDisciplina: boolean;
+      motivoDisciplina?: string | null;
+      fechaInicioDisciplina?: string | Date | null;
+      cerrarAsignacionesActivas?: boolean;
+    }
+  ): Promise<{
+    personaId: string;
+    enDisciplina: boolean;
+    fechaInicioDisciplina: string | null;
+    motivoDisciplina: string | null;
+    ministeriosCerrados: string[];
+    celulasCerradas?: number;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/personas/${personaId}/disciplina`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  registrarSeguimientoOperativoPersona(
+    personaId: string,
+    payload: { tipo?: string; nota: string }
+  ): Promise<{
+    id: string;
+    tipo: string;
+    fecha: string;
+    autorId: string;
+    nota: string;
+    completado: boolean;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/personas/${personaId}/seguimientos`, {
+      method: "POST",
       body: payload,
       requireAuth: true
     });

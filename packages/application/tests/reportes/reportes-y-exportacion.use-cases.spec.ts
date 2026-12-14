@@ -54,7 +54,7 @@ describe("Reportes Estadísticos, Exportación y Baja Lógica Ministerial (Bloqu
       telefono: Telefono.crear("+5493572111111"),
       fechaVisita: new Date("2026-08-10T12:00:00Z"),
       fechaNacimiento: new Date("1985-12-15T00:00:00Z"),
-      estado: EstadoPersona.LIDER_ACTIVO,
+      estado: EstadoPersona.MIEMBRO_BAUTIZADO,
       fechaBautismo: new Date("2026-09-01T00:00:00Z")
     });
 

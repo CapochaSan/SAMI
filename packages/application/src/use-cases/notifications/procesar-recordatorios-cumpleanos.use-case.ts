@@ -1,5 +1,5 @@
 import { ProcesarRecordatoriosCumpleanosOutput } from "@sami/contracts";
-import { EstadoPersona, RolSistema } from "@sami/domain";
+import { RolSistema, esEstadoActivo } from "@sami/domain";
 import {
   CumpleaneroNotificacion,
   INotificationStrategy
@@ -48,7 +48,7 @@ export class ProcesarRecordatoriosCumpleanosUseCase
 
         const cumpleaneros: CumpleaneroNotificacion[] = personas
           .filter((p) => {
-            if (p.estado === EstadoPersona.INACTIVO || !p.fechaNacimiento) {
+            if (!esEstadoActivo(p.estado) || !p.fechaNacimiento) {
               return false;
             }
             return (

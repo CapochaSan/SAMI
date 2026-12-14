@@ -6,8 +6,9 @@ export const EstadoPersonaSchema = z.enum(
     "ASISTENTE_RECURRENTE",
     "EN_DISCIPULADO",
     "MIEMBRO_BAUTIZADO",
-    "LIDER_ACTIVO",
-    "INACTIVO"
+    "INACTIVO",
+    "TRASLADADO",
+    "FALLECIDO"
   ],
   {
     errorMap: () => ({
@@ -256,6 +257,21 @@ export const ActualizarPersonaSchema = z.object({
     .union([z.null(), z.literal(""), EstadoCivilSchema])
     .optional()
     .transform((v) => (v === "" ? null : v)),
+  barrioZona: z
+    .union([
+      z
+        .string()
+        .trim()
+        .max(120, "El barrio o zona no puede superar los 120 caracteres."),
+      z.literal(""),
+      z.null()
+    ])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  discipuladorId: z
+    .union([z.string().trim().min(1), z.literal(""), z.null()])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
   fechaVisita: z
     .union([
       z.null(),
@@ -315,6 +331,92 @@ export const AvanzarEtapaPersonaSchema = z.object({
 });
 
 export type AvanzarEtapaPersonaDto = z.infer<typeof AvanzarEtapaPersonaSchema>;
+
+export const CambiarEstadoPersonaSchema = z.object({
+  destino: EstadoPersonaSchema,
+  nota: z
+    .string({
+      required_error:
+        "Por favor, escribí una nota breve explicando el motivo del cambio de estado."
+    })
+    .trim()
+    .min(
+      3,
+      "Por favor, escribí una nota breve (al menos 3 caracteres) explicando el cambio."
+    )
+    .max(1000, "La nota no puede superar los 1000 caracteres."),
+  tipoIncorporacion: z
+    .enum(["BAUTISMO_LOCAL", "TRASLADO_CERTIFICADO"])
+    .optional(),
+  fechaBautismo: z
+    .union([
+      z.null(),
+      z.literal(""),
+      z.coerce.date({
+        errorMap: () => ({
+          message: "La fecha de bautismo ingresada no es válida."
+        })
+      })
+    ])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  iglesiaOrigen: z
+    .union([
+      z.string().trim().max(150),
+      z.literal(""),
+      z.null()
+    ])
+    .optional()
+    .transform((v) => (v === "" ? null : v))
+});
+
+export type CambiarEstadoPersonaDto = z.infer<typeof CambiarEstadoPersonaSchema>;
+
+export const ActualizarDisciplinaPersonaSchema = z
+  .object({
+    enDisciplina: z.boolean(),
+    motivoDisciplina: z
+      .union([z.string().trim().max(1000), z.literal(""), z.null()])
+      .optional()
+      .transform((v) => (v === "" ? null : v)),
+    fechaInicioDisciplina: z
+      .union([z.null(), z.literal(""), z.coerce.date()])
+      .optional()
+      .transform((v) => (v === "" ? null : v)),
+    cerrarAsignacionesActivas: z.boolean().optional().default(false)
+  })
+  .superRefine((datos, ctx) => {
+    if (
+      datos.enDisciplina &&
+      (!datos.motivoDisciplina || datos.motivoDisciplina.trim().length < 5)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["motivoDisciplina"],
+        message:
+          "Para activar la situación de disciplina debés indicar un motivo pastoral (mínimo 5 caracteres)."
+      });
+    }
+  });
+
+export type ActualizarDisciplinaPersonaDto = z.infer<
+  typeof ActualizarDisciplinaPersonaSchema
+>;
+
+export const RegistrarSeguimientoOperativoPersonaSchema = z.object({
+  tipo: TipoSeguimientoSchema.optional().default("CONTACTO_PASTORAL"),
+  nota: z
+    .string({
+      required_error: "Por favor, escribí la nota del seguimiento operativo."
+    })
+    .trim()
+    .min(3, "La nota debe tener al menos 3 caracteres.")
+    .max(1000, "La nota no puede superar los 1000 caracteres.")
+});
+
+export type RegistrarSeguimientoOperativoPersonaDto = z.infer<
+  typeof RegistrarSeguimientoOperativoPersonaSchema
+>;
 
 export const GestionarFamiliaSchema = z.discriminatedUnion("accion", [
   z.object({
@@ -461,7 +563,12 @@ export const FiltrosPersonaQuerySchema = z.object({
   q: z.string().trim().optional(),
   sexo: SexoSchema.optional(),
   edadMin: z.coerce.number().int().min(0).max(120).optional(),
-  edadMax: z.coerce.number().int().min(0).max(120).optional()
+  edadMax: z.coerce.number().int().min(0).max(120).optional(),
+  filtroServicio: z.enum(["SIRVIENDO", "SIN_SERVICIO"]).optional(),
+  sinDiscipulador: z
+    .union([z.boolean(), z.literal("true"), z.literal("false")])
+    .optional()
+    .transform((v) => v === true || v === "true")
 });
 
 export type FiltrosPersonaQueryDto = z.infer<typeof FiltrosPersonaQuerySchema>;

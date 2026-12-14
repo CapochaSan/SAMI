@@ -7,7 +7,8 @@ import {
   DomainError,
   EstadoPersona,
   NOMBRES_ESTADO_PERSONA,
-  RolEnMinisterio
+  RolEnMinisterio,
+  esEstadoActivo
 } from "@sami/domain";
 import {
   ArchivoExportadoReporte,
@@ -104,6 +105,7 @@ export class ExportarReporteUseCase
 
         if (tipo === "directorio") {
           const filtradas = personas.filter((p) => {
+            if (p.estado === EstadoPersona.FALLECIDO) return false;
             if (desde && (!p.fechaVisita || p.fechaVisita < desde)) return false;
             if (hasta && (!p.fechaVisita || p.fechaVisita > hasta)) return false;
             return true;
@@ -282,7 +284,7 @@ export class ExportarReporteUseCase
         const cumpleaneros = personas
           .filter(
             (p) =>
-              p.estado !== EstadoPersona.INACTIVO &&
+              esEstadoActivo(p.estado) &&
               p.fechaNacimiento !== null &&
               p.fechaNacimiento.getUTCMonth() === mesActual
           )

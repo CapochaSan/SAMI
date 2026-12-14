@@ -19,8 +19,9 @@ export const ResumenEmbudoSchema = z.object({
   ASISTENTE_RECURRENTE: z.number().int().nonnegative(),
   EN_DISCIPULADO: z.number().int().nonnegative(),
   MIEMBRO_BAUTIZADO: z.number().int().nonnegative(),
-  LIDER_ACTIVO: z.number().int().nonnegative(),
   INACTIVO: z.number().int().nonnegative(),
+  TRASLADADO: z.number().int().nonnegative(),
+  FALLECIDO: z.number().int().nonnegative(),
   totalActivos: z.number().int().nonnegative()
 });
 

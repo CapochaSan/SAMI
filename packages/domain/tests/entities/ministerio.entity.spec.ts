@@ -44,13 +44,25 @@ function crearPersonaPorEstado(estado: EstadoPersona): Persona {
   });
   if (estado === EstadoPersona.MIEMBRO_BAUTIZADO) return persona;
 
-  persona.transicionarEstado({
-    destino: EstadoPersona.LIDER_ACTIVO,
-    autorId: "pastor-1",
-    nota: "Designada líder.",
-    fecha: new Date("2026-05-01T10:00:00.000Z")
-  });
-  if (estado === EstadoPersona.LIDER_ACTIVO) return persona;
+  if (estado === EstadoPersona.TRASLADADO) {
+    persona.transicionarEstado({
+      destino: EstadoPersona.TRASLADADO,
+      autorId: "pastor-1",
+      nota: "Trasladada a otra ciudad.",
+      fecha: new Date("2026-05-01T10:00:00.000Z")
+    });
+    return persona;
+  }
+
+  if (estado === EstadoPersona.FALLECIDO) {
+    persona.transicionarEstado({
+      destino: EstadoPersona.FALLECIDO,
+      autorId: "pastor-1",
+      nota: "Partió con el Señor.",
+      fecha: new Date("2026-05-15T10:00:00.000Z")
+    });
+    return persona;
+  }
 
   persona.transicionarEstado({
     destino: EstadoPersona.INACTIVO,
@@ -75,14 +87,22 @@ describe("Entidad Ministerio - RN-03 (Titularidad de Ministerios)", () => {
     expect(ministerio.excepcionAprobadaPorAdminId).toBeNull();
   });
 
-  it("permite asignar como titular a una persona en estado LIDER_ACTIVO sin excepción", () => {
-    const lider = crearPersonaPorEstado(EstadoPersona.LIDER_ACTIVO);
+  it("bloquea asignar una persona TRASLADADA o FALLECIDA incluso con excepción administrativa", () => {
     const ministerio = MinisterioFactory.crear({ nombre: "Jóvenes" });
 
-    ministerio.asignarTitular(lider);
-
-    expect(ministerio.titularId).toBe(lider.id);
-    expect(ministerio.titularEsExcepcionAdmin).toBe(false);
+    for (const estadoSalida of [
+      EstadoPersona.TRASLADADO,
+      EstadoPersona.FALLECIDO
+    ]) {
+      const persona = crearPersonaPorEstado(estadoSalida);
+      expect(() =>
+        ministerio.asignarTitular(persona, {
+          excepcionAprobadaPorAdmin: true,
+          adminId: "admin-1",
+          motivoExcepcion: "No debería permitirse"
+        })
+      ).toThrowError(BusinessRuleViolationError);
+    }
   });
 
   it("bloquea asignar VISITANTE_NUEVO, ASISTENTE_RECURRENTE o EN_DISCIPULADO sin excepción de Administrador", () => {
@@ -152,10 +172,10 @@ describe("Entidad Ministerio - RN-03 (Titularidad de Ministerios)", () => {
   });
 
   it("impide asignar titular a un ministerio inactivo", () => {
-    const lider = crearPersonaPorEstado(EstadoPersona.LIDER_ACTIVO);
+    const miembro = crearPersonaPorEstado(EstadoPersona.MIEMBRO_BAUTIZADO);
     const ministerio = MinisterioFactory.crear({ nombre: "Eventos" });
     ministerio.desactivar();
 
-    expect(() => ministerio.asignarTitular(lider)).toThrowError(DomainError);
+    expect(() => ministerio.asignarTitular(miembro)).toThrowError(DomainError);
   });
 });

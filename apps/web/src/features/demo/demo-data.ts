@@ -38,7 +38,7 @@ export const DEMO_PERSONAS: PersonaListaItemDto[] = [
     fechaNacimiento: new Date(1984, MES_ACTUAL, DIA_HOY).toISOString(),
     edad: HOY.getFullYear() - 1984,
     categoriaEtaria: "ADULTO",
-    estado: "LIDER_ACTIVO",
+    estado: "MIEMBRO_BAUTIZADO",
     estadoPrevio: "MIEMBRO_BAUTIZADO",
     fechaBautismo: "2024-09-15T12:00:00.000Z",
     bautismoAprobadoPorId: "demo-pastor",
@@ -260,9 +260,10 @@ export const DEMO_DASHBOARD: DashboardResumenOutput = {
     VISITANTE_NUEVO: 2,
     ASISTENTE_RECURRENTE: 1,
     EN_DISCIPULADO: 2,
-    MIEMBRO_BAUTIZADO: 2,
-    LIDER_ACTIVO: 1,
+    MIEMBRO_BAUTIZADO: 3,
     INACTIVO: 0,
+    TRASLADADO: 0,
+    FALLECIDO: 0,
     totalActivos: 8
   },
   totalSeguimientosPendientes: 2,
@@ -274,7 +275,7 @@ export const DEMO_DASHBOARD: DashboardResumenOutput = {
       nombreCompleto: "Elena Morales",
       telefono: "+5493572110001",
       fechaNacimiento: new Date(1984, MES_ACTUAL, DIA_HOY).toISOString(),
-      estado: "LIDER_ACTIVO",
+      estado: "MIEMBRO_BAUTIZADO",
       diaDelMes: DIA_HOY,
       edadQueCumple: HOY.getFullYear() - 1984,
       esHoy: true
@@ -314,9 +315,9 @@ export const DEMO_REPORTES: ReportesCongregacionalesResponseDto = {
     { estado: "VISITANTE_NUEVO", etiqueta: "Visitante Nuevo", cantidad: 2, porcentaje: 25 },
     { estado: "ASISTENTE_RECURRENTE", etiqueta: "Asistente Recurrente", cantidad: 1, porcentaje: 12.5 },
     { estado: "EN_DISCIPULADO", etiqueta: "En Discipulado", cantidad: 2, porcentaje: 25 },
-    { estado: "MIEMBRO_BAUTIZADO", etiqueta: "Miembro Bautizado", cantidad: 2, porcentaje: 25 },
-    { estado: "LIDER_ACTIVO", etiqueta: "Líder Activo", cantidad: 1, porcentaje: 12.5 },
-    { estado: "INACTIVO", etiqueta: "Inactivo", cantidad: 0, porcentaje: 0 }
+    { estado: "MIEMBRO_BAUTIZADO", etiqueta: "Miembro Bautizado", cantidad: 3, porcentaje: 37.5 },
+    { estado: "INACTIVO", etiqueta: "Inactivo", cantidad: 0, porcentaje: 0 },
+    { estado: "TRASLADADO", etiqueta: "Trasladado", cantidad: 0, porcentaje: 0 }
   ],
   evolucionMensual: [
     { mesKey: "2026-07", mesEtiqueta: "Jul 26", visitantesNuevos: 2, bautismosIncorporaciones: 0, pasesInactivo: 0 },

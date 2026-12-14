@@ -345,8 +345,7 @@ export function DashboardView() {
       totalEncargadosUnicos: encargadosSet.size
     };
   })();
-  const totalMembresia =
-    resumen.embudo.MIEMBRO_BAUTIZADO + resumen.embudo.LIDER_ACTIVO;
+  const totalMembresia = resumen.embudo.MIEMBRO_BAUTIZADO;
   const porcentajeMembresia =
     totalActivos > 0 ? Math.round((totalMembresia / totalActivos) * 100) : 0;
   const esVistaGlobal = resumen.alcance !== "MINISTERIOS_ASIGNADOS";

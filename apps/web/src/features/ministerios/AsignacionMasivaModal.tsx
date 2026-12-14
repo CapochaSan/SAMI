@@ -393,9 +393,6 @@ export function AsignacionMasivaModal({
                     <option value="MIEMBRO_BAUTIZADO">
                       {ETIQUETA_ESTADO_PERSONA.MIEMBRO_BAUTIZADO}
                     </option>
-                    <option value="LIDER_ACTIVO">
-                      {ETIQUETA_ESTADO_PERSONA.LIDER_ACTIVO}
-                    </option>
                   </select>
                 </div>
               </div>

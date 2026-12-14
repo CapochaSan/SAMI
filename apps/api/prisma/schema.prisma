@@ -17,8 +17,9 @@ enum EstadoPersonaDb {
   ASISTENTE_RECURRENTE
   EN_DISCIPULADO
   MIEMBRO_BAUTIZADO
-  LIDER_ACTIVO
   INACTIVO
+  TRASLADADO
+  FALLECIDO
 }
 
 enum TipoIncorporacionDb {
@@ -161,12 +162,17 @@ model PersonaRecord {
   fechaNacimiento       DateTime?            @map("fecha_nacimiento") @db.Date
   sexo                  SexoDb?
   estadoCivil           EstadoCivilDb?       @map("estado_civil")
+  barrioZona            String?              @map("barrio_zona") @db.VarChar(120)
+  discipuladorId        String?              @map("discipulador_id") @db.VarChar(64)
   estado                EstadoPersonaDb      @default(VISITANTE_NUEVO)
   estadoPrevio          EstadoPersonaDb?     @map("estado_previo")
   fechaBautismo         DateTime?            @map("fecha_bautismo") @db.Date
   bautismoAprobadoPorId String?              @map("bautismo_aprobado_por_id") @db.VarChar(64)
   tipoIncorporacion     TipoIncorporacionDb? @map("tipo_incorporacion")
   iglesiaOrigen         String?              @map("iglesia_origen") @db.VarChar(150)
+  enDisciplina          Boolean              @default(false) @map("en_disciplina")
+  fechaInicioDisciplina DateTime?            @map("fecha_inicio_disciplina") @db.Date
+  motivoDisciplina      String?              @map("motivo_disciplina") @db.Text
   eliminado             Boolean              @default(false)
   motivoEliminacion     String?              @map("motivo_eliminacion") @db.Text
   eliminadoPorId        String?              @map("eliminado_por_id") @db.VarChar(64)
@@ -174,6 +180,8 @@ model PersonaRecord {
   creadoEn              DateTime             @default(now()) @map("creado_en")
   actualizadoEn         DateTime             @updatedAt @map("actualizado_en")
 
+  discipulador           PersonaRecord?               @relation("PersonaDiscipulador", fields: [discipuladorId], references: [id], onDelete: SetNull)
+  discipulos             PersonaRecord[]              @relation("PersonaDiscipulador")
   seguimientosOperativos SeguimientoOperativo[]
   ministeriosTitular     MinisterioRecord[]           @relation("MinisterioTitular")
   asignacionesMinisterio AsignacionMinisterioRecord[]
@@ -183,6 +191,7 @@ model PersonaRecord {
 
   @@index([estado])
   @@index([sexo])
+  @@index([discipuladorId])
   @@index([eliminado])
   @@index([telefonoNormalizado])
   @@map("personas")

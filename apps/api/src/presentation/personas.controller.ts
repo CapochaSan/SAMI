@@ -23,8 +23,11 @@ import {
   ApiTags
 } from "@nestjs/swagger";
 import {
+  IUsuarioRepository,
   ActualizarDatosPersonaUseCase,
+  ActualizarDisciplinaPersonaUseCase,
   AvanzarEtapaPersonaUseCase,
+  CambiarEstadoPersonaUseCase,
   EliminarPersonaPorErrorUseCase,
   GestionarGrupoFamiliarUseCase,
   hidratarGrupoFamiliar,
@@ -34,8 +37,10 @@ import {
   RegistrarVisitanteUseCase
 } from "@sami/application";
 import {
+  ActualizarDisciplinaPersonaSchema,
   ActualizarPersonaSchema,
   AvanzarEtapaPersonaSchema,
+  CambiarEstadoPersonaSchema,
   EliminarPersonaPorErrorSchema,
   EstadoPersonaSchema,
   FiltrosPersonaQuerySchema,
@@ -46,6 +51,7 @@ import {
   PromoverAMiembroSchema,
   RegistrarMiembroDirectoOutput,
   RegistrarMiembroDirectoSchema,
+  RegistrarSeguimientoOperativoPersonaSchema,
   RegistrarVisitanteOutput,
   RegistrarVisitanteSchema,
   RolSistema
@@ -57,9 +63,15 @@ import {
   IMinisterioRepository,
   IPersonaRepository,
   ISeguimientoRepository,
-  Persona
+  Persona,
+  Seguimiento,
+  TipoSeguimiento,
+  esEstadoSalida
 } from "@sami/domain";
-import { PERSONA_REPOSITORY } from "../infrastructure/auth/auth.tokens";
+import {
+  PERSONA_REPOSITORY,
+  USUARIO_REPOSITORY
+} from "../infrastructure/auth/auth.tokens";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
@@ -79,7 +91,7 @@ import {
   RegistrarVisitanteSwaggerDto
 } from "./swagger.dtos";
 
-function serializarPersona(persona: Persona) {
+function serializarPersona(persona: Persona, incluirDisciplina = false) {
   const rango = persona.rangoEtario;
   return {
     id: persona.id,
@@ -92,14 +104,23 @@ function serializarPersona(persona: Persona) {
     fechaNacimiento: persona.fechaNacimiento?.toISOString() ?? null,
     sexo: persona.sexo,
     estadoCivil: persona.estadoCivil,
+    barrioZona: persona.barrioZona,
+    discipuladorId: persona.discipuladorId,
+    tieneDiscipulador: persona.tieneDiscipulador,
     edad: rango?.edad ?? null,
     categoriaEtaria: rango?.categoria ?? null,
     estado: persona.estado,
     estadoPrevio: persona.estadoPrevio,
+    transicionesDisponibles: persona.obtenerTransicionesDisponibles(),
     fechaBautismo: persona.fechaBautismo?.toISOString() ?? null,
     bautismoAprobadoPorId: persona.bautismoAprobadoPorId,
     tipoIncorporacion: persona.tipoIncorporacion,
-    iglesiaOrigen: persona.iglesiaOrigen
+    iglesiaOrigen: persona.iglesiaOrigen,
+    enDisciplina: incluirDisciplina ? persona.enDisciplina : false,
+    fechaInicioDisciplina: incluirDisciplina
+      ? (persona.fechaInicioDisciplina?.toISOString() ?? null)
+      : null,
+    motivoDisciplina: incluirDisciplina ? persona.motivoDisciplina : null
   };
 }
 
@@ -123,6 +144,10 @@ export class PersonasController {
     private readonly actualizarDatosPersonaUseCase: ActualizarDatosPersonaUseCase,
     @Inject(AvanzarEtapaPersonaUseCase)
     private readonly avanzarEtapaPersonaUseCase: AvanzarEtapaPersonaUseCase,
+    @Inject(CambiarEstadoPersonaUseCase)
+    private readonly cambiarEstadoPersonaUseCase: CambiarEstadoPersonaUseCase,
+    @Inject(ActualizarDisciplinaPersonaUseCase)
+    private readonly actualizarDisciplinaPersonaUseCase: ActualizarDisciplinaPersonaUseCase,
     @Inject(GestionarGrupoFamiliarUseCase)
     private readonly gestionarGrupoFamiliarUseCase: GestionarGrupoFamiliarUseCase,
     @Inject(PERSONA_REPOSITORY)
@@ -137,8 +162,21 @@ export class PersonasController {
     private readonly permisosMinisterioService: PermisosMinisterioService,
     @Optional()
     @Inject(PrismaService)
-    private readonly prisma?: PrismaService
+    private readonly prisma?: PrismaService,
+    @Optional()
+    @Inject(USUARIO_REPOSITORY)
+    private readonly usuarioRepository?: IUsuarioRepository
   ) {}
+
+  private async puedeVerDisciplinaPastoral(
+    usuario?: AuthenticatedUser
+  ): Promise<boolean> {
+    if (!usuario) return false;
+    if (usuario.rol === RolSistema.ADMIN_PASTOR) return true;
+    if (!this.usuarioRepository) return false;
+    const registro = await this.usuarioRepository.buscarPorId(usuario.userId);
+    return Boolean(registro?.esAncianoOPastor);
+  }
 
   @Post("visitantes")
   @HttpCode(HttpStatus.CREATED)
@@ -239,19 +277,33 @@ export class PersonasController {
   @ApiQuery({ name: "sexo", required: false, enum: ["MASCULINO", "FEMENINO"] })
   @ApiQuery({ name: "edadMin", required: false, type: Number })
   @ApiQuery({ name: "edadMax", required: false, type: Number })
+  @ApiQuery({
+    name: "filtroServicio",
+    required: false,
+    enum: ["SIRVIENDO", "SIN_SERVICIO"]
+  })
+  @ApiQuery({ name: "sinDiscipulador", required: false, type: Boolean })
   public async listar(
+    @CurrentUser() usuario?: AuthenticatedUser,
     @Query("estado") estado?: string,
     @Query("q") q?: string,
     @Query("sexo") sexo?: string,
     @Query("edadMin") edadMin?: string,
-    @Query("edadMax") edadMax?: string
+    @Query("edadMax") edadMax?: string,
+    @Query("filtroServicio") filtroServicio?: string,
+    @Query("sinDiscipulador") sinDiscipulador?: string
   ) {
     const filtros = validarConZod(FiltrosPersonaQuerySchema, {
       estado: estado?.trim() || undefined,
       q: q?.trim() || undefined,
       sexo: sexo?.trim() || undefined,
       edadMin: edadMin !== undefined && edadMin !== "" ? edadMin : undefined,
-      edadMax: edadMax !== undefined && edadMax !== "" ? edadMax : undefined
+      edadMax: edadMax !== undefined && edadMax !== "" ? edadMax : undefined,
+      filtroServicio: filtroServicio?.trim() || undefined,
+      sinDiscipulador:
+        sinDiscipulador !== undefined && sinDiscipulador !== ""
+          ? sinDiscipulador
+          : undefined
     });
 
     let personas: Persona[];
@@ -261,7 +313,10 @@ export class PersonasController {
         filtros.estado as EstadoPersona
       );
     } else {
-      personas = await this.personaRepository.listarTodas();
+      // Por defecto el directorio operativo excluye FALLECIDO (accesible filtrando explícitamente por FALLECIDO)
+      personas = (await this.personaRepository.listarTodas()).filter(
+        (p) => p.estado !== EstadoPersona.FALLECIDO
+      );
     }
 
     if (filtros.q) {
@@ -270,7 +325,8 @@ export class PersonasController {
         (p) =>
           p.nombreCompleto.toLowerCase().includes(termino) ||
           (p.telefono?.valor.toLowerCase().includes(termino) ?? false) ||
-          (p.email?.valor.toLowerCase().includes(termino) ?? false)
+          (p.email?.valor.toLowerCase().includes(termino) ?? false) ||
+          (p.barrioZona?.toLowerCase().includes(termino) ?? false)
       );
     }
 
@@ -354,13 +410,36 @@ export class PersonasController {
       }
     }
 
+    const verDisciplina = await this.puedeVerDisciplinaPastoral(usuario);
+
+    let items = personas.map((p) => {
+      const mins = mapaMinisteriosPorPersona.get(p.id) ?? [];
+      const cels = mapaCelulasPorPersona.get(p.id) ?? [];
+      // Indicador derivado (no persistido en BD): tiene >= 1 ministerio activo o es Encargado activo en célula
+      const estaSirviendo =
+        mins.length > 0 || cels.some((c) => c.rolEnCelula === "ENCARGADO");
+
+      return {
+        ...serializarPersona(p, verDisciplina),
+        estaSirviendo,
+        ministerios: mins,
+        celulas: cels
+      };
+    });
+
+    if (filtros.filtroServicio === "SIRVIENDO") {
+      items = items.filter((item) => item.estaSirviendo);
+    } else if (filtros.filtroServicio === "SIN_SERVICIO") {
+      items = items.filter((item) => !item.estaSirviendo);
+    }
+
+    if (filtros.sinDiscipulador) {
+      items = items.filter((item) => !item.tieneDiscipulador);
+    }
+
     return {
-      total: personas.length,
-      items: personas.map((p) => ({
-        ...serializarPersona(p),
-        ministerios: mapaMinisteriosPorPersona.get(p.id) ?? [],
-        celulas: mapaCelulasPorPersona.get(p.id) ?? []
-      }))
+      total: items.length,
+      items
     };
   }
 
@@ -375,7 +454,10 @@ export class PersonasController {
     description:
       "Devuelve los datos personales, grupo familiar, ministerios e historial operativo público (RN-04). Nunca expone notas confidenciales RN-06."
   })
-  public async obtenerPorId(@Param("id") id: string) {
+  public async obtenerPorId(
+    @Param("id") id: string,
+    @CurrentUser() usuario?: AuthenticatedUser
+  ) {
     const persona = await this.personaRepository.buscarPorId(id);
     if (!persona) {
       throw new DomainError(
@@ -384,13 +466,15 @@ export class PersonasController {
       );
     }
 
-    const [seguimientos, ministeriosActivos, grupoFamiliar] = await Promise.all(
-      [
+    const [seguimientos, ministeriosActivos, grupoFamiliar, discipulador] =
+      await Promise.all([
         this.seguimientoRepository.listarPorPersona(persona.id),
         this.ministerioRepository.listarActivos(),
-        this.grupoFamiliarRepository.buscarPorPersonaId(persona.id)
-      ]
-    );
+        this.grupoFamiliarRepository.buscarPorPersonaId(persona.id),
+        persona.discipuladorId
+          ? this.personaRepository.buscarPorId(persona.discipuladorId)
+          : Promise.resolve(null)
+      ]);
 
     const grupoFamiliarDetalle = grupoFamiliar
       ? await hidratarGrupoFamiliar(grupoFamiliar, {
@@ -398,26 +482,32 @@ export class PersonasController {
         })
       : null;
 
-    const asignacionesMinisterio = ministeriosActivos.flatMap((ministerio) =>
-      ministerio.integrantes
-        .filter((i) => i.activa && i.personaId === persona.id)
-        .map((i) => ({
-          ministerioId: ministerio.id,
-          ministerioNombre: ministerio.nombre,
-          esSensible: ministerio.esSensible,
-          colorAcento: ministerio.colorAcento,
-          logoUrl: ministerio.logoUrl,
-          rolEnMinisterio: i.rolEnMinisterio,
-          esExcepcionAutorizada: i.esExcepcionAutorizada,
-          fechaAsignacion: i.fechaAsignacion.toISOString()
-        }))
-    );
+    // Incluye asignaciones activas e históricas para la pestaña "Vínculos"
+    const asignacionesMinisterio = ministeriosActivos
+      .flatMap((ministerio) =>
+        ministerio.integrantes
+          .filter((i) => i.personaId === persona.id)
+          .map((i) => ({
+            ministerioId: ministerio.id,
+            ministerioNombre: ministerio.nombre,
+            esSensible: ministerio.esSensible,
+            colorAcento: ministerio.colorAcento,
+            logoUrl: ministerio.logoUrl,
+            rolEnMinisterio: i.rolEnMinisterio,
+            esEncargado: i.rolEnMinisterio === "TITULAR_LIDER",
+            activa: i.activa,
+            esExcepcionAutorizada: i.esExcepcionAutorizada,
+            fechaAsignacion: i.fechaAsignacion.toISOString()
+          }))
+      )
+      .sort((a, b) => Number(b.activa) - Number(a.activa));
 
     let celulasPersona: Array<{
       celulaId: string;
       celulaNombre: string;
       rolEnCelula: string;
       colorAcento: string;
+      activa?: boolean;
     }> = [];
     let usuarioVinculado: {
       id: string;
@@ -435,19 +525,20 @@ export class PersonasController {
               celula_nombre: string;
               rol_en_celula: string;
               color_acento: string;
+              activo: boolean;
             }>
           >`
             SELECT
               c.id AS celula_id,
               c.nombre AS celula_nombre,
               ic.rol_en_celula,
-              c.color_acento
+              c.color_acento,
+              ic.activo
             FROM integrantes_celula ic
             INNER JOIN celulas c ON c.id = ic.celula_id
             WHERE ic.persona_id = ${persona.id}
-              AND ic.activo = true
               AND c.activa = true
-            ORDER BY c.nombre ASC
+            ORDER BY ic.activo DESC, c.nombre ASC
           `,
           this.prisma.$queryRaw<
             Array<{ id: string; email: string; rol: string; activo: boolean }>
@@ -462,7 +553,8 @@ export class PersonasController {
           celulaId: cr.celula_id,
           celulaNombre: cr.celula_nombre,
           rolEnCelula: cr.rol_en_celula,
-          colorAcento: cr.color_acento || "#005A70"
+          colorAcento: cr.color_acento || "#005A70",
+          activa: cr.activo
         }));
         usuarioVinculado = usrRows[0] ?? null;
       } catch {
@@ -470,8 +562,16 @@ export class PersonasController {
       }
     }
 
+    const estaSirviendo =
+      asignacionesMinisterio.some((a) => a.activa) ||
+      celulasPersona.some((c) => c.activa !== false && c.rolEnCelula === "ENCARGADO");
+
+    const verDisciplina = await this.puedeVerDisciplinaPastoral(usuario);
+
     return {
-      ...serializarPersona(persona),
+      ...serializarPersona(persona, verDisciplina),
+      discipuladorNombre: discipulador?.nombreCompleto ?? null,
+      estaSirviendo,
       grupoFamiliar: grupoFamiliarDetalle,
       asignacionesMinisterio,
       celulas: celulasPersona,
@@ -546,6 +646,143 @@ export class PersonasController {
       actorUsuarioId: usuario.userId,
       datos
     });
+  }
+
+  @Patch(":id/estado")
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({
+    summary: "Cambiar estado de ciclo de vida de una persona (7 estados)",
+    description:
+      "Valida transiciones con Patrón State, exige nota operativa RN-04 y cierra automáticamente asignaciones activas en ministerios y células al pasar a INACTIVO, TRASLADADO o FALLECIDO."
+  })
+  public async cambiarEstado(
+    @Param("id") personaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    await this.asegurarPermisoModificarPersonas(usuario);
+    const datos = validarConZod(CambiarEstadoPersonaSchema, body);
+    const resultado = await this.cambiarEstadoPersonaUseCase.ejecutar({
+      personaId,
+      actorUsuarioId: usuario.userId,
+      datos
+    });
+
+    let celulasCerradas = 0;
+    if (
+      esEstadoSalida(datos.destino as EstadoPersona) &&
+      typeof this.prisma?.$executeRaw === "function"
+    ) {
+      try {
+        celulasCerradas = await this.prisma.$executeRaw`
+          UPDATE integrantes_celula
+          SET activo = false
+          WHERE persona_id = ${personaId} AND activo = true
+        `;
+      } catch {
+        // Tolerar entornos de prueba sin tabla de células
+      }
+    }
+
+    return {
+      ...resultado,
+      celulasCerradas
+    };
+  }
+
+  @Patch(":id/disciplina")
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({
+    summary: "Gestionar situación pastoral / disciplina (solo Pastores/Ancianos)",
+    description:
+      "Activa o levanta la bandera de disciplina pastoral. Opcionalmente cierra asignaciones activas en ministerios y células."
+  })
+  public async actualizarDisciplina(
+    @Param("id") personaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(ActualizarDisciplinaPersonaSchema, body);
+    const resultado = await this.actualizarDisciplinaPersonaUseCase.ejecutar({
+      personaId,
+      actorUsuarioId: usuario.userId,
+      datos
+    });
+
+    let celulasCerradas = 0;
+    if (
+      datos.enDisciplina &&
+      datos.cerrarAsignacionesActivas &&
+      typeof this.prisma?.$executeRaw === "function"
+    ) {
+      try {
+        celulasCerradas = await this.prisma.$executeRaw`
+          UPDATE integrantes_celula
+          SET activo = false
+          WHERE persona_id = ${personaId} AND activo = true
+        `;
+      } catch {
+        // Tolerar entornos de prueba sin tabla de células
+      }
+    }
+
+    return {
+      ...resultado,
+      celulasCerradas
+    };
+  }
+
+  @Post(":id/seguimientos")
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Registrar seguimiento operativo rápido en el historial de la persona (RN-04)"
+  })
+  public async registrarSeguimientoOperativo(
+    @Param("id") personaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const persona = await this.personaRepository.buscarPorId(personaId);
+    if (!persona) {
+      throw new DomainError(
+        "PERSONA_NO_ENCONTRADA",
+        "No se encontró la persona solicitada."
+      );
+    }
+
+    const datos = validarConZod(RegistrarSeguimientoOperativoPersonaSchema, body);
+    const ahora = new Date();
+    const seguimiento = new Seguimiento({
+      personaId: persona.id,
+      tipo: (datos.tipo as TipoSeguimiento) ?? TipoSeguimiento.CONTACTO_PASTORAL,
+      fecha: ahora,
+      autorId: usuario.userId,
+      nota: datos.nota,
+      estadoAnterior: persona.estado,
+      estadoNuevo: persona.estado,
+      completado: true,
+      fechaCompletado: ahora
+    });
+
+    await this.seguimientoRepository.guardar(seguimiento);
+
+    return {
+      id: seguimiento.id,
+      tipo: seguimiento.tipo,
+      fecha: seguimiento.fecha.toISOString(),
+      autorId: seguimiento.autorId,
+      nota: seguimiento.nota,
+      estadoAnterior: seguimiento.estadoAnterior,
+      estadoNuevo: seguimiento.estadoNuevo,
+      completado: seguimiento.completado,
+      fechaCompletado: seguimiento.fechaCompletado?.toISOString() ?? null,
+      mensaje: "Seguimiento operativo registrado en la ficha."
+    };
   }
 
   @Post(":id/familia")

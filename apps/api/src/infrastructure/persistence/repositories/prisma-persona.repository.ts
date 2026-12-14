@@ -36,12 +36,17 @@ export class PrismaPersonaRepository implements IPersonaRepository {
         fechaNacimiento: data.fechaNacimiento,
         sexo: data.sexo,
         estadoCivil: data.estadoCivil,
+        barrioZona: data.barrioZona,
+        discipuladorId: data.discipuladorId,
         estado: data.estado,
         estadoPrevio: data.estadoPrevio,
         fechaBautismo: data.fechaBautismo,
         bautismoAprobadoPorId: data.bautismoAprobadoPorId,
         tipoIncorporacion: data.tipoIncorporacion,
         iglesiaOrigen: data.iglesiaOrigen,
+        enDisciplina: data.enDisciplina,
+        fechaInicioDisciplina: data.fechaInicioDisciplina,
+        motivoDisciplina: data.motivoDisciplina,
         eliminado: data.eliminado,
         motivoEliminacion: data.motivoEliminacion,
         eliminadoPorId: data.eliminadoPorId,
@@ -107,8 +112,10 @@ export class PrismaPersonaRepository implements IPersonaRepository {
     const patronDigitos = `%${digitos}%`;
 
     const filtroActivos = opciones.soloActivos
-      ? Prisma.sql`AND p.estado <> 'INACTIVO'::"EstadoPersonaDb"`
-      : Prisma.empty;
+      ? Prisma.sql`AND p.estado NOT IN ('INACTIVO'::"EstadoPersonaDb", 'TRASLADADO'::"EstadoPersonaDb", 'FALLECIDO'::"EstadoPersonaDb")`
+      : opciones.estado === EstadoPersona.FALLECIDO
+        ? Prisma.empty
+        : Prisma.sql`AND p.estado <> 'FALLECIDO'::"EstadoPersonaDb"`;
 
     const filtroEstado = opciones.estado
       ? Prisma.sql`AND p.estado = ${opciones.estado}::"EstadoPersonaDb"`

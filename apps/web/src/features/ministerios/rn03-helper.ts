@@ -30,10 +30,14 @@ export function evaluarElegibilidadRN03(
     };
   }
 
-  if (persona.estado === "INACTIVO") {
+  if (
+    persona.estado === "INACTIVO" ||
+    persona.estado === "TRASLADADO" ||
+    persona.estado === "FALLECIDO"
+  ) {
     return {
       tipo: "BLOQUEADO",
-      mensaje: `${persona.nombreCompleto} figura en estado Inactivo. Reactivalo antes de asignarlo a un ministerio.`
+      mensaje: `${persona.nombreCompleto} no se encuentra en un estado activo. Reactivalo antes de asignarlo a un ministerio.`
     };
   }
 
@@ -42,11 +46,7 @@ export function evaluarElegibilidadRN03(
     return { tipo: "PERMITIDO", mensaje: null };
   }
 
-  const esMiembroOLider =
-    persona.estado === "MIEMBRO_BAUTIZADO" ||
-    persona.estado === "LIDER_ACTIVO";
-
-  if (esMiembroOLider) {
+  if (persona.estado === "MIEMBRO_BAUTIZADO") {
     return { tipo: "PERMITIDO", mensaje: null };
   }
 

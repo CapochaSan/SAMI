@@ -27,16 +27,20 @@ export { CategoriaEtaria, RangoEtario } from "./value-objects/rango-etario.vo";
 // States (Patrón State)
 export {
   ESTADOS_ACTIVOS,
+  ESTADOS_SALIDA,
   EstadoPersona,
   NOMBRES_ESTADO_PERSONA,
-  esEstadoActivo
+  esEstadoActivo,
+  esEstadoSalida,
+  esEstadoTerminal
 } from "./states/estado-persona.enum";
 export {
   AsistenteRecurrenteState,
   EnDiscipuladoState,
+  FallecidoState,
   InactivoState,
-  LiderActivoState,
   MiembroBautizadoState,
+  TrasladadoState,
   VisitanteNuevoState,
   obtenerEstadoPersonaState
 } from "./states/estado-persona.state";
@@ -56,6 +60,7 @@ export type {
   PersonaProps,
   SolicitudActualizarDatosPersonales,
   SolicitudAvanzarEtapa,
+  SolicitudDisciplinaPastoral,
   SolicitudEliminarPorError,
   SolicitudPromocionMiembro,
   SolicitudReactivacion,

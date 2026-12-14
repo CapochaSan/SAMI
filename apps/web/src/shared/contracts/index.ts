@@ -4,6 +4,8 @@ import {
   ActualizarCelulaSchema,
   ActualizarCronogramaDto,
   ActualizarCronogramaSchema,
+  ActualizarDisciplinaPersonaDto,
+  ActualizarDisciplinaPersonaSchema,
   ActualizarEncuentroCelulaSchema,
   ActualizarMinisterioDto,
   ActualizarMinisterioSchema,
@@ -31,6 +33,8 @@ import {
   BusquedaGlobalQuerySchema,
   BusquedaGlobalResponseDto,
   CalendarioAgendaResponseDto,
+  CambiarEstadoPersonaDto,
+  CambiarEstadoPersonaSchema,
   CambiarEstadoUsuarioSchema,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
@@ -106,6 +110,8 @@ import {
   RegistrarContactoOperativoOutput,
   RegistrarMiembroDirectoOutput,
   RegistrarMiembroDirectoSchema,
+  RegistrarSeguimientoOperativoPersonaDto,
+  RegistrarSeguimientoOperativoPersonaSchema,
   RegistrarVisitanteOutput,
   RegistrarVisitanteSchema,
   ReporteCelulasResponseDto,
@@ -139,6 +145,7 @@ import {
 export {
   ActualizarCelulaSchema,
   ActualizarCronogramaSchema,
+  ActualizarDisciplinaPersonaSchema,
   ActualizarEncuentroCelulaSchema,
   ActualizarMinisterioSchema,
   ActualizarNotaReunionSchema,
@@ -151,6 +158,7 @@ export {
   AsignarAMinisterioSchema,
   AvanzarEtapaPersonaSchema,
   BusquedaGlobalQuerySchema,
+  CambiarEstadoPersonaSchema,
   CambiarEstadoUsuarioSchema,
   CompartirNotaCelulaSchema,
   CompartirNotaPastoralSchema,
@@ -175,6 +183,7 @@ export {
   LoginRequestSchema,
   PromoverAMiembroSchema,
   RegistrarMiembroDirectoSchema,
+  RegistrarSeguimientoOperativoPersonaSchema,
   RegistrarVisitanteSchema,
   ResetearPasswordUsuarioSchema,
   RevocarAccesoNotaCelulaSchema,
@@ -187,6 +196,7 @@ export {
 export type {
   AccesoActivoNotaDto,
   ActualizarCronogramaDto,
+  ActualizarDisciplinaPersonaDto,
   ActualizarMinisterioDto,
   ActualizarNotaReunionDto,
   ActualizarPermisosUsuarioDto,
@@ -200,6 +210,7 @@ export type {
   BandejaSeguimientoItemDto,
   BusquedaGlobalResponseDto,
   CalendarioAgendaResponseDto,
+  CambiarEstadoPersonaDto,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
   CompartirNotaPastoralOutput,
@@ -243,6 +254,7 @@ export type {
   PromoverAMiembroOutput,
   RegistrarContactoOperativoOutput,
   RegistrarMiembroDirectoOutput,
+  RegistrarSeguimientoOperativoPersonaDto,
   RegistrarVisitanteOutput,
   ReportesCongregacionalesResponseDto,
   ResultadoBusquedaMinisterioDto,
@@ -274,14 +286,22 @@ export interface PersonaListaItemDto {
   fechaNacimiento: string | null;
   sexo?: SexoDto | null;
   estadoCivil?: EstadoCivilDto | null;
+  barrioZona?: string | null;
+  discipuladorId?: string | null;
+  tieneDiscipulador?: boolean;
+  estaSirviendo?: boolean;
   edad: number | null;
   categoriaEtaria: string | null;
   estado: EstadoPersonaDto;
   estadoPrevio: EstadoPersonaDto | null;
+  transicionesDisponibles?: EstadoPersonaDto[];
   fechaBautismo: string | null;
   bautismoAprobadoPorId: string | null;
   tipoIncorporacion: TipoIncorporacionDto | null;
   iglesiaOrigen: string | null;
+  enDisciplina?: boolean;
+  fechaInicioDisciplina?: string | null;
+  motivoDisciplina?: string | null;
   ministerios?: Array<{
     ministerioId: string;
     ministerioNombre: string;
@@ -297,6 +317,8 @@ export interface AsignacionMinisterioPersonaDto {
   colorAcento?: string | null;
   logoUrl?: string | null;
   rolEnMinisterio: string;
+  esEncargado?: boolean;
+  activa?: boolean;
   esExcepcionAutorizada: boolean;
   fechaAsignacion: string;
 }
@@ -314,9 +336,10 @@ export interface SeguimientoOperativoItemDto {
 }
 
 export interface PersonaDetalleDto extends PersonaListaItemDto {
+  discipuladorNombre?: string | null;
   grupoFamiliar?: GrupoFamiliarDetalleDto | null;
   asignacionesMinisterio: AsignacionMinisterioPersonaDto[];
-  celulas?: Array<PersonaCelulaResumenDto & { colorAcento?: string }>;
+  celulas?: Array<PersonaCelulaResumenDto & { colorAcento?: string; activa?: boolean }>;
   usuarioVinculado?: {
     id: string;
     email: string;

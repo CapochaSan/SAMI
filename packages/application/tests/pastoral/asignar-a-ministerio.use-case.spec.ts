@@ -71,11 +71,21 @@ function crearPersona(id: string, estado: EstadoPersona): Persona {
   });
   if (estado === EstadoPersona.MIEMBRO_BAUTIZADO) return persona;
 
+  if (estado === EstadoPersona.TRASLADADO) {
+    persona.transicionarEstado({
+      destino: EstadoPersona.TRASLADADO,
+      autorId: "pastor-1",
+      nota: "Trasladado a otra congregación.",
+      fecha: new Date("2026-05-01T10:00:00.000Z")
+    });
+    return persona;
+  }
+
   persona.transicionarEstado({
-    destino: EstadoPersona.LIDER_ACTIVO,
+    destino: EstadoPersona.FALLECIDO,
     autorId: "pastor-1",
-    nota: "Confirmado como líder.",
-    fecha: new Date("2026-05-01T10:00:00.000Z")
+    nota: "Fallecimiento registrado.",
+    fecha: new Date("2026-05-15T10:00:00.000Z")
   });
   return persona;
 }
@@ -205,7 +215,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
         esExcepcionAutorizada: true,
         justificacionExcepcion: "Intento sobre ministerio sensible."
       })
-    ).rejects.toThrowError(/ministerio sensible.*sin excepciones/i);
+    ).rejects.toThrowError(/sin excepciones/i);
 
     await expect(
       useCase.ejecutar({
@@ -216,7 +226,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
         esExcepcionAutorizada: true,
         justificacionExcepcion: "Intento de titular sin membresía."
       })
-    ).rejects.toThrowError(/titular o líder.*sin excepciones/i);
+    ).rejects.toThrowError(/encargado.*sin excepciones/i);
   });
 
   it("bloquea siempre VISITANTE_NUEVO e INACTIVO, incluso con excepción de ADMIN_PASTOR", async () => {
@@ -249,11 +259,11 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
   });
 
   it("evita asignaciones duplicadas activas al mismo ministerio", async () => {
-    const lider = crearPersona("p-lider", EstadoPersona.LIDER_ACTIVO);
-    await uow.repos.personaRepository.guardar(lider);
+    const miembro = crearPersona("p-miembro-dup", EstadoPersona.MIEMBRO_BAUTIZADO);
+    await uow.repos.personaRepository.guardar(miembro);
 
     await useCase.ejecutar({
-      personaId: lider.id,
+      personaId: miembro.id,
       ministerioId: "min-ninos",
       actorUsuarioId: "admin-1",
       rolEnMinisterio: "SERVIDOR_COLABORADOR",
@@ -262,7 +272,7 @@ describe("AsignarAMinisterioUseCase (RN-03 + RN-04)", () => {
 
     await expect(
       useCase.ejecutar({
-        personaId: lider.id,
+        personaId: miembro.id,
         ministerioId: "min-ninos",
         actorUsuarioId: "admin-1",
         rolEnMinisterio: "SERVIDOR_COLABORADOR",

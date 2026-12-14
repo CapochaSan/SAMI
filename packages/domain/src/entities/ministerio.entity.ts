@@ -3,7 +3,10 @@ import {
   DomainError
 } from "../errors/domain-errors";
 import { generarIdDominio } from "../shared/id-generator";
-import { EstadoPersona } from "../states/estado-persona.enum";
+import {
+  EstadoPersona,
+  esEstadoActivo
+} from "../states/estado-persona.enum";
 import { Persona } from "./persona.entity";
 
 export const RolEnMinisterio = {
@@ -243,11 +246,10 @@ export class Ministerio {
 
   /**
    * Política de dominio RN-03 para incorporación de integrantes con 3 niveles:
-   * - Bloquea siempre ministerios inactivos, asignaciones duplicadas activas y estado INACTIVO.
+   * - Bloquea siempre ministerios inactivos, asignaciones duplicadas activas y estados de salida (INACTIVO, TRASLADADO, FALLECIDO).
    * - ASISTENTE_MINISTERIO: NO exige bautismo; admite cualquier estado activo (incluyendo Visitante Nuevo).
-   * - TITULAR_LIDER: Permite múltiples titulares activos por ministerio; exige MIEMBRO_BAUTIZADO o
-   *   LIDER_ACTIVO sin excepciones.
-   * - SERVIDOR_COLABORADOR: Exige MIEMBRO_BAUTIZADO o LIDER_ACTIVO (en ministerios sensibles sin
+   * - TITULAR_LIDER (Encargado): Permite múltiples encargados activos por ministerio; exige MIEMBRO_BAUTIZADO sin excepciones.
+   * - SERVIDOR_COLABORADOR (Siervo): Exige MIEMBRO_BAUTIZADO (en ministerios sensibles sin
    *   excepciones; en áreas de apoyo admite excepción aprobada por ADMIN_PASTOR para ASISTENTE_RECURRENTE
    *   o EN_DISCIPULADO con justificación). Bloquea VISITANTE_NUEVO.
    */
@@ -270,11 +272,11 @@ export class Ministerio {
       );
     }
 
-    if (persona.estado === EstadoPersona.INACTIVO) {
+    if (!esEstadoActivo(persona.estado)) {
       throw new BusinessRuleViolationError(
         "RN-03",
         "TITULAR_MINISTERIO_NO_ELEGIBLE",
-        `No se puede asignar a ${persona.nombreCompleto} al ministerio "${this._nombre}" porque su estado actual es Inactivo.`
+        `No se puede asignar a ${persona.nombreCompleto} al ministerio "${this._nombre}" porque su estado actual es ${persona.estadoNombreLegible}.`
       );
     }
 
@@ -320,8 +322,8 @@ export class Ministerio {
       if (!persona.puedeSerTitularDeMinisterio()) {
         const motivo =
           rolNormalizado === RolEnMinisterio.TITULAR_LIDER
-            ? `Para ser titular o líder del ministerio "${this._nombre}" es obligatorio tener estado Miembro Bautizado o Líder Activo, sin excepciones.`
-            : `El ministerio "${this._nombre}" es un ministerio sensible y requiere que los Servidores / Colaboradores sean Miembro Bautizado o Líder Activo, sin excepciones.`;
+            ? `Para ser encargado del ministerio "${this._nombre}" es obligatorio tener estado Miembro Bautizado, sin excepciones.`
+            : `El ministerio "${this._nombre}" requiere que los Siervos sean Miembro Bautizado, sin excepciones.`;
 
         throw new BusinessRuleViolationError(
           "RN-03",
@@ -414,8 +416,8 @@ export class Ministerio {
   }
 
   /**
-   * RN-03: Solo personas en estado MIEMBRO_BAUTIZADO o LIDER_ACTIVO pueden ser
-   * asignadas como titulares de un Ministerio, salvo bandera explícita de excepción
+   * RN-03: Solo personas en estado MIEMBRO_BAUTIZADO pueden ser
+   * asignadas como encargadas de un Ministerio, salvo bandera explícita de excepción
    * aprobada por un Administrador (con ID de administrador y motivo).
    */
   public asignarTitular(
@@ -429,11 +431,11 @@ export class Ministerio {
       );
     }
 
-    if (persona.estado === EstadoPersona.INACTIVO) {
+    if (!esEstadoActivo(persona.estado)) {
       throw new BusinessRuleViolationError(
         "RN-03",
         "TITULAR_MINISTERIO_NO_ELEGIBLE",
-        `No se puede asignar a ${persona.nombreCompleto} como titular del ministerio porque su estado actual es Inactivo.`
+        `No se puede asignar a ${persona.nombreCompleto} como encargado del ministerio porque su estado actual es ${persona.estadoNombreLegible}.`
       );
     }
 
@@ -449,7 +451,7 @@ export class Ministerio {
       throw new BusinessRuleViolationError(
         "RN-03",
         "TITULAR_MINISTERIO_NO_ELEGIBLE",
-        `Solo una persona en estado Miembro Bautizado o Líder Activo puede ser titular del ministerio "${this._nombre}", salvo que un Administrador apruebe una excepción explícita.`,
+        `Solo una persona en estado Miembro Bautizado puede ser encargada del ministerio "${this._nombre}", salvo que un Administrador apruebe una excepción explícita.`,
         {
           personaId: persona.id,
           estadoPersona: persona.estado

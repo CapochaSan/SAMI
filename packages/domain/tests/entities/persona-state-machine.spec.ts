@@ -60,14 +60,23 @@ function crearPersonaEnEstado(estadoObjetivo: EstadoPersona): Persona {
     return persona;
   }
 
-  persona.transicionarEstado({
-    destino: EstadoPersona.LIDER_ACTIVO,
-    autorId: "pastor-1",
-    nota: "Confirmado como líder de célula y ministerio.",
-    fecha: new Date("2026-06-01T12:00:00.000Z")
-  });
+  if (estadoObjetivo === EstadoPersona.TRASLADADO) {
+    persona.transicionarEstado({
+      destino: EstadoPersona.TRASLADADO,
+      autorId: "pastor-1",
+      nota: "Se mudó a otra ciudad con carta de traslado.",
+      fecha: new Date("2026-06-15T12:00:00.000Z")
+    });
+    return persona;
+  }
 
-  if (estadoObjetivo === EstadoPersona.LIDER_ACTIVO) {
+  if (estadoObjetivo === EstadoPersona.FALLECIDO) {
+    persona.transicionarEstado({
+      destino: EstadoPersona.FALLECIDO,
+      autorId: "pastor-1",
+      nota: "Partió con el Señor.",
+      fecha: new Date("2026-07-15T12:00:00.000Z")
+    });
     return persona;
   }
 
@@ -88,7 +97,7 @@ describe("Entidad Persona y Máquina de Estados (Patrón State + Factory)", () =
 
       expect(persona.estado).toBe(EstadoPersona.VISITANTE_NUEVO);
       expect(persona.nombreCompleto).toBe("Carlos Gómez");
-      expect(persona.telefono.valor).toBe("+5491145678901");
+      expect(persona.telefono?.valor).toBe("+5491145678901");
       expect(persona.email).toBeNull();
       expect(persona.fechaNacimiento).toBeNull();
       expect(persona.estadoPrevio).toBeNull();
@@ -130,26 +139,38 @@ describe("Entidad Persona y Máquina de Estados (Patrón State + Factory)", () =
     });
   });
 
-  describe("Transiciones válidas del ciclo de vida completo", () => {
-    it("permite recorrer VISITANTE_NUEVO -> ASISTENTE_RECURRENTE -> EN_DISCIPULADO -> MIEMBRO_BAUTIZADO -> LIDER_ACTIVO -> MIEMBRO_BAUTIZADO", () => {
-      const persona = crearPersonaEnEstado(EstadoPersona.LIDER_ACTIVO);
+  describe("Transiciones válidas del ciclo de vida completo (7 estados)", () => {
+    it("permite recorrer VISITANTE_NUEVO -> ASISTENTE_RECURRENTE -> EN_DISCIPULADO -> MIEMBRO_BAUTIZADO -> TRASLADADO -> MIEMBRO_BAUTIZADO", () => {
+      const persona = crearPersonaEnEstado(EstadoPersona.MIEMBRO_BAUTIZADO);
 
-      expect(persona.estado).toBe(EstadoPersona.LIDER_ACTIVO);
+      expect(persona.estado).toBe(EstadoPersona.MIEMBRO_BAUTIZADO);
       expect(persona.fechaBautismo).not.toBeNull();
       expect(persona.bautismoAprobadoPorId).toBe("pastor-1");
-      // 1 seguimiento inicial + 4 transiciones
-      expect(persona.historialSeguimientos).toHaveLength(5);
+      // 1 seguimiento inicial + 3 transiciones
+      expect(persona.historialSeguimientos).toHaveLength(4);
 
-      const bajaLiderazgo = persona.transicionarEstado({
-        destino: EstadoPersona.MIEMBRO_BAUTIZADO,
+      const traslado = persona.transicionarEstado({
+        destino: EstadoPersona.TRASLADADO,
         autorId: "pastor-1",
-        nota: "Toma un período sabático de liderazgo manteniendo su membresía.",
+        nota: "Traslado certificado a congregación hermana en otra ciudad.",
         fecha: new Date("2026-08-01T10:00:00.000Z")
       });
 
+      expect(persona.estado).toBe(EstadoPersona.TRASLADADO);
+      expect(persona.estadoPrevio).toBe(EstadoPersona.MIEMBRO_BAUTIZADO);
+      expect(traslado.estadoAnterior).toBe(EstadoPersona.MIEMBRO_BAUTIZADO);
+      expect(traslado.estadoNuevo).toBe(EstadoPersona.TRASLADADO);
+
+      const retorno = persona.transicionarEstado({
+        destino: EstadoPersona.MIEMBRO_BAUTIZADO,
+        autorId: "pastor-1",
+        nota: "Retornó a la congregación local.",
+        fecha: new Date("2026-10-01T10:00:00.000Z")
+      });
+
       expect(persona.estado).toBe(EstadoPersona.MIEMBRO_BAUTIZADO);
-      expect(bajaLiderazgo.estadoAnterior).toBe(EstadoPersona.LIDER_ACTIVO);
-      expect(bajaLiderazgo.estadoNuevo).toBe(EstadoPersona.MIEMBRO_BAUTIZADO);
+      expect(persona.estadoPrevio).toBeNull();
+      expect(retorno.tipo).toBe(TipoSeguimiento.REACTIVACION);
       expect(persona.historialSeguimientos).toHaveLength(6);
     });
 
@@ -195,7 +216,7 @@ describe("Entidad Persona y Máquina de Estados (Patrón State + Factory)", () =
           nota: "Intento sin aprobador.",
           fechaBautismo: new Date("2026-05-01T10:00:00.000Z")
         })
-      ).toThrowError(/Líder o Pastor que aprueba/i);
+      ).toThrowError(/Pastor o Encargado que aprueba/i);
 
       expect(persona.estado).toBe(EstadoPersona.EN_DISCIPULADO);
     });
@@ -262,29 +283,34 @@ describe("Entidad Persona y Máquina de Estados (Patrón State + Factory)", () =
     });
   });
 
-  describe("Transiciones inválidas", () => {
-    it("impide saltar de VISITANTE_NUEVO directamente a LIDER_ACTIVO", () => {
-      const { persona } = crearVisitanteBase();
+  describe("Transiciones inválidas y estado terminal FALLECIDO", () => {
+    it("bloquea cualquier transición desde FALLECIDO (estado terminal irreversible)", () => {
+      const persona = crearPersonaEnEstado(EstadoPersona.FALLECIDO);
+
+      expect(persona.estado).toBe(EstadoPersona.FALLECIDO);
+      expect(persona.obtenerTransicionesDisponibles()).toEqual([]);
 
       expect(() =>
         persona.transicionarEstado({
-          destino: EstadoPersona.LIDER_ACTIVO,
-          autorId: "lider-1",
-          nota: "Salto directo a liderazgo no permitido",
-          fechaBautismo: new Date("2026-01-01T00:00:00.000Z"),
-          bautismoAprobadoPorId: "pastor-1"
+          destino: EstadoPersona.MIEMBRO_BAUTIZADO,
+          autorId: "pastor-1",
+          nota: "Intento de reactivar estado terminal"
         })
       ).toThrowError(InvalidStateTransitionError);
     });
 
-    it("impide pasar de EN_DISCIPULADO directamente a LIDER_ACTIVO sin ser MIEMBRO_BAUTIZADO", () => {
-      const persona = crearPersonaEnEstado(EstadoPersona.EN_DISCIPULADO);
+    it("impide pasar de TRASLADADO a estados que no sean MIEMBRO_BAUTIZADO", () => {
+      const persona = crearPersonaEnEstado(EstadoPersona.TRASLADADO);
+
+      expect(persona.obtenerTransicionesDisponibles()).toEqual([
+        EstadoPersona.MIEMBRO_BAUTIZADO
+      ]);
 
       expect(() =>
         persona.transicionarEstado({
-          destino: EstadoPersona.LIDER_ACTIVO,
+          destino: EstadoPersona.ASISTENTE_RECURRENTE,
           autorId: "pastor-1",
-          nota: "Salto directo a liderazgo"
+          nota: "Retorno a estado no permitido desde trasladado"
         })
       ).toThrowError(InvalidStateTransitionError);
     });
@@ -308,8 +334,7 @@ describe("Entidad Persona y Máquina de Estados (Patrón State + Factory)", () =
         EstadoPersona.VISITANTE_NUEVO,
         EstadoPersona.ASISTENTE_RECURRENTE,
         EstadoPersona.EN_DISCIPULADO,
-        EstadoPersona.MIEMBRO_BAUTIZADO,
-        EstadoPersona.LIDER_ACTIVO
+        EstadoPersona.MIEMBRO_BAUTIZADO
       ];
 
       for (const estadoOrigen of estadosActivos) {
@@ -355,7 +380,7 @@ describe("Entidad Persona y Máquina de Estados (Patrón State + Factory)", () =
       );
     });
 
-    it("bloquea pasar desde INACTIVO a un estado distinto del estadoPrevio", () => {
+    it("bloquea reactivar hacia MIEMBRO_BAUTIZADO desde INACTIVO si el estado previo no era MIEMBRO_BAUTIZADO", () => {
       const persona = crearPersonaEnEstado(EstadoPersona.ASISTENTE_RECURRENTE);
 
       persona.transicionarEstado({
@@ -367,14 +392,40 @@ describe("Entidad Persona y Máquina de Estados (Patrón State + Factory)", () =
 
       expect(() =>
         persona.transicionarEstado({
-          destino: EstadoPersona.LIDER_ACTIVO,
+          destino: EstadoPersona.MIEMBRO_BAUTIZADO,
           autorId: "pastor-1",
-          nota: "Intento de reactivar saltando a líder."
+          nota: "Intento de reactivar como miembro sin haberlo sido."
         })
       ).toThrowError(InvalidStateTransitionError);
     });
 
-    it("impide invocar reactivar() sobre una persona que no está INACTIVA", () => {
+    it("permite activar y levantar la bandera pastoral de disciplina sin exponer el motivo en seguimiento operativo", () => {
+      const persona = crearPersonaEnEstado(EstadoPersona.MIEMBRO_BAUTIZADO);
+      const seguimientosAntes = persona.historialSeguimientos.length;
+
+      persona.actualizarDisciplinaPastoral({
+        enDisciplina: true,
+        motivoDisciplina: "Acompañamiento pastoral en proceso de restauración.",
+        autorId: "pastor-1",
+        fecha: new Date("2026-08-01T10:00:00.000Z")
+      });
+
+      expect(persona.enDisciplina).toBe(true);
+      expect(persona.motivoDisciplina).toContain("restauración");
+      expect(persona.fechaInicioDisciplina).not.toBeNull();
+      // Nunca filtra motivo sensible en seguimientos operativos públicos
+      expect(persona.historialSeguimientos).toHaveLength(seguimientosAntes);
+
+      persona.actualizarDisciplinaPastoral({
+        enDisciplina: false,
+        autorId: "pastor-1"
+      });
+      expect(persona.enDisciplina).toBe(false);
+      expect(persona.motivoDisciplina).toBeNull();
+      expect(persona.fechaInicioDisciplina).toBeNull();
+    });
+
+    it("impide invocar reactivar() sobre una persona que no está INACTIVA ni TRASLADADA", () => {
       const { persona } = crearVisitanteBase();
 
       expect(() =>

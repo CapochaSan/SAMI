@@ -51,6 +51,7 @@ export function EditarPersonaModal({
   const [estadoCivil, setEstadoCivil] = useState<EstadoCivilDto | "">(
     persona.estadoCivil ?? ""
   );
+  const [barrioZona, setBarrioZona] = useState(persona.barrioZona ?? "");
   const [nota, setNota] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -67,6 +68,7 @@ export function EditarPersonaModal({
       setIglesiaOrigen(persona.iglesiaOrigen ?? "");
       setSexo(persona.sexo ?? "");
       setEstadoCivil(persona.estadoCivil ?? "");
+      setBarrioZona(persona.barrioZona ?? "");
       setNota("");
       setError(null);
     }
@@ -94,6 +96,7 @@ export function EditarPersonaModal({
         iglesiaOrigen.trim().length > 0 ? iglesiaOrigen.trim() : null,
       sexo: sexo || null,
       estadoCivil: estadoCivil || null,
+      barrioZona: barrioZona.trim().length > 0 ? barrioZona.trim() : null,
       nota: nota.trim().length > 0 ? nota.trim() : undefined
     };
 
@@ -334,21 +337,40 @@ export function EditarPersonaModal({
           </div>
         </div>
 
-        <div>
-          <label
-            htmlFor="edit-iglesia-origen"
-            className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-          >
-            Iglesia de bautismo / origen (opcional)
-          </label>
-          <input
-            id="edit-iglesia-origen"
-            type="text"
-            value={iglesiaOrigen}
-            onChange={(e) => setIglesiaOrigen(e.target.value)}
-            placeholder="Ej. Iglesia Cristiana Evangélica Río de Vida"
-            className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
-          />
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="edit-barrio-zona"
+              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Barrio / Zona (opcional)
+            </label>
+            <input
+              id="edit-barrio-zona"
+              type="text"
+              value={barrioZona}
+              onChange={(e) => setBarrioZona(e.target.value)}
+              placeholder="Ej. Centro, Barrio Norte, Pilar"
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="edit-iglesia-origen"
+              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Iglesia de bautismo / origen (opcional)
+            </label>
+            <input
+              id="edit-iglesia-origen"
+              type="text"
+              value={iglesiaOrigen}
+              onChange={(e) => setIglesiaOrigen(e.target.value)}
+              placeholder="Ej. Iglesia Cristiana Evangélica Río de Vida"
+              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+            />
+          </div>
         </div>
 
         <div>

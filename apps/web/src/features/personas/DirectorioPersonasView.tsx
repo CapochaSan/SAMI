@@ -143,7 +143,9 @@ export function DirectorioPersonasView() {
       filtros.ministerioId ||
       filtros.rolMinisterio ||
       (filtros.participacionCelula && filtros.participacionCelula !== "TODOS") ||
-      filtros.celulaId
+      filtros.celulaId ||
+      filtros.filtroServicio ||
+      filtros.sinDiscipulador
   );
 
   useEffect(() => {
@@ -201,6 +203,8 @@ export function DirectorioPersonasView() {
             sexo: filtros.sexo,
             edadMin: minNum,
             edadMax: maxNum,
+            filtroServicio: filtros.filtroServicio || undefined,
+            sinDiscipulador: filtros.sinDiscipulador || undefined,
             signal: controller.signal
           });
           setPersonas(res.items);
@@ -235,6 +239,8 @@ export function DirectorioPersonasView() {
     filtros.sexo,
     filtros.edadMin,
     filtros.edadMax,
+    filtros.filtroServicio,
+    filtros.sinDiscipulador,
     busquedaDebounced,
     tieneFiltrosExtra,
     refreshTick
@@ -329,12 +335,10 @@ export function DirectorioPersonasView() {
             color: "#005A70"
           },
           {
-            etiqueta: "Miembros / Líderes",
+            etiqueta: "Miembros Bautizados",
             valor: String(
               personasOrdenadas.filter(
-                (p) =>
-                  p.estado === "MIEMBRO_BAUTIZADO" ||
-                  p.estado === "LIDER_ACTIVO"
+                (p) => p.estado === "MIEMBRO_BAUTIZADO"
               ).length
             ),
             color: "#0F766E"
@@ -527,6 +531,74 @@ export function DirectorioPersonasView() {
               </button>
             ) : null}
           </div>
+        </div>
+
+        {/* Filtros rápidos derivados (Servicio y Acompañamiento) */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setFiltros((prev) =>
+                prev.estado === "MIEMBRO_BAUTIZADO" &&
+                prev.filtroServicio === "SIRVIENDO"
+                  ? { ...prev, estado: "", filtroServicio: "" }
+                  : {
+                      ...prev,
+                      estado: "MIEMBRO_BAUTIZADO",
+                      filtroServicio: "SIRVIENDO"
+                    }
+              )
+            }
+            className={`inline-flex min-h-[38px] items-center rounded-full border px-3.5 text-xs font-semibold transition ${
+              filtros.estado === "MIEMBRO_BAUTIZADO" &&
+              filtros.filtroServicio === "SIRVIENDO"
+                ? "border-[#005A70] bg-[#005A70] text-white"
+                : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            }`}
+          >
+            Miembros sirviendo
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setFiltros((prev) =>
+                prev.estado === "MIEMBRO_BAUTIZADO" &&
+                prev.filtroServicio === "SIN_SERVICIO"
+                  ? { ...prev, estado: "", filtroServicio: "" }
+                  : {
+                      ...prev,
+                      estado: "MIEMBRO_BAUTIZADO",
+                      filtroServicio: "SIN_SERVICIO"
+                    }
+              )
+            }
+            className={`inline-flex min-h-[38px] items-center rounded-full border px-3.5 text-xs font-semibold transition ${
+              filtros.estado === "MIEMBRO_BAUTIZADO" &&
+              filtros.filtroServicio === "SIN_SERVICIO"
+                ? "border-[#005A70] bg-[#005A70] text-white"
+                : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            }`}
+          >
+            Miembros sin servicio activo
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setFiltros((prev) => ({
+                ...prev,
+                sinDiscipulador: !prev.sinDiscipulador
+              }))
+            }
+            className={`inline-flex min-h-[38px] items-center rounded-full border px-3.5 text-xs font-semibold transition ${
+              filtros.sinDiscipulador
+                ? "border-[#005A70] bg-[#005A70] text-white"
+                : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            }`}
+          >
+            Sin discipulador asignado
+          </button>
         </div>
 
         {usandoBusquedaDifusa ? (

@@ -3,10 +3,10 @@ import {
   DashboardResumenOutput
 } from "@sami/contracts";
 import {
-  EstadoPersona,
   PermisoDenegadoError,
   RolSistema,
-  UsuarioInactivoError
+  UsuarioInactivoError,
+  esEstadoActivo
 } from "@sami/domain";
 import { IUnitOfWork } from "../../ports/unit-of-work.port";
 import { UseCase } from "../../use-case.interface";
@@ -85,8 +85,9 @@ export class ObtenerResumenDashboardUseCase
         ASISTENTE_RECURRENTE: 0,
         EN_DISCIPULADO: 0,
         MIEMBRO_BAUTIZADO: 0,
-        LIDER_ACTIVO: 0,
         INACTIVO: 0,
+        TRASLADADO: 0,
+        FALLECIDO: 0,
         totalActivos: 0
       };
 
@@ -94,13 +95,13 @@ export class ObtenerResumenDashboardUseCase
 
       for (const persona of personas) {
         embudo[persona.estado] += 1;
-        if (persona.estado !== EstadoPersona.INACTIVO) {
+        if (esEstadoActivo(persona.estado)) {
           embudo.totalActivos += 1;
         }
 
         const fechaNac = persona.fechaNacimiento;
         if (
-          persona.estado !== EstadoPersona.INACTIVO &&
+          esEstadoActivo(persona.estado) &&
           fechaNac &&
           fechaNac.getUTCMonth() === mesActual
         ) {

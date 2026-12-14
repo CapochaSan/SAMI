@@ -15,7 +15,9 @@ export interface IEstadoPersonaState {
   readonly codigo: EstadoPersona;
   readonly nombreLegible: string;
   puedeSerTitularMinisterio(): boolean;
-  obtenerTransicionesDisponibles(estadoPrevio: EstadoPersona | null): EstadoPersona[];
+  obtenerTransicionesDisponibles(
+    estadoPrevio: EstadoPersona | null
+  ): EstadoPersona[];
   validarTransicion(
     destino: EstadoPersona,
     contexto: ContextoValidacionTransicion
@@ -35,7 +37,7 @@ function validarRequisitosBautismoRN02(
     throw new BusinessRuleViolationError(
       "RN-02",
       "BAUTISMO_REQUERIDO",
-      "Para pasar a Miembro Bautizado es obligatorio indicar el Líder o Pastor que aprueba el registro."
+      "Para pasar a Miembro Bautizado es obligatorio indicar el Pastor o Encargado que aprueba el registro."
     );
   }
 
@@ -91,10 +93,20 @@ abstract class EstadoPersonaBaseState implements IEstadoPersonaState {
       );
     }
 
-    const permitidos = this.obtenerTransicionesDisponibles(contexto.estadoPrevio);
+    const permitidos = this.obtenerTransicionesDisponibles(
+      contexto.estadoPrevio
+    );
 
     if (!permitidos.includes(destino)) {
       const nombreDestino = NOMBRES_ESTADO_PERSONA[destino];
+      if (permitidos.length === 0) {
+        throw new InvalidStateTransitionError(
+          this.codigo,
+          destino,
+          `El estado "${this.nombreLegible}" es terminal y no admite cambios hacia "${nombreDestino}".`
+        );
+      }
+
       const listaPermitidos = permitidos
         .map((e) => NOMBRES_ESTADO_PERSONA[e])
         .join(", ");
@@ -118,7 +130,9 @@ export class VisitanteNuevoState extends EstadoPersonaBaseState {
     EstadoPersona.ASISTENTE_RECURRENTE,
     EstadoPersona.EN_DISCIPULADO,
     EstadoPersona.MIEMBRO_BAUTIZADO,
-    EstadoPersona.INACTIVO
+    EstadoPersona.INACTIVO,
+    EstadoPersona.TRASLADADO,
+    EstadoPersona.FALLECIDO
   ] as const;
 }
 
@@ -127,7 +141,9 @@ export class AsistenteRecurrenteState extends EstadoPersonaBaseState {
   protected override readonly destinosDirectos = [
     EstadoPersona.EN_DISCIPULADO,
     EstadoPersona.MIEMBRO_BAUTIZADO,
-    EstadoPersona.INACTIVO
+    EstadoPersona.INACTIVO,
+    EstadoPersona.TRASLADADO,
+    EstadoPersona.FALLECIDO
   ] as const;
 }
 
@@ -135,27 +151,18 @@ export class EnDiscipuladoState extends EstadoPersonaBaseState {
   public override readonly codigo = EstadoPersona.EN_DISCIPULADO;
   protected override readonly destinosDirectos = [
     EstadoPersona.MIEMBRO_BAUTIZADO,
-    EstadoPersona.INACTIVO
+    EstadoPersona.INACTIVO,
+    EstadoPersona.TRASLADADO,
+    EstadoPersona.FALLECIDO
   ] as const;
 }
 
 export class MiembroBautizadoState extends EstadoPersonaBaseState {
   public override readonly codigo = EstadoPersona.MIEMBRO_BAUTIZADO;
   protected override readonly destinosDirectos = [
-    EstadoPersona.LIDER_ACTIVO,
-    EstadoPersona.INACTIVO
-  ] as const;
-
-  public override puedeSerTitularMinisterio(): boolean {
-    return true;
-  }
-}
-
-export class LiderActivoState extends EstadoPersonaBaseState {
-  public override readonly codigo = EstadoPersona.LIDER_ACTIVO;
-  protected override readonly destinosDirectos = [
-    EstadoPersona.MIEMBRO_BAUTIZADO,
-    EstadoPersona.INACTIVO
+    EstadoPersona.INACTIVO,
+    EstadoPersona.TRASLADADO,
+    EstadoPersona.FALLECIDO
   ] as const;
 
   public override puedeSerTitularMinisterio(): boolean {
@@ -170,41 +177,27 @@ export class InactivoState extends EstadoPersonaBaseState {
   public override obtenerTransicionesDisponibles(
     estadoPrevio: EstadoPersona | null
   ): EstadoPersona[] {
-    if (estadoPrevio && estadoPrevio !== EstadoPersona.INACTIVO) {
-      return [estadoPrevio];
+    const destinos: EstadoPersona[] = [
+      EstadoPersona.ASISTENTE_RECURRENTE,
+      EstadoPersona.EN_DISCIPULADO
+    ];
+    if (estadoPrevio === EstadoPersona.MIEMBRO_BAUTIZADO) {
+      destinos.push(EstadoPersona.MIEMBRO_BAUTIZADO);
     }
-    return [EstadoPersona.ASISTENTE_RECURRENTE];
+    return destinos;
   }
+}
 
-  public override validarTransicion(
-    destino: EstadoPersona,
-    contexto: ContextoValidacionTransicion
-  ): void {
-    if (destino === this.codigo) {
-      throw new InvalidStateTransitionError(
-        this.codigo,
-        destino,
-        'La persona ya se encuentra en estado "Inactivo".'
-      );
-    }
+export class TrasladadoState extends EstadoPersonaBaseState {
+  public override readonly codigo = EstadoPersona.TRASLADADO;
+  protected override readonly destinosDirectos = [
+    EstadoPersona.MIEMBRO_BAUTIZADO
+  ] as const;
+}
 
-    const estadoObjetivoEsperado =
-      contexto.estadoPrevio && contexto.estadoPrevio !== EstadoPersona.INACTIVO
-        ? contexto.estadoPrevio
-        : EstadoPersona.ASISTENTE_RECURRENTE;
-
-    if (destino !== estadoObjetivoEsperado) {
-      throw new InvalidStateTransitionError(
-        this.codigo,
-        destino,
-        `Para reactivar a una persona inactiva primero debe volver a su estado previo ("${NOMBRES_ESTADO_PERSONA[estadoObjetivoEsperado]}").`
-      );
-    }
-
-    if (destino === EstadoPersona.MIEMBRO_BAUTIZADO) {
-      validarRequisitosBautismoRN02(contexto);
-    }
-  }
+export class FallecidoState extends EstadoPersonaBaseState {
+  public override readonly codigo = EstadoPersona.FALLECIDO;
+  protected override readonly destinosDirectos = [] as const;
 }
 
 const REGISTRO_ESTADOS: Record<EstadoPersona, IEstadoPersonaState> = {
@@ -212,8 +205,9 @@ const REGISTRO_ESTADOS: Record<EstadoPersona, IEstadoPersonaState> = {
   [EstadoPersona.ASISTENTE_RECURRENTE]: new AsistenteRecurrenteState(),
   [EstadoPersona.EN_DISCIPULADO]: new EnDiscipuladoState(),
   [EstadoPersona.MIEMBRO_BAUTIZADO]: new MiembroBautizadoState(),
-  [EstadoPersona.LIDER_ACTIVO]: new LiderActivoState(),
-  [EstadoPersona.INACTIVO]: new InactivoState()
+  [EstadoPersona.INACTIVO]: new InactivoState(),
+  [EstadoPersona.TRASLADADO]: new TrasladadoState(),
+  [EstadoPersona.FALLECIDO]: new FallecidoState()
 };
 
 export function obtenerEstadoPersonaState(

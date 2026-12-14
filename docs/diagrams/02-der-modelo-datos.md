@@ -8,6 +8,7 @@ Modelo relacional completo de **SAMI** correspondiente a las **Fases 1 y 2**, im
 
 ```mermaid
 erDiagram
+    PERSONA ||--o{ PERSONA : "discipula_a"
     PERSONA ||--o| USUARIO : "vinculo_opcional_1_a_1"
     PERSONA ||--o{ SEGUIMIENTO_OPERATIVO : "posee_historial_rn04"
     PERSONA ||--o{ INTEGRANTE_FAMILIA : "pertenece_a"
@@ -36,12 +37,17 @@ erDiagram
         date fecha_nacimiento
         enum sexo
         enum estado_civil
-        enum estado
+        varchar barrio_zona
+        uuid discipulador_id FK
+        enum estado "VISITANTE_NUEVO | ASISTENTE_RECURRENTE | EN_DISCIPULADO | MIEMBRO_BAUTIZADO | INACTIVO | TRASLADADO | FALLECIDO"
         enum estado_previo
         date fecha_bautismo
         varchar bautismo_aprobado_por_id
         enum tipo_incorporacion
         varchar iglesia_origen
+        boolean en_disciplina "Exclusivo ADMIN_PASTOR / Ancianos"
+        date fecha_inicio_disciplina
+        text motivo_disciplina
         boolean eliminado
         text motivo_eliminacion
         varchar eliminado_por_id

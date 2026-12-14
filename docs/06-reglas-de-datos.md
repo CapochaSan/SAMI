@@ -19,7 +19,10 @@ Representa a cada visitante, asistente, miembro o líder vinculado a la congrega
 | **Correo electrónico** | No | Normalizado en minúsculas y validado cuando existe | Comunicación institucional |
 | **Fecha de nacimiento** | No | Almacenada como fecha pura (UTC sin desfase horario) | Cumpleaños del mes, recordatorios y estadísticas por rango etario |
 | **Sexo y Estado civil** | No | Catálogo controlado (`MASCULINO`/`FEMENINO`; `SOLTERO`/`CASADO`/etc.) | Organización de ministerios (ej. matrimonios, varones, mujeres) y filtros |
-| **Situación congregacional** | Sí | Máquina de estados (`VISITANTE_NUEVO`, `ASISTENTE_RECURRENTE`, `EN_DISCIPULADO`, `MIEMBRO_BAUTIZADO`, `LIDER_ACTIVO`, `INACTIVO`) | Acompañamiento pastoral y reglas de servicio (RN-03) |
+| **Barrio / Zona** | No | Texto libre normalizado (hasta 120 caracteres) | Ubicación pastoral, visitas y organización de células por cercanía |
+| **Discipulador asignado (`discipulador_id`)** | No | Relación auto-referencial a otra `Persona` (impide auto-asignación) | Acompañamiento 1 a 1 y cálculo del indicador derivado `tieneDiscipulador` |
+| **Situación congregacional (7 estados)** | Sí | Máquina de estados cerrada: `VISITANTE_NUEVO`, `ASISTENTE_RECURRENTE`, `EN_DISCIPULADO`, `MIEMBRO_BAUTIZADO`, `INACTIVO`, `TRASLADADO`, `FALLECIDO` (terminal). El liderazgo/servicio no es un estado sino un indicador derivado (`estaSirviendo`) de ministerios y células activos | Acompañamiento pastoral, reglas de servicio (RN-03) y cierre automático de asignaciones activas en bajas/salidas |
+| **Disciplina pastoral (`en_disciplina`, `fecha_inicio_disciplina`, `motivo_disciplina`)** | No | **Exclusivo de `ADMIN_PASTOR` y Ancianos (`esAncianoOPastor`)**; nunca se expone a otros roles ni se escribe en el seguimiento operativo público | Cuidado y restauración pastoral reservada |
 | **Primera visita** | No | Puede quedar vacía para miembros antiguos cuya fecha inicial se desconoce | Antigüedad y seguimiento de nuevos visitantes |
 | **Fecha de bautismo e Iglesia de origen** | No | Opcionales en registro inicial y editables luego; tipo de incorporación (`BAUTISMO_LOCAL` o `TRASLADO_CERTIFICADO`) | Registro de membresía (RN-02) |
 
@@ -29,10 +32,9 @@ Representa a cada visitante, asistente, miembro o líder vinculado a la congrega
 
 ### 1.3 Ministerios y Asignaciones (`ministerios` y `asignaciones_ministerio`)
 - Nombre, descripción, bandera `esSensible` (ej. Niños, Adolescentes, Consejería), color institucional y logo (imagen validada).
-- Asignaciones con 3 niveles de rol:
-  - **`TITULAR_LIDER`** (múltiples permitidos; requiere `MIEMBRO_BAUTIZADO` o `LIDER_ACTIVO`).
-  - **`SERVIDOR_COLABORADOR`** (requiere bautismo, salvo excepción RN-03 autorizada y justificada por `ADMIN_PASTOR` en áreas no sensibles).
-  - **`ASISTENTE_MINISTERIO`** (personas a las que sirve el ministerio; no exige bautismo).
+- Asignaciones unificadas en **Siervos** (con bandera booleana `esEncargado`) y **Asistentes del Ministerio**:
+  - **`TITULAR_LIDER` (`Siervo · Encargado`)** y **`SERVIDOR_COLABORADOR` (`Siervo`)**: exigen `MIEMBRO_BAUTIZADO` (en áreas de apoyo admite excepción RN-03 justificada por `ADMIN_PASTOR`).
+  - **`ASISTENTE_MINISTERIO`**: personas a las que sirve el ministerio; no exige bautismo (admite cualquier estado activo).
 
 ### 1.4 Seguimiento Operativo (`seguimientos_operativos` y `suscripciones_seguimiento`) — RN-04
 - Registra el historial auditable de acciones administrativas y de bienvenida: fecha, tipo de contacto (`LLAMADA`, `WHATSAPP`, `VISITA_PERSONAL`, `NOTA_ADMINISTRATIVA`, etc.), usuario autor y nota breve **no confidencial**.
@@ -84,6 +86,6 @@ Representa a cada visitante, asistente, miembro o líder vinculado a la congrega
 ## 4. Eliminación Auditada y Retención
 
 - **Baja de personas por error de carga:** Un administrador puede eliminar un registro únicamente ingresando una **nota/motivo obligatorio**. La operación realiza un borrado seguro/auditado manteniendo la integridad del historial.
-- **Personas que dejan de asistir:** No se eliminan físicamente; pasan al estado **`INACTIVO`** conservando su estado previo para facilitar una eventual reactivación pastoral.
+- **Personas que dejan de asistir, se trasladan o fallecen:** No se eliminan físicamente; pasan a **`INACTIVO`**, **`TRASLADADO`** o **`FALLECIDO`** (terminal irreversible) con nota obligatoria (RN-04), guardando `estadoPrevio` y cerrando automáticamente sus asignaciones activas en ministerios y células. Las personas en estado `FALLECIDO` quedan excluidas automáticamente de directorios operativos, cumpleaños y recordatorios.
 - **Auditoría inmutable:** Los registros de `auditoria_acceso_confidencial` y revocaciones de `accesos_compartidos_nota` nunca se borran físicamente.
 - **Transparencia legal:** El portal publica de forma accesible las páginas `/privacidad` (Política de Privacidad) y `/terminos` (Términos y Condiciones), junto con el aviso informativo de cookies técnicas de sesión.

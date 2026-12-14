@@ -43,7 +43,7 @@ export function SubSectionTabs<T extends string>({
             aria-selected={activo}
             onClick={() => onChange(item.id)}
             style={activo ? { borderBottomColor: colorActivo } : undefined}
-            className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-[14px] transition-colors sm:px-3.5 sm:text-[14.5px] ${
+            className={`relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] transition-colors sm:px-3.5 sm:text-base ${
               activo
                 ? "font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
                 : "border-transparent font-medium text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:text-[#F3F2EE]"

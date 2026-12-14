@@ -336,7 +336,10 @@ export function normalizarEstadoPersona(
   ) {
     return "MIEMBRO_BAUTIZADO";
   }
-  if (n.includes("lider")) return "LIDER_ACTIVO";
+  if (n.includes("lider")) return "MIEMBRO_BAUTIZADO";
+  if (n.includes("traslad")) return "TRASLADADO";
+  if (n.includes("fallec")) return "FALLECIDO";
+  if (n.includes("inact")) return "INACTIVO";
   if (n.includes("discip")) return "EN_DISCIPULADO";
   if (n.includes("recur") || n.includes("asist") || n.includes("regular")) {
     return "ASISTENTE_RECURRENTE";

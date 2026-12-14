@@ -68,6 +68,16 @@ export type {
   AvanzarEtapaPersonaOutput
 } from "./use-cases/pastoral/actualizar-datos-persona.use-case";
 export {
+  ActualizarDisciplinaPersonaUseCase,
+  CambiarEstadoPersonaUseCase
+} from "./use-cases/pastoral/cambiar-estado-persona.use-case";
+export type {
+  ActualizarDisciplinaPersonaInput,
+  ActualizarDisciplinaPersonaOutput,
+  CambiarEstadoPersonaInput,
+  CambiarEstadoPersonaOutput
+} from "./use-cases/pastoral/cambiar-estado-persona.use-case";
+export {
   GestionarGrupoFamiliarUseCase,
   hidratarGrupoFamiliar
 } from "./use-cases/pastoral/gestionar-grupo-familiar.use-case";
