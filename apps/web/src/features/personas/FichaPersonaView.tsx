@@ -565,7 +565,9 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
 
   const estaSirviendo = Boolean(
     persona.estaSirviendo ??
-      (ministeriosActivos.length > 0 ||
+      (ministeriosActivos.some(
+        (m) => m.rolEnMinisterio !== "ASISTENTE_MINISTERIO"
+      ) ||
         celulasActivas.some((c) => c.rolEnCelula === "ENCARGADO"))
   );
   const tieneDiscipulador = Boolean(
@@ -1062,7 +1064,16 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                       </span>
                     </div>
 
-                    {persona.enDisciplina ? (
+                    {persona.estado !== "MIEMBRO_BAUTIZADO" ? (
+                      <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                        La situación pastoral de disciplina aplica únicamente a
+                        personas en estado{" "}
+                        <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          Miembro Bautizado
+                        </strong>
+                        .
+                      </p>
+                    ) : persona.enDisciplina ? (
                       <div className="space-y-1 text-base text-[#1C1B18] dark:text-[#F3F2EE]">
                         <p className="font-semibold text-[#B45309] dark:text-amber-300">
                           Disciplina pastoral activa desde{" "}
@@ -1075,29 +1086,43 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                         ) : null}
                       </div>
                     ) : (
-                      <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                        Sin proceso de disciplina activo. Esta sección es
-                        invisible para otros roles.
-                      </p>
+                      <div className="space-y-1">
+                        <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                          Sin proceso de disciplina activo. Esta sección es
+                          invisible para otros roles.
+                        </p>
+                        {persona.notaLevantamientoDisciplina ? (
+                          <p className="text-xs text-[#57534E] dark:text-[#C8C4BC]">
+                            Última restauración:{" "}
+                            {persona.notaLevantamientoDisciplina}
+                          </p>
+                        ) : null}
+                      </div>
                     )}
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setModalDisciplinaAbierto(true)}
-                  className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                >
-                  <ShieldAlert
-                    aria-hidden="true"
-                    className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
-                  />
-                  <span>
-                    {persona.enDisciplina
-                      ? "Actualizar / Levantar"
-                      : "Registrar situación"}
+                {persona.estado === "MIEMBRO_BAUTIZADO" ? (
+                  <button
+                    type="button"
+                    onClick={() => setModalDisciplinaAbierto(true)}
+                    className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <ShieldAlert
+                      aria-hidden="true"
+                      className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                    />
+                    <span>
+                      {persona.enDisciplina
+                        ? "Levantar disciplina"
+                        : "Registrar situación"}
+                    </span>
+                  </button>
+                ) : (
+                  <span className="inline-flex min-h-[40px] shrink-0 items-center rounded-xl bg-[#F2EFE9] px-3.5 text-xs font-semibold text-[#78746C] dark:bg-[#242725] dark:text-[#9E9B93]">
+                    Solo Miembros Bautizados
                   </span>
-                </button>
+                )}
               </div>
             </section>
           ) : null}

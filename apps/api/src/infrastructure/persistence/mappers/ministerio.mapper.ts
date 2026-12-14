@@ -27,7 +27,8 @@ export class MinisterioMapper {
         esExcepcionAutorizada: a.esExcepcionAutorizada,
         autorizadoPorAdminId: a.autorizadoPorAdminId,
         justificacionExcepcion: a.justificacionExcepcion,
-        activa: a.activa
+        activa: a.activa,
+        suspendidaPorDisciplina: a.suspendidaPorDisciplina
       })
     );
 

@@ -47,6 +47,8 @@ export class PrismaPersonaRepository implements IPersonaRepository {
         enDisciplina: data.enDisciplina,
         fechaInicioDisciplina: data.fechaInicioDisciplina,
         motivoDisciplina: data.motivoDisciplina,
+        notaLevantamientoDisciplina: data.notaLevantamientoDisciplina,
+        fechaLevantamientoDisciplina: data.fechaLevantamientoDisciplina,
         eliminado: data.eliminado,
         motivoEliminacion: data.motivoEliminacion,
         eliminadoPorId: data.eliminadoPorId,

@@ -51,6 +51,8 @@ export interface AsignacionMinisterio {
   readonly autorizadoPorAdminId: string | null;
   readonly justificacionExcepcion: string | null;
   readonly activa: boolean;
+  /** Servicio suspendido temporalmente por disciplina pastoral (activa=false, sin baja definitiva). */
+  readonly suspendidaPorDisciplina?: boolean;
 }
 
 export interface SolicitudIncorporarMiembro {
@@ -196,6 +198,87 @@ export class Ministerio {
 
   public get integrantes(): readonly AsignacionMinisterio[] {
     return [...this._integrantes];
+  }
+
+  /** Cantidad de asignaciones de SERVICIO (Siervo/Encargado) activas de la persona. */
+  public tieneServicioActivo(personaId: string): boolean {
+    return this._integrantes.some(
+      (a) =>
+        a.personaId === personaId &&
+        a.activa &&
+        esAsignacionSiervo(a.rolEnMinisterio)
+    );
+  }
+
+  public tieneServicioSuspendido(personaId: string): boolean {
+    return this._integrantes.some(
+      (a) =>
+        a.personaId === personaId &&
+        !a.activa &&
+        a.suspendidaPorDisciplina === true
+    );
+  }
+
+  /**
+   * Disciplina pastoral: suspende temporalmente el servicio (Siervo/Encargado) sin eliminarlo
+   * del equipo. Nunca toca asignaciones como Asistente. Devuelve true si hubo cambio.
+   */
+  public suspenderServicioPorDisciplina(personaId: string): boolean {
+    const idx = this._integrantes.findIndex(
+      (a) =>
+        a.personaId === personaId &&
+        a.activa &&
+        esAsignacionSiervo(a.rolEnMinisterio)
+    );
+    if (idx === -1) return false;
+    this._integrantes[idx] = {
+      ...this._integrantes[idx]!,
+      activa: false,
+      suspendidaPorDisciplina: true
+    };
+    return true;
+  }
+
+  /**
+   * Disciplina pastoral: finaliza definitivamente el servicio (baja lógica con historial).
+   * Nunca toca asignaciones como Asistente. Devuelve true si hubo cambio.
+   */
+  public finalizarServicioPorDisciplina(personaId: string): boolean {
+    if (!this.tieneServicioActivo(personaId)) return false;
+    const idx = this._integrantes.findIndex(
+      (a) =>
+        a.personaId === personaId &&
+        a.activa &&
+        esAsignacionSiervo(a.rolEnMinisterio)
+    );
+    const actual = this._integrantes[idx]!;
+    this._integrantes[idx] = { ...actual, activa: false };
+    if (this._titularId === personaId) {
+      const otro = this._integrantes.find(
+        (a) => a.activa && a.rolEnMinisterio === RolEnMinisterio.TITULAR_LIDER
+      );
+      if (otro) this._titularId = otro.personaId;
+      else this.removerTitular();
+    }
+    return true;
+  }
+
+  /** Restaura el servicio suspendido por disciplina. Devuelve true si hubo cambio. */
+  public restaurarServicioSuspendido(personaId: string): boolean {
+    if (!this._activo || this.tieneIntegranteActivo(personaId)) return false;
+    const idx = this._integrantes.findIndex(
+      (a) =>
+        a.personaId === personaId &&
+        !a.activa &&
+        a.suspendidaPorDisciplina === true
+    );
+    if (idx === -1) return false;
+    this._integrantes[idx] = {
+      ...this._integrantes[idx]!,
+      activa: true,
+      suspendidaPorDisciplina: false
+    };
+    return true;
   }
 
   public tieneIntegranteActivo(personaId: string): boolean {

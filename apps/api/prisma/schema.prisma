@@ -182,6 +182,8 @@ model PersonaRecord {
   enDisciplina          Boolean              @default(false) @map("en_disciplina")
   fechaInicioDisciplina DateTime?            @map("fecha_inicio_disciplina") @db.Date
   motivoDisciplina      String?              @map("motivo_disciplina") @db.Text
+  notaLevantamientoDisciplina  String?       @map("nota_levantamiento_disciplina") @db.Text
+  fechaLevantamientoDisciplina DateTime?     @map("fecha_levantamiento_disciplina") @db.Date
   eliminado             Boolean              @default(false)
   motivoEliminacion     String?              @map("motivo_eliminacion") @db.Text
   eliminadoPorId        String?              @map("eliminado_por_id") @db.VarChar(64)
@@ -344,6 +346,7 @@ model AsignacionMinisterioRecord {
   autorizadoPorAdminId   String?           @map("autorizado_por_admin_id") @db.VarChar(64)
   justificacionExcepcion String?           @map("justificacion_excepcion") @db.Text
   fechaBaja              DateTime?         @map("fecha_baja")
+  suspendidaPorDisciplina Boolean          @default(false) @map("suspendida_por_disciplina")
 
   persona                PersonaRecord     @relation(fields: [personaId], references: [id], onDelete: Restrict)
   ministerio             MinisterioRecord  @relation(fields: [ministerioId], references: [id], onDelete: Restrict)
@@ -629,6 +632,7 @@ model IntegranteCelulaRecord {
   rolEnCelula  RolEnCelulaDb @default(ASISTENTE) @map("rol_en_celula")
   activo       Boolean       @default(true)
   fechaIngreso DateTime      @default(now()) @map("fecha_ingreso")
+  suspendidaPorDisciplina Boolean @default(false) @map("suspendida_por_disciplina")
 
   celula CelulaRecord @relation(fields: [celulaId], references: [id], onDelete: Cascade)
 

@@ -13,6 +13,7 @@ export type {
   TransactionalRepositories
 } from "./ports/unit-of-work.port";
 export type { ICipherService } from "./ports/cipher-service.port";
+export type { IServicioCelulaGateway } from "./ports/servicio-celula.gateway";
 export type {
   CumpleaneroNotificacion,
   DestinatarioNotificacion,

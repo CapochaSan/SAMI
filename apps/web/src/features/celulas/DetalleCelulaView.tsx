@@ -30,6 +30,7 @@ import { samiWebApi } from "../../shared/api/sami-api";
 import {
   CelulaDetalleDto,
   EncuentroCelulaResumenDto,
+  EstadoPersonaDto,
   FrecuenciaCelulaDto,
   IntegranteCelulaDto,
   MinisterioWebItemDto,
@@ -47,7 +48,7 @@ import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
-import { EstadoBadge } from "../personas/estado-badge";
+import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
 import { formatearHorarioCelula } from "./CelulasView";
 import { EncuentroDetalleSheet } from "./EncuentroDetalleSheet";
 
@@ -110,6 +111,10 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   // Modal Sumar personas
   const [modalSumar, setModalSumar] = useState(false);
   const [busquedaModal, setBusquedaModal] = useState("");
+  const [filtroMinisterioModal, setFiltroMinisterioModal] = useState("");
+  const [filtroEstadoModal, setFiltroEstadoModal] = useState<
+    "" | EstadoPersonaDto
+  >("");
   const [seleccionados, setSeleccionados] = useState<
     Record<string, RolEnCelulaDto>
   >({});
@@ -226,13 +231,56 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     const q = busquedaModal.trim();
     return todasPersonas.filter((p) => {
       if (idsActuales.has(p.id)) return false;
+      if (
+        filtroMinisterioModal &&
+        !(p.ministerios ?? []).some(
+          (m) => m.ministerioId === filtroMinisterioModal
+        )
+      ) {
+        return false;
+      }
+      if (filtroEstadoModal && p.estado !== filtroEstadoModal) {
+        return false;
+      }
       if (!q) return true;
       return (
         coincideTextoNormalizado(p.nombreCompleto, q) ||
         (p.telefono ?? "").includes(q)
       );
     });
-  }, [todasPersonas, idsActuales, busquedaModal]);
+  }, [
+    todasPersonas,
+    idsActuales,
+    busquedaModal,
+    filtroMinisterioModal,
+    filtroEstadoModal
+  ]);
+
+  const todosVisiblesSeleccionados = useMemo(
+    () =>
+      candidatosModal.length > 0 &&
+      candidatosModal.every((p) => p.id in seleccionados),
+    [candidatosModal, seleccionados]
+  );
+
+  function alternarSeleccionarTodosVisibles() {
+    setSeleccionados((prev) => {
+      if (todosVisiblesSeleccionados) {
+        const next = { ...prev };
+        for (const c of candidatosModal) {
+          delete next[c.id];
+        }
+        return next;
+      }
+      const next = { ...prev };
+      for (const c of candidatosModal) {
+        if (!(c.id in next)) {
+          next[c.id] = "ASISTENTE";
+        }
+      }
+      return next;
+    });
+  }
 
   function abrirEditar() {
     if (!celula) return;
@@ -1228,7 +1276,73 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             />
           </div>
 
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <select
+              aria-label="Filtrar por ministerio"
+              value={filtroMinisterioModal}
+              onChange={(e) => setFiltroMinisterioModal(e.target.value)}
+              className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <option value="">Todos los ministerios</option>
+              {ministerios.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.nombre}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filtrar por estado"
+              value={filtroEstadoModal}
+              onChange={(e) =>
+                setFiltroEstadoModal(e.target.value as "" | EstadoPersonaDto)
+              }
+              className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <option value="">Todos los estados</option>
+              {(Object.keys(ETIQUETA_ESTADO_PERSONA) as EstadoPersonaDto[]).map(
+                (estado) => (
+                  <option key={estado} value={estado}>
+                    {ETIQUETA_ESTADO_PERSONA[estado]}
+                  </option>
+                )
+              )}
+            </select>
+          </div>
+
+          {candidatosModal.length > 0 ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 py-2 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                <input
+                  type="checkbox"
+                  checked={todosVisiblesSeleccionados}
+                  onChange={alternarSeleccionarTodosVisibles}
+                  className="h-4 w-4 rounded accent-[#005A70]"
+                />
+                <span>
+                  {todosVisiblesSeleccionados
+                    ? "Deseleccionar todos"
+                    : `Seleccionar todos (${candidatosModal.length})`}
+                </span>
+              </label>
+              <button
+                type="button"
+                onClick={alternarSeleccionarTodosVisibles}
+                className="text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+              >
+                {todosVisiblesSeleccionados
+                  ? "Quitar visibles"
+                  : `Marcar ${candidatosModal.length} visibles`}
+              </button>
+            </div>
+          ) : null}
+
           <div className="max-h-72 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            {candidatosModal.length === 0 ? (
+              <p className="px-4 py-6 text-center text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                No hay personas disponibles que coincidan con los filtros.
+              </p>
+            ) : null}
             {candidatosModal.map((p) => {
               const marcado = p.id in seleccionados;
               return (

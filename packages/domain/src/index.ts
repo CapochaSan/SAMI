@@ -80,6 +80,15 @@ export {
   RolEnMinisterio,
   normalizarRolEnMinisterio
 } from "./entities/ministerio.entity";
+export {
+  calcularEstaSirviendo,
+  esRolCelulaDeServicio,
+  esRolMinisterioDeServicio
+} from "./policies/servicio-activo.policy";
+export type {
+  AsignacionServicioCelulaView,
+  AsignacionServicioMinisterioView
+} from "./policies/servicio-activo.policy";
 export type {
   AsignacionMinisterio,
   MinisterioProps,

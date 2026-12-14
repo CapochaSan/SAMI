@@ -66,6 +66,7 @@ import {
   Persona,
   Seguimiento,
   TipoSeguimiento,
+  calcularEstaSirviendo,
   esEstadoSalida
 } from "@sami/domain";
 import {
@@ -120,7 +121,11 @@ function serializarPersona(persona: Persona, incluirDisciplina = false) {
     fechaInicioDisciplina: incluirDisciplina
       ? (persona.fechaInicioDisciplina?.toISOString() ?? null)
       : null,
-    motivoDisciplina: incluirDisciplina ? persona.motivoDisciplina : null
+    motivoDisciplina: incluirDisciplina ? persona.motivoDisciplina : null,
+    notaLevantamientoDisciplina: incluirDisciplina
+      ? persona.notaLevantamientoDisciplina
+      : null,
+    elegibleDisciplina: persona.puedeEntrarEnDisciplina()
   };
 }
 
@@ -415,9 +420,10 @@ export class PersonasController {
     let items = personas.map((p) => {
       const mins = mapaMinisteriosPorPersona.get(p.id) ?? [];
       const cels = mapaCelulasPorPersona.get(p.id) ?? [];
-      // Indicador derivado (no persistido en BD): tiene >= 1 ministerio activo o es Encargado activo en célula
-      const estaSirviendo =
-        mins.length > 0 || cels.some((c) => c.rolEnCelula === "ENCARGADO");
+      const estaSirviendo = calcularEstaSirviendo(
+        mins.map((m) => ({ rolEnMinisterio: m.rolEnMinisterio, activa: true })),
+        cels.map((c) => ({ rolEnCelula: c.rolEnCelula, activa: true }))
+      );
 
       return {
         ...serializarPersona(p, verDisciplina),
@@ -496,6 +502,7 @@ export class PersonasController {
             rolEnMinisterio: i.rolEnMinisterio,
             esEncargado: i.rolEnMinisterio === "TITULAR_LIDER",
             activa: i.activa,
+            suspendidaPorDisciplina: i.suspendidaPorDisciplina === true,
             esExcepcionAutorizada: i.esExcepcionAutorizada,
             fechaAsignacion: i.fechaAsignacion.toISOString()
           }))
@@ -508,6 +515,7 @@ export class PersonasController {
       rolEnCelula: string;
       colorAcento: string;
       activa?: boolean;
+      suspendidaPorDisciplina?: boolean;
     }> = [];
     let usuarioVinculado: {
       id: string;
@@ -526,6 +534,7 @@ export class PersonasController {
               rol_en_celula: string;
               color_acento: string;
               activo: boolean;
+              suspendida_por_disciplina: boolean;
             }>
           >`
             SELECT
@@ -533,7 +542,8 @@ export class PersonasController {
               c.nombre AS celula_nombre,
               ic.rol_en_celula,
               c.color_acento,
-              ic.activo
+              ic.activo,
+              ic.suspendida_por_disciplina
             FROM integrantes_celula ic
             INNER JOIN celulas c ON c.id = ic.celula_id
             WHERE ic.persona_id = ${persona.id}
@@ -554,7 +564,8 @@ export class PersonasController {
           celulaNombre: cr.celula_nombre,
           rolEnCelula: cr.rol_en_celula,
           colorAcento: cr.color_acento || "#005A70",
-          activa: cr.activo
+          activa: cr.activo,
+          suspendidaPorDisciplina: cr.suspendida_por_disciplina === true
         }));
         usuarioVinculado = usrRows[0] ?? null;
       } catch {
@@ -562,9 +573,13 @@ export class PersonasController {
       }
     }
 
-    const estaSirviendo =
-      asignacionesMinisterio.some((a) => a.activa) ||
-      celulasPersona.some((c) => c.activa !== false && c.rolEnCelula === "ENCARGADO");
+    const estaSirviendo = calcularEstaSirviendo(
+      asignacionesMinisterio,
+      celulasPersona.map((c) => ({
+        rolEnCelula: c.rolEnCelula,
+        activa: c.activa
+      }))
+    );
 
     const verDisciplina = await this.puedeVerDisciplinaPastoral(usuario);
 
@@ -709,27 +724,7 @@ export class PersonasController {
       datos
     });
 
-    let celulasCerradas = 0;
-    if (
-      datos.enDisciplina &&
-      datos.cerrarAsignacionesActivas &&
-      typeof this.prisma?.$executeRaw === "function"
-    ) {
-      try {
-        celulasCerradas = await this.prisma.$executeRaw`
-          UPDATE integrantes_celula
-          SET activo = false
-          WHERE persona_id = ${personaId} AND activo = true
-        `;
-      } catch {
-        // Tolerar entornos de prueba sin tabla de células
-      }
-    }
-
-    return {
-      ...resultado,
-      celulasCerradas
-    };
+    return resultado;
   }
 
   @Post(":id/seguimientos")

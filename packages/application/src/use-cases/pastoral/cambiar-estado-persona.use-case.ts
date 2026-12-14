@@ -13,6 +13,7 @@ import {
   esEstadoSalida
 } from "@sami/domain";
 import { IUnitOfWork } from "../../ports/unit-of-work.port";
+import { IServicioCelulaGateway } from "../../ports/servicio-celula.gateway";
 import { UseCase } from "../../use-case.interface";
 
 const ROLES_CAMBIO_ESTADO: readonly RolSistema[] = [
@@ -154,23 +155,33 @@ export interface ActualizarDisciplinaPersonaOutput {
   fechaInicioDisciplina: string | null;
   motivoDisciplina: string | null;
   ministeriosCerrados: string[];
+  ministeriosSuspendidos: string[];
+  ministeriosRestaurados: string[];
+  celulasAfectadas: number;
+  celulasRestauradas: number;
   mensaje: string;
 }
 
 /**
- * Actualiza la bandera pastoral de disciplina (exclusivo para ADMIN_PASTOR / Ancianos).
- * Permite opcionalmente cerrar asignaciones activas en ministerios al activar la disciplina.
+ * Gestiona la situación pastoral de disciplina (exclusivo para ADMIN_PASTOR / Ancianos):
+ * - Solo aplica a MIEMBRO_BAUTIZADO (regla de dominio).
+ * - Al activar: suspende (reversible) o finaliza (definitivo) únicamente las asignaciones de
+ *   SERVICIO (Siervo/Encargado en ministerios, Encargado en células). Nunca toca Asistentes.
+ * - Al levantar: exige nota de restauración y restaura opcionalmente el servicio suspendido.
  */
 export class ActualizarDisciplinaPersonaUseCase
   implements
     UseCase<ActualizarDisciplinaPersonaInput, ActualizarDisciplinaPersonaOutput>
 {
-  constructor(private readonly unitOfWork: IUnitOfWork) {}
+  constructor(
+    private readonly unitOfWork: IUnitOfWork,
+    private readonly servicioCelula?: IServicioCelulaGateway
+  ) {}
 
   public async ejecutar(
     entrada: ActualizarDisciplinaPersonaInput
   ): Promise<ActualizarDisciplinaPersonaOutput> {
-    return this.unitOfWork.runInTransaction(async (repos) => {
+    const resultado = await this.unitOfWork.runInTransaction(async (repos) => {
       const actor = await repos.usuarioRepository.buscarPorId(
         entrada.actorUsuarioId
       );
@@ -205,17 +216,43 @@ export class ActualizarDisciplinaPersonaUseCase
         enDisciplina: entrada.datos.enDisciplina,
         motivoDisciplina: entrada.datos.motivoDisciplina ?? null,
         fechaInicioDisciplina: entrada.datos.fechaInicioDisciplina ?? null,
+        notaLevantamiento: entrada.datos.notaLevantamiento ?? null,
         autorId: actor.id
       });
 
       const ministeriosCerrados: string[] = [];
-      if (entrada.datos.enDisciplina && entrada.datos.cerrarAsignacionesActivas) {
+      const ministeriosSuspendidos: string[] = [];
+      const ministeriosRestaurados: string[] = [];
+
+      // Compatibilidad: el flag legado equivale a "FINALIZAR".
+      const accion =
+        entrada.datos.accionServicio !== "NINGUNA"
+          ? entrada.datos.accionServicio
+          : entrada.datos.cerrarAsignacionesActivas
+            ? "FINALIZAR"
+            : "NINGUNA";
+
+      if (entrada.datos.enDisciplina && accion !== "NINGUNA") {
         const ministerios = await repos.ministerioRepository.listarActivos();
         for (const ministerio of ministerios) {
-          if (ministerio.tieneIntegranteActivo(persona.id)) {
-            ministerio.desasignarMiembro(persona.id);
+          if (accion === "SUSPENDER") {
+            if (ministerio.suspenderServicioPorDisciplina(persona.id)) {
+              await repos.ministerioRepository.guardar(ministerio);
+              ministeriosSuspendidos.push(ministerio.nombre);
+            }
+          } else if (ministerio.finalizarServicioPorDisciplina(persona.id)) {
             await repos.ministerioRepository.guardar(ministerio);
             ministeriosCerrados.push(ministerio.nombre);
+          }
+        }
+      }
+
+      if (!entrada.datos.enDisciplina && entrada.datos.restaurarServicios) {
+        const ministerios = await repos.ministerioRepository.listarActivos();
+        for (const ministerio of ministerios) {
+          if (ministerio.restaurarServicioSuspendido(persona.id)) {
+            await repos.ministerioRepository.guardar(ministerio);
+            ministeriosRestaurados.push(ministerio.nombre);
           }
         }
       }
@@ -223,16 +260,49 @@ export class ActualizarDisciplinaPersonaUseCase
       await repos.personaRepository.guardar(persona);
 
       return {
-        personaId: persona.id,
-        enDisciplina: persona.enDisciplina,
-        fechaInicioDisciplina:
-          persona.fechaInicioDisciplina?.toISOString() ?? null,
-        motivoDisciplina: persona.motivoDisciplina,
+        persona,
+        accion,
         ministeriosCerrados,
-        mensaje: persona.enDisciplina
-          ? `Situación pastoral de disciplina registrada para ${persona.nombreCompleto}.`
-          : `Se levantó la situación pastoral de disciplina para ${persona.nombreCompleto}.`
+        ministeriosSuspendidos,
+        ministeriosRestaurados
       };
     });
+
+    const { persona, accion } = resultado;
+    let celulasAfectadas = 0;
+    let celulasRestauradas = 0;
+    if (this.servicioCelula) {
+      if (entrada.datos.enDisciplina) {
+        if (accion === "SUSPENDER") {
+          celulasAfectadas = await this.servicioCelula.suspenderServicio(
+            persona.id
+          );
+        } else if (accion === "FINALIZAR") {
+          celulasAfectadas = await this.servicioCelula.finalizarServicio(
+            persona.id
+          );
+        }
+      } else if (entrada.datos.restaurarServicios) {
+        celulasRestauradas = await this.servicioCelula.restaurarServicio(
+          persona.id
+        );
+      }
+    }
+
+    return {
+      personaId: persona.id,
+      enDisciplina: persona.enDisciplina,
+      fechaInicioDisciplina:
+        persona.fechaInicioDisciplina?.toISOString() ?? null,
+      motivoDisciplina: persona.motivoDisciplina,
+      ministeriosCerrados: resultado.ministeriosCerrados,
+      ministeriosSuspendidos: resultado.ministeriosSuspendidos,
+      ministeriosRestaurados: resultado.ministeriosRestaurados,
+      celulasAfectadas,
+      celulasRestauradas,
+      mensaje: persona.enDisciplina
+        ? `Situación pastoral de disciplina registrada para ${persona.nombreCompleto}.`
+        : `Se levantó la situación pastoral de disciplina para ${persona.nombreCompleto}.`
+    };
   }
 }

@@ -64,6 +64,8 @@ export interface PersonaProps {
   enDisciplina?: boolean;
   fechaInicioDisciplina?: Date | null;
   motivoDisciplina?: string | null;
+  notaLevantamientoDisciplina?: string | null;
+  fechaLevantamientoDisciplina?: Date | null;
   eliminado?: boolean;
   motivoEliminacion?: string | null;
   eliminadoPorId?: string | null;
@@ -99,6 +101,8 @@ export interface SolicitudDisciplinaPastoral {
   enDisciplina: boolean;
   motivoDisciplina?: string | null;
   fechaInicioDisciplina?: Date | null;
+  /** Nota pastoral obligatoria al levantar la disciplina. */
+  notaLevantamiento?: string | null;
   autorId: string;
   fecha?: Date;
 }
@@ -162,6 +166,8 @@ export class Persona {
   private _enDisciplina: boolean;
   private _fechaInicioDisciplina: Date | null;
   private _motivoDisciplina: string | null;
+  private _notaLevantamientoDisciplina: string | null;
+  private _fechaLevantamientoDisciplina: Date | null;
   private _eliminado: boolean;
   private _motivoEliminacion: string | null;
   private _eliminadoPorId: string | null;
@@ -240,6 +246,11 @@ export class Persona {
       ? new Date(props.fechaInicioDisciplina.getTime())
       : null;
     this._motivoDisciplina = props.motivoDisciplina?.trim() || null;
+    this._notaLevantamientoDisciplina =
+      props.notaLevantamientoDisciplina?.trim() || null;
+    this._fechaLevantamientoDisciplina = props.fechaLevantamientoDisciplina
+      ? new Date(props.fechaLevantamientoDisciplina.getTime())
+      : null;
     this._eliminado = props.eliminado ?? false;
     this._motivoEliminacion = props.motivoEliminacion?.trim() || null;
     this._eliminadoPorId = props.eliminadoPorId?.trim() || null;
@@ -313,6 +324,21 @@ export class Persona {
 
   public get motivoDisciplina(): string | null {
     return this._motivoDisciplina;
+  }
+
+  public get notaLevantamientoDisciplina(): string | null {
+    return this._notaLevantamientoDisciplina;
+  }
+
+  public get fechaLevantamientoDisciplina(): Date | null {
+    return this._fechaLevantamientoDisciplina
+      ? new Date(this._fechaLevantamientoDisciplina.getTime())
+      : null;
+  }
+
+  /** La situación pastoral de disciplina solo aplica a Miembros Bautizados. */
+  public puedeEntrarEnDisciplina(): boolean {
+    return this.estado === EstadoPersona.MIEMBRO_BAUTIZADO;
   }
 
   public get rangoEtario(): RangoEtario | null {
@@ -448,6 +474,13 @@ export class Persona {
     }
 
     if (solicitud.enDisciplina) {
+      if (!this.puedeEntrarEnDisciplina()) {
+        throw new BusinessRuleViolationError(
+          "RN-04",
+          "DISCIPLINA_SOLO_MIEMBROS",
+          `La situación pastoral de disciplina solo puede registrarse sobre un Miembro Bautizado. ${this.nombreCompleto} figura actualmente como ${this.estadoNombreLegible}.`
+        );
+      }
       const motivoLimpio = solicitud.motivoDisciplina?.trim() ?? "";
       if (motivoLimpio.length < 5) {
         throw new BusinessRuleViolationError(
@@ -472,10 +505,31 @@ export class Persona {
       this._enDisciplina = true;
       this._motivoDisciplina = motivoLimpio;
       this._fechaInicioDisciplina = new Date(fechaInicio.getTime());
+      this._notaLevantamientoDisciplina = null;
+      this._fechaLevantamientoDisciplina = null;
     } else {
+      if (!this._enDisciplina) {
+        throw new BusinessRuleViolationError(
+          "RN-04",
+          "DISCIPLINA_NO_ACTIVA",
+          `${this.nombreCompleto} no tiene una disciplina pastoral activa para levantar.`
+        );
+      }
+      const notaLimpia = solicitud.notaLevantamiento?.trim() ?? "";
+      if (notaLimpia.length < 5) {
+        throw new BusinessRuleViolationError(
+          "RN-04",
+          "AUDITORIA_TRANSICION_REQUERIDA",
+          "Para levantar la disciplina pastoral debés registrar una nota de restauración (mínimo 5 caracteres)."
+        );
+      }
       this._enDisciplina = false;
       this._motivoDisciplina = null;
       this._fechaInicioDisciplina = null;
+      this._notaLevantamientoDisciplina = notaLimpia;
+      this._fechaLevantamientoDisciplina = solicitud.fecha
+        ? new Date(solicitud.fecha.getTime())
+        : new Date();
     }
   }
 

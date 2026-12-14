@@ -21,6 +21,7 @@ import {
   ExportarReporteUseCase,
   GestionarGrupoFamiliarUseCase,
   ICipherService,
+  IServicioCelulaGateway,
   ImportarPersonasLoteUseCase,
   InicializarNuevaIglesiaUseCase,
   INotificationStrategy,
@@ -66,6 +67,7 @@ import { CelulaAsistenciaRecordatorioService } from "../infrastructure/notificat
 import { CumpleanosDailyCron } from "../infrastructure/notifications/cumpleanos-daily.cron";
 import { SmtpEmailNotificationStrategy } from "../infrastructure/notifications/smtp-email-notification.strategy";
 import {
+  CELULA_SERVICIO_GATEWAY,
   CIPHER_SERVICE,
   GRUPO_FAMILIAR_REPOSITORY,
   MINISTERIO_REPOSITORY,
@@ -75,6 +77,7 @@ import {
   SEGUIMIENTO_REPOSITORY,
   UNIT_OF_WORK
 } from "../infrastructure/persistence/persistence.tokens";
+import { PrismaServicioCelulaGateway } from "../infrastructure/persistence/celula-servicio.gateway";
 import { SamiReporteFormatter } from "../infrastructure/reports/sami-reporte.formatter";
 import { PrismaGrupoFamiliarRepository } from "../infrastructure/persistence/repositories/prisma-grupo-familiar.repository";
 import { PrismaMinisterioRepository } from "../infrastructure/persistence/repositories/prisma-ministerio.repository";
@@ -165,10 +168,14 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
       inject: [UNIT_OF_WORK]
     },
     {
+      provide: CELULA_SERVICIO_GATEWAY,
+      useClass: PrismaServicioCelulaGateway
+    },
+    {
       provide: ActualizarDisciplinaPersonaUseCase,
-      useFactory: (uow: IUnitOfWork) =>
-        new ActualizarDisciplinaPersonaUseCase(uow),
-      inject: [UNIT_OF_WORK]
+      useFactory: (uow: IUnitOfWork, celulas: IServicioCelulaGateway) =>
+        new ActualizarDisciplinaPersonaUseCase(uow, celulas),
+      inject: [UNIT_OF_WORK, CELULA_SERVICIO_GATEWAY]
     },
     {
       provide: GestionarGrupoFamiliarUseCase,

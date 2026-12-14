@@ -418,6 +418,7 @@ describe("Entidad Persona y Máquina de Estados (Patrón State + Factory)", () =
 
       persona.actualizarDisciplinaPastoral({
         enDisciplina: false,
+        notaLevantamiento: "Proceso de restauración concluido con el consejo.",
         autorId: "pastor-1"
       });
       expect(persona.enDisciplina).toBe(false);

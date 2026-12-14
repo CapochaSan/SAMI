@@ -314,6 +314,8 @@ export interface PersonaListaItemDto {
   enDisciplina?: boolean;
   fechaInicioDisciplina?: string | null;
   motivoDisciplina?: string | null;
+  notaLevantamientoDisciplina?: string | null;
+  elegibleDisciplina?: boolean;
   ministerios?: Array<{
     ministerioId: string;
     ministerioNombre: string;
@@ -331,6 +333,7 @@ export interface AsignacionMinisterioPersonaDto {
   rolEnMinisterio: string;
   esEncargado?: boolean;
   activa?: boolean;
+  suspendidaPorDisciplina?: boolean;
   esExcepcionAutorizada: boolean;
   fechaAsignacion: string;
 }
@@ -351,7 +354,13 @@ export interface PersonaDetalleDto extends PersonaListaItemDto {
   discipuladorNombre?: string | null;
   grupoFamiliar?: GrupoFamiliarDetalleDto | null;
   asignacionesMinisterio: AsignacionMinisterioPersonaDto[];
-  celulas?: Array<PersonaCelulaResumenDto & { colorAcento?: string; activa?: boolean }>;
+  celulas?: Array<
+    PersonaCelulaResumenDto & {
+      colorAcento?: string;
+      activa?: boolean;
+      suspendidaPorDisciplina?: boolean;
+    }
+  >;
   usuarioVinculado?: {
     id: string;
     email: string;

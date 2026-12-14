@@ -36,20 +36,35 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
       }
     });
 
-    // Sincronizar nuevas asignaciones activas y bajas lógicas sin eliminar historial
+    // Sincronizar asignaciones activas, bajas lógicas y suspensiones por disciplina sin eliminar historial
     const existentes = await this.prisma.asignacionMinisterioRecord.findMany({
-      where: { ministerioId: ministerio.id, activa: true }
+      where: {
+        ministerioId: ministerio.id,
+        OR: [{ activa: true }, { suspendidaPorDisciplina: true }]
+      }
     });
-    const existentesPorPersona = new Map(
-      existentes.map((e) => [e.personaId, e])
+    const activaPorPersona = new Map(
+      existentes.filter((e) => e.activa).map((e) => [e.personaId, e])
+    );
+    const suspendidaPorPersona = new Map(
+      existentes
+        .filter((e) => !e.activa && e.suspendidaPorDisciplina)
+        .map((e) => [e.personaId, e])
     );
     const personasActivasEnDominio = new Set(
       ministerio.integrantes.filter((i) => i.activa).map((i) => i.personaId)
     );
+    const personasSuspendidasEnDominio = new Set(
+      ministerio.integrantes
+        .filter((i) => !i.activa && i.suspendidaPorDisciplina)
+        .map((i) => i.personaId)
+    );
 
     for (const integrante of ministerio.integrantes) {
       if (!integrante.activa) continue;
-      const existente = existentesPorPersona.get(integrante.personaId);
+      const existente =
+        activaPorPersona.get(integrante.personaId) ??
+        suspendidaPorPersona.get(integrante.personaId);
       if (!existente) {
         await this.prisma.asignacionMinisterioRecord.create({
           data: {
@@ -65,21 +80,39 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
           }
         });
       } else if (
+        !existente.activa ||
         existente.rolEnMinisterio !==
-        (integrante.rolEnMinisterio as RolEnMinisterioDb)
+          (integrante.rolEnMinisterio as RolEnMinisterioDb)
       ) {
         await this.prisma.asignacionMinisterioRecord.update({
           where: { id: existente.id },
           data: {
-            rolEnMinisterio: integrante.rolEnMinisterio as RolEnMinisterioDb
+            rolEnMinisterio: integrante.rolEnMinisterio as RolEnMinisterioDb,
+            activa: true,
+            suspendidaPorDisciplina: false
           }
+        });
+      }
+    }
+
+    // Suspensión reversible por disciplina (sin baja definitiva)
+    for (const personaId of personasSuspendidasEnDominio) {
+      const registroActivo = activaPorPersona.get(personaId);
+      if (registroActivo && !personasActivasEnDominio.has(personaId)) {
+        await this.prisma.asignacionMinisterioRecord.update({
+          where: { id: registroActivo.id },
+          data: { activa: false, suspendidaPorDisciplina: true }
         });
       }
     }
 
     // Baja lógica de asignaciones desactivadas en dominio
     for (const registroDb of existentes) {
-      if (!personasActivasEnDominio.has(registroDb.personaId)) {
+      if (
+        registroDb.activa &&
+        !personasActivasEnDominio.has(registroDb.personaId) &&
+        !personasSuspendidasEnDominio.has(registroDb.personaId)
+      ) {
         await this.prisma.asignacionMinisterioRecord.update({
           where: { id: registroDb.id },
           data: {

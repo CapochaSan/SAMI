@@ -383,7 +383,22 @@ export const ActualizarDisciplinaPersonaSchema = z
       .union([z.null(), z.literal(""), z.coerce.date()])
       .optional()
       .transform((v) => (v === "" ? null : v)),
-    cerrarAsignacionesActivas: z.boolean().optional().default(false)
+    cerrarAsignacionesActivas: z.boolean().optional().default(false),
+    /**
+     * Qué hacer con las asignaciones de SERVICIO (Siervo/Encargado en ministerios, Encargado en células)
+     * al activar la disciplina. Nunca afecta roles de Asistente.
+     */
+    accionServicio: z
+      .enum(["NINGUNA", "SUSPENDER", "FINALIZAR"])
+      .optional()
+      .default("NINGUNA"),
+    /** Nota pastoral obligatoria al levantar la disciplina. */
+    notaLevantamiento: z
+      .union([z.string().trim().max(1000), z.literal(""), z.null()])
+      .optional()
+      .transform((v) => (v === "" ? null : v)),
+    /** Al levantar: restaura el servicio suspendido por disciplina. */
+    restaurarServicios: z.boolean().optional().default(true)
   })
   .superRefine((datos, ctx) => {
     if (
@@ -395,6 +410,17 @@ export const ActualizarDisciplinaPersonaSchema = z
         path: ["motivoDisciplina"],
         message:
           "Para activar la situación de disciplina debés indicar un motivo pastoral (mínimo 5 caracteres)."
+      });
+    }
+    if (
+      !datos.enDisciplina &&
+      (!datos.notaLevantamiento || datos.notaLevantamiento.trim().length < 5)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["notaLevantamiento"],
+        message:
+          "Para levantar la disciplina debés registrar una nota de restauración (mínimo 5 caracteres)."
       });
     }
   });
