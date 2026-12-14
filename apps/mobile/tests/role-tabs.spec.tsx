@@ -53,11 +53,21 @@ describe("Visibilidad condicional de pestañas por RolSistema (RBAC móvil)", ()
     expect(getByText("Bandeja")).toBeTruthy();
   });
 
-  it("ADMIN_PASTOR ve Recepción, Bandeja y Perfil", () => {
+  it("ADMIN_PASTOR con esAncianoOPastor ve Recepción, Bandeja, Consejería y Perfil", () => {
     const tabs = obtenerPestanasPorRol(RolSistema.ADMIN_PASTOR);
     expect(tabs.map((t) => t.key)).toEqual(["recepcion", "bandeja", "perfil"]);
 
-    const { getByTestId } = render(
+    const tabsConConsejeria = obtenerPestanasPorRol(RolSistema.ADMIN_PASTOR, {
+      esAncianoOPastor: true
+    });
+    expect(tabsConConsejeria.map((t) => t.key)).toEqual([
+      "recepcion",
+      "bandeja",
+      "consejeria",
+      "perfil"
+    ]);
+
+    const { getByTestId, queryByTestId } = render(
       <AppShell
         usuario={crearUsuario(RolSistema.ADMIN_PASTOR)}
         onLogout={jest.fn()}
@@ -66,6 +76,16 @@ describe("Visibilidad condicional de pestañas por RolSistema (RBAC móvil)", ()
 
     expect(getByTestId("tab-recepcion")).toBeTruthy();
     expect(getByTestId("tab-bandeja")).toBeTruthy();
+    expect(getByTestId("tab-consejeria")).toBeTruthy();
     expect(getByTestId("tab-perfil")).toBeTruthy();
+
+    const servidorRender = render(
+      <AppShell
+        usuario={crearUsuario(RolSistema.SERVIDOR)}
+        onLogout={jest.fn()}
+      />
+    );
+    expect(servidorRender.queryByTestId("tab-consejeria")).toBeNull();
+    void queryByTestId;
   });
 });

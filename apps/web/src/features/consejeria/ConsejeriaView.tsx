@@ -1,36 +1,103 @@
 "use client";
 
-import { CheckCircle2, Lock, ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import {
+  Archive,
+  ArchiveRestore,
+  CheckCircle2,
+  KeyRound,
+  Lock,
+  Plus,
+  Search,
+  Share2,
+  ShieldCheck,
+  SlidersHorizontal,
+  X
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  MinisterioWebItemDto,
   NotaConfidencialVisibleDto,
   PersonaListaItemDto,
+  ReglaComparticionResumenDto,
+  RolSistema,
   UsuarioActivoItemDto
 } from "../../shared/contracts";
+import { SubSectionTabItem, SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
+import { CompartirConsejeriaModal } from "./CompartirConsejeriaModal";
+import { CompromisoConfidencialidadModal } from "./CompromisoConfidencialidadModal";
+import {
+  contarFiltrosConsejeriaActivos,
+  FILTROS_CONSEJERIA_VACIOS,
+  FiltrosConsejeriaPanel,
+  FiltrosConsejeriaState,
+  notaCumpleFiltrosConsejeria
+} from "./FiltrosConsejeriaPanel";
 import { NotaConfidencialCard } from "./NotaConfidencialCard";
 import { NuevaNotaConfidencialModal } from "./NuevaNotaConfidencialModal";
+
+type TabConsejeria = "activas" | "compartidas" | "archivo";
+type FiltroOrigenNotas = "TODAS" | "MIS_NOTAS" | "COMPARTIDAS_CONMIGO";
+
+function formatearFechaCorta(iso: string | null): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "-";
+  return d.toLocaleDateString("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  });
+}
 
 export function ConsejeriaView() {
   const { usuario } = useAuth();
   const puedeCrear = Boolean(usuario?.esAncianoOPastor);
 
-  // Notas desencriptadas viven SOLO en memoria React; nunca se persisten en storage
+  // Todo vive SOLO en memoria React; nunca se persiste en localStorage/sessionStorage/SW
   const [misNotas, setMisNotas] = useState<NotaConfidencialVisibleDto[]>([]);
   const [compartidasConmigo, setCompartidasConmigo] = useState<
     NotaConfidencialVisibleDto[]
   >([]);
+  const [archivadas, setArchivadas] = useState<NotaConfidencialVisibleDto[]>(
+    []
+  );
+  const [reglasOtorgadas, setReglasOtorgadas] = useState<
+    ReglaComparticionResumenDto[]
+  >([]);
+  const [reglasRecibidas, setReglasRecibidas] = useState<
+    ReglaComparticionResumenDto[]
+  >([]);
+
   const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
+  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
   const [usuariosActivos, setUsuariosActivos] = useState<
     UsuarioActivoItemDto[]
   >([]);
 
-  const [tabActiva, setTabActiva] = useState<"mias" | "compartidas">(
-    puedeCrear ? "mias" : "compartidas"
+  const [tabActiva, setTabActiva] = useState<TabConsejeria>("activas");
+  const [origenActivas, setOrigenActivas] = useState<FiltroOrigenNotas>("TODAS");
+  const [busqueda, setBusqueda] = useState("");
+  const [filtros, setFiltros] = useState<FiltrosConsejeriaState>(
+    FILTROS_CONSEJERIA_VACIOS
   );
+  const [filtrosAbiertosDesktop, setFiltrosAbiertosDesktop] = useState(false);
+  const [filtrosAbiertosMobile, setFiltrosAbiertosMobile] = useState(false);
+
+  const [seleccionadasIds, setSeleccionadasIds] = useState<string[]>([]);
+  const [notasParaCompartir, setNotasParaCompartir] = useState<
+    NotaConfidencialVisibleDto[] | null
+  >(null);
+  const [compromisoPendiente, setCompromisoPendiente] = useState<{
+    reglaComparticionId?: string | null;
+    accesoId?: string | null;
+    etiqueta?: string;
+  } | null>(null);
+
   const [cargando, setCargando] = useState(true);
+  const [procesandoLote, setProcesandoLote] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
   const [modalNuevaAbierto, setModalNuevaAbierto] = useState(false);
@@ -39,14 +106,20 @@ export function ConsejeriaView() {
     setCargando(true);
     setError(null);
     try {
-      const [resNotas, resPersonas, resUsuarios] = await Promise.all([
-        samiWebApi.listarMisNotasConfidenciales(),
-        samiWebApi.listarPersonas(),
-        samiWebApi.listarUsuariosActivos()
-      ]);
+      const [resNotas, resPersonas, resMinisterios, resUsuarios] =
+        await Promise.all([
+          samiWebApi.listarMisNotasConfidenciales(),
+          samiWebApi.listarPersonas(),
+          samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] })),
+          samiWebApi.listarUsuariosActivos()
+        ]);
       setMisNotas(resNotas.misNotas);
       setCompartidasConmigo(resNotas.compartidasConmigo);
+      setArchivadas(resNotas.archivadas ?? []);
+      setReglasOtorgadas(resNotas.reglasOtorgadas ?? []);
+      setReglasRecibidas(resNotas.reglasRecibidas ?? []);
       setPersonas(resPersonas.items);
+      setMinisterios(resMinisterios.items);
       setUsuariosActivos(resUsuarios);
     } catch (err) {
       setError(
@@ -62,25 +135,175 @@ export function ConsejeriaView() {
   useEffect(() => {
     void cargarBoveda();
 
-    // Limpiar notas descifradas de la memoria al salir de la vista
+    // Limpiar notas descifradas de la memoria al desmontar la vista (RN-06)
     return () => {
       setMisNotas([]);
       setCompartidasConmigo([]);
+      setArchivadas([]);
+      setReglasOtorgadas([]);
+      setReglasRecibidas([]);
     };
   }, [cargarBoveda]);
 
-  const listaActual = tabActiva === "mias" ? misNotas : compartidasConmigo;
+  const filtrosCount = contarFiltrosConsejeriaActivos(filtros);
+
+  const notasActivasFiltradas = useMemo(() => {
+    let base: NotaConfidencialVisibleDto[] = [];
+    if (origenActivas === "TODAS") {
+      base = [...misNotas, ...compartidasConmigo];
+    } else if (origenActivas === "MIS_NOTAS") {
+      base = misNotas;
+    } else {
+      base = compartidasConmigo;
+    }
+
+    return base
+      .filter((n) => notaCumpleFiltrosConsejeria(n, filtros, busqueda))
+      .sort(
+        (a, b) =>
+          new Date(b.fechaCreacion).getTime() -
+          new Date(a.fechaCreacion).getTime()
+      );
+  }, [misNotas, compartidasConmigo, origenActivas, filtros, busqueda]);
+
+  const notasArchivadasFiltradas = useMemo(() => {
+    return archivadas
+      .filter((n) => notaCumpleFiltrosConsejeria(n, filtros, busqueda))
+      .sort(
+        (a, b) =>
+          new Date(b.fechaCreacion).getTime() -
+          new Date(a.fechaCreacion).getTime()
+      );
+  }, [archivadas, filtros, busqueda]);
+
+  const notasPropiasActivasFiltradas = useMemo(
+    () => notasActivasFiltradas.filter((n) => n.esAutor),
+    [notasActivasFiltradas]
+  );
+
+  // Notas objetivo para acciones por lote: las seleccionadas manualmente o todas las filtradas propias
+  const notasObjetivoLote = useMemo(() => {
+    if (seleccionadasIds.length > 0) {
+      const setSel = new Set(seleccionadasIds);
+      return misNotas.filter((n) => setSel.has(n.notaId));
+    }
+    if (filtrosCount > 0 || busqueda.trim().length > 0) {
+      return notasPropiasActivasFiltradas;
+    }
+    return [];
+  }, [
+    seleccionadasIds,
+    misNotas,
+    filtrosCount,
+    busqueda,
+    notasPropiasActivasFiltradas
+  ]);
+
+  const ministerioFiltroNombre = useMemo(() => {
+    if (!filtros.ministerioId) return undefined;
+    return ministerios.find((m) => m.id === filtros.ministerioId)?.nombre;
+  }, [filtros.ministerioId, ministerios]);
+
+  const reglasOtorgadasActivas = useMemo(
+    () => reglasOtorgadas.filter((r) => r.activa),
+    [reglasOtorgadas]
+  );
+  const reglasOtorgadasRevocadas = useMemo(
+    () => reglasOtorgadas.filter((r) => !r.activa),
+    [reglasOtorgadas]
+  );
+
+  function toggleSeleccionNota(notaId: string) {
+    setSeleccionadasIds((prev) =>
+      prev.includes(notaId)
+        ? prev.filter((id) => id !== notaId)
+        : [...prev, notaId]
+    );
+  }
+
+  async function manejarArchivarLote(
+    ids: string[],
+    archivar: boolean
+  ) {
+    if (ids.length === 0) return;
+    setProcesandoLote(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.archivarNotasConfidencialesLote(
+        ids,
+        archivar
+      );
+      setSeleccionadasIds([]);
+      setConfirmacion(res.mensaje);
+      await cargarBoveda();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos procesar el archivo de notas en este momento."
+      );
+    } finally {
+      setProcesandoLote(false);
+    }
+  }
+
+  async function manejarRevocarRegla(regla: ReglaComparticionResumenDto) {
+    setProcesandoLote(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.revocarReglaComparticion(
+        regla.id,
+        "Revocación directa desde Compartidas y Accesos."
+      );
+      setConfirmacion(res.mensaje);
+      await cargarBoveda();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos revocar esta regla de compartición."
+      );
+    } finally {
+      setProcesandoLote(false);
+    }
+  }
+
+  const tabs: Array<SubSectionTabItem<TabConsejeria>> = [
+    {
+      id: "activas",
+      label: "Notas Activas",
+      count: misNotas.length + compartidasConmigo.length,
+      Icon: Lock
+    },
+    {
+      id: "compartidas",
+      label: "Compartidas y Accesos",
+      count: reglasOtorgadasActivas.length + reglasRecibidas.length,
+      Icon: KeyRound
+    },
+    {
+      id: "archivo",
+      label: "Archivo",
+      count: archivadas.length,
+      Icon: Archive
+    }
+  ];
+
+  const totalTabActual =
+    tabActiva === "archivo"
+      ? notasArchivadasFiltradas.length
+      : notasActivasFiltradas.length;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
             Consejería Confidencial
           </h1>
           <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            Bóveda de secreto pastoral con control de acceso individual
-            revocable y auditoría ciega.
+            Bóveda cifrada con secreto pastoral, filtros combinables y
+            compartición granular revocable.
           </p>
         </div>
 
@@ -90,31 +313,40 @@ export function ConsejeriaView() {
             onClick={() => setModalNuevaAbierto(true)}
             className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657]"
           >
-            <Lock aria-hidden="true" className="h-4 w-4" />
-            <span>Nueva Nota Confidencial</span>
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            <span>Nueva nota</span>
           </button>
         ) : null}
       </header>
 
-      {/* Indicador visual permanente de cifrado */}
+      {/* Indicador visual permanente de cifrado RN-06 */}
       <div
         role="note"
-        className="flex items-center gap-3 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] px-4 py-3.5 text-sm font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+        className="flex items-center gap-3 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] px-4 py-3 text-sm font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
       >
         <ShieldCheck aria-hidden="true" className="h-5 w-5 shrink-0" />
         <span>
-          Cifrado de extremo a reposo activo (Solo vos y tus autorizados pueden
-          leer esto)
+          Cifrado AES-256-GCM activo · Sin caché local ni modo offline (RN-06).
         </span>
       </div>
 
       {confirmacion ? (
         <div
           role="status"
-          className="flex items-center gap-2.5 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-4 text-base font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+          className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-4 text-base font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
         >
-          <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
-          <span>{confirmacion}</span>
+          <span className="flex items-center gap-2.5">
+            <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
+            <span>{confirmacion}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setConfirmacion(null)}
+            aria-label="Cerrar aviso"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       ) : null}
 
@@ -127,66 +359,437 @@ export function ConsejeriaView() {
         </div>
       ) : null}
 
-      {/* Vista dividida: Mis Notas Cifradas vs Compartidas Conmigo */}
-      <div className="inline-flex flex-wrap gap-2 rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <button
-          type="button"
-          onClick={() => setTabActiva("mias")}
-          className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold transition ${
-            tabActiva === "mias"
-              ? "bg-[#005A70] text-white"
-              : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
-          }`}
-        >
-          Mis Notas Cifradas ({misNotas.length})
-        </button>
+      {/* 3 Sub-secciones claras */}
+      <SubSectionTabs
+        items={tabs}
+        activeId={tabActiva}
+        onChange={(next) => {
+          setTabActiva(next);
+          setSeleccionadasIds([]);
+        }}
+        ariaLabel="Subsecciones de Consejería Confidencial"
+      />
 
-        <button
-          type="button"
-          onClick={() => setTabActiva("compartidas")}
-          className={`min-h-[44px] rounded-xl px-4 text-sm font-semibold transition ${
-            tabActiva === "compartidas"
-              ? "bg-[#005A70] text-white"
-              : "text-[#57534E] hover:bg-[#F5F3EE] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
-          }`}
-        >
-          Compartidas Conmigo ({compartidasConmigo.length})
-        </button>
-      </div>
+      {/* Barra de búsqueda, origen y botón Filtros (N) en Activas y Archivo */}
+      {tabActiva === "activas" || tabActiva === "archivo" ? (
+        <div className="space-y-3">
+          <section className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                />
+                <input
+                  type="search"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder="Buscar por persona, título o contenido..."
+                  aria-label="Buscar en notas de consejería"
+                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
 
+              <div className="flex items-center gap-2">
+                {/* Botón Desktop */}
+                <button
+                  type="button"
+                  onClick={() => setFiltrosAbiertosDesktop((prev) => !prev)}
+                  className={`hidden min-h-[46px] items-center gap-2 rounded-xl border px-4 text-base font-semibold transition md:inline-flex ${
+                    filtrosCount > 0 || filtrosAbiertosDesktop
+                      ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                      : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  }`}
+                >
+                  <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+                  <span>Filtros{filtrosCount > 0 ? ` (${filtrosCount})` : ""}</span>
+                </button>
+
+                {/* Botón Móvil (BottomSheet) */}
+                <button
+                  type="button"
+                  onClick={() => setFiltrosAbiertosMobile(true)}
+                  className={`inline-flex min-h-[46px] items-center gap-2 rounded-xl border px-4 text-base font-semibold transition md:hidden ${
+                    filtrosCount > 0
+                      ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                      : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  }`}
+                >
+                  <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+                  <span>Filtros{filtrosCount > 0 ? ` (${filtrosCount})` : ""}</span>
+                </button>
+
+                {filtrosCount > 0 || busqueda ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFiltros(FILTROS_CONSEJERIA_VACIOS);
+                      setBusqueda("");
+                    }}
+                    className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <X aria-hidden="true" className="h-4 w-4" />
+                    <span>Limpiar</span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {tabActiva === "activas" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  {
+                    id: "TODAS" as const,
+                    label: `Todas (${misNotas.length + compartidasConmigo.length})`
+                  },
+                  {
+                    id: "MIS_NOTAS" as const,
+                    label: `Mis notas (${misNotas.length})`
+                  },
+                  {
+                    id: "COMPARTIDAS_CONMIGO" as const,
+                    label: `Compartidas conmigo (${compartidasConmigo.length})`
+                  }
+                ].map((op) => {
+                  const activo = origenActivas === op.id;
+                  return (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => setOrigenActivas(op.id)}
+                      className={`min-h-[40px] rounded-full border px-3.5 text-sm font-semibold transition ${
+                        activo
+                          ? "border-[#005A70] bg-[#005A70] text-white"
+                          : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      }`}
+                    >
+                      {op.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </section>
+
+          <FiltrosConsejeriaPanel
+            abiertoDesktop={filtrosAbiertosDesktop}
+            abiertoMobile={filtrosAbiertosMobile}
+            filtros={filtros}
+            personas={personas}
+            ministerios={ministerios}
+            totalResultados={totalTabActual}
+            onChange={setFiltros}
+            onLimpiar={() => setFiltros(FILTROS_CONSEJERIA_VACIOS)}
+            onCerrarMobile={() => setFiltrosAbiertosMobile(false)}
+          />
+        </div>
+      ) : null}
+
+      {/* Barra contextual de acciones por lote en Notas Activas */}
+      {tabActiva === "activas" && notasObjetivoLote.length > 0 ? (
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#005A70]/40 bg-[#E6F2F4]/80 p-4 sm:flex-row sm:items-center dark:border-[#67C6D4]/40 dark:bg-[#0F2A30]">
+          <p className="text-base font-semibold text-[#005A70] dark:text-[#7DD3DF]">
+            {seleccionadasIds.length > 0
+              ? `${notasObjetivoLote.length} nota(s) propia(s) seleccionada(s)`
+              : `${notasObjetivoLote.length} nota(s) propia(s) coinciden con tus filtros`}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {seleccionadasIds.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setSeleccionadasIds([])}
+                className="min-h-[44px] rounded-xl bg-white px-3.5 text-sm font-semibold text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                Quitar selección
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              disabled={procesandoLote}
+              onClick={() => setNotasParaCompartir(notasObjetivoLote)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+            >
+              <Share2 aria-hidden="true" className="h-4 w-4" />
+              <span>
+                Compartir{" "}
+                {seleccionadasIds.length > 0 ? "seleccionadas" : "filtradas"} (
+                {notasObjetivoLote.length})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={procesandoLote}
+              onClick={() =>
+                void manejarArchivarLote(
+                  notasObjetivoLote.map((n) => n.notaId),
+                  true
+                )
+              }
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+            >
+              <Archive aria-hidden="true" className="h-4 w-4" />
+              <span>
+                Archivar{" "}
+                {seleccionadasIds.length > 0 ? "seleccionadas" : "filtradas"} (
+                {notasObjetivoLote.length})
+              </span>
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Contenido por sub-sección */}
       {cargando ? (
         <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
           Descifrando tus notas autorizadas...
         </div>
-      ) : listaActual.length === 0 ? (
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-10 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <p className="text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-            {tabActiva === "mias"
-              ? "Aún no creaste notas confidenciales"
-              : "No tenés notas compartidas activas en este momento"}
-          </p>
-          <p className="mt-1.5 text-base text-[#6E6B63] dark:text-[#9E9B93]">
-            {tabActiva === "mias"
-              ? puedeCrear
-                ? "Usá el botón «Nueva Nota Confidencial» para registrar un acompañamiento privado."
-                : "Solo los usuarios con habilitación de Pastor o Anciano pueden crear notas confidenciales."
-              : "Cuando un pastor o anciano comparta una nota contigo, aparecerá aquí en modo solo lectura."}
-          </p>
+      ) : tabActiva === "activas" ? (
+        notasActivasFiltradas.length === 0 ? (
+          <div className="rounded-2xl border border-[#E6E3DC] bg-white p-10 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <p className="text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              No hay notas activas para mostrar con estos criterios
+            </p>
+            <p className="mt-1.5 text-base text-[#6E6B63] dark:text-[#9E9B93]">
+              {puedeCrear
+                ? "Usá «Nueva nota» para registrar un acompañamiento o ajustá los filtros."
+                : "Cuando un consejero comparta notas contigo, aparecerán aquí en modo solo lectura."}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {notasActivasFiltradas.map((nota) => (
+              <NotaConfidencialCard
+                key={nota.notaId}
+                nota={nota}
+                usuariosActivos={usuariosActivos}
+                mostrarNombrePersona
+                seleccionable={nota.esAutor}
+                seleccionada={seleccionadasIds.includes(nota.notaId)}
+                onToggleSeleccion={toggleSeleccionNota}
+                onSolicitarCompartirIndividual={(n) =>
+                  setNotasParaCompartir([n])
+                }
+                onSolicitarAceptarConfidencialidad={(n) =>
+                  setCompromisoPendiente({
+                    reglaComparticionId: n.reglaComparticionId,
+                    accesoId: n.accesoIdDestinatario,
+                    etiqueta: n.autorNombre
+                      ? `Compartida por ${n.autorNombre}`
+                      : undefined
+                  })
+                }
+                onActualizada={(msg) => {
+                  setConfirmacion(msg);
+                  void cargarBoveda();
+                }}
+              />
+            ))}
+          </div>
+        )
+      ) : tabActiva === "compartidas" ? (
+        <div className="space-y-5">
+          {/* Bloque 1: Reglas otorgadas por el usuario */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="mb-4">
+              <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Accesos que compartiste ({reglasOtorgadasActivas.length}{" "}
+                activos)
+              </h2>
+              <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                Gestioná y revocá en un clic cualquier regla individual o por
+                lote que hayas compartido.
+              </p>
+            </div>
+
+            {reglasOtorgadasActivas.length === 0 ? (
+              <p className="text-base text-[#6E6B63] dark:text-[#9E9B93]">
+                No tenés reglas de compartición activas en este momento.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {reglasOtorgadasActivas.map((regla) => (
+                  <li
+                    key={regla.id}
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-4 sm:flex-row sm:items-center dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                  >
+                    <div className="space-y-1">
+                      <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {regla.etiquetaResumen} → Compartido con{" "}
+                        {regla.destinatarioEmail} ·{" "}
+                        <span className="tabular-nums">
+                          {formatearFechaCorta(regla.fechaCreacion)}
+                        </span>
+                      </p>
+                      <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                        Motivo: {regla.motivo}
+                        {regla.incluirFuturasNotas
+                          ? " · Incluye futuras notas sobre esta persona"
+                          : ""}
+                      </p>
+                      <p className="text-xs font-medium text-[#6E6B63] dark:text-[#9E9B93]">
+                        {regla.fechaAceptacionConfidencialidad
+                          ? `Confidencialidad aceptada el ${formatearFechaCorta(regla.fechaAceptacionConfidencialidad)}`
+                          : "Pendiente de aceptación de confidencialidad por el destinatario"}
+                      </p>
+                    </div>
+
+                    {(usuario?.id === regla.autorUsuarioId ||
+                      usuario?.rol === RolSistema.ADMIN_PASTOR) ? (
+                      <button
+                        type="button"
+                        disabled={procesandoLote}
+                        onClick={() => void manejarRevocarRegla(regla)}
+                        className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#FDECEC] px-4 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FAD7D7] disabled:opacity-50 dark:bg-[#3A1E1E] dark:text-[#FCA5A5]"
+                      >
+                        <X aria-hidden="true" className="h-4 w-4" />
+                        <span>Revocar acceso</span>
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {reglasOtorgadasRevocadas.length > 0 ? (
+              <div className="mt-5 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#78746C]">
+                  Historial de reglas revocadas ({reglasOtorgadasRevocadas.length})
+                </p>
+                <ul className="space-y-2">
+                  {reglasOtorgadasRevocadas.slice(0, 10).map((r) => (
+                    <li
+                      key={r.id}
+                      className="rounded-xl border border-[#EFECE6] px-3.5 py-2.5 text-sm text-[#6E6B63] dark:border-[#2B2E2C] dark:text-[#9E9B93]"
+                    >
+                      {r.etiquetaResumen} → {r.destinatarioEmail} · Revocada el{" "}
+                      {formatearFechaCorta(r.fechaRevocacion)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+
+          {/* Bloque 2: Compartidas conmigo */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="mb-4">
+              <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Compartidas conmigo ({reglasRecibidas.length} accesos ·{" "}
+                {compartidasConmigo.length} notas)
+              </h2>
+              <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                Notas recibidas de otros consejeros en modo solo lectura. No
+                pueden ser re-compartidas.
+              </p>
+            </div>
+
+            {reglasRecibidas.length === 0 && compartidasConmigo.length === 0 ? (
+              <p className="text-base text-[#6E6B63] dark:text-[#9E9B93]">
+                No tenés notas compartidas activas de otros consejeros.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {reglasRecibidas.map((regla) => (
+                  <div
+                    key={regla.id}
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/80 p-4 sm:flex-row sm:items-center dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                  >
+                    <div className="space-y-1">
+                      <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {regla.etiquetaResumen}
+                      </p>
+                      <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                        Compartida por <strong>{regla.autorEmail}</strong> ·{" "}
+                        {formatearFechaCorta(regla.fechaCreacion)} · Motivo:{" "}
+                        {regla.motivo}
+                      </p>
+                    </div>
+
+                    {regla.fechaAceptacionConfidencialidad ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOrigenActivas("COMPARTIDAS_CONMIGO");
+                          setTabActiva("activas");
+                        }}
+                        className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-[#E6F2F4] px-4 text-sm font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                      >
+                        Ir a leer notas
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCompromisoPendiente({
+                            reglaComparticionId: regla.id,
+                            etiqueta: `${regla.etiquetaResumen} · Por ${regla.autorEmail}`
+                          })
+                        }
+                        className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657]"
+                      >
+                        <Lock aria-hidden="true" className="h-4 w-4" />
+                        <span>Aceptar y ver</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       ) : (
+        /* Pestaña 3: Archivo */
         <div className="space-y-4">
-          {listaActual.map((nota) => (
-            <NotaConfidencialCard
-              key={nota.notaId}
-              nota={nota}
-              usuariosActivos={usuariosActivos}
-              mostrarNombrePersona
-              onActualizada={(msg) => {
-                setConfirmacion(msg);
-                void cargarBoveda();
-              }}
-            />
-          ))}
+          {notasArchivadasFiltradas.length > 1 ? (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={procesandoLote}
+                onClick={() =>
+                  void manejarArchivarLote(
+                    notasArchivadasFiltradas.map((n) => n.notaId),
+                    false
+                  )
+                }
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                <ArchiveRestore aria-hidden="true" className="h-4 w-4" />
+                <span>
+                  Desarchivar visibles ({notasArchivadasFiltradas.length})
+                </span>
+              </button>
+            </div>
+          ) : null}
+
+          {notasArchivadasFiltradas.length === 0 ? (
+            <div className="rounded-2xl border border-[#E6E3DC] bg-white p-10 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <p className="text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Tu archivo de consejería está vacío
+              </p>
+              <p className="mt-1.5 text-base text-[#6E6B63] dark:text-[#9E9B93]">
+                Cuando archives notas finalizadas desde Notas Activas, quedarán
+                resguardadas aquí y podrás desarchivarlas cuando lo necesites.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {notasArchivadasFiltradas.map((nota) => (
+                <NotaConfidencialCard
+                  key={nota.notaId}
+                  nota={nota}
+                  usuariosActivos={usuariosActivos}
+                  mostrarNombrePersona
+                  onActualizada={(msg) => {
+                    setConfirmacion(msg);
+                    void cargarBoveda();
+                  }}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -197,7 +800,38 @@ export function ConsejeriaView() {
         onCreada={(msg) => {
           setModalNuevaAbierto(false);
           setConfirmacion(msg);
-          setTabActiva("mias");
+          setTabActiva("activas");
+          void cargarBoveda();
+        }}
+      />
+
+      {usuario ? (
+        <CompartirConsejeriaModal
+          abierto={Boolean(notasParaCompartir && notasParaCompartir.length > 0)}
+          notas={notasParaCompartir ?? []}
+          usuariosActivos={usuariosActivos}
+          autorUsuarioId={usuario.id}
+          ministerioFiltroId={filtros.ministerioId || undefined}
+          ministerioFiltroNombre={ministerioFiltroNombre}
+          onCerrar={() => setNotasParaCompartir(null)}
+          onCompartido={(msg) => {
+            setNotasParaCompartir(null);
+            setSeleccionadasIds([]);
+            setConfirmacion(msg);
+            void cargarBoveda();
+          }}
+        />
+      ) : null}
+
+      <CompromisoConfidencialidadModal
+        abierto={Boolean(compromisoPendiente)}
+        reglaComparticionId={compromisoPendiente?.reglaComparticionId}
+        accesoId={compromisoPendiente?.accesoId}
+        etiquetaContexto={compromisoPendiente?.etiqueta}
+        onCerrar={() => setCompromisoPendiente(null)}
+        onAceptado={(msg) => {
+          setCompromisoPendiente(null);
+          setConfirmacion(msg);
           void cargarBoveda();
         }}
       />

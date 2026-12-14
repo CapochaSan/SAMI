@@ -106,6 +106,22 @@ export { ListarNotasConfidencialesUsuarioUseCase } from "./use-cases/confidencia
 export type { ListarNotasConfidencialesUsuarioInput } from "./use-cases/confidencialidad/listar-notas-confidenciales-usuario.use-case";
 export { ConsultarAuditoriaNotaConfidencialUseCase } from "./use-cases/confidencialidad/consultar-auditoria-nota-confidencial.use-case";
 export type { ConsultarAuditoriaNotaInput } from "./use-cases/confidencialidad/consultar-auditoria-nota-confidencial.use-case";
+export {
+  AceptarConfidencialidadCompartidaUseCase,
+  ArchivarNotasConfidencialesUseCase,
+  CompartirLoteNotasConfidencialesUseCase,
+  RevocarReglaComparticionUseCase
+} from "./use-cases/confidencialidad/gestion-avanzada-consejeria.use-cases";
+export type {
+  AceptarConfidencialidadInput,
+  AceptarConfidencialidadOutput,
+  ArchivarNotasConfidencialesInput,
+  ArchivarNotasConfidencialesOutput,
+  CompartirLoteNotasConfidencialesInput,
+  CompartirLoteNotasConfidencialesOutput,
+  RevocarReglaComparticionInput,
+  RevocarReglaComparticionOutput
+} from "./use-cases/confidencialidad/gestion-avanzada-consejeria.use-cases";
 
 // Use cases - Base Fase 1
 export { RegistrarVisitanteNuevoUseCase } from "./use-cases/registrar-visitante-nuevo.use-case";

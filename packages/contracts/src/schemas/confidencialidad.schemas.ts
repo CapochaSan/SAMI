@@ -2,11 +2,11 @@ import { z } from "zod";
 
 export const CategoriaNotaConfidencialSchema = z.enum(
   [
-    "CONSEJERIA_PASTORAL",
-    "FAMILIAR",
-    "SALUD_EMOCIONAL",
-    "DISCIPLINA_RESTAURACION",
-    "OTRA"
+    "ACOMPANAMIENTO",
+    "MATRIMONIAL_FAMILIAR",
+    "CRISIS_SALUD",
+    "DISCIPLINA",
+    "SEGUIMIENTO_PASTORAL"
   ],
   {
     errorMap: () => ({
@@ -17,6 +17,16 @@ export const CategoriaNotaConfidencialSchema = z.enum(
 
 export type CategoriaNotaConfidencialDto = z.infer<
   typeof CategoriaNotaConfidencialSchema
+>;
+
+export const TipoAlcanceComparticionSchema = z.enum([
+  "INDIVIDUAL",
+  "PERSONA",
+  "LOTE_FILTRO"
+]);
+
+export type TipoAlcanceComparticionDto = z.infer<
+  typeof TipoAlcanceComparticionSchema
 >;
 
 export const CrearNotaConfidencialSchema = z.object({
@@ -50,7 +60,7 @@ export const CrearNotaConfidencialSchema = z.object({
     .min(5, "El contenido de la nota debe tener al menos 5 caracteres.")
     .max(5000, "El contenido de la nota no puede superar los 5000 caracteres."),
   categoria: CategoriaNotaConfidencialSchema.optional().default(
-    "CONSEJERIA_PASTORAL"
+    "ACOMPANAMIENTO"
   ),
   fechaCreacion: z.coerce.date().optional()
 });
@@ -215,24 +225,66 @@ export const NotaConfidencialVisibleSchema = z.object({
   notaId: z.string(),
   personaId: z.string(),
   personaNombreCompleto: z.string().optional(),
+  personaEdad: z.number().int().nullable().optional(),
+  personaSexo: z.enum(["MASCULINO", "FEMENINO"]).nullable().optional(),
+  personaMinisterios: z
+    .array(
+      z.object({
+        ministerioId: z.string(),
+        ministerioNombre: z.string()
+      })
+    )
+    .optional(),
   autorUsuarioId: z.string(),
   autorEmail: z.string().optional(),
+  autorNombre: z.string().optional(),
   categoria: CategoriaNotaConfidencialSchema,
   tituloResumen: z.string().nullable().optional(),
   contenido: z.string(),
   fechaCreacion: z.string(),
+  archivada: z.boolean().default(false),
+  fechaArchivado: z.string().nullable().default(null),
   esAutor: z.boolean(),
   accesosActivosCount: z.number().int().nonnegative(),
-  accesosActivos: z.array(AccesoActivoNotaDtoSchema).optional()
+  accesosActivos: z.array(AccesoActivoNotaDtoSchema).optional(),
+  requiereAceptacionConfidencialidad: z.boolean().optional(),
+  reglaComparticionId: z.string().nullable().optional(),
+  accesoIdDestinatario: z.string().nullable().optional()
 });
 
 export type NotaConfidencialVisibleDto = z.infer<
   typeof NotaConfidencialVisibleSchema
 >;
 
+export const ReglaComparticionResumenSchema = z.object({
+  id: z.string(),
+  autorUsuarioId: z.string(),
+  autorEmail: z.string(),
+  destinatarioUsuarioId: z.string(),
+  destinatarioEmail: z.string(),
+  destinatarioRol: z.string(),
+  tipoAlcance: TipoAlcanceComparticionSchema,
+  personaId: z.string().nullable(),
+  ministerioId: z.string().nullable(),
+  etiquetaResumen: z.string(),
+  incluirFuturasNotas: z.boolean(),
+  motivo: z.string(),
+  activa: z.boolean(),
+  cantidadNotas: z.number().int().nonnegative(),
+  fechaCreacion: z.string(),
+  fechaRevocacion: z.string().nullable(),
+  fechaAceptacionConfidencialidad: z.string().nullable()
+});
+
+export type ReglaComparticionResumenDto = z.infer<
+  typeof ReglaComparticionResumenSchema
+>;
+
 export const ConsultarNotasConfidencialesPersonaOutputSchema = z.object({
   personaId: z.string(),
-  notas: z.array(NotaConfidencialVisibleSchema)
+  notas: z.array(NotaConfidencialVisibleSchema),
+  archivadasCount: z.number().int().nonnegative().default(0),
+  notasArchivadas: z.array(NotaConfidencialVisibleSchema).optional()
 });
 
 export type ConsultarNotasConfidencialesPersonaOutput = z.infer<
@@ -241,12 +293,115 @@ export type ConsultarNotasConfidencialesPersonaOutput = z.infer<
 
 export const ListarNotasConfidencialesUsuarioOutputSchema = z.object({
   misNotas: z.array(NotaConfidencialVisibleSchema),
-  compartidasConmigo: z.array(NotaConfidencialVisibleSchema)
+  compartidasConmigo: z.array(NotaConfidencialVisibleSchema),
+  archivadas: z.array(NotaConfidencialVisibleSchema).default([]),
+  reglasOtorgadas: z.array(ReglaComparticionResumenSchema).default([]),
+  reglasRecibidas: z.array(ReglaComparticionResumenSchema).default([])
 });
 
 export type ListarNotasConfidencialesUsuarioOutput = z.infer<
   typeof ListarNotasConfidencialesUsuarioOutputSchema
 >;
+
+export const FiltrosConsejeriaQuerySchema = z.object({
+  personaId: z.string().trim().optional(),
+  ministerioId: z.string().trim().optional(),
+  edadMin: z.coerce.number().int().min(0).max(120).optional(),
+  edadMax: z.coerce.number().int().min(0).max(120).optional(),
+  sexo: z.enum(["MASCULINO", "FEMENINO"]).optional(),
+  fechaDesde: z.coerce.date().optional(),
+  fechaHasta: z.coerce.date().optional(),
+  categoria: CategoriaNotaConfidencialSchema.optional(),
+  incluirArchivadas: z
+    .union([z.boolean(), z.literal("true"), z.literal("false")])
+    .optional()
+    .transform((v) => v === true || v === "true")
+});
+
+export type FiltrosConsejeriaQueryDto = z.infer<
+  typeof FiltrosConsejeriaQuerySchema
+>;
+
+export const CompartirLoteNotasConfidencialesSchema = z.object({
+  notaIds: z
+    .array(z.string().trim().min(1))
+    .min(1, "Seleccioná al menos una nota confidencial para compartir.")
+    .max(200, "Podés compartir hasta 200 notas por regla."),
+  destinatarioUsuarioId: z
+    .string({
+      required_error:
+        "Por favor, seleccioná el pastor, anciano o líder con quien querés compartir."
+    })
+    .trim()
+    .min(
+      1,
+      "Por favor, seleccioná el pastor, anciano o líder con quien querés compartir."
+    ),
+  tipoAlcance: TipoAlcanceComparticionSchema.default("INDIVIDUAL"),
+  personaId: z.string().trim().optional().nullable(),
+  ministerioId: z.string().trim().optional().nullable(),
+  etiquetaResumen: z
+    .string({
+      required_error:
+        "Indicá una descripción breve del conjunto compartido."
+    })
+    .trim()
+    .min(2)
+    .max(160),
+  incluirFuturasNotas: z.boolean().optional().default(false),
+  motivo: z
+    .string({
+      required_error:
+        "Por favor, indicá brevemente el motivo pastoral por el cual compartís estas notas."
+    })
+    .trim()
+    .min(
+      3,
+      "Por favor, indicá un motivo pastoral breve (al menos 3 caracteres)."
+    )
+    .max(500, "El motivo no puede superar los 500 caracteres.")
+});
+
+export type CompartirLoteNotasConfidencialesDto = z.infer<
+  typeof CompartirLoteNotasConfidencialesSchema
+>;
+
+export const RevocarReglaComparticionSchema = z.object({
+  reglaId: z.string().trim().min(1),
+  motivo: z.string().trim().max(500).optional().nullable()
+});
+
+export type RevocarReglaComparticionDto = z.infer<
+  typeof RevocarReglaComparticionSchema
+>;
+
+export const AceptarConfidencialidadSchema = z
+  .object({
+    reglaComparticionId: z.string().trim().min(1).optional(),
+    accesoId: z.string().trim().min(1).optional()
+  })
+  .superRefine((datos, ctx) => {
+    if (!datos.reglaComparticionId && !datos.accesoId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Indicá la compartición o acceso sobre el cual aceptás el secreto pastoral."
+      });
+    }
+  });
+
+export type AceptarConfidencialidadDto = z.infer<
+  typeof AceptarConfidencialidadSchema
+>;
+
+export const ArchivarNotasLoteSchema = z.object({
+  notaIds: z
+    .array(z.string().trim().min(1))
+    .min(1, "Seleccioná al menos una nota.")
+    .max(200),
+  archivar: z.boolean()
+});
+
+export type ArchivarNotasLoteDto = z.infer<typeof ArchivarNotasLoteSchema>;
 
 export const AuditoriaConfidencialItemSchema = z.object({
   id: z.string(),
@@ -255,7 +410,10 @@ export const AuditoriaConfidencialItemSchema = z.object({
     "CREACION",
     "ACCESO_OTORGADO",
     "ACCESO_REVOCADO",
-    "LECTURA_CONSULTADA"
+    "LECTURA_CONSULTADA",
+    "NOTA_ARCHIVADA",
+    "NOTA_DESARCHIVADA",
+    "CONFIDENCIALIDAD_ACEPTADA"
   ]),
   actorUsuarioId: z.string(),
   actorEmail: z.string(),

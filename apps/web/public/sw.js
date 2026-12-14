@@ -2,7 +2,7 @@
 // Regla de seguridad RN-06: NUNCA cachear rutas confidenciales (/consejeria, /api/v1/notas-confidenciales)
 // ni respuestas de APIs autenticadas. En desarrollo local (localhost) nunca cachear chunks de Next.js.
 
-const CACHE_NAME = "sami-shell-v2";
+const CACHE_NAME = "sami-shell-v3";
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/icons/icon-192x192.png",
@@ -53,6 +53,7 @@ self.addEventListener("fetch", (event) => {
     url.origin !== self.location.origin ||
     EXCLUDED_PATH_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)) ||
     url.pathname.includes("notas-confidenciales") ||
+    url.pathname.includes("consejeria") ||
     url.pathname.includes("hot-update") ||
     url.pathname.startsWith("/_next/webpack-hmr");
 

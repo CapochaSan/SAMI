@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -8,6 +8,10 @@ import {
   PersonaListaItemDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import {
+  CATEGORIAS_CONSEJERIA,
+  normalizarTextoConsejeria
+} from "./categoria-consejeria";
 
 export interface NuevaNotaConfidencialModalProps {
   abierto: boolean;
@@ -27,12 +31,22 @@ export function NuevaNotaConfidencialModal({
   onCreada
 }: NuevaNotaConfidencialModalProps) {
   const [personaId, setPersonaId] = useState(personaFijaId ?? "");
+  const [busquedaPersona, setBusquedaPersona] = useState("");
   const [categoria, setCategoria] =
-    useState<CategoriaNotaConfidencialDto>("CONSEJERIA_PASTORAL");
+    useState<CategoriaNotaConfidencialDto>("ACOMPANAMIENTO");
   const [tituloResumen, setTituloResumen] = useState("");
   const [contenido, setContenido] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+
+  const personasFiltradas = useMemo(() => {
+    const q = normalizarTextoConsejeria(busquedaPersona.trim());
+    return personas
+      .filter((p) =>
+        q ? normalizarTextoConsejeria(p.nombreCompleto).includes(q) : true
+      )
+      .slice(0, 100);
+  }, [personas, busquedaPersona]);
 
   if (!abierto) return null;
 
@@ -109,6 +123,13 @@ export function NuevaNotaConfidencialModal({
             >
               Persona *
             </label>
+            <input
+              type="text"
+              value={busquedaPersona}
+              onChange={(e) => setBusquedaPersona(e.target.value)}
+              placeholder="Buscar persona por nombre o apellido..."
+              className="mb-2 min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
             <select
               id="nota-persona"
               value={personaId}
@@ -116,7 +137,7 @@ export function NuevaNotaConfidencialModal({
               className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
             >
               <option value="">-- Seleccioná una persona --</option>
-              {personas.map((p) => (
+              {personasFiltradas.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.nombreCompleto}
                 </option>
@@ -140,13 +161,11 @@ export function NuevaNotaConfidencialModal({
             }
             className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
           >
-            <option value="CONSEJERIA_PASTORAL">Consejería Pastoral</option>
-            <option value="FAMILIAR">Familiar</option>
-            <option value="SALUD_EMOCIONAL">Salud Emocional</option>
-            <option value="DISCIPLINA_RESTAURACION">
-              Disciplina y Restauración
-            </option>
-            <option value="OTRA">Otra</option>
+            {CATEGORIAS_CONSEJERIA.map((cat) => (
+              <option key={cat.valor} value={cat.valor}>
+                {cat.etiqueta}
+              </option>
+            ))}
           </select>
         </div>
 

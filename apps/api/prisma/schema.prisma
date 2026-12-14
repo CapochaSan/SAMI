@@ -84,11 +84,17 @@ enum RolSistemaDb {
 }
 
 enum CategoriaNotaConfidencialDb {
-  CONSEJERIA_PASTORAL
-  FAMILIAR
-  SALUD_EMOCIONAL
-  DISCIPLINA_RESTAURACION
-  OTRA
+  ACOMPANAMIENTO
+  MATRIMONIAL_FAMILIAR
+  CRISIS_SALUD
+  DISCIPLINA
+  SEGUIMIENTO_PASTORAL
+}
+
+enum TipoAlcanceComparticionDb {
+  INDIVIDUAL
+  PERSONA
+  LOTE_FILTRO
 }
 
 enum TipoEventoAuditoriaConfidencialDb {
@@ -96,6 +102,9 @@ enum TipoEventoAuditoriaConfidencialDb {
   ACCESO_OTORGADO
   ACCESO_REVOCADO
   LECTURA_CONSULTADA
+  NOTA_ARCHIVADA
+  NOTA_DESARCHIVADA
+  CONFIDENCIALIDAD_ACEPTADA
 }
 
 enum ProveedorAuthDb {
@@ -246,11 +255,13 @@ model UsuarioRecord {
   iglesia                      IglesiaRecord?                @relation(fields: [iglesiaId], references: [id], onDelete: SetNull)
   persona                      PersonaRecord?                @relation(fields: [personaId], references: [id], onDelete: SetNull)
   invitacionesEmitidas         InvitacionIglesiaRecord[]     @relation("InvitacionEmitidaPor")
-  notasConfidencialesAutor     NotaPastoralConfidencial[]    @relation("NotaConfidencialAutor")
-  accesosRecibidosNota         AccesoCompartidoNota[]        @relation("AccesoNotaDestinatario")
-  accesosOtorgadosNota         AccesoCompartidoNota[]        @relation("AccesoNotaOtorgante")
-  auditoriasComoActor          AuditoriaAccesoConfidencial[] @relation("AuditoriaConfidencialActor")
-  auditoriasComoDestinatario   AuditoriaAccesoConfidencial[] @relation("AuditoriaConfidencialDestinatario")
+  notasConfidencialesAutor     NotaPastoralConfidencial[]         @relation("NotaConfidencialAutor")
+  accesosRecibidosNota         AccesoCompartidoNota[]             @relation("AccesoNotaDestinatario")
+  accesosOtorgadosNota         AccesoCompartidoNota[]             @relation("AccesoNotaOtorgante")
+  reglasComparticionAutor      ReglaComparticionConsejeriaRecord[] @relation("ReglaComparticionAutor")
+  reglasComparticionDest       ReglaComparticionConsejeriaRecord[] @relation("ReglaComparticionDestinatario")
+  auditoriasComoActor          AuditoriaAccesoConfidencial[]      @relation("AuditoriaConfidencialActor")
+  auditoriasComoDestinatario   AuditoriaAccesoConfidencial[]      @relation("AuditoriaConfidencialDestinatario")
 
   @@index([rol])
   @@index([activo])
@@ -369,8 +380,10 @@ model NotaPastoralConfidencial {
   id               String                        @id @default(uuid())
   personaId        String                        @map("persona_id")
   autorUsuarioId   String                        @map("autor_usuario_id")
-  categoria        CategoriaNotaConfidencialDb   @default(CONSEJERIA_PASTORAL)
+  categoria        CategoriaNotaConfidencialDb   @default(ACOMPANAMIENTO)
   contenidoCifrado String                        @map("contenido_cifrado") @db.Text
+  archivada        Boolean                       @default(false)
+  fechaArchivado   DateTime?                     @map("fecha_archivado")
   fechaCreacion    DateTime                      @default(now()) @map("fecha_creacion")
   actualizadoEn    DateTime                      @updatedAt @map("actualizado_en")
 
@@ -381,26 +394,59 @@ model NotaPastoralConfidencial {
 
   @@index([personaId])
   @@index([autorUsuarioId])
+  @@index([autorUsuarioId, archivada])
   @@map("notas_pastorales_confidenciales")
+}
+
+/// Regla granular de compartición (individual, por persona o por lote filtrado) en Consejería Confidencial (RN-06).
+model ReglaComparticionConsejeriaRecord {
+  id                              String                    @id @default(uuid())
+  autorUsuarioId                  String                    @map("autor_usuario_id")
+  destinatarioUsuarioId           String                    @map("destinatario_usuario_id")
+  tipoAlcance                     TipoAlcanceComparticionDb @default(INDIVIDUAL) @map("tipo_alcance")
+  personaId                       String?                   @map("persona_id")
+  ministerioId                    String?                   @map("ministerio_id")
+  etiquetaResumen                 String                    @map("etiqueta_resumen") @db.VarChar(180)
+  incluirFuturasNotas             Boolean                   @default(false) @map("incluir_futuras_notas")
+  motivo                          String                    @db.Text
+  activa                          Boolean                   @default(true)
+  fechaCreacion                   DateTime                  @default(now()) @map("fecha_creacion")
+  fechaRevocacion                 DateTime?                 @map("fecha_revocacion")
+  revocadoPorUsuarioId            String?                   @map("revocado_por_usuario_id") @db.VarChar(64)
+  motivoRevocacion                String?                   @map("motivo_revocacion") @db.Text
+  fechaAceptacionConfidencialidad DateTime?                 @map("fecha_aceptacion_confidencialidad")
+
+  autor        UsuarioRecord          @relation("ReglaComparticionAutor", fields: [autorUsuarioId], references: [id], onDelete: Restrict)
+  destinatario UsuarioRecord          @relation("ReglaComparticionDestinatario", fields: [destinatarioUsuarioId], references: [id], onDelete: Restrict)
+  accesos      AccesoCompartidoNota[]
+
+  @@index([autorUsuarioId, activa])
+  @@index([destinatarioUsuarioId, activa])
+  @@index([autorUsuarioId, personaId, incluirFuturasNotas, activa])
+  @@map("reglas_comparticion_consejeria")
 }
 
 /// ACL individual revocable con historial inmutable (borrado lógico vía activo=false y fechaRevocacion).
 model AccesoCompartidoNota {
-  id                    String                   @id @default(uuid())
-  notaId                String                   @map("nota_id")
-  usuarioDestinatarioId String                   @map("usuario_destinatario_id")
-  otorgadoPorUsuarioId  String                   @map("otorgado_por_usuario_id")
-  motivo                String                   @db.Text
-  activo                Boolean                  @default(true)
-  fechaOtorgamiento     DateTime                 @default(now()) @map("fecha_otorgamiento")
-  fechaRevocacion       DateTime?                @map("fecha_revocacion")
-  motivoRevocacion      String?                  @map("motivo_revocacion") @db.Text
+  id                              String                              @id @default(uuid())
+  notaId                          String                              @map("nota_id")
+  usuarioDestinatarioId           String                              @map("usuario_destinatario_id")
+  otorgadoPorUsuarioId            String                              @map("otorgado_por_usuario_id")
+  reglaComparticionId             String?                             @map("regla_comparticion_id")
+  motivo                          String                              @db.Text
+  activo                          Boolean                             @default(true)
+  fechaOtorgamiento               DateTime                            @default(now()) @map("fecha_otorgamiento")
+  fechaAceptacionConfidencialidad DateTime?                           @map("fecha_aceptacion_confidencialidad")
+  fechaRevocacion                 DateTime?                           @map("fecha_revocacion")
+  motivoRevocacion                String?                             @map("motivo_revocacion") @db.Text
 
-  nota                  NotaPastoralConfidencial @relation(fields: [notaId], references: [id], onDelete: Restrict)
-  destinatario          UsuarioRecord            @relation("AccesoNotaDestinatario", fields: [usuarioDestinatarioId], references: [id], onDelete: Restrict)
-  otorgante             UsuarioRecord            @relation("AccesoNotaOtorgante", fields: [otorgadoPorUsuarioId], references: [id], onDelete: Restrict)
+  nota              NotaPastoralConfidencial          @relation(fields: [notaId], references: [id], onDelete: Restrict)
+  destinatario      UsuarioRecord                     @relation("AccesoNotaDestinatario", fields: [usuarioDestinatarioId], references: [id], onDelete: Restrict)
+  otorgante         UsuarioRecord                     @relation("AccesoNotaOtorgante", fields: [otorgadoPorUsuarioId], references: [id], onDelete: Restrict)
+  reglaComparticion ReglaComparticionConsejeriaRecord? @relation(fields: [reglaComparticionId], references: [id], onDelete: SetNull)
 
   @@index([notaId, usuarioDestinatarioId, activo])
+  @@index([reglaComparticionId])
   @@map("accesos_compartidos_nota")
 }
 

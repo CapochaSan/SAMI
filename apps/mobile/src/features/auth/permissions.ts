@@ -1,6 +1,6 @@
 import { RolSistema } from "../../shared/contracts";
 
-export type AppTabKey = "recepcion" | "bandeja" | "perfil";
+export type AppTabKey = "recepcion" | "bandeja" | "consejeria" | "perfil";
 
 export interface AppTabItem {
   key: AppTabKey;
@@ -20,20 +20,40 @@ const TAB_BANDEJA: AppTabItem = {
   icon: "☎"
 };
 
+const TAB_CONSEJERIA: AppTabItem = {
+  key: "consejeria",
+  label: "Consejería",
+  icon: "🔒"
+};
+
 const TAB_PERFIL: AppTabItem = {
   key: "perfil",
   label: "Perfil",
   icon: "●"
 };
 
+export interface OpcionesPestanasRol {
+  esAncianoOPastor?: boolean;
+  tieneNotasCompartidas?: boolean;
+}
+
 /**
- * Control de visibilidad de pestañas según RolSistema:
+ * Control de visibilidad de pestañas según RolSistema y RN-06:
  * - SERVIDOR: solo Recepción y Perfil.
- * - LIDER_MINISTERIO y ADMIN_PASTOR: Recepción, Bandeja y Perfil.
+ * - LIDER_MINISTERIO y ADMIN_PASTOR: Recepción, Bandeja y Perfil (sumando Consejería
+ *   solo si es anciano/pastor o posee notas/reglas compartidas activas).
  */
-export function obtenerPestanasPorRol(rol: RolSistema): AppTabItem[] {
+export function obtenerPestanasPorRol(
+  rol: RolSistema,
+  opciones?: OpcionesPestanasRol
+): AppTabItem[] {
   if (rol === RolSistema.ADMIN_PASTOR || rol === RolSistema.LIDER_MINISTERIO) {
-    return [TAB_RECEPCION, TAB_BANDEJA, TAB_PERFIL];
+    const mostrarConsejeria = Boolean(
+      opciones?.esAncianoOPastor || opciones?.tieneNotasCompartidas
+    );
+    return mostrarConsejeria
+      ? [TAB_RECEPCION, TAB_BANDEJA, TAB_CONSEJERIA, TAB_PERFIL]
+      : [TAB_RECEPCION, TAB_BANDEJA, TAB_PERFIL];
   }
 
   return [TAB_RECEPCION, TAB_PERFIL];

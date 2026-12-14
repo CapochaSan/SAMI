@@ -58,12 +58,15 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
 
 - **Algoritmo:** `AES-256-GCM` autenticado (`Aes256GcmCipherService`) con vector de inicialización (**IV**) aleatorio de 12 bytes por cada nota y etiqueta de autenticación (**authTag** de 16 bytes) para detectar manipulaciones.
 - **Clave maestra:** Leída exclusivamente desde la variable de entorno `ENCRYPTION_MASTER_KEY` (clave hexadecimal de 64 caracteres / 32 bytes), validada al iniciar la aplicación.
-- **Propiedad exclusiva y ACL revocable:**
-  - Ni siquiera otro `ADMIN_PASTOR` técnico puede ver una nota confidencial si no es su autor o destinatario explícito.
-  - No existe re-compartición transitiva: solo el autor puede otorgar o revocar acceso.
-  - La revocación es inmediata (`activo = false` + `fechaRevocacion`).
-- **Auditoría ciega e inmutable:** Cada creación, lectura, otorgamiento o revocación registra una entrada en `auditoria_acceso_confidencial` sin almacenar nunca el texto desencriptado.
-- **Cero fugas en el navegador:** El contenido desencriptado vive solo en memoria de React mientras la vista está abierta; jamás se guarda en `localStorage`, `sessionStorage`, caché del Service Worker ni en reportes/búsqueda global.
+- **Propiedad exclusiva, compartición granular y ACL revocable:**
+  - Ni siquiera otro `ADMIN_PASTOR` técnico puede leer una nota confidencial si no es su autor o destinatario explícito.
+  - **Destinatarios habilitados:** Únicamente cuentas activas con rol `ADMIN_PASTOR` o `LIDER_MINISTERIO` dentro de la misma congregación.
+  - **Solo lectura estricta:** Un destinatario nunca puede editar, archivar ni re-compartir de forma transitiva las notas que recibió.
+  - **Alcances auditados (`ReglaComparticionConsejeria`):** El autor puede compartir de forma `INDIVIDUAL`, por `PERSONA` (con opción explícita *"Incluir futuras notas mías sobre esta persona"*) o por `LOTE_FILTRO` (conjunto filtrado de notas activas).
+  - **Compromiso de secreto pastoral obligatorio:** Antes de descifrar por primera vez una nota o regla compartida, el destinatario debe aceptar explícitamente el compromiso de confidencialidad (`POST /api/v1/notas-confidenciales/aceptar-confidencialidad`), evento registrado con fecha en auditoría.
+  - **Revocación inmediata:** Tanto el autor como un `ADMIN_PASTOR` (en función de auditoría y gobierno) pueden revocar de inmediato una regla o acceso (`activo = false` + `fechaRevocacion`).
+- **Auditoría ciega e inmutable:** Cada creación, lectura, otorgamiento, aceptación de confidencialidad, archivado/desarchivado o revocación registra una entrada en `auditoria_acceso_confidencial` sin almacenar nunca el texto desencriptado.
+- **Cero fugas en navegador y móvil:** Todo endpoint de Consejería responde con `Cache-Control: no-store, no-cache, must-revalidate, private`, `Pragma: no-cache` y `Expires: 0`. El Service Worker (`apps/web/public/sw.js`), el cliente HTTP web (`cache: "no-store"`) y el cliente móvil excluyen explícitamente las rutas de Consejería. El contenido y filtros viven solo en memoria de React y se limpian al desmontar la vista; jamás se guardan en `localStorage`, `sessionStorage`, `IndexedDB`, `expo-secure-store`, reportes ni búsqueda global.
 
 ---
 

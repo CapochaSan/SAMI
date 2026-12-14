@@ -7,6 +7,7 @@ import {
   AuditoriaAccesoConfidencial,
   ComparticionInvalidaError,
   DomainError,
+  RolSistema,
   TipoEventoAuditoriaConfidencial,
   UsuarioInactivoError
 } from "@sami/domain";
@@ -63,6 +64,15 @@ export class CompartirNotaPastoralUseCase
       if (!destinatario.activo) {
         throw new ComparticionInvalidaError(
           "No se puede compartir la nota con una cuenta de usuario que está inactiva."
+        );
+      }
+
+      if (
+        destinatario.rol !== RolSistema.ADMIN_PASTOR &&
+        destinatario.rol !== RolSistema.LIDER_MINISTERIO
+      ) {
+        throw new ComparticionInvalidaError(
+          "Solo podés compartir notas confidenciales con Pastores/Ancianos o Líderes/Encargados habilitados."
         );
       }
 

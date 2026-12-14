@@ -340,7 +340,9 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     async function verificarNotasCompartidas() {
       try {
         const res = await samiWebApi.listarMisNotasConfidenciales();
-        const tiene = res.compartidasConmigo.length > 0;
+        const tiene =
+          res.compartidasConmigo.length > 0 ||
+          (res.reglasRecibidas?.some((r) => r.activa) ?? false);
         if (usuario) {
           cacheNotasCompartidasPorUsuario.set(usuario.id, tiene);
         }

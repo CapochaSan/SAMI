@@ -1,12 +1,14 @@
 import {
   AuditoriaAccesoConfidencial,
   INotaPastoralRepository,
-  NotaPastoralConfidencial
+  NotaPastoralConfidencial,
+  ReglaComparticionConsejeria
 } from "@sami/domain";
 import { ICipherService } from "../../src";
 
 export class InMemoryNotaPastoralRepository implements INotaPastoralRepository {
   private readonly notas = new Map<string, NotaPastoralConfidencial>();
+  private readonly reglas = new Map<string, ReglaComparticionConsejeria>();
   private readonly auditorias: AuditoriaAccesoConfidencial[] = [];
 
   public async guardar(nota: NotaPastoralConfidencial): Promise<void> {
@@ -38,6 +40,62 @@ export class InMemoryNotaPastoralRepository implements INotaPastoralRepository {
     solicitanteId: string
   ): Promise<NotaPastoralConfidencial[]> {
     return [...this.notas.values()].filter((n) => n.puedeLeer(solicitanteId));
+  }
+
+  public async listarNotasPorIds(
+    ids: string[]
+  ): Promise<NotaPastoralConfidencial[]> {
+    const setIds = new Set(ids);
+    return [...this.notas.values()].filter((n) => setIds.has(n.id));
+  }
+
+  public async listarNotasPorReglaComparticion(
+    reglaId: string
+  ): Promise<NotaPastoralConfidencial[]> {
+    return [...this.notas.values()].filter((n) =>
+      n.accesosCompartidos.some((a) => a.reglaComparticionId === reglaId)
+    );
+  }
+
+  public async guardarReglaComparticion(
+    regla: ReglaComparticionConsejeria
+  ): Promise<void> {
+    this.reglas.set(regla.id, regla);
+  }
+
+  public async buscarReglaComparticionPorId(
+    id: string
+  ): Promise<ReglaComparticionConsejeria | null> {
+    return this.reglas.get(id) ?? null;
+  }
+
+  public async listarReglasPorAutor(
+    autorUsuarioId: string
+  ): Promise<ReglaComparticionConsejeria[]> {
+    return [...this.reglas.values()].filter(
+      (r) => r.autorUsuarioId === autorUsuarioId
+    );
+  }
+
+  public async listarReglasPorDestinatario(
+    destinatarioUsuarioId: string
+  ): Promise<ReglaComparticionConsejeria[]> {
+    return [...this.reglas.values()].filter(
+      (r) => r.destinatarioUsuarioId === destinatarioUsuarioId
+    );
+  }
+
+  public async listarReglasFuturasActivas(
+    autorUsuarioId: string,
+    personaId: string
+  ): Promise<ReglaComparticionConsejeria[]> {
+    return [...this.reglas.values()].filter(
+      (r) =>
+        r.activa &&
+        r.incluirFuturasNotas &&
+        r.autorUsuarioId === autorUsuarioId &&
+        r.personaId === personaId
+    );
   }
 
   public async registrarAuditoria(

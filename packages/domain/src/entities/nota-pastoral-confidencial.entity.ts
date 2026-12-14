@@ -7,11 +7,11 @@ import { generarIdDominio } from "../shared/id-generator";
 import { AccesoCompartido } from "./acceso-compartido.entity";
 
 export const CategoriaNotaConfidencial = {
-  CONSEJERIA_PASTORAL: "CONSEJERIA_PASTORAL",
-  FAMILIAR: "FAMILIAR",
-  SALUD_EMOCIONAL: "SALUD_EMOCIONAL",
-  DISCIPLINA_RESTAURACION: "DISCIPLINA_RESTAURACION",
-  OTRA: "OTRA"
+  ACOMPANAMIENTO: "ACOMPANAMIENTO",
+  MATRIMONIAL_FAMILIAR: "MATRIMONIAL_FAMILIAR",
+  CRISIS_SALUD: "CRISIS_SALUD",
+  DISCIPLINA: "DISCIPLINA",
+  SEGUIMIENTO_PASTORAL: "SEGUIMIENTO_PASTORAL"
 } as const;
 
 export type CategoriaNotaConfidencial =
@@ -23,6 +23,8 @@ export interface NotaPastoralConfidencialProps {
   autorUsuarioId: string;
   contenidoCifrado: string;
   categoria?: CategoriaNotaConfidencial;
+  archivada?: boolean;
+  fechaArchivado?: Date | null;
   fechaCreacion?: Date;
   accesosCompartidos?: AccesoCompartido[];
 }
@@ -30,7 +32,7 @@ export interface NotaPastoralConfidencialProps {
 /**
  * Agregado raíz para RN-06 (Confidencialidad y Secreto Pastoral mediante ACL individual revocable).
  * - Propiedad exclusiva del pastor o anciano autor (`autorUsuarioId`).
- * - Solo el autor puede otorgar o revocar accesos (sin compartición transitiva).
+ * - Solo el autor puede otorgar accesos (sin compartición transitiva).
  * - El contenido almacenado debe ingresar ya cifrado desde la capa de aplicación (`ICipherService`).
  */
 export class NotaPastoralConfidencial {
@@ -39,6 +41,8 @@ export class NotaPastoralConfidencial {
   public readonly autorUsuarioId: string;
   public readonly contenidoCifrado: string;
   public readonly categoria: CategoriaNotaConfidencial;
+  private _archivada: boolean;
+  private _fechaArchivado: Date | null;
   public readonly fechaCreacion: Date;
   private readonly _accesosCompartidos: AccesoCompartido[];
 
@@ -80,11 +84,50 @@ export class NotaPastoralConfidencial {
     this.autorUsuarioId = props.autorUsuarioId.trim();
     this.contenidoCifrado = props.contenidoCifrado;
     this.categoria =
-      props.categoria ?? CategoriaNotaConfidencial.CONSEJERIA_PASTORAL;
+      props.categoria ?? CategoriaNotaConfidencial.ACOMPANAMIENTO;
+    this._archivada = props.archivada ?? false;
+    this._fechaArchivado =
+      props.fechaArchivado instanceof Date
+        ? new Date(props.fechaArchivado.getTime())
+        : null;
     this.fechaCreacion = new Date(fechaCreacion.getTime());
     this._accesosCompartidos = props.accesosCompartidos
       ? [...props.accesosCompartidos]
       : [];
+  }
+
+  public get archivada(): boolean {
+    return this._archivada;
+  }
+
+  public get fechaArchivado(): Date | null {
+    return this._fechaArchivado ? new Date(this._fechaArchivado.getTime()) : null;
+  }
+
+  public archivar(actorId: string, fecha: Date = new Date()): void {
+    if (actorId.trim() !== this.autorUsuarioId) {
+      throw new AccesoConfidencialDenegadoError(
+        "Solo el pastor o anciano autor puede archivar esta nota confidencial."
+      );
+    }
+    if (!(fecha instanceof Date) || Number.isNaN(fecha.getTime())) {
+      throw new DomainError(
+        "NOTA_CONFIDENCIAL_INVALIDA",
+        "La fecha de archivo de la nota no es válida."
+      );
+    }
+    this._archivada = true;
+    this._fechaArchivado = new Date(fecha.getTime());
+  }
+
+  public desarchivar(actorId: string): void {
+    if (actorId.trim() !== this.autorUsuarioId) {
+      throw new AccesoConfidencialDenegadoError(
+        "Solo el pastor o anciano autor puede desarchivar esta nota confidencial."
+      );
+    }
+    this._archivada = false;
+    this._fechaArchivado = null;
   }
 
   public get accesosCompartidos(): readonly AccesoCompartido[] {
@@ -127,7 +170,9 @@ export class NotaPastoralConfidencial {
     actorId: string,
     destinatarioUsuarioId: string,
     motivo: string,
-    fecha: Date = new Date()
+    fecha: Date = new Date(),
+    reglaComparticionId?: string | null,
+    fechaAceptacionConfidencialidad?: Date | null
   ): AccesoCompartido {
     if (actorId.trim() !== this.autorUsuarioId) {
       throw new AccesoConfidencialDenegadoError(
@@ -170,7 +215,9 @@ export class NotaPastoralConfidencial {
       destinatarioUsuarioId: destinatarioLimpio,
       otorgadoPorUsuarioId: this.autorUsuarioId,
       motivo: motivo.trim(),
+      reglaComparticionId: reglaComparticionId ?? null,
       fechaOtorgamiento: fecha,
+      fechaAceptacionConfidencialidad: fechaAceptacionConfidencialidad ?? null,
       activo: true
     });
 
@@ -180,15 +227,16 @@ export class NotaPastoralConfidencial {
 
   /**
    * RN-06: Revoca de forma inmediata el acceso activo de un destinatario.
-   * Solo el autor puede revocar accesos; sella fechaRevocacion y marca activo = false.
+   * Solo el autor (o ADMIN_PASTOR en auditoría cuando se habilita explícitamente) puede revocar accesos.
    */
   public revocarAcceso(
     actorId: string,
     destinatarioUsuarioId: string,
     motivo?: string | null,
-    fecha: Date = new Date()
+    fecha: Date = new Date(),
+    permitirRevocacionAdmin = false
   ): AccesoCompartido {
-    if (actorId.trim() !== this.autorUsuarioId) {
+    if (actorId.trim() !== this.autorUsuarioId && !permitirRevocacionAdmin) {
       throw new AccesoConfidencialDenegadoError(
         "Solo el pastor o anciano que creó esta nota puede compartir o revocar su acceso."
       );

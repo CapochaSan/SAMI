@@ -123,6 +123,11 @@ export {
   NotaPastoralConfidencial
 } from "./entities/nota-pastoral-confidencial.entity";
 export type { NotaPastoralConfidencialProps } from "./entities/nota-pastoral-confidencial.entity";
+export {
+  ReglaComparticionConsejeria,
+  TipoAlcanceComparticion
+} from "./entities/regla-comparticion-consejeria.entity";
+export type { ReglaComparticionConsejeriaProps } from "./entities/regla-comparticion-consejeria.entity";
 
 // Factories (Patrón Factory)
 export { PersonaFactory } from "./factories/persona.factory";

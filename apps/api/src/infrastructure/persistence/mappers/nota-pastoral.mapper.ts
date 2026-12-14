@@ -3,6 +3,8 @@ import {
   AuditoriaAccesoConfidencial as AuditoriaAccesoConfidencialPrisma,
   CategoriaNotaConfidencialDb,
   NotaPastoralConfidencial as NotaPastoralConfidencialPrisma,
+  ReglaComparticionConsejeriaRecord as ReglaComparticionPrisma,
+  TipoAlcanceComparticionDb,
   TipoEventoAuditoriaConfidencialDb
 } from "@prisma/client";
 import {
@@ -10,6 +12,8 @@ import {
   AuditoriaAccesoConfidencial,
   CategoriaNotaConfidencial,
   NotaPastoralConfidencial,
+  ReglaComparticionConsejeria,
+  TipoAlcanceComparticion,
   TipoEventoAuditoriaConfidencial
 } from "@sami/domain";
 
@@ -28,8 +32,10 @@ export class NotaPastoralMapper {
           notaId: a.notaId,
           destinatarioUsuarioId: a.usuarioDestinatarioId,
           otorgadoPorUsuarioId: a.otorgadoPorUsuarioId,
+          reglaComparticionId: a.reglaComparticionId,
           motivo: a.motivo,
           fechaOtorgamiento: a.fechaOtorgamiento,
+          fechaAceptacionConfidencialidad: a.fechaAceptacionConfidencialidad,
           activo: a.activo,
           fechaRevocacion: a.fechaRevocacion,
           motivoRevocacion: a.motivoRevocacion
@@ -42,6 +48,8 @@ export class NotaPastoralMapper {
       autorUsuarioId: registro.autorUsuarioId,
       contenidoCifrado: registro.contenidoCifrado,
       categoria: registro.categoria as CategoriaNotaConfidencial,
+      archivada: registro.archivada,
+      fechaArchivado: registro.fechaArchivado,
       fechaCreacion: registro.fechaCreacion,
       accesosCompartidos: accesos
     });
@@ -54,6 +62,8 @@ export class NotaPastoralMapper {
       autorUsuarioId: nota.autorUsuarioId,
       categoria: nota.categoria as CategoriaNotaConfidencialDb,
       contenidoCifrado: nota.contenidoCifrado,
+      archivada: nota.archivada,
+      fechaArchivado: nota.fechaArchivado,
       fechaCreacion: nota.fechaCreacion
     };
   }
@@ -64,11 +74,55 @@ export class NotaPastoralMapper {
       notaId: acceso.notaId,
       usuarioDestinatarioId: acceso.destinatarioUsuarioId,
       otorgadoPorUsuarioId: acceso.otorgadoPorUsuarioId,
+      reglaComparticionId: acceso.reglaComparticionId,
       motivo: acceso.motivo,
       activo: acceso.activo,
       fechaOtorgamiento: acceso.fechaOtorgamiento,
+      fechaAceptacionConfidencialidad: acceso.fechaAceptacionConfidencialidad,
       fechaRevocacion: acceso.fechaRevocacion,
       motivoRevocacion: acceso.motivoRevocacion
+    };
+  }
+
+  public static reglaADominio(
+    registro: ReglaComparticionPrisma
+  ): ReglaComparticionConsejeria {
+    return new ReglaComparticionConsejeria({
+      id: registro.id,
+      autorUsuarioId: registro.autorUsuarioId,
+      destinatarioUsuarioId: registro.destinatarioUsuarioId,
+      tipoAlcance: registro.tipoAlcance as TipoAlcanceComparticion,
+      personaId: registro.personaId,
+      ministerioId: registro.ministerioId,
+      etiquetaResumen: registro.etiquetaResumen,
+      incluirFuturasNotas: registro.incluirFuturasNotas,
+      motivo: registro.motivo,
+      activa: registro.activa,
+      fechaCreacion: registro.fechaCreacion,
+      fechaRevocacion: registro.fechaRevocacion,
+      revocadoPorUsuarioId: registro.revocadoPorUsuarioId,
+      motivoRevocacion: registro.motivoRevocacion,
+      fechaAceptacionConfidencialidad: registro.fechaAceptacionConfidencialidad
+    });
+  }
+
+  public static reglaAPersistencia(regla: ReglaComparticionConsejeria) {
+    return {
+      id: regla.id,
+      autorUsuarioId: regla.autorUsuarioId,
+      destinatarioUsuarioId: regla.destinatarioUsuarioId,
+      tipoAlcance: regla.tipoAlcance as TipoAlcanceComparticionDb,
+      personaId: regla.personaId,
+      ministerioId: regla.ministerioId,
+      etiquetaResumen: regla.etiquetaResumen,
+      incluirFuturasNotas: regla.incluirFuturasNotas,
+      motivo: regla.motivo,
+      activa: regla.activa,
+      fechaCreacion: regla.fechaCreacion,
+      fechaRevocacion: regla.fechaRevocacion,
+      revocadoPorUsuarioId: regla.revocadoPorUsuarioId,
+      motivoRevocacion: regla.motivoRevocacion,
+      fechaAceptacionConfidencialidad: regla.fechaAceptacionConfidencialidad
     };
   }
 

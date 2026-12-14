@@ -2,7 +2,8 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   AuditoriaAccesoConfidencial,
   INotaPastoralRepository,
-  NotaPastoralConfidencial
+  NotaPastoralConfidencial,
+  ReglaComparticionConsejeria
 } from "@sami/domain";
 import { PrismaService } from "../../prisma/prisma.service";
 import { NotaPastoralMapper } from "../mappers/nota-pastoral.mapper";
@@ -22,7 +23,9 @@ export class PrismaNotaPastoralRepository implements INotaPastoralRepository {
       create: notaData,
       update: {
         categoria: notaData.categoria,
-        contenidoCifrado: notaData.contenidoCifrado
+        contenidoCifrado: notaData.contenidoCifrado,
+        archivada: notaData.archivada,
+        fechaArchivado: notaData.fechaArchivado
       }
     });
 
@@ -34,6 +37,9 @@ export class PrismaNotaPastoralRepository implements INotaPastoralRepository {
         create: accesoData,
         update: {
           activo: accesoData.activo,
+          reglaComparticionId: accesoData.reglaComparticionId,
+          fechaAceptacionConfidencialidad:
+            accesoData.fechaAceptacionConfidencialidad,
           fechaRevocacion: accesoData.fechaRevocacion,
           motivoRevocacion: accesoData.motivoRevocacion
         }
@@ -114,6 +120,96 @@ export class PrismaNotaPastoralRepository implements INotaPastoralRepository {
     });
 
     return registros.map((r) => NotaPastoralMapper.aDominio(r));
+  }
+
+  public async listarNotasPorIds(
+    ids: string[]
+  ): Promise<NotaPastoralConfidencial[]> {
+    if (ids.length === 0) return [];
+    const registros = await this.prisma.notaPastoralConfidencial.findMany({
+      where: { id: { in: ids } },
+      include: { accesosCompartidos: true }
+    });
+    return registros.map((r) => NotaPastoralMapper.aDominio(r));
+  }
+
+  public async listarNotasPorReglaComparticion(
+    reglaId: string
+  ): Promise<NotaPastoralConfidencial[]> {
+    const registros = await this.prisma.notaPastoralConfidencial.findMany({
+      where: {
+        accesosCompartidos: {
+          some: { reglaComparticionId: reglaId }
+        }
+      },
+      include: { accesosCompartidos: true }
+    });
+    return registros.map((r) => NotaPastoralMapper.aDominio(r));
+  }
+
+  public async guardarReglaComparticion(
+    regla: ReglaComparticionConsejeria
+  ): Promise<void> {
+    const data = NotaPastoralMapper.reglaAPersistencia(regla);
+    await this.prisma.reglaComparticionConsejeriaRecord.upsert({
+      where: { id: data.id },
+      create: data,
+      update: {
+        activa: data.activa,
+        fechaRevocacion: data.fechaRevocacion,
+        revocadoPorUsuarioId: data.revocadoPorUsuarioId,
+        motivoRevocacion: data.motivoRevocacion,
+        fechaAceptacionConfidencialidad: data.fechaAceptacionConfidencialidad
+      }
+    });
+  }
+
+  public async buscarReglaComparticionPorId(
+    id: string
+  ): Promise<ReglaComparticionConsejeria | null> {
+    const registro =
+      await this.prisma.reglaComparticionConsejeriaRecord.findUnique({
+        where: { id }
+      });
+    return registro ? NotaPastoralMapper.reglaADominio(registro) : null;
+  }
+
+  public async listarReglasPorAutor(
+    autorUsuarioId: string
+  ): Promise<ReglaComparticionConsejeria[]> {
+    const registros =
+      await this.prisma.reglaComparticionConsejeriaRecord.findMany({
+        where: { autorUsuarioId },
+        orderBy: { fechaCreacion: "desc" }
+      });
+    return registros.map((r) => NotaPastoralMapper.reglaADominio(r));
+  }
+
+  public async listarReglasPorDestinatario(
+    destinatarioUsuarioId: string
+  ): Promise<ReglaComparticionConsejeria[]> {
+    const registros =
+      await this.prisma.reglaComparticionConsejeriaRecord.findMany({
+        where: { destinatarioUsuarioId },
+        orderBy: { fechaCreacion: "desc" }
+      });
+    return registros.map((r) => NotaPastoralMapper.reglaADominio(r));
+  }
+
+  public async listarReglasFuturasActivas(
+    autorUsuarioId: string,
+    personaId: string
+  ): Promise<ReglaComparticionConsejeria[]> {
+    const registros =
+      await this.prisma.reglaComparticionConsejeriaRecord.findMany({
+        where: {
+          autorUsuarioId,
+          personaId,
+          incluirFuturasNotas: true,
+          activa: true
+        }
+      });
+    return registros.map((r) => NotaPastoralMapper.reglaADominio(r));
   }
 
   public async registrarAuditoria(

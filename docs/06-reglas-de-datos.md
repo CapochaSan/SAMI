@@ -40,12 +40,13 @@ Representa a cada visitante, asistente, miembro o líder vinculado a la congrega
 - Registra el historial auditable de acciones administrativas y de bienvenida: fecha, tipo de contacto (`LLAMADA`, `WHATSAPP`, `VISITA_PERSONAL`, `NOTA_ADMINISTRATIVA`, etc.), usuario autor y nota breve **no confidencial**.
 - Las suscripciones definen qué líderes hacen seguimiento activo a qué personas para evitar ruido en la bandeja compartida.
 
-### 1.5 Consejería Confidencial (`notas_pastorales_confidenciales`, `accesos_compartidos_nota`, `auditoria_acceso_confidencial`) — RN-06
+### 1.5 Consejería Confidencial (`notas_pastorales_confidenciales`, `reglas_comparticion_consejeria`, `accesos_compartidos_nota`, `auditoria_acceso_confidencial`) — RN-06
 - **Aislamiento total:** Vive en tablas completamente separadas de `seguimientos_operativos`.
 - **Contenido cifrado:** El texto se cifra con **AES-256-GCM** antes de persistirse en la base de datos.
-- **Título resumen neutro:** Permite listar la nota sin exponer detalles íntimos.
-- **Control de acceso individual (ACL):** Solo el anciano/pastor autor y los usuarios expresamente autorizados por él pueden descifrarla.
-- **Auditoría ciega:** Guarda quién creó, leyó, compartió o revocó acceso y cuándo, pero **jamás** registra el contenido de la nota.
+- **Catálogo cerrado de 5 categorías:** Toda nota se clasifica únicamente en `ACOMPANAMIENTO` (valor por defecto), `MATRIMONIAL_FAMILIAR`, `CRISIS_SALUD`, `DISCIPLINA` o `SEGUIMIENTO_PASTORAL`.
+- **Título resumen neutro y archivo:** Permite listar la nota sin exponer detalles íntimos y archivarla lógicamente (`archivada`, `fecha_archivado`) sin borrar el historial ni eliminar su cifrado.
+- **Reglas de compartición y compromiso (`reglas_comparticion_consejeria`, `accesos_compartidos_nota`):** Registra el alcance (`INDIVIDUAL`, `PERSONA`, `LOTE_FILTRO`), la bandera opcional `incluir_futuras_notas`, el motivo pastoral, el estado de revocación lógica (`activa`, `fecha_revocacion`) y la marca de aceptación del compromiso de confidencialidad (`fecha_aceptacion_confidencialidad`).
+- **Auditoría ciega:** Guarda quién creó, leyó, compartió, aceptó el compromiso, archivó/desarchivó o revocó acceso y cuándo (`CREACION`, `ACCESO_OTORGADO`, `ACCESO_REVOCADO`, `LECTURA_CONSULTADA`, `NOTA_ARCHIVADA`, `NOTA_DESARCHIVADA`, `CONFIDENCIALIDAD_ACEPTADA`), pero **jamás** registra el contenido de la nota.
 
 ### 1.6 Agenda y Reuniones (`cronogramas_reunion`, `reuniones_programadas`, `excepciones_cronograma`)
 - Almacena horarios fijos semanales o mensuales (generales de la iglesia o por ministerio), excepciones/suspensiones, suscripciones de ministerios de apoyo (ej. Música o Ujieres en la Reunión General) y notas operativas de reuniones de equipo.

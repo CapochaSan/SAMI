@@ -1,14 +1,17 @@
 import { Module } from "@nestjs/common";
 import {
+  AceptarConfidencialidadCompartidaUseCase,
   AceptarInvitacionUseCase,
   ActualizarDatosPersonaUseCase,
   ActualizarDisciplinaPersonaUseCase,
   AdministrarUsuarioUseCase,
+  ArchivarNotasConfidencialesUseCase,
   AsignarAMinisterioUseCase,
   AsignarIntegrantesMasivoUseCase,
   AvanzarEtapaPersonaUseCase,
   BuscarGlobalUseCase,
   CambiarEstadoPersonaUseCase,
+  CompartirLoteNotasConfidencialesUseCase,
   CompartirNotaPastoralUseCase,
   ConsultarAuditoriaNotaConfidencialUseCase,
   ConsultarNotasConfidencialesPersonaUseCase,
@@ -38,7 +41,8 @@ import {
   RegistrarMiembroDirectoUseCase,
   RegistrarVisitanteUseCase,
   RevocarAccesoNotaPastoralUseCase,
-  RevocarInvitacionUseCase
+  RevocarInvitacionUseCase,
+  RevocarReglaComparticionUseCase
 } from "@sami/application";
 import {
   IIglesiaRepository,
@@ -362,6 +366,30 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
       provide: ConsultarAuditoriaNotaConfidencialUseCase,
       useFactory: (uow: IUnitOfWork) =>
         new ConsultarAuditoriaNotaConfidencialUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: CompartirLoteNotasConfidencialesUseCase,
+      useFactory: (uow: IUnitOfWork) =>
+        new CompartirLoteNotasConfidencialesUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: RevocarReglaComparticionUseCase,
+      useFactory: (uow: IUnitOfWork) =>
+        new RevocarReglaComparticionUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: AceptarConfidencialidadCompartidaUseCase,
+      useFactory: (uow: IUnitOfWork) =>
+        new AceptarConfidencialidadCompartidaUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: ArchivarNotasConfidencialesUseCase,
+      useFactory: (uow: IUnitOfWork) =>
+        new ArchivarNotasConfidencialesUseCase(uow),
       inject: [UNIT_OF_WORK]
     }
   ]

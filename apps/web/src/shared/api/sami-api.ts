@@ -1,4 +1,5 @@
 import {
+  AceptarConfidencialidadDto,
   ActualizarCronogramaDto,
   ActualizarMinisterioDto,
   ActualizarNotaReunionDto,
@@ -18,6 +19,7 @@ import {
   CategoriaNotaConfidencialDto,
   CelulaDetalleDto,
   CelulaResumenDto,
+  CompartirLoteNotasConfidencialesDto,
   CompartirNotaPastoralOutput,
   ConsultarNotasConfidencialesPersonaOutput,
   CrearCronogramaDto,
@@ -52,6 +54,7 @@ import {
   RegistrarContactoOperativoOutput,
   RegistrarMiembroDirectoOutput,
   RegistrarVisitanteOutput,
+  ReglaComparticionResumenDto,
   ReporteCelulasResponseDto,
   ReportesCongregacionalesResponseDto,
   ReporteTareasMinisterioResponseDto,
@@ -917,13 +920,42 @@ export const samiWebApi = {
   },
 
   // --- Consejería Confidencial (RN-06) ---
-  listarMisNotasConfidenciales(): Promise<ListarNotasConfidencialesUsuarioOutput> {
+  listarMisNotasConfidenciales(filtros?: {
+    personaId?: string;
+    ministerioId?: string;
+    edadMin?: number;
+    edadMax?: number;
+    sexo?: SexoDto | "";
+    fechaDesde?: string;
+    fechaHasta?: string;
+    categoria?: CategoriaNotaConfidencialDto | "";
+  }): Promise<ListarNotasConfidencialesUsuarioOutput> {
     if (esSesionDemo()) {
-      return Promise.resolve({ misNotas: [], compartidasConmigo: [] });
+      return Promise.resolve({
+        misNotas: [],
+        compartidasConmigo: [],
+        archivadas: [],
+        reglasOtorgadas: [],
+        reglasRecibidas: []
+      });
     }
+    const qs = new URLSearchParams();
+    if (filtros?.personaId) qs.set("personaId", filtros.personaId);
+    if (filtros?.ministerioId) qs.set("ministerioId", filtros.ministerioId);
+    if (filtros?.edadMin !== undefined) {
+      qs.set("edadMin", String(filtros.edadMin));
+    }
+    if (filtros?.edadMax !== undefined) {
+      qs.set("edadMax", String(filtros.edadMax));
+    }
+    if (filtros?.sexo) qs.set("sexo", filtros.sexo);
+    if (filtros?.fechaDesde) qs.set("fechaDesde", filtros.fechaDesde);
+    if (filtros?.fechaHasta) qs.set("fechaHasta", filtros.fechaHasta);
+    if (filtros?.categoria) qs.set("categoria", filtros.categoria);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return webApiRequest<ListarNotasConfidencialesUsuarioOutput>(
-      "/notas-confidenciales/mias",
-      { method: "GET", requireAuth: true }
+      `/notas-confidenciales/mias${suffix}`,
+      { method: "GET", requireAuth: true, bypassCache: true }
     );
   },
 
@@ -932,7 +964,7 @@ export const samiWebApi = {
   ): Promise<ConsultarNotasConfidencialesPersonaOutput> {
     return webApiRequest<ConsultarNotasConfidencialesPersonaOutput>(
       `/notas-confidenciales/persona/${personaId}`,
-      { method: "GET", requireAuth: true }
+      { method: "GET", requireAuth: true, bypassCache: true }
     );
   },
 
@@ -963,6 +995,61 @@ export const samiWebApi = {
     );
   },
 
+  compartirLoteNotasConfidenciales(
+    payload: CompartirLoteNotasConfidencialesDto
+  ): Promise<{
+    regla: ReglaComparticionResumenDto;
+    notasCompartidasCount: number;
+    mensaje: string;
+  }> {
+    return webApiRequest("/notas-confidenciales/compartir-lote", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  revocarReglaComparticion(
+    reglaId: string,
+    motivo?: string
+  ): Promise<{
+    reglaId: string;
+    notasRevocadasCount: number;
+    fechaRevocacion: string;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/notas-confidenciales/reglas/${reglaId}/revocar`, {
+      method: "POST",
+      body: { motivo: motivo ?? null },
+      requireAuth: true
+    });
+  },
+
+  aceptarConfidencialidadCompartida(
+    payload: AceptarConfidencialidadDto
+  ): Promise<{
+    fechaAceptacion: string;
+    notasDesbloqueadasCount: number;
+    mensaje: string;
+  }> {
+    return webApiRequest("/notas-confidenciales/aceptar-confidencialidad", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  archivarNotasConfidencialesLote(
+    notaIds: string[],
+    archivar: boolean
+  ): Promise<{ procesadas: number; archivar: boolean; mensaje: string }> {
+    return webApiRequest("/notas-confidenciales/archivar-lote", {
+      method: "PATCH",
+      body: { notaIds, archivar },
+      requireAuth: true
+    });
+  },
+
   revocarAccesoNotaConfidencial(
     notaId: string,
     payload: { destinatarioUsuarioId: string; motivo?: string | null }
@@ -982,7 +1069,7 @@ export const samiWebApi = {
   ): Promise<AuditoriaConfidencialItemDto[]> {
     return webApiRequest<AuditoriaConfidencialItemDto[]>(
       `/notas-confidenciales/${notaId}/auditoria`,
-      { method: "GET", requireAuth: true }
+      { method: "GET", requireAuth: true, bypassCache: true }
     );
   },
 

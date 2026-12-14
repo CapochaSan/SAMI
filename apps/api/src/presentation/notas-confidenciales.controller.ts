@@ -2,11 +2,14 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Inject,
   Param,
+  Patch,
   Post,
+  Query,
   UseGuards
 } from "@nestjs/common";
 import {
@@ -17,24 +20,33 @@ import {
   ApiTags
 } from "@nestjs/swagger";
 import {
+  AceptarConfidencialidadCompartidaUseCase,
+  ArchivarNotasConfidencialesUseCase,
+  CompartirLoteNotasConfidencialesUseCase,
   CompartirNotaPastoralUseCase,
   ConsultarAuditoriaNotaConfidencialUseCase,
   ConsultarNotasConfidencialesPersonaUseCase,
   CrearNotaPastoralConfidencialUseCase,
   ListarNotasConfidencialesUsuarioUseCase,
-  RevocarAccesoNotaPastoralUseCase
+  RevocarAccesoNotaPastoralUseCase,
+  RevocarReglaComparticionUseCase
 } from "@sami/application";
 import {
+  AceptarConfidencialidadSchema,
+  ArchivarNotasLoteSchema,
   AuditoriaConfidencialItemDto,
+  CompartirLoteNotasConfidencialesSchema,
   CompartirNotaPastoralOutput,
   CompartirNotaPastoralSchema,
   ConsultarNotasConfidencialesPersonaOutput,
   ConsultarNotasConfidencialesPersonaSchema,
   CrearNotaConfidencialOutput,
   CrearNotaConfidencialSchema,
+  FiltrosConsejeriaQuerySchema,
   ListarNotasConfidencialesUsuarioOutput,
   RevocarAccesoNotaPastoralOutput,
-  RevocarAccesoNotaPastoralSchema
+  RevocarAccesoNotaPastoralSchema,
+  RevocarReglaComparticionSchema
 } from "@sami/contracts";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
@@ -64,24 +76,58 @@ export class NotasConfidencialesController {
     @Inject(CompartirNotaPastoralUseCase)
     private readonly compartirNotaUseCase: CompartirNotaPastoralUseCase,
     @Inject(RevocarAccesoNotaPastoralUseCase)
-    private readonly revocarAccesoUseCase: RevocarAccesoNotaPastoralUseCase
+    private readonly revocarAccesoUseCase: RevocarAccesoNotaPastoralUseCase,
+    @Inject(CompartirLoteNotasConfidencialesUseCase)
+    private readonly compartirLoteUseCase: CompartirLoteNotasConfidencialesUseCase,
+    @Inject(RevocarReglaComparticionUseCase)
+    private readonly revocarReglaUseCase: RevocarReglaComparticionUseCase,
+    @Inject(AceptarConfidencialidadCompartidaUseCase)
+    private readonly aceptarConfidencialidadUseCase: AceptarConfidencialidadCompartidaUseCase,
+    @Inject(ArchivarNotasConfidencialesUseCase)
+    private readonly archivarNotasUseCase: ArchivarNotasConfidencialesUseCase
   ) {}
 
   @Get("mias")
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
   @ApiOperation({
-    summary: "Listar mis notas confidenciales y las compartidas conmigo",
+    summary: "Listar mis notas confidenciales, compartidas, archivo y reglas de acceso",
     description:
-      "Devuelve separadas en misNotas y compartidasConmigo únicamente las notas autorizadas por propiedad o ACL activa."
+      "Devuelve separadas en misNotas, compartidasConmigo, archivadas, reglasOtorgadas y reglasRecibidas con soporte de 6 filtros combinables (AND)."
   })
   public async listarMias(
-    @CurrentUser() usuario: AuthenticatedUser
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("personaId") personaId?: string,
+    @Query("ministerioId") ministerioId?: string,
+    @Query("edadMin") edadMin?: string,
+    @Query("edadMax") edadMax?: string,
+    @Query("sexo") sexo?: string,
+    @Query("fechaDesde") fechaDesde?: string,
+    @Query("fechaHasta") fechaHasta?: string,
+    @Query("categoria") categoria?: string
   ): Promise<ListarNotasConfidencialesUsuarioOutput> {
+    const filtros = validarConZod(FiltrosConsejeriaQuerySchema, {
+      personaId: personaId?.trim() || undefined,
+      ministerioId: ministerioId?.trim() || undefined,
+      edadMin: edadMin !== undefined && edadMin !== "" ? edadMin : undefined,
+      edadMax: edadMax !== undefined && edadMax !== "" ? edadMax : undefined,
+      sexo: sexo?.trim() || undefined,
+      fechaDesde: fechaDesde?.trim() || undefined,
+      fechaHasta: fechaHasta?.trim() || undefined,
+      categoria: categoria?.trim() || undefined
+    });
+
     return this.listarNotasUsuarioUseCase.ejecutar({
-      solicitanteUsuarioId: usuario.userId
+      solicitanteUsuarioId: usuario.userId,
+      filtros
     });
   }
 
   @Get(":id/auditoria")
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
   @ApiOperation({
     summary: "Consultar auditoría ciega de una nota propia (solo autor)",
     description:
@@ -99,6 +145,9 @@ export class NotasConfidencialesController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
   @ApiOperation({
     summary: "Crear nota pastoral confidencial cifrada (solo esAncianoOPastor)",
     description:
@@ -124,7 +173,90 @@ export class NotasConfidencialesController {
     return this.crearNotaUseCase.ejecutar(datos);
   }
 
+  @Post("compartir-lote")
+  @HttpCode(HttpStatus.CREATED)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({
+    summary: "Compartir una o varias notas confidenciales mediante regla granular auditada (RN-06)"
+  })
+  public async compartirLote(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(CompartirLoteNotasConfidencialesSchema, body);
+    return this.compartirLoteUseCase.ejecutar({
+      actorUsuarioId: usuario.userId,
+      datos
+    });
+  }
+
+  @Post("reglas/:reglaId/revocar")
+  @HttpCode(HttpStatus.OK)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({
+    summary: "Revocar de inmediato una regla de compartición y todos sus accesos vinculados"
+  })
+  public async revocarRegla(
+    @Param("reglaId") reglaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(RevocarReglaComparticionSchema, {
+      ...body,
+      reglaId
+    });
+    return this.revocarReglaUseCase.ejecutar({
+      actorUsuarioId: usuario.userId,
+      datos
+    });
+  }
+
+  @Post("aceptar-confidencialidad")
+  @HttpCode(HttpStatus.OK)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({
+    summary: "Aceptar compromiso de confidencialidad y secreto pastoral antes de leer notas compartidas"
+  })
+  public async aceptarConfidencialidad(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(AceptarConfidencialidadSchema, body);
+    return this.aceptarConfidencialidadUseCase.ejecutar({
+      actorUsuarioId: usuario.userId,
+      datos
+    });
+  }
+
+  @Patch("archivar-lote")
+  @HttpCode(HttpStatus.OK)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({
+    summary: "Archivar o desarchivar una o varias notas confidenciales propias (solo autor)"
+  })
+  public async archivarLote(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(ArchivarNotasLoteSchema, body);
+    return this.archivarNotasUseCase.ejecutar({
+      actorUsuarioId: usuario.userId,
+      datos
+    });
+  }
+
   @Get("persona/:personaId")
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
   @ApiOperation({
     summary: "Consultar notas confidenciales autorizadas de una persona",
     description:
@@ -143,6 +275,9 @@ export class NotasConfidencialesController {
 
   @Post(":id/compartir")
   @HttpCode(HttpStatus.CREATED)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
   @ApiOperation({
     summary: "Compartir una nota confidencial con otro usuario (solo autor)",
     description:
@@ -164,6 +299,9 @@ export class NotasConfidencialesController {
 
   @Post(":id/revocar")
   @HttpCode(HttpStatus.OK)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
   @ApiOperation({
     summary: "Revocar acceso compartido de forma inmediata (solo autor)",
     description:

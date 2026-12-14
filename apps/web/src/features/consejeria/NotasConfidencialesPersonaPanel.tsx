@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Lock, ShieldCheck } from "lucide-react";
+import { Archive, CheckCircle2, Lock, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -9,6 +9,8 @@ import {
   UsuarioActivoItemDto
 } from "../../shared/contracts";
 import { useAuth } from "../auth/AuthContext";
+import { CompartirConsejeriaModal } from "./CompartirConsejeriaModal";
+import { CompromisoConfidencialidadModal } from "./CompromisoConfidencialidadModal";
 import { NotaConfidencialCard } from "./NotaConfidencialCard";
 import { NuevaNotaConfidencialModal } from "./NuevaNotaConfidencialModal";
 
@@ -26,6 +28,12 @@ export function NotasConfidencialesPersonaPanel({
 
   // Solo en memoria React (nunca en storage persistente)
   const [notas, setNotas] = useState<NotaConfidencialVisibleDto[]>([]);
+  const [notasArchivadas, setNotasArchivadas] = useState<
+    NotaConfidencialVisibleDto[]
+  >([]);
+  const [archivadasCount, setArchivadasCount] = useState(0);
+  const [mostrandoArchivadas, setMostrandoArchivadas] = useState(false);
+
   const [usuariosActivos, setUsuariosActivos] = useState<
     UsuarioActivoItemDto[]
   >([]);
@@ -33,6 +41,14 @@ export function NotasConfidencialesPersonaPanel({
   const [error, setError] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
   const [modalAbierto, setModalAbierto] = useState(false);
+  const [notasParaCompartir, setNotasParaCompartir] = useState<
+    NotaConfidencialVisibleDto[] | null
+  >(null);
+  const [compromisoPendiente, setCompromisoPendiente] = useState<{
+    reglaComparticionId?: string | null;
+    accesoId?: string | null;
+    etiqueta?: string;
+  } | null>(null);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -43,6 +59,8 @@ export function NotasConfidencialesPersonaPanel({
         samiWebApi.listarUsuariosActivos()
       ]);
       setNotas(resNotas.notas);
+      setArchivadasCount(resNotas.archivadasCount ?? 0);
+      setNotasArchivadas(resNotas.notasArchivadas ?? []);
       setUsuariosActivos(resUsuarios);
     } catch (err) {
       setError(
@@ -59,6 +77,7 @@ export function NotasConfidencialesPersonaPanel({
     void cargar();
     return () => {
       setNotas([]);
+      setNotasArchivadas([]);
     };
   }, [cargar]);
 
@@ -114,7 +133,7 @@ export function NotasConfidencialesPersonaPanel({
       ) : notas.length === 0 ? (
         <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
           <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-            No hay notas confidenciales disponibles para tu usuario sobre{" "}
+            No hay notas confidenciales activas disponibles para tu usuario sobre{" "}
             {personaNombre}.
           </p>
         </div>
@@ -126,6 +145,16 @@ export function NotasConfidencialesPersonaPanel({
               nota={nota}
               usuariosActivos={usuariosActivos}
               mostrarNombrePersona={false}
+              onSolicitarCompartirIndividual={(n) => setNotasParaCompartir([n])}
+              onSolicitarAceptarConfidencialidad={(n) =>
+                setCompromisoPendiente({
+                  reglaComparticionId: n.reglaComparticionId,
+                  accesoId: n.accesoIdDestinatario,
+                  etiqueta: n.autorEmail
+                    ? `Compartida por ${n.autorEmail}`
+                    : undefined
+                })
+              }
               onActualizada={(msg) => {
                 setConfirmacion(msg);
                 void cargar();
@@ -135,6 +164,41 @@ export function NotasConfidencialesPersonaPanel({
         </div>
       )}
 
+      {/* Acceso discreto a notas archivadas propias solo si existen */}
+      {archivadasCount > 0 ? (
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => setMostrandoArchivadas((prev) => !prev)}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-4 text-sm font-semibold text-[#57534E] transition hover:bg-[#EFECE6] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#C8C4BC]"
+          >
+            <Archive aria-hidden="true" className="h-4 w-4" />
+            <span>
+              {mostrandoArchivadas
+                ? `Ocultar notas archivadas (${archivadasCount})`
+                : `Ver ${archivadasCount} nota${archivadasCount === 1 ? "" : "s"} archivada${archivadasCount === 1 ? "" : "s"}`}
+            </span>
+          </button>
+
+          {mostrandoArchivadas ? (
+            <div className="mt-3 space-y-3 border-t border-[#E6E3DC] pt-4 dark:border-[#2B2E2C]">
+              {notasArchivadas.map((nota) => (
+                <NotaConfidencialCard
+                  key={nota.notaId}
+                  nota={nota}
+                  usuariosActivos={usuariosActivos}
+                  mostrarNombrePersona={false}
+                  onActualizada={(msg) => {
+                    setConfirmacion(msg);
+                    void cargar();
+                  }}
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       <NuevaNotaConfidencialModal
         abierto={modalAbierto}
         personas={[]}
@@ -143,6 +207,34 @@ export function NotasConfidencialesPersonaPanel({
         onCerrar={() => setModalAbierto(false)}
         onCreada={(msg) => {
           setModalAbierto(false);
+          setConfirmacion(msg);
+          void cargar();
+        }}
+      />
+
+      {usuario ? (
+        <CompartirConsejeriaModal
+          abierto={Boolean(notasParaCompartir && notasParaCompartir.length > 0)}
+          notas={notasParaCompartir ?? []}
+          usuariosActivos={usuariosActivos}
+          autorUsuarioId={usuario.id}
+          onCerrar={() => setNotasParaCompartir(null)}
+          onCompartido={(msg) => {
+            setNotasParaCompartir(null);
+            setConfirmacion(msg);
+            void cargar();
+          }}
+        />
+      ) : null}
+
+      <CompromisoConfidencialidadModal
+        abierto={Boolean(compromisoPendiente)}
+        reglaComparticionId={compromisoPendiente?.reglaComparticionId}
+        accesoId={compromisoPendiente?.accesoId}
+        etiquetaContexto={compromisoPendiente?.etiqueta}
+        onCerrar={() => setCompromisoPendiente(null)}
+        onAceptado={(msg) => {
+          setCompromisoPendiente(null);
           setConfirmacion(msg);
           void cargar();
         }}

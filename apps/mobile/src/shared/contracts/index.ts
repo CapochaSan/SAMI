@@ -1,19 +1,32 @@
 import {
+  AceptarConfidencialidadDto,
+  ArchivarNotasLoteDto,
   AuthResponseDto,
   BandejaSeguimientoItemDto,
   CanalContactoOperativoDto,
+  CategoriaNotaConfidencialDto,
+  CategoriaNotaConfidencialSchema,
+  CompartirLoteNotasConfidencialesDto,
+  CrearNotaConfidencialOutput,
+  FiltrosConsejeriaQueryDto,
   ListarBandejaSeguimientoOutput,
+  ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
   LoginRequestSchema,
+  NotaConfidencialVisibleDto,
   RegistrarContactoOperativoOutput,
   RegistrarContactoOperativoSchema,
   RegistrarVisitanteOutput,
   RegistrarVisitanteSchema,
+  ReglaComparticionResumenDto,
+  RevocarReglaComparticionDto,
   RolSistema,
+  TipoAlcanceComparticionDto,
   UsuarioPerfilDto
 } from "@sami/contracts";
 
 export {
+  CategoriaNotaConfidencialSchema,
   LoginRequestSchema,
   RegistrarContactoOperativoSchema,
   RegistrarVisitanteSchema,
@@ -21,15 +34,45 @@ export {
 };
 
 export type {
+  AceptarConfidencialidadDto,
+  ArchivarNotasLoteDto,
   AuthResponseDto,
   BandejaSeguimientoItemDto,
   CanalContactoOperativoDto,
+  CategoriaNotaConfidencialDto,
+  CompartirLoteNotasConfidencialesDto,
+  CrearNotaConfidencialOutput,
+  FiltrosConsejeriaQueryDto,
   ListarBandejaSeguimientoOutput,
+  ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
+  NotaConfidencialVisibleDto,
   RegistrarContactoOperativoOutput,
   RegistrarVisitanteOutput,
+  ReglaComparticionResumenDto,
+  RevocarReglaComparticionDto,
+  TipoAlcanceComparticionDto,
   UsuarioPerfilDto
 };
+
+export interface PersonaResumenMobileDto {
+  id: string;
+  nombreCompleto: string;
+  telefono: string | null;
+}
+
+export interface MinisterioResumenMobileDto {
+  id: string;
+  nombre: string;
+}
+
+export interface UsuarioActivoMobileDto {
+  id: string;
+  email: string;
+  nombreCompleto: string;
+  rol: RolSistema;
+  esAncianoOPastor: boolean;
+}
 
 export const RecepcionFormSchema = RegistrarVisitanteSchema.pick({
   nombre: true,

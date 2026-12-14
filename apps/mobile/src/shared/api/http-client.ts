@@ -44,16 +44,23 @@ export interface HttpRequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
   requireAuth?: boolean;
+  noCache?: boolean;
 }
 
 export async function apiRequest<TResponse>(
   path: string,
   options: HttpRequestOptions = {}
 ): Promise<TResponse> {
-  const { method = "GET", body, requireAuth = true } = options;
+  const { method = "GET", body, requireAuth = true, noCache = false } = options;
+  const esConfidencial = noCache || path.startsWith("/notas-confidenciales");
   const headers: Record<string, string> = {
     Accept: "application/json"
   };
+
+  if (esConfidencial) {
+    headers["Cache-Control"] = "no-store";
+    headers["Pragma"] = "no-cache";
+  }
 
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -76,6 +83,7 @@ export async function apiRequest<TResponse>(
     response = await fetch(`${getBaseUrl()}${path}`, {
       method,
       headers,
+      cache: esConfidencial ? "no-store" : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
   } catch {

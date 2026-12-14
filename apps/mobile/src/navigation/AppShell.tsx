@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, SafeAreaView, StyleSheet, Text, View } from "react-native";
-import { UsuarioPerfilDto } from "../shared/contracts";
+import { samiApi } from "../shared/api/sami-api";
+import { RolSistema, UsuarioPerfilDto } from "../shared/contracts";
 import { COLORS, SIZES, TYPOGRAPHY } from "../shared/theme/tokens";
 import { PerfilScreen } from "../features/auth/PerfilScreen";
 import {
   AppTabKey,
   obtenerPestanasPorRol
 } from "../features/auth/permissions";
+import { ConsejeriaScreen } from "../features/consejeria/ConsejeriaScreen";
 import { RecepcionScreen } from "../features/recepcion/RecepcionScreen";
 import { BandejaSeguimientoScreen } from "../features/seguimiento/BandejaSeguimientoScreen";
 
@@ -16,7 +18,47 @@ export interface AppShellProps {
 }
 
 export function AppShell({ usuario, onLogout }: AppShellProps) {
-  const pestanas = obtenerPestanasPorRol(usuario.rol);
+  const [tieneNotasCompartidas, setTieneNotasCompartidas] = useState(false);
+
+  useEffect(() => {
+    if (
+      usuario.esAncianoOPastor ||
+      (usuario.rol !== RolSistema.ADMIN_PASTOR &&
+        usuario.rol !== RolSistema.LIDER_MINISTERIO)
+    ) {
+      setTieneNotasCompartidas(false);
+      return;
+    }
+
+    let cancelado = false;
+    void samiApi
+      .listarMisNotasConfidenciales()
+      .then((res) => {
+        if (cancelado) return;
+        const activas =
+          (res.compartidasConmigo?.length ?? 0) > 0 ||
+          (res.reglasRecibidas?.some((r) => r.activa) ?? false);
+        setTieneNotasCompartidas(activas);
+      })
+      .catch(() => {
+        if (!cancelado) {
+          setTieneNotasCompartidas(false);
+        }
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [usuario.id, usuario.rol, usuario.esAncianoOPastor]);
+
+  const pestanas = useMemo(
+    () =>
+      obtenerPestanasPorRol(usuario.rol, {
+        esAncianoOPastor: usuario.esAncianoOPastor,
+        tieneNotasCompartidas
+      }),
+    [usuario.rol, usuario.esAncianoOPastor, tieneNotasCompartidas]
+  );
   const [tabActiva, setTabActiva] = useState<AppTabKey>("recepcion");
 
   useEffect(() => {
@@ -31,6 +73,9 @@ export function AppShell({ usuario, onLogout }: AppShellProps) {
       <View style={styles.content}>
         {tabActiva === "recepcion" ? <RecepcionScreen /> : null}
         {tabActiva === "bandeja" ? <BandejaSeguimientoScreen /> : null}
+        {tabActiva === "consejeria" ? (
+          <ConsejeriaScreen usuario={usuario} />
+        ) : null}
         {tabActiva === "perfil" ? (
           <PerfilScreen usuario={usuario} onLogout={onLogout} />
         ) : null}

@@ -143,10 +143,15 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
   - Indicadores derivados sin booleanos redundantes en BD (`estaSirviendo` y `tieneDiscipulador`) + filtros rápidos en `/personas` (*"Miembros sirviendo"*, *"Miembros sin servicio activo"*, *"Sin discipulador asignado"*).
   - **Reestructuración de la Ficha de Persona (`/personas/[id]`) en 4 pestañas (`SubSectionTabs`):** `Información General` (datos, estado con modal guiado, membresía + discipulador buscable y bloque reservado de Disciplina), `Vínculos` (Familia, Ministerios activos e históricos con badges `Siervo`/`Encargado`, Células), `Consejería Confidencial` (condicional RN-06) y `Perfil` (Historial operativo + formulario rápido `POST /api/v1/personas/:id/seguimientos` y Configuración de Usuario SAMI).
 
+- [x] **Evolución del Módulo de Consejería Confidencial RN-06 en Web y Móvil (`20261213220000_consejeria_categorias_archivo_reglas_comparticion`):**
+  - Catálogo cerrado de **5 categorías** (`ACOMPANAMIENTO`, `MATRIMONIAL_FAMILIAR`, `CRISIS_SALUD`, `DISCIPLINA`, `SEGUIMIENTO_PASTORAL`), estado de archivo lógico (`archivada`, `fecha_archivado`) excluido del listado activo y accesible desde acceso discreto en Ficha de Persona, y entidad `ReglaComparticionConsejeria` (`INDIVIDUAL`, `PERSONA` con propagación automática opcional de futuras notas, y `LOTE_FILTRO`).
+  - Destinatarios restringidos a `ADMIN_PASTOR` y `LIDER_MINISTERIO` activos en solo lectura estricta, **compromiso de confidencialidad y secreto pastoral** auditado antes del primer descifrado (`CONFIDENCIALIDAD_ACEPTADA`), y revocación inmediata en 1 clic por autor o `ADMIN_PASTOR`.
+  - Sub-seccionado en **3 vistas** (`Notas Activas`, `Compartidas y Accesos`, `Archivo`) con **6 filtros combinables (AND)** (Persona, Ministerio, Rango de edad, Sexo, Fecha de emisión y Categoría) en panel desktop y BottomSheet/modal móvil, políticas HTTP `Cache-Control: no-store` y exclusión total de almacenamiento local u offline en Web/PWA y Móvil (`apps/mobile`).
+
 ---
 
 ## Backlog Futuro / Próximas Iteraciones (Pendiente)
-- [ ] **Paridad de App Móvil Nativa (`apps/mobile` — Expo):** Incorporar en la app nativa los módulos de Agenda, Células (encuentros y toma de asistencia), Tareas de Ministerio y Familias.
+- [ ] **Paridad de App Móvil Nativa (`apps/mobile` — Expo):** Incorporar en la app nativa los módulos de Agenda, Células (encuentros y toma de asistencia), Tareas de Ministerio y Familias (Consejería Confidencial ya integrada).
 - [ ] **Notificaciones Push (PWA Web Push / Expo Push):** Alertas nativas en celular/escritorio para tareas asignadas, reuniones reprogramadas, recordatorios de asistencia de células y cumpleaños.
 - [ ] **Integración de Calendario Externo (`.ics` / Google Calendar):** Exportación y suscripción de cronogramas ministeriales y reuniones generales a calendarios personales.
 - [ ] **Pruebas E2E Automatizadas en Navegador (Playwright):** Cobertura automatizada de flujos críticos multi-rol en `apps/web` (login, permisos granulares, ministerios, tareas, células y reportes).

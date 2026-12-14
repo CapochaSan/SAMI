@@ -152,11 +152,13 @@ export async function webApiRequest<TResponse>(
 
     let response: Response;
     try {
+      const esNoCacheable = esRutaConfidencialONoCacheable(path);
       response = await fetch(`${getApiBaseUrl()}${path}`, {
         method,
         headers,
         body: body !== undefined ? JSON.stringify(body) : undefined,
-        signal
+        signal,
+        ...(esNoCacheable ? { cache: "no-store" as RequestCache } : {})
       });
     } catch (error) {
       if (

@@ -7,7 +7,9 @@ export interface AccesoCompartidoProps {
   destinatarioUsuarioId: string;
   otorgadoPorUsuarioId: string;
   motivo: string;
+  reglaComparticionId?: string | null;
   fechaOtorgamiento?: Date;
+  fechaAceptacionConfidencialidad?: Date | null;
   activo?: boolean;
   fechaRevocacion?: Date | null;
   motivoRevocacion?: string | null;
@@ -19,7 +21,9 @@ export class AccesoCompartido {
   public readonly destinatarioUsuarioId: string;
   public readonly otorgadoPorUsuarioId: string;
   public readonly motivo: string;
+  public readonly reglaComparticionId: string | null;
   public readonly fechaOtorgamiento: Date;
+  private _fechaAceptacionConfidencialidad: Date | null;
   private _activo: boolean;
   private _fechaRevocacion: Date | null;
   private _motivoRevocacion: string | null;
@@ -75,7 +79,12 @@ export class AccesoCompartido {
     this.destinatarioUsuarioId = props.destinatarioUsuarioId.trim();
     this.otorgadoPorUsuarioId = props.otorgadoPorUsuarioId.trim();
     this.motivo = props.motivo.trim();
+    this.reglaComparticionId = props.reglaComparticionId?.trim() || null;
     this.fechaOtorgamiento = new Date(fechaOtorgamiento.getTime());
+    this._fechaAceptacionConfidencialidad =
+      props.fechaAceptacionConfidencialidad instanceof Date
+        ? new Date(props.fechaAceptacionConfidencialidad.getTime())
+        : null;
     this._activo = props.activo ?? true;
     this._fechaRevocacion =
       props.fechaRevocacion instanceof Date
@@ -96,6 +105,24 @@ export class AccesoCompartido {
 
   public get motivoRevocacion(): string | null {
     return this._motivoRevocacion;
+  }
+
+  public get fechaAceptacionConfidencialidad(): Date | null {
+    return this._fechaAceptacionConfidencialidad
+      ? new Date(this._fechaAceptacionConfidencialidad.getTime())
+      : null;
+  }
+
+  public aceptarConfidencialidad(fecha: Date = new Date()): void {
+    if (!(fecha instanceof Date) || Number.isNaN(fecha.getTime())) {
+      throw new DomainError(
+        "COMPARTICION_INVALIDA",
+        "La fecha de aceptación de confidencialidad no es válida."
+      );
+    }
+    if (!this._fechaAceptacionConfidencialidad) {
+      this._fechaAceptacionConfidencialidad = new Date(fecha.getTime());
+    }
   }
 
   public revocar(

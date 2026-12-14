@@ -18,6 +18,7 @@ import {
   Ministerio,
   NotaPastoralConfidencial,
   Persona,
+  ReglaComparticionConsejeria,
   RolSistema,
   Seguimiento,
   Telefono,
@@ -51,6 +52,7 @@ class InMemoryStore implements TransactionalRepositories {
   public readonly ministerios = new Map<string, Ministerio>();
   public readonly seguimientos = new Map<string, Seguimiento>();
   public readonly notas = new Map<string, NotaPastoralConfidencial>();
+  public readonly reglas = new Map<string, ReglaComparticionConsejeria>();
   public readonly auditorias: AuditoriaAccesoConfidencial[] = [];
 
   public readonly usuarioRepository: IUsuarioRepository = {
@@ -172,6 +174,34 @@ class InMemoryStore implements TransactionalRepositories {
       ),
     buscarAutorizadasParaUsuario: async (solicitanteId) =>
       [...this.notas.values()].filter((n) => n.puedeLeer(solicitanteId)),
+    listarNotasPorIds: async (ids) => {
+      const setIds = new Set(ids);
+      return [...this.notas.values()].filter((n) => setIds.has(n.id));
+    },
+    listarNotasPorReglaComparticion: async (reglaId) =>
+      [...this.notas.values()].filter((n) =>
+        n.accesosCompartidos.some((a) => a.reglaComparticionId === reglaId)
+      ),
+    guardarReglaComparticion: async (regla) => {
+      this.reglas.set(regla.id, regla);
+    },
+    buscarReglaComparticionPorId: async (id) => this.reglas.get(id) ?? null,
+    listarReglasPorAutor: async (autorUsuarioId) =>
+      [...this.reglas.values()].filter(
+        (r) => r.autorUsuarioId === autorUsuarioId
+      ),
+    listarReglasPorDestinatario: async (destinatarioUsuarioId) =>
+      [...this.reglas.values()].filter(
+        (r) => r.destinatarioUsuarioId === destinatarioUsuarioId
+      ),
+    listarReglasFuturasActivas: async (autorUsuarioId, personaId) =>
+      [...this.reglas.values()].filter(
+        (r) =>
+          r.activa &&
+          r.incluirFuturasNotas &&
+          r.autorUsuarioId === autorUsuarioId &&
+          r.personaId === personaId
+      ),
     registrarAuditoria: async (ev) => {
       this.auditorias.push(ev);
     },
@@ -528,7 +558,7 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
       .send({
         personaId,
         contenido: secretoPastoral,
-        categoria: "CONSEJERIA_PASTORAL"
+        categoria: "ACOMPANAMIENTO"
       })
       .expect(403);
 
@@ -545,7 +575,7 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
       .send({
         personaId,
         contenido: secretoPastoral,
-        categoria: "CONSEJERIA_PASTORAL"
+        categoria: "ACOMPANAMIENTO"
       })
       .expect(201);
 
@@ -578,7 +608,7 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
     );
 
     // 4. Pastor A comparte la nota con Pastor B
-    await request(app.getHttpServer())
+    const resCompartir = await request(app.getHttpServer())
       .post(`/api/v1/notas-confidenciales/${notaId}/compartir`)
       .set("Authorization", `Bearer ${tokenPastorA}`)
       .send({
@@ -587,11 +617,41 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
       })
       .expect(201);
 
+    const accesoId = (resCompartir.body as { accesoId: string }).accesoId;
+
+    // 4b. Antes de aceptar confidencialidad: el servidor exige compromiso y oculta el contenido
+    const resSinAceptar = await request(app.getHttpServer())
+      .get(`/api/v1/notas-confidenciales/persona/${personaId}`)
+      .set("Authorization", `Bearer ${tokenPastorB}`)
+      .expect(200);
+    const notasSinAceptar = (
+      resSinAceptar.body as {
+        notas: Array<{
+          contenido: string;
+          requiereAceptacionConfidencialidad?: boolean;
+        }>;
+      }
+    ).notas;
+    expect(notasSinAceptar).toHaveLength(1);
+    expect(notasSinAceptar[0]?.requiereAceptacionConfidencialidad).toBe(true);
+    expect(notasSinAceptar[0]?.contenido).toBe("");
+
+    // 4c. Pastor B acepta el compromiso explícito de confidencialidad
+    await request(app.getHttpServer())
+      .post("/api/v1/notas-confidenciales/aceptar-confidencialidad")
+      .set("Authorization", `Bearer ${tokenPastorB}`)
+      .send({ accesoId })
+      .expect(200);
+
     // 5. Pastor B ahora puede leer la nota descifrada
     const resConsultaPastorBPost = await request(app.getHttpServer())
       .get(`/api/v1/notas-confidenciales/persona/${personaId}`)
       .set("Authorization", `Bearer ${tokenPastorB}`)
       .expect(200);
+
+    expect(resConsultaPastorBPost.headers["cache-control"]).toContain(
+      "no-store"
+    );
 
     const notasPastorB = (
       resConsultaPastorBPost.body as {
@@ -675,7 +735,7 @@ describe("SAMI API - Tests E2E (Flujo Visitante + Aislamiento Confidencial RN-06
       .send({
         personaId: joseId,
         contenido: `Contenido reservado que contiene ${palabraSecreta}`,
-        categoria: "CONSEJERIA_PASTORAL"
+        categoria: "ACOMPANAMIENTO"
       })
       .expect(201);
     createdNotaIds.push((resNotaSecreta.body as { notaId: string }).notaId);

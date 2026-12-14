@@ -84,7 +84,7 @@ export class CrearNotaPastoralConfidencialUseCase
         await this.cipherService.encrypt(textoParaCifrar);
       const fechaCreacion = entrada.fechaCreacion ?? new Date();
       const categoria = (entrada.categoria ??
-        CategoriaNotaConfidencial.CONSEJERIA_PASTORAL) as CategoriaNotaConfidencial;
+        CategoriaNotaConfidencial.ACOMPANAMIENTO) as CategoriaNotaConfidencial;
 
       const nota = new NotaPastoralConfidencial({
         personaId: persona.id,
@@ -104,8 +104,40 @@ export class CrearNotaPastoralConfidencialUseCase
         motivoOperacion: null
       });
 
+      const auditoriasExtra: AuditoriaAccesoConfidencial[] = [];
+      const reglasFuturas = await repos.notasPastorales.listarReglasFuturasActivas(
+        autor.id,
+        persona.id
+      );
+      for (const regla of reglasFuturas) {
+        if (!regla.activa || !regla.incluirFuturasNotas) continue;
+        if (regla.destinatarioUsuarioId === autor.id) continue;
+        const acceso = nota.compartirCon(
+          autor.id,
+          regla.destinatarioUsuarioId,
+          regla.motivo,
+          fechaCreacion,
+          regla.id,
+          regla.fechaAceptacionConfidencialidad
+        );
+        auditoriasExtra.push(
+          new AuditoriaAccesoConfidencial({
+            notaId: nota.id,
+            personaId: persona.id,
+            actorUsuarioId: autor.id,
+            destinatarioUsuarioId: acceso.destinatarioUsuarioId,
+            tipoEvento: TipoEventoAuditoriaConfidencial.ACCESO_OTORGADO,
+            fecha: fechaCreacion,
+            motivoOperacion: `Regla continua: ${regla.motivo}`
+          })
+        );
+      }
+
       await repos.notasPastorales.guardar(nota);
       await repos.notasPastorales.registrarAuditoria(auditoria);
+      for (const aud of auditoriasExtra) {
+        await repos.notasPastorales.registrarAuditoria(aud);
+      }
 
       return {
         notaId: nota.id,

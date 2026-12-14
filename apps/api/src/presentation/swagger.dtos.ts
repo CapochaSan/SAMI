@@ -158,13 +158,13 @@ export class CrearNotaConfidencialSwaggerDto {
 
   @ApiPropertyOptional({
     enum: [
-      "CONSEJERIA_PASTORAL",
-      "FAMILIAR",
-      "SALUD_EMOCIONAL",
-      "DISCIPLINA_RESTAURACION",
-      "OTRA"
+      "ACOMPANAMIENTO",
+      "MATRIMONIAL_FAMILIAR",
+      "CRISIS_SALUD",
+      "DISCIPLINA",
+      "SEGUIMIENTO_PASTORAL"
     ],
-    example: "CONSEJERIA_PASTORAL"
+    example: "ACOMPANAMIENTO"
   })
   public categoria?: string;
 }
