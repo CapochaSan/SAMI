@@ -34,6 +34,7 @@ import {
   useState
 } from "react";
 import { samiWebApi } from "../../shared/api/sami-api";
+import { SamiFluidLoader } from "../../shared/ui/SamiFluidLoader";
 import { RolSistema } from "../../shared/contracts";
 import { useTheme } from "../../shared/theme/ThemeProvider";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
@@ -582,15 +583,10 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
-  if (cargando || !usuario) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F7F5F0] p-6 dark:bg-[#141514]">
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white px-7 py-5 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
-          Cargando Iglesia Río de Vida...
-        </div>
-      </div>
-    );
-  }
+if (cargando || !usuario) {
+  return <SamiFluidLoader />;
+}
+
 
   const esInicio = pathname === "/dashboard";
   const fabConfig = configurarFabContextual(pathname);
