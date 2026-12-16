@@ -4,6 +4,20 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
 
 ---
 
+## Mapa de Versionado del Software (SemVer + Codenames)
+
+SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nombre clave por versión mayor/menor para mantener trazabilidad en `package.json`, Git Tags, pie de página de `/configuracion` y futura integración con **SAAC**.
+
+| Versión | Nombre Clave | Alcance Técnico y Funcional | Estado |
+| :--- | :--- | :--- | :---: |
+| **`v1.0.0`** | **Fundación** | Fases 1 a 4: Dominio puro, Directorio, Ministerios, Seguimiento operativo, Consejería cifrada AES-256-GCM, Búsqueda difusa (`unaccent`/`pg_trgm`), Reportes PDF/CSV y Onboarding Google/OTP. | **Liberada** |
+| **`v1.1.0`** | **Comunidad** | Fases 5 y 6: Portales ministeriales con identidad propia, Agenda recurrente, Familias, Importación Excel/CSV, Células con recordatorios automáticos, Tareas con íconos y Permisos granulares. | **Liberada** |
+| **`v1.2.0`** | **Pastoral** | Ciclo de vida de 7 estados, Disciplina con suspensión temporal de servicios, Loader fluido de marca (`SamiFluidLoader`), Procesos Pastorales multi-participante, Suscripción de seguimiento y Combobox en Consejería. | **En cierre** |
+| **`v1.3.0`** | **Congregación** | Aislamiento de reuniones internas en Calendario, Espacios comunes con control de superposición, Períodos de vacaciones/receso, Separación de rol `ADMIN_SISTEMA` vs `PASTOR_ANCIANO`, Código de unión temporal para talleres y Manual visual por rol. | **Planificada** |
+| **`v2.0.0`** | **Ecosistema** | Base compartida de identidad y personas entre **SAMI** y **SAAC** (Sistema de Administración de Campamentos). | **Backlog** |
+
+---
+
 ## Fase 1: Fundaciones, Dominio y Seguridad — **COMPLETADA**
 
 | ID | Feature / Hito | Capa | Estado | Referencia |
@@ -83,7 +97,7 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
 
 ---
 
-## Evolución Post-MVP — Personas Editables, Grupos Familiares y Ministerios 3 Niveles (Completado)
+## Evolución Post-MVP — Personas Editables, Grupos Familiares y Ministerios 3 Niveles — **COMPLETADA**
 - [x] **Rediseño Estético Editorial estilo SAAC (`apps/web`):** Tipografía `Plus Jakarta Sans` con `tabular-nums`, paleta monocromática cálida (`#F7F5F0`, `#FFFFFF`, `#E6E3DC`, `#F2EFE9`) y acento institucional único `#005A70` con logos oficiales de Iglesia Río de Vida.
 - [x] **Ficha de Persona Editable + Grupos Familiares (`domain`, `contracts`, `application`, `api`, `web`):** Nuevos campos `sexo` y `estadoCivil`, edición auditada (`PATCH /api/v1/personas/:id`), avance de etapas intermedias (`PATCH /api/v1/personas/:id/etapa`), desbloqueo de promoción directa `VISITANTE_NUEVO -> MIEMBRO_BAUTIZADO` (RN-02) y gestión completa de `GrupoFamiliar` (`PADRE`, `MADRE`, `HIJO`, `INTEGRANTE`) en `/personas/[id]`.
 - [x] **Ministerios con 3 Niveles, Multi-selección y Portal Dedicado (`/ministerios/[id]`):** Soporte para múltiples `TITULAR_LIDER`, `SERVIDOR_COLABORADOR` (con excepción RN-03 en áreas de apoyo) y `ASISTENTE_MINISTERIO` (sin bautismo); asignación masiva (`POST /api/v1/ministerios/:id/asignaciones-masivas`) con filtros combinables por edad, sexo y estado espiritual; y portal `/ministerios/[id]` con KPIs, cumpleaños del mes del equipo y tablas separadas por rol.
@@ -142,7 +156,6 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
   - Nuevos campos `barrioZona`, `discipuladorId` (auto-referencia) y bandera pastoral reservada de disciplina (`enDisciplina`, `fechaInicioDisciplina`, `motivoDisciplina` vía `PATCH /api/v1/personas/:id/disciplina`, exclusiva de `ADMIN_PASTOR` / Ancianos).
   - Indicadores derivados sin booleanos redundantes en BD (`estaSirviendo` y `tieneDiscipulador`) + filtros rápidos en `/personas` (*"Miembros sirviendo"*, *"Miembros sin servicio activo"*, *"Sin discipulador asignado"*).
   - **Reestructuración de la Ficha de Persona (`/personas/[id]`) en 4 pestañas (`SubSectionTabs`):** `Información General` (datos, estado con modal guiado, membresía + discipulador buscable y bloque reservado de Disciplina), `Vínculos` (Familia, Ministerios activos e históricos con badges `Siervo`/`Encargado`, Células), `Consejería Confidencial` (condicional RN-06) y `Perfil` (Historial operativo + formulario rápido `POST /api/v1/personas/:id/seguimientos` y Configuración de Usuario SAMI).
-
 - [x] **Evolución del Módulo de Consejería Confidencial RN-06 en Web y Móvil (`20261213220000_consejeria_categorias_archivo_reglas_comparticion`):**
   - Catálogo cerrado de **5 categorías** (`ACOMPANAMIENTO`, `MATRIMONIAL_FAMILIAR`, `CRISIS_SALUD`, `DISCIPLINA`, `SEGUIMIENTO_PASTORAL`), estado de archivo lógico (`archivada`, `fecha_archivado`) excluido del listado activo y accesible desde acceso discreto en Ficha de Persona, y entidad `ReglaComparticionConsejeria` (`INDIVIDUAL`, `PERSONA` con propagación automática opcional de futuras notas, y `LOTE_FILTRO`).
   - Destinatarios restringidos a `ADMIN_PASTOR` y `LIDER_MINISTERIO` activos en solo lectura estricta, **compromiso de confidencialidad y secreto pastoral** auditado antes del primer descifrado (`CONFIDENCIALIDAD_ACEPTADA`), y revocación inmediata en 1 clic por autor o `ADMIN_PASTOR`.
@@ -150,9 +163,51 @@ Seguimiento de estado de los hitos técnicos y funcionales de **SAMI** (*Softwar
 
 ---
 
-## Backlog Futuro / Próximas Iteraciones (Pendiente)
-- [ ] **Paridad de App Móvil Nativa (`apps/mobile` — Expo):** Incorporar en la app nativa los módulos de Agenda, Células (encuentros y toma de asistencia), Tareas de Ministerio y Familias (Consejería Confidencial ya integrada).
-- [ ] **Notificaciones Push (PWA Web Push / Expo Push):** Alertas nativas en celular/escritorio para tareas asignadas, reuniones reprogramadas, recordatorios de asistencia de células y cumpleaños.
-- [ ] **Integración de Calendario Externo (`.ics` / Google Calendar):** Exportación y suscripción de cronogramas ministeriales y reuniones generales a calendarios personales.
-- [ ] **Pruebas E2E Automatizadas en Navegador (Playwright):** Cobertura automatizada de flujos críticos multi-rol en `apps/web` (login, permisos granulares, ministerios, tareas, células y reportes).
-- [ ] **Biblioteca de Materiales de Células y Discipulado:** Adjuntar guías de estudio o enlaces de referencia a los encuentros de célula y seguimiento de series temáticas.
+## Fase 7: Refinamiento de Dominio, Consejería Avanzada, Privacidad Operativa e Infraestructura de Agenda — **EN PROGRESO (`v1.2.0` -> `v1.3.0`)**
+
+### Bloque 7A: Servicio Estricto, Disciplina con Suspensión Temporal y Loader de Marca (`v1.2.0`) — **COMPLETADO**
+- [x] **Cálculo estricto de `estaSirviendo` (`20261213230000_disciplina_suspension_servicio`):** Evaluar exclusivamente asignaciones activas con rol `SIERVO` o `ENCARGADO` en Ministerios o `ENCARGADO` en Células, excluyendo a quienes participan únicamente como `ASISTENTE` (ej. adolescentes o niños en ministerios etarios).
+- [x] **Elegibilidad y flujo completo de Disciplina Pastoral:** Restringir la disciplina exclusivamente a personas en estado `MIEMBRO_BAUTIZADO`; permitir elegir entre **suspender temporalmente asignaciones de servicio** (`SUSPENDIDA_POR_DISCIPLINA`, sin tocar roles de `ASISTENTE`) o **finalizarlas**; y habilitar **Levantar disciplina** con nota pastoral obligatoria y restauración opcional de los servicios suspendidos.
+- [x] **Alta masiva filtrada en Células:** Filtros rápidos por Ministerio y Estado + acción `Seleccionar todos (N)` sobre los resultados visibles en el modal *"Sumar personas a la célula"*.
+- [x] **Pantalla de carga fluida con identidad oficial (`SamiFluidLoader.tsx`):** Reemplazo del estado de carga inicial en `ProtectedShell.tsx` por animación SVG 2D con el logo oficial de *Iglesia Río de Vida* configurado en `ThemeProvider`, arcos fluidos en paleta petróleo/turquesa/naranja y soporte `prefers-reduced-motion`.
+
+### Bloque 7B: Escalabilidad y Procesos Pastorales en Consejería + Ministerios de Servicio Puro (`v1.2.0`) — **PENDIENTE (Prioridad Inmediata)**
+- [ ] **Combobox unificado con autocompletado real:** Reemplazar el patrón duplicado (`input` + `<select>` nativo) en Consejería y sus filtros (Persona, Ministerio, Célula) por un único Combobox insensible a tildes con lista flotante compacta y chip removible (`×`).
+- [ ] **Suscripción de seguimiento en Consejería + Paginación:** Gestionar la lista personal de personas suscriptas a acompañamiento (con buscador, filtros por ministerio/célula/estado y multiselección), priorizarlas en el selector de notas (con toggle discreto *"Incluir toda la congregación"*) y paginar los listados de notas (`10 / 20` por página).
+- [ ] **Procesos Pastorales (`ProcesoPastoral`) + CRUD y compactación de notas:**
+  - Agrupar notas bajo un proceso con `titulo`, `estado` (`EN_CURSO` | `CONCLUIDO`), `conclusion` opcional y **1 o más `participantes`** (resuelve matrimonios, noviazgos, restauración entre hermanos o familias) sin mezclar etapas históricas distintas de una misma persona.
+  - Habilitar **edición y eliminación** de notas propias (con confirmación), tarjetas compactas (extracto de 2 líneas + expandir) y coherencia de compartición/revocación RN-06 a nivel de proceso o nota.
+- [ ] **Ministerios de Servicio Exclusivo (`soloSiervos: boolean`):** Interruptor en creación/configuración de ministerio para áreas técnicas o de apoyo (Música, Multimedia y Sonido, Recepción) que oculta la gestión de `Asistentes` y restringe las asignaciones exclusivamente a `Siervo` / `Encargado`.
+
+### Bloque 7C: Privacidad Operativa de Células, Reuniones Internas y UX de Encuentros (`v1.3.0`) — **PENDIENTE (Prioridad Alta)**
+- [ ] **Matriz de alcance sobre Células según rol ministerial:**
+  - *Encargado de ministerio:* visibilidad y gestión completa de todas las células de su ministerio.
+  - *Encargado de célula:* gestión completa únicamente de su célula asignada.
+  - *Siervo del ministerio padre:* acceso únicamente a `Integrantes` (sumar/quitar participantes), bloqueando por API y UI la visualización de `Encuentros`.
+- [ ] **Cierre automático y privacidad de "Observación breve" en Encuentros:** Al guardar asistencia/encuentro, cerrar el modal automáticamente tras confirmar respuesta del servidor y mostrar toast; aclarar bajo el campo que la observación breve es visible solo para encargados de la célula, encargado del ministerio padre y ancianos.
+- [ ] **Integración de notas privadas de Célula con Consejería (RN-06):** Unificar las notas tomadas sobre integrantes desde una célula como un acceso directo que crea registros en **Consejería Confidencial** etiquetados con `origen: "CELULA"` y `celulaId`, heredando cifrado AES-256-GCM y compartición revocable.
+- [ ] **Bloqueo de edición de horarios fijos ajenos y privacidad de reuniones internas en Calendario:**
+  - Impedir en Backend y UI que un encargado de ministerio modifique o elimine horarios fijos de otros ministerios.
+  - Agregar visibilidad `PUBLICO_CONGREGACION` vs `SOLO_MINISTERIO` en eventos/horarios para que las reuniones internas de equipo (ej. equipo de Adolescentes o ensayo de Música) no aparezcan en el calendario de otros ministerios.
+- [ ] **Accesibilidad rápida de estados de tareas:** Píldoras semánticas claras y transición de estado en 1 clic sin abrir formulario completo.
+
+### Bloque 7D: Calendario Inteligente, Roles Separados, Onboarding por Código Temporal y Manual Visual (`v1.3.0`) — **PENDIENTE**
+- [ ] **Espacios Comunes y Control de Superposición (`EspacioComun`):** Catálogo configurable por ancianos/administradores (`Templo`, `Salón`, `Escuela`, etc.) con detección de conflictos de horario al agendar, más opción `"Otro (lugar libre)"` sin validación de superposición (ej. playón).
+- [ ] **Excepciones Recurrentes y Períodos de Vacaciones/Receso (`PeriodoReceso`):**
+  - Regla de exclusión ordinal opcional en horarios fijos (ej. *"Todos los viernes excepto el 3er viernes del mes"*) + excepciones puntuales por fecha (cancelar, mover fecha/hora o cambiar lugar solo ese día).
+  - Rango de vacaciones/receso configurable por Ministerio o Célula que suspende las ocurrencias fijas automáticas manteniendo habilitada la creación de eventos especiales puntuales.
+- [ ] **Separación de rol `ADMIN_SISTEMA` vs `PASTOR_ANCIANO` y visibilidad del Historial Operativo:** Desacoplar la administración técnica (usuarios, logos, espacios comunes, futuros tickets) del acceso pastoral sensible (`Consejería Confidencial` y `Disciplina Pastoral`), y acotar el historial de seguimiento operativo a `PASTOR_ANCIANO` y `Encargados` del ámbito de la persona.
+- [ ] **Onboarding Masivo: Código / Link de Unión Temporal (`CodigoUnionIglesia`):**
+  - Generador en `/usuarios` (exclusivo `ADMIN_PASTOR` / `ADMIN_SISTEMA`) de código corto legible + QR/enlace con vigencia configurable (`2 horas`, `24 horas`, `7 días`), límite opcional de usos, rol inicial seguro (`SERVIDOR` sin permisos especiales) y opción de aprobación manual antes de activar permisos.
+  - Botón de **revocación / regeneración inmediata** en 1 clic para presentaciones y talleres congregacionales.
+- [ ] **Manual de Usuario Visual por Rol (`/ayuda`):** Guía ilustrada integrada en la aplicación (servida desde `public/manual/`) segmentada por perfil (*Servidores/Recepción*, *Encargados de Ministerio/Células* y *Pastores/Ancianos*) con capturas anotadas y flujos paso a paso.
+
+---
+
+## Backlog Futuro / Próximas Iteraciones (`v2.0.0` y Evoluciones Estructurales)
+- [ ] **Integración de Base Compartida SAMI + SAAC (`v2.0.0` — Ecosistema):** Unificación de identidad y padrón de personas entre SAMI y el Sistema de Administración de Campamentos (SAAC) preservando aislamiento de confidencialidad RN-06.
+- [ ] **Subgrupos y Clases dentro de Ministerios (Caso de Uso: Escuela Bíblica):** Extensión del agregado `Ministerio` mediante `SubgrupoMinisterio` (`admiteSubgrupos: boolean`, incompatible con `soloSiervos: true`) con rangos etarios (`edadMinima`–`edadMaxima`), aula/lugar, roles `ENCARGADO_CLASE`, `MAESTRO` y `ALUMNO`, asistencia y tema bíblico por clase.
+- [ ] **Widgets Personalizables en Inicio (`/dashboard`):** Configuración por usuario para elegir tarjetas visibles y orden en el tablero inicial (fijar ministerios frecuentes, ocultar widgets no utilizados o mostrar vista compacta de calendario).
+- [ ] **Paridad de App Móvil Nativa (`apps/mobile` — Expo):** Incorporar en la app nativa los módulos de Agenda, Células (encuentros y toma de asistencia), Tareas de Ministerio y Familias.
+- [ ] **Notificaciones Push (PWA Web Push / Expo Push) e Integración `.ics`:** Alertas nativas para tareas asignadas, reprogramaciones, recordatorios de células y suscripción de calendarios externos.
+- [ ] **Pruebas E2E Automatizadas en Navegador (Playwright):** Cobertura automatizada de flujos críticos multi-rol en `apps/web`.

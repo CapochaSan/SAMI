@@ -192,6 +192,8 @@ export function ConfiguracionView() {
       setSidebarLogoId(id);
     }
   }
+  const appVersion = process.env.NEXT_PUBLIC_APP_VERSION ?? "1.2.0";
+  const appCodename = process.env.NEXT_PUBLIC_APP_CODENAME ?? "Pastoral";
 
   return (
     <div className="space-y-5">
@@ -741,8 +743,18 @@ export function ConfiguracionView() {
               </button>
             </div>
           </ConfigAccordionSection>
+          
         ) : null}
       </div>
+      <footer className="mt-8 border-t border-[#E6E3DC] pt-4 text-center text-[13px] text-[#78746C] dark:border-[#2B2E2C] dark:text-[#9E9B93]">
+        <p className="font-medium">
+          SAMI v{appVersion} · &ldquo;{appCodename}&rdquo;
+        </p>
+        <p className="mt-0.5 text-[12px] opacity-85">
+          Iglesia Cristiana Evangélica Río de Vida · Río II
+        </p>
+      </footer>      
     </div>
+    
   );
 }
