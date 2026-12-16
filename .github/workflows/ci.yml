@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+env:
+  NODE_ENV: test
+  DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/sami_ci?schema=public"
+  JWT_SECRET: "ci_dummy_jwt_secret_key_for_build_verification_only_12345"
+  ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  NEXT_PUBLIC_API_URL: "http://localhost:3001/api/v1"
+
 jobs:
   verify:
     name: Validar Dominio y Monorepo
@@ -15,16 +22,31 @@ jobs:
       - name: Checkout del repositorio
         uses: actions/checkout@v4
 
-      - name: Instalar pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
-
       - name: Configurar Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: "pnpm"
+
+      - name: Instalar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+          run_install: false
+
+      - name: Obtener ruta de caché de pnpm
+        id: pnpm-cache
+        shell: bash
+        run: |
+          STORE_PATH=$(pnpm store path)
+          echo "STORE_PATH=$STORE_PATH" >> $GITHUB_OUTPUT
+
+      - name: Restaurar caché de pnpm
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
 
       - name: Instalar dependencias
         run: pnpm install --frozen-lockfile
