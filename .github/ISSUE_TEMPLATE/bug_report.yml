@@ -1,0 +1,35 @@
+name: Reporte de Error (Bug)
+description: Reportar un comportamiento inesperado en Web, Móvil o API
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: modulo
+    attributes:
+      label: Módulo afectado
+      options:
+        - Web (apps/web)
+        - API / Backend (apps/api)
+        - Móvil (apps/mobile)
+        - Consejería Confidencial (RN-06)
+        - Células / Ministerios / Agenda
+    validations:
+      required: true
+  - type: textarea
+    id: descripcion
+    attributes:
+      label: ¿Qué ocurrió?
+      description: Describí el error y los pasos para reproducirlo.
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Comportamiento esperado
+    validations:
+      required: true
+  - type: input
+    id: entorno
+    attributes:
+      label: Navegador / Dispositivo / Versión SAMI
+      placeholder: "Ej. Chrome Android / SAMI v1.2.0"

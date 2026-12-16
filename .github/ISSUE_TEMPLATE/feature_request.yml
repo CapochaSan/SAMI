@@ -1,0 +1,18 @@
+name: Propuesta de Mejora (Feature)
+description: Sugerir una nueva funcionalidad o refinamiento UX/pastoral
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Necesidad pastoral u operativa
+      description: ¿Qué problema concreto de la congregación o del equipo resuelve?
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Solución propuesta
+    validations:
+      required: true
