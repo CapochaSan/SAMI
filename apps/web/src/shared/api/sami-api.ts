@@ -809,6 +809,116 @@ export const samiWebApi = {
     });
   },
 
+  // --- Subgrupos / Escuela Bíblica (Bloque 8A/8B) ---
+  listarSubgruposMinisterio(
+    ministerioId: string
+  ): Promise<import("../contracts").SubgrupoResumenDto[]> {
+    return webApiRequest(`/ministerios/${ministerioId}/subgrupos`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearSubgrupoMinisterio(
+    ministerioId: string,
+    payload: import("../contracts").CrearSubgrupoDto
+  ): Promise<import("../contracts").SubgrupoResumenDto> {
+    return webApiRequest(`/ministerios/${ministerioId}/subgrupos`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  obtenerSubgrupoMinisterio(
+    ministerioId: string,
+    subgrupoId: string
+  ): Promise<import("../contracts").SubgrupoDetalleDto> {
+    return webApiRequest(`/ministerios/${ministerioId}/subgrupos/${subgrupoId}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  actualizarSubgrupoMinisterio(
+    ministerioId: string,
+    subgrupoId: string,
+    payload: import("../contracts").ActualizarSubgrupoDto
+  ): Promise<import("../contracts").SubgrupoResumenDto> {
+    return webApiRequest(`/ministerios/${ministerioId}/subgrupos/${subgrupoId}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarSubgrupoMinisterio(
+    ministerioId: string,
+    subgrupoId: string
+  ): Promise<{ mensaje: string }> {
+    return webApiRequest(`/ministerios/${ministerioId}/subgrupos/${subgrupoId}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  asignarIntegrantesSubgrupo(
+    ministerioId: string,
+    subgrupoId: string,
+    payload: import("../contracts").AsignarIntegrantesSubgrupoDto
+  ): Promise<{ mensaje: string }> {
+    return webApiRequest(
+      `/ministerios/${ministerioId}/subgrupos/${subgrupoId}/asignaciones`,
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  quitarIntegranteSubgrupo(
+    ministerioId: string,
+    subgrupoId: string,
+    personaId: string
+  ): Promise<{ mensaje: string }> {
+    return webApiRequest(
+      `/ministerios/${ministerioId}/subgrupos/${subgrupoId}/asignaciones/${personaId}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  listarEncuentrosSubgrupo(
+    ministerioId: string,
+    subgrupoId: string
+  ): Promise<import("../contracts").EncuentroSubgrupoDto[]> {
+    return webApiRequest(
+      `/ministerios/${ministerioId}/subgrupos/${subgrupoId}/encuentros`,
+      {
+        method: "GET",
+        requireAuth: true
+      }
+    );
+  },
+
+  crearEncuentroSubgrupo(
+    ministerioId: string,
+    subgrupoId: string,
+    payload: import("../contracts").CrearEncuentroSubgrupoDto
+  ): Promise<import("../contracts").EncuentroSubgrupoDto> {
+    return webApiRequest(
+      `/ministerios/${ministerioId}/subgrupos/${subgrupoId}/encuentros`,
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
   asignarMasivoAMinisterio(
     ministerioId: string,
     payload: {

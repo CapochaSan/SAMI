@@ -11,6 +11,7 @@ import {
   CheckSquare,
   ClipboardCheck,
   FileSpreadsheet,
+  GraduationCap,
   LayoutGrid,
   MapPin,
   MessageCircle,
@@ -42,14 +43,17 @@ import {
   ActualizarMinisterioSchema,
   AsignacionMasivaMinisterioOutput,
   CelulaResumenDto,
+  CrearSubgrupoSchema,
   DetalleMinisterioWebDto,
+  EspacioComunDto,
   EstadoPersonaDto,
   FrecuenciaCelulaDto,
   IntegranteDetalleMinisterioDto,
   MinisterioWebItemDto,
   PersonaListaItemDto,
   RolSistema,
-  SexoDto
+  SexoDto,
+  SubgrupoResumenDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
@@ -74,6 +78,7 @@ type SubSeccionMinisterio =
   | "integrantes"
   | "tareas"
   | "celulas"
+  | "clases"
   | "agenda";
 
 type TabRol = "TODOS" | "SIERVOS" | "ASISTENTE_MINISTERIO";
@@ -228,6 +233,7 @@ export function DetalleMinisterioView({
   const [editDescripcion, setEditDescripcion] = useState("");
   const [editRequiereSeguimiento, setEditRequiereSeguimiento] = useState(true);
   const [editSoloSiervos, setEditSoloSiervos] = useState(false);
+  const [editAdmiteSubgrupos, setEditAdmiteSubgrupos] = useState(false);
   const [editColorAcento, setEditColorAcento] = useState("#005A70");
   const [editLogoUrl, setEditLogoUrl] = useState("");
   const [procesandoLogo, setProcesandoLogo] = useState(false);
@@ -246,6 +252,21 @@ export function DetalleMinisterioView({
   const [celEncargadosIds, setCelEncargadosIds] = useState<string[]>([]);
   const [guardandoCelula, setGuardandoCelula] = useState(false);
   const [errorCelula, setErrorCelula] = useState<string | null>(null);
+
+  // Subgrupos / Clases del ministerio
+  const [subgruposMinisterio, setSubgruposMinisterio] = useState<
+    SubgrupoResumenDto[]
+  >([]);
+  const [espaciosComunes, setEspaciosComunes] = useState<EspacioComunDto[]>([]);
+  const [modalNuevaClase, setModalNuevaClase] = useState(false);
+  const [claseNombre, setClaseNombre] = useState("");
+  const [claseDescripcion, setClaseDescripcion] = useState("");
+  const [claseEdadMin, setClaseEdadMin] = useState("");
+  const [claseEdadMax, setClaseEdadMax] = useState("");
+  const [claseEspacioId, setClaseEspacioId] = useState("");
+  const [claseLugarLibre, setClaseLugarLibre] = useState("");
+  const [guardandoClase, setGuardandoClase] = useState(false);
+  const [errorClase, setErrorClase] = useState<string | null>(null);
 
   async function manejarSubirLogoLocal(e: ChangeEvent<HTMLInputElement>) {
     const archivo = e.target.files?.[0];
@@ -276,23 +297,28 @@ export function DetalleMinisterioView({
       setError(null);
       setLogoConError(false);
       try {
-        const [det, per, mins, cels] = await Promise.all([
+        const [det, per, mins, cels, subs, espacios] = await Promise.all([
           samiWebApi.obtenerDetalleMinisterio(ministerioId),
           samiWebApi.listarPersonas(),
           samiWebApi.listarMinisterios(),
           samiWebApi.listarCelulas(ministerioId).catch(() => ({
             total: 0,
             items: []
-          }))
+          })),
+          samiWebApi.listarSubgruposMinisterio(ministerioId).catch(() => []),
+          samiWebApi.listarEspaciosComunes().catch(() => [])
         ]);
         setDetalle(det);
         setTodasPersonas(per.items);
         setOtrosMinisterios(mins.items);
         setCelulasMinisterio(cels.items);
+        setSubgruposMinisterio(subs);
+        setEspaciosComunes(espacios.filter((e) => e.activo));
         setEditNombre(det.nombre);
         setEditDescripcion(det.descripcion);
         setEditRequiereSeguimiento(det.requiereSeguimiento ?? true);
         setEditSoloSiervos(Boolean(det.soloSiervos));
+        setEditAdmiteSubgrupos(Boolean(det.admiteSubgrupos));
         setEditColorAcento(det.colorAcento || "#005A70");
         setEditLogoUrl(det.logoUrl ?? "");
       } catch (err) {
@@ -539,6 +565,7 @@ export function DetalleMinisterioView({
       descripcion: editDescripcion,
       esSensible: true,
       soloSiervos: editSoloSiervos,
+      admiteSubgrupos: editAdmiteSubgrupos,
       requiereSeguimiento: editRequiereSeguimiento,
       colorAcento: editColorAcento,
       logoUrl: editLogoUrl.trim() ? editLogoUrl.trim() : null
@@ -565,6 +592,50 @@ export function DetalleMinisterioView({
       );
     } finally {
       setGuardandoEdit(false);
+    }
+  }
+
+  async function manejarCrearClase(e: FormEvent) {
+    e.preventDefault();
+    setErrorClase(null);
+    const edadMin = claseEdadMin.trim() ? Number(claseEdadMin.trim()) : null;
+    const edadMax = claseEdadMax.trim() ? Number(claseEdadMax.trim()) : null;
+    const validacion = CrearSubgrupoSchema.safeParse({
+      nombre: claseNombre,
+      descripcion: claseDescripcion,
+      edadMinima: Number.isNaN(edadMin) ? null : edadMin,
+      edadMaxima: Number.isNaN(edadMax) ? null : edadMax,
+      espacioComunId:
+        claseEspacioId && claseEspacioId !== "OTRO" ? claseEspacioId : null,
+      lugarLibre: claseEspacioId === "OTRO" ? claseLugarLibre : ""
+    });
+    if (!validacion.success) {
+      setErrorClase(
+        validacion.error.issues[0]?.message ?? "Revisá los datos de la clase."
+      );
+      return;
+    }
+
+    setGuardandoClase(true);
+    try {
+      await samiWebApi.crearSubgrupoMinisterio(ministerioId, validacion.data);
+      setModalNuevaClase(false);
+      setClaseNombre("");
+      setClaseDescripcion("");
+      setClaseEdadMin("");
+      setClaseEdadMax("");
+      setClaseEspacioId("");
+      setClaseLugarLibre("");
+      setConfirmacion("Clase creada correctamente.");
+      await cargar(true);
+    } catch (err) {
+      setErrorClase(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos crear la clase."
+      );
+    } finally {
+      setGuardandoClase(false);
     }
   }
 
@@ -727,6 +798,16 @@ export function DetalleMinisterioView({
             count: celulasMinisterio.length,
             Icon: BookOpen
           },
+          ...(detalle.admiteSubgrupos
+            ? [
+                {
+                  id: "clases" as SubSeccionMinisterio,
+                  label: "Clases",
+                  count: subgruposMinisterio.length,
+                  Icon: GraduationCap
+                }
+              ]
+            : []),
           { id: "agenda", label: "Agenda", Icon: CalendarDays }
         ]}
       />
@@ -1692,6 +1773,113 @@ export function DetalleMinisterioView({
       ) : null}
 
       {/* ================================================================ */}
+      {/* SUBSECCIÓN 4B: CLASES / SUBGRUPOS DEL MINISTERIO                 */}
+      {/* ================================================================ */}
+      {subSeccion === "clases" && detalle.admiteSubgrupos ? (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Clases y Subgrupos
+              </h2>
+              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                Aulas, maestros, alumnos y registro de asistencia bíblica.
+              </p>
+            </div>
+            {puedeGestionarEfectivo ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorClase(null);
+                  setModalNuevaClase(true);
+                }}
+                style={{ backgroundColor: acento }}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>+ Nueva clase</span>
+              </button>
+            ) : null}
+          </div>
+
+          {subgruposMinisterio.length === 0 ? (
+            <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <GraduationCap
+                className="mx-auto h-8 w-8 text-[#6E6B63] dark:text-[#9E9B93]"
+                aria-hidden="true"
+              />
+              <p className="mt-2 text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Todavía no hay clases creadas
+              </p>
+              <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                Creá la primera clase para asignar maestros, alumnos y registrar asistencia.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {subgruposMinisterio.map((sg) => {
+                const rangoEdad =
+                  sg.edadMinima !== null && sg.edadMaxima !== null
+                    ? `${sg.edadMinima}–${sg.edadMaxima} años`
+                    : sg.edadMinima !== null
+                      ? `Desde ${sg.edadMinima} años`
+                      : sg.edadMaxima !== null
+                        ? `Hasta ${sg.edadMaxima} años`
+                        : null;
+                const aula = sg.espacioComunNombre || sg.lugarLibre || null;
+                const totalEquipo = sg.totalEncargados + sg.totalMaestros;
+                return (
+                  <Link
+                    key={sg.id}
+                    href={`/ministerios/${detalle.id}/clases/${sg.id}`}
+                    className="group flex flex-col justify-between rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac transition hover:border-[#005A70]/50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:hover:border-[#67C6D4]/50"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-base font-semibold text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
+                          {sg.nombre}
+                        </h3>
+                        {rangoEdad ? (
+                          <span className="shrink-0 rounded-full bg-[#EAF4F6] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#173036] dark:text-[#7DD3DF]">
+                            {rangoEdad}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {aula ? (
+                        <p className="flex items-center gap-1.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{aula}</span>
+                        </p>
+                      ) : null}
+
+                      <div className="flex flex-wrap gap-2 pt-1 text-xs">
+                        <span className="rounded-lg bg-[#F7F5F0] px-2.5 py-1 font-medium text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+                          {totalEquipo} maestro{totalEquipo === 1 ? "" : "s"} / enc.
+                        </span>
+                        <span className="rounded-lg bg-[#F7F5F0] px-2.5 py-1 font-medium text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+                          {sg.totalAlumnos} alumno{sg.totalAlumnos === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#EFECE6] pt-2.5 text-xs dark:border-[#2B2E2C]">
+                      <span className="truncate text-[#6E6B63] dark:text-[#9E9B93]">
+                        {sg.ultimoTemaBiblico
+                          ? `Último tema: ${sg.ultimoTemaBiblico}`
+                          : "Sin clases registradas"}
+                      </span>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {/* ================================================================ */}
       {/* SUBSECCIÓN 5: AGENDA DEL MINISTERIO                              */}
       {/* ================================================================ */}
       {subSeccion === "agenda" ? (
@@ -2115,11 +2303,25 @@ export function DetalleMinisterioView({
             </span>
           </label>
 
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+          <label
+            className={`flex items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725] ${
+              editAdmiteSubgrupos ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+            }`}
+            title={
+              editAdmiteSubgrupos
+                ? "Desactivá 'Admite subgrupos / clases' para habilitar el modo solo siervos."
+                : undefined
+            }
+          >
             <input
               type="checkbox"
+              disabled={editAdmiteSubgrupos}
               checked={editSoloSiervos}
-              onChange={(e) => setEditSoloSiervos(e.target.checked)}
+              onChange={(e) => {
+                const val = e.target.checked;
+                setEditSoloSiervos(val);
+                if (val) setEditAdmiteSubgrupos(false);
+              }}
               className="mt-1 h-5 w-5 accent-[#005A70]"
             />
             <span className="text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -2128,6 +2330,43 @@ export function DetalleMinisterioView({
               </strong>
               <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                 Para áreas técnicas o de apoyo como Música, Sonido o Recepción.
+                {editAdmiteSubgrupos
+                  ? " No se puede combinar con subgrupos/clases."
+                  : ""}
+              </span>
+            </span>
+          </label>
+
+          <label
+            className={`flex items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725] ${
+              editSoloSiervos ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+            }`}
+            title={
+              editSoloSiervos
+                ? "Desactivá 'Solo siervos' para habilitar subgrupos / clases."
+                : undefined
+            }
+          >
+            <input
+              type="checkbox"
+              disabled={editSoloSiervos}
+              checked={editAdmiteSubgrupos}
+              onChange={(e) => {
+                const val = e.target.checked;
+                setEditAdmiteSubgrupos(val);
+                if (val) setEditSoloSiervos(false);
+              }}
+              className="mt-1 h-5 w-5 accent-[#005A70]"
+            />
+            <span className="text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
+              <strong className="block font-semibold">
+                Admite subgrupos / clases
+              </strong>
+              <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                Ideal para Escuela Bíblica o áreas divididas por edades.
+                {editSoloSiervos
+                  ? " Desactivá el modo solo siervos para habilitarlo."
+                  : ""}
               </span>
             </span>
           </label>
@@ -2146,6 +2385,154 @@ export function DetalleMinisterioView({
               className="min-h-[46px] rounded-xl bg-[#005A70] px-6 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
             >
               {guardandoEdit ? "Guardando..." : "Guardar Cambios"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+      <BottomSheet
+        open={modalNuevaClase}
+        title="Nueva clase / subgrupo"
+        subtitle={`Se creará dentro de ${detalle.nombre}.`}
+        onClose={() => setModalNuevaClase(false)}
+      >
+        <form onSubmit={(e) => void manejarCrearClase(e)} className="space-y-4">
+          {errorClase ? (
+            <p className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]">
+              {errorClase}
+            </p>
+          ) : null}
+
+          <div>
+            <label
+              htmlFor="clase-nombre"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]"
+            >
+              Nombre de la clase *
+            </label>
+            <input
+              id="clase-nombre"
+              type="text"
+              required
+              value={claseNombre}
+              onChange={(e) => setClaseNombre(e.target.value)}
+              placeholder="Ej. Corderitos (3 a 5 años)"
+              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="clase-desc"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]"
+            >
+              Descripción (opcional)
+            </label>
+            <textarea
+              id="clase-desc"
+              rows={2}
+              value={claseDescripcion}
+              onChange={(e) => setClaseDescripcion(e.target.value)}
+              placeholder="Breve detalle de la clase o grupo..."
+              className="w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="clase-edad-min"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]"
+              >
+                Edad mínima
+              </label>
+              <input
+                id="clase-edad-min"
+                type="number"
+                min={0}
+                max={120}
+                value={claseEdadMin}
+                onChange={(e) => setClaseEdadMin(e.target.value)}
+                placeholder="Ej. 6"
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="clase-edad-max"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]"
+              >
+                Edad máxima
+              </label>
+              <input
+                id="clase-edad-max"
+                type="number"
+                min={0}
+                max={120}
+                value={claseEdadMax}
+                onChange={(e) => setClaseEdadMax(e.target.value)}
+                placeholder="Ej. 8"
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="clase-espacio"
+              className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]"
+            >
+              Aula / Espacio común
+            </label>
+            <select
+              id="clase-espacio"
+              value={claseEspacioId}
+              onChange={(e) => setClaseEspacioId(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <option value="">Sin aula asignada</option>
+              {espaciosComunes.map((ec) => (
+                <option key={ec.id} value={ec.id}>
+                  {ec.nombre}
+                  {ec.capacidad ? ` (cap. ${ec.capacidad})` : ""}
+                </option>
+              ))}
+              <option value="OTRO">Otro (lugar libre)</option>
+            </select>
+          </div>
+
+          {claseEspacioId === "OTRO" ? (
+            <div>
+              <label
+                htmlFor="clase-lugar-libre"
+                className="mb-1 block text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]"
+              >
+                Nombre del lugar
+              </label>
+              <input
+                id="clase-lugar-libre"
+                type="text"
+                value={claseLugarLibre}
+                onChange={(e) => setClaseLugarLibre(e.target.value)}
+                placeholder="Ej. Patio trasero, Aula Anexo..."
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+          ) : null}
+
+          <div className="flex flex-col-reverse gap-2.5 pt-1 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setModalNuevaClase(false)}
+              className="min-h-[46px] rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoClase}
+              className="min-h-[46px] rounded-xl bg-[#005A70] px-6 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoClase ? "Creando..." : "Crear clase"}
             </button>
           </div>
         </form>

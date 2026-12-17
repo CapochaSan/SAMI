@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ClipboardList,
   ExternalLink,
+  GraduationCap,
   HeartHandshake,
   Link2,
   Lock,
@@ -585,10 +586,14 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
 
   const digitosTelefono = (persona.telefono ?? "").replace(/\D/g, "");
 
+  const subgruposActivos = (persona.subgrupos ?? []).filter((s) => s.activo);
+  const subgruposHistoricos = (persona.subgrupos ?? []).filter((s) => !s.activo);
+
   const totalVinculos =
     (persona.grupoFamiliar ? 1 : 0) +
     ministeriosActivos.length +
-    celulasActivas.length;
+    celulasActivas.length +
+    subgruposActivos.length;
 
   const tabsFicha: Array<SubSectionTabItem<TabFichaPersona>> = [
     { id: "general", label: "Información General", Icon: User },
@@ -1380,6 +1385,100 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
               </div>
             ) : null}
           </section>
+
+          {/* Subgrupos / Clases (Escuela Bíblica) */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="mb-4 flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+              >
+                <GraduationCap className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Subgrupos / Clases
+                </h2>
+                <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                  Participación en clases de Escuela Bíblica y subgrupos ministeriales.
+                </p>
+              </div>
+            </div>
+
+            {subgruposActivos.length === 0 ? (
+              <p className="text-base text-[#6E6B63] dark:text-[#9E9B93]">
+                Esta persona no participa actualmente en ninguna clase o subgrupo activo.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {subgruposActivos.map((sg) => {
+                  const etiquetaRol =
+                    sg.rol === "ENCARGADO_CLASE"
+                      ? "Encargado de clase"
+                      : sg.rol === "MAESTRO"
+                        ? "Maestro"
+                        : "Alumno";
+                  return (
+                    <Link
+                      key={sg.id}
+                      href={`/ministerios/${sg.ministerioId}/clases/${sg.subgrupoId}`}
+                      className="group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 px-4 py-3.5 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {sg.subgrupoNombre}
+                        </p>
+                        <p className="truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                          {sg.ministerioNombre}
+                        </p>
+                        <span
+                          className={`mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            sg.rol === "ENCARGADO_CLASE"
+                              ? "bg-[#005A70] text-white"
+                              : sg.rol === "MAESTRO"
+                                ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                                : "bg-[#EFECE6] text-[#1C1B18] dark:bg-[#2B2E2C] dark:text-[#F3F2EE]"
+                          }`}
+                        >
+                          {etiquetaRol}
+                        </span>
+                      </div>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-[#78746C] opacity-60 group-hover:opacity-100" />
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+
+            {subgruposHistoricos.length > 0 ? (
+              <div className="mt-4 border-t border-[#EFECE6] pt-3.5 dark:border-[#2B2E2C]">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Clases anteriores
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {subgruposHistoricos.map((sg) => {
+                    const etiquetaRol =
+                      sg.rol === "ENCARGADO_CLASE"
+                        ? "Encargado de clase"
+                        : sg.rol === "MAESTRO"
+                          ? "Maestro"
+                          : "Alumno";
+                    return (
+                      <Link
+                        key={`${sg.id}-hist`}
+                        href={`/ministerios/${sg.ministerioId}/clases/${sg.subgrupoId}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/40 px-3 py-1.5 text-xs font-semibold text-[#6E6B63] dark:border-[#2B2E2C] dark:text-[#9E9B93]"
+                      >
+                        <span>{sg.subgrupoNombre}</span>
+                        <span>·</span>
+                        <span>{etiquetaRol}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </section>
         </div>
       ) : null}
 
@@ -1687,6 +1786,100 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                         </div>
                       );
                     })}
+                </div>
+              </div>
+            ) : null}
+          </section>
+
+          {/* Subgrupos / Clases (Escuela Bíblica) */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="mb-4 flex items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+              >
+                <GraduationCap className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Subgrupos / Clases
+                </h2>
+                <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                  Participación en clases de Escuela Bíblica y subgrupos ministeriales.
+                </p>
+              </div>
+            </div>
+
+            {subgruposActivos.length === 0 ? (
+              <p className="text-base text-[#6E6B63] dark:text-[#9E9B93]">
+                Esta persona no participa actualmente en ninguna clase o subgrupo activo.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {subgruposActivos.map((sg) => {
+                  const etiquetaRol =
+                    sg.rol === "ENCARGADO_CLASE"
+                      ? "Encargado de clase"
+                      : sg.rol === "MAESTRO"
+                        ? "Maestro"
+                        : "Alumno";
+                  return (
+                    <Link
+                      key={sg.id}
+                      href={`/ministerios/${sg.ministerioId}/clases/${sg.subgrupoId}`}
+                      className="group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 px-4 py-3.5 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {sg.subgrupoNombre}
+                        </p>
+                        <p className="truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                          {sg.ministerioNombre}
+                        </p>
+                        <span
+                          className={`mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                            sg.rol === "ENCARGADO_CLASE"
+                              ? "bg-[#005A70] text-white"
+                              : sg.rol === "MAESTRO"
+                                ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                                : "bg-[#EFECE6] text-[#1C1B18] dark:bg-[#2B2E2C] dark:text-[#F3F2EE]"
+                          }`}
+                        >
+                          {etiquetaRol}
+                        </span>
+                      </div>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-[#78746C] opacity-60 group-hover:opacity-100" />
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+
+            {subgruposHistoricos.length > 0 ? (
+              <div className="mt-4 border-t border-[#EFECE6] pt-3.5 dark:border-[#2B2E2C]">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Clases anteriores
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {subgruposHistoricos.map((sg) => {
+                    const etiquetaRol =
+                      sg.rol === "ENCARGADO_CLASE"
+                        ? "Encargado de clase"
+                        : sg.rol === "MAESTRO"
+                          ? "Maestro"
+                          : "Alumno";
+                    return (
+                      <Link
+                        key={`${sg.id}-hist`}
+                        href={`/ministerios/${sg.ministerioId}/clases/${sg.subgrupoId}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/40 px-3 py-1.5 text-xs font-semibold text-[#6E6B63] dark:border-[#2B2E2C] dark:text-[#9E9B93]"
+                      >
+                        <span>{sg.subgrupoNombre}</span>
+                        <span>·</span>
+                        <span>{etiquetaRol}</span>
+                      </Link>
+                    );
+                  })}
                 </div>
               </div>
             ) : null}

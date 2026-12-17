@@ -168,7 +168,21 @@ import {
   CodigoUnionIglesiaDto,
   UnirsePorCodigoDto,
   UnirsePorCodigoSchema,
-  VigenciaCodigoUnionDto
+  VigenciaCodigoUnionDto,
+  RolEnSubgrupoSchema,
+  RolEnSubgrupoDto,
+  CrearSubgrupoSchema,
+  CrearSubgrupoDto,
+  ActualizarSubgrupoSchema,
+  ActualizarSubgrupoDto,
+  AsignarIntegrantesSubgrupoSchema,
+  AsignarIntegrantesSubgrupoDto,
+  CrearEncuentroSubgrupoSchema,
+  CrearEncuentroSubgrupoDto,
+  IntegranteSubgrupoDto,
+  SubgrupoResumenDto,
+  SubgrupoDetalleDto,
+  EncuentroSubgrupoDto
 } from "@sami/contracts";
 
 export {
@@ -318,6 +332,7 @@ export type {
   ResultadoBusquedaPersonaDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnMinisterioDto,
+  RolEnSubgrupoDto,
   RolFamiliarDto,
   SexoDto,
   TipoAlcanceComparticionDto,
@@ -414,6 +429,18 @@ export interface PersonaDetalleDto extends PersonaListaItemDto {
     activo: boolean;
   } | null;
   seguimientosOperativos: SeguimientoOperativoItemDto[];
+  subgrupos?: Array<{
+    id: string;
+    subgrupoId: string;
+    subgrupoNombre: string;
+    ministerioId: string;
+    ministerioNombre: string;
+    rol: string;
+    activo: boolean;
+    suspendidaPorDisciplina: boolean;
+    fechaAlta: string;
+    fechaBaja: string | null;
+  }>;
 }
 
 export interface UsuarioSinIglesiaDto {
@@ -444,7 +471,23 @@ export type {
   RolEnCelulaDto,
   SeguimientoCelulaDto,
   TipoSeguimientoCelulaDto,
-  TipoTareaMinisterioDto
+  TipoTareaMinisterioDto,
+  CrearSubgrupoDto,
+  ActualizarSubgrupoDto,
+  AsignarIntegrantesSubgrupoDto,
+  CrearEncuentroSubgrupoDto,
+  IntegranteSubgrupoDto,
+  SubgrupoResumenDto,
+  SubgrupoDetalleDto,
+  EncuentroSubgrupoDto
+};
+
+export {
+  RolEnSubgrupoSchema,
+  CrearSubgrupoSchema,
+  ActualizarSubgrupoSchema,
+  AsignarIntegrantesSubgrupoSchema,
+  CrearEncuentroSubgrupoSchema
 };
 
 export interface MinisterioWebItemDto {
@@ -454,6 +497,7 @@ export interface MinisterioWebItemDto {
   activo: boolean;
   esSensible: boolean;
   soloSiervos?: boolean;
+  admiteSubgrupos?: boolean;
   requiereSeguimiento?: boolean;
   nivelAccesoUsuario?: NivelAccesoMinisterioDto;
   colorAcento?: string;
