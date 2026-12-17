@@ -158,7 +158,9 @@ export async function webApiRequest<TResponse>(
         headers,
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal,
-        ...(esNoCacheable ? { cache: "no-store" as RequestCache } : {})
+        ...(esNoCacheable || bypassCache || requireAuth
+          ? { cache: "no-store" as RequestCache }
+          : {})
       });
     } catch (error) {
       if (
