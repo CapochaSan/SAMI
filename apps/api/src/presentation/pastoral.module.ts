@@ -99,6 +99,7 @@ import { NotasConfidencialesController } from "./notas-confidenciales.controller
 import { PersonasController } from "./personas.controller";
 import { ReportesController } from "./reportes.controller";
 import { SeguimientosController } from "./seguimientos.controller";
+import { SubgruposController } from "./subgrupos.controller";
 import { TareasMinisterioController } from "./tareas-ministerio.controller";
 
 @Module({
@@ -113,6 +114,7 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
     PersonasController,
     ReportesController,
     MinisteriosController,
+    SubgruposController,
     TareasMinisterioController,
     SeguimientosController,
     NotasConfidencialesController

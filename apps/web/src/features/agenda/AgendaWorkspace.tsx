@@ -39,6 +39,7 @@ import {
   VisibilidadAgendaDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { SkeletonCalendar } from "../../shared/ui/Skeleton";
 import { useAuth } from "../auth/AuthContext";
 import {
   construirGrillaMes,
@@ -175,6 +176,7 @@ export function AgendaWorkspace({
   const [errorEspacio, setErrorEspacio] = useState<string | null>(null);
 
   const [modalRecesosAbierto, setModalRecesosAbierto] = useState(false);
+  const [editRecesoId, setEditRecesoId] = useState<string | null>(null);
   const [recesoTitulo, setRecesoTitulo] = useState("");
   const [recesoMinisterioId, setRecesoMinisterioId] = useState(ministerioId ?? "");
   const [recesoFechaInicio, setRecesoFechaInicio] = useState("");
@@ -1337,9 +1339,7 @@ export function AgendaWorkspace({
         </div>
 
         {cargando && !data ? (
-          <div className="py-12 text-center text-sm text-[#6E6B63]">
-            Cargando calendario...
-          </div>
+          <SkeletonCalendar />
         ) : (
           <>
             {/* ============================================================
@@ -2893,7 +2893,14 @@ export function AgendaWorkspace({
         open={modalRecesosAbierto && puedeGestionar}
         title="Períodos de Receso y Vacaciones"
         subtitle="Omiten ocurrencias automáticas de horarios fijos; podés seguir creando eventos especiales puntuales."
-        onClose={() => setModalRecesosAbierto(false)}
+        onClose={() => {
+          setModalRecesosAbierto(false);
+          setEditRecesoId(null);
+          setRecesoTitulo("");
+          setRecesoFechaInicio("");
+          setRecesoFechaFin("");
+          setErrorReceso(null);
+        }}
       >
         <div className="space-y-4">
           {errorReceso ? (
@@ -2910,12 +2917,21 @@ export function AgendaWorkspace({
               setGuardandoReceso(true);
               setErrorReceso(null);
               try {
-                await samiWebApi.crearPeriodoReceso({
-                  titulo: recesoTitulo.trim(),
-                  ministerioId: recesoMinisterioId || null,
-                  fechaInicio: recesoFechaInicio,
-                  fechaFin: recesoFechaFin
-                });
+                if (editRecesoId) {
+                  await samiWebApi.actualizarPeriodoReceso(editRecesoId, {
+                    titulo: recesoTitulo.trim(),
+                    fechaInicio: recesoFechaInicio,
+                    fechaFin: recesoFechaFin
+                  });
+                } else {
+                  await samiWebApi.crearPeriodoReceso({
+                    titulo: recesoTitulo.trim(),
+                    ministerioId: recesoMinisterioId || null,
+                    fechaInicio: recesoFechaInicio,
+                    fechaFin: recesoFechaFin
+                  });
+                }
+                setEditRecesoId(null);
                 setRecesoTitulo("");
                 setRecesoFechaInicio("");
                 setRecesoFechaFin("");
@@ -2924,7 +2940,9 @@ export function AgendaWorkspace({
                 setErrorReceso(
                   err instanceof ApiClientError
                     ? err.message
-                    : "No pudimos crear el período de receso."
+                    : editRecesoId
+                      ? "No pudimos actualizar el período de receso."
+                      : "No pudimos crear el período de receso."
                 );
               } finally {
                 setGuardandoReceso(false);
@@ -2941,7 +2959,7 @@ export function AgendaWorkspace({
               className="min-h-[42px] w-full rounded-xl bg-white px-3.5 text-sm text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
             />
 
-            {esVistaGlobal ? (
+            {esVistaGlobal && !editRecesoId ? (
               <select
                 value={recesoMinisterioId}
                 onChange={(e) => setRecesoMinisterioId(e.target.value)}
@@ -2977,53 +2995,113 @@ export function AgendaWorkspace({
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={guardandoReceso}
-              className="min-h-[42px] w-full rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
-            >
-              {guardandoReceso ? "Guardando..." : "+ Agregar período de receso"}
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={guardandoReceso}
+                className="min-h-[42px] flex-1 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+              >
+                {guardandoReceso
+                  ? "Guardando..."
+                  : editRecesoId
+                    ? "Guardar cambios"
+                    : "+ Agregar período de receso"}
+              </button>
+              {editRecesoId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditRecesoId(null);
+                    setRecesoTitulo("");
+                    setRecesoFechaInicio("");
+                    setRecesoFechaFin("");
+                    setErrorReceso(null);
+                  }}
+                  className="min-h-[42px] rounded-xl border border-[#D4D0C7] bg-white px-3.5 text-sm font-semibold text-[#57544D] hover:bg-[#F7F5F0] dark:border-[#3A3D3A] dark:bg-[#1C1E1D] dark:text-[#C9C6BE]"
+                >
+                  Cancelar
+                </button>
+              ) : null}
+            </div>
           </form>
 
-          {(data?.periodosReceso ?? []).length === 0 ? (
-            <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-              No hay períodos de receso registrados.
-            </p>
-          ) : (
-            <ul className="divide-y divide-[#EFECE6] rounded-xl border border-[#E6E3DC] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
-              {(data?.periodosReceso ?? []).map((pr) => (
-                <li
-                  key={pr.id}
-                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
-                >
-                  <div>
-                    <p className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                      {pr.titulo}
-                    </p>
-                    <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                      {pr.ministerioNombre ?? "Toda la iglesia"} · {pr.fechaInicio} al{" "}
-                      {pr.fechaFin}
-                    </p>
-                  </div>
-                  {puedeGestionarMinisterio(pr.ministerioId) ||
-                  (esAdmin && pr.ministerioId === null) ? (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await samiWebApi.eliminarPeriodoReceso(pr.id);
-                        await cargar();
-                      }}
-                      className="rounded-lg p-1.5 text-[#B91C1C] hover:bg-[#FDECEC]"
-                      title="Eliminar receso"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
+          {(() => {
+            const recesosVisibles = (data?.periodosReceso ?? []).filter(
+              (pr) => esAdmin || puedeGestionarMinisterio(pr.ministerioId)
+            );
+            if (recesosVisibles.length === 0) {
+              return (
+                <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                  No hay períodos de receso registrados.
+                </p>
+              );
+            }
+            return (
+              <ul className="divide-y divide-[#EFECE6] rounded-xl border border-[#E6E3DC] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+                {recesosVisibles.map((pr) => (
+                  <li
+                    key={pr.id}
+                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                  >
+                    <div>
+                      <p className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {pr.titulo}
+                      </p>
+                      <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                        {pr.ministerioNombre ?? "Toda la iglesia"} · {pr.fechaInicio} al{" "}
+                        {pr.fechaFin}
+                      </p>
+                    </div>
+                    {puedeGestionarMinisterio(pr.ministerioId) ||
+                    (esAdmin && pr.ministerioId === null) ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditRecesoId(pr.id);
+                            setRecesoTitulo(pr.titulo);
+                            setRecesoFechaInicio(pr.fechaInicio);
+                            setRecesoFechaFin(pr.fechaFin);
+                            setErrorReceso(null);
+                          }}
+                          className="rounded-lg p-1.5 text-[#005A70] hover:bg-[#EAF4F6] dark:text-[#5DC2C7] dark:hover:bg-[#1E2E30]"
+                          title="Editar receso"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              setErrorReceso(null);
+                              await samiWebApi.eliminarPeriodoReceso(pr.id);
+                              if (editRecesoId === pr.id) {
+                                setEditRecesoId(null);
+                                setRecesoTitulo("");
+                                setRecesoFechaInicio("");
+                                setRecesoFechaFin("");
+                              }
+                              await cargar();
+                            } catch (err) {
+                              setErrorReceso(
+                                err instanceof ApiClientError
+                                  ? err.message
+                                  : "No pudimos eliminar el período de receso."
+                              );
+                            }
+                          }}
+                          className="rounded-lg p-1.5 text-[#B91C1C] hover:bg-[#FDECEC]"
+                          title="Eliminar receso"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            );
+          })()}
         </div>
       </BottomSheet>
     </div>

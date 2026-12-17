@@ -38,6 +38,7 @@ import {
   TipoReporteExportableDto
 } from "../../shared/contracts";
 import { BentoCard } from "../../shared/ui/BentoCard";
+import { SkeletonCard, SkeletonTable } from "../../shared/ui/Skeleton";
 import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
 import { ReporteCelulasTab } from "./ReporteCelulasTab";
@@ -614,8 +615,16 @@ export function ReportesView() {
           {error}
         </div>
       ) : cargando || !reporte ? (
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          Calculando indicadores congregacionales...
+        <div
+          className="space-y-4"
+          aria-label="Calculando indicadores congregacionales"
+        >
+          <SkeletonCard lines={2} />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <SkeletonCard lines={5} />
+            <SkeletonCard lines={5} />
+          </div>
+          <SkeletonTable rows={4} columns={4} />
         </div>
       ) : (
         <>

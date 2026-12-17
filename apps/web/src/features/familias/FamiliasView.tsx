@@ -26,6 +26,7 @@ import {
   RolFamiliarDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { SkeletonCard } from "../../shared/ui/Skeleton";
 import {
   coincideTextoNormalizado,
   HighlightedText
@@ -642,8 +643,13 @@ export function FamiliasView() {
       ) : null}
 
       {cargando ? (
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          Cargando grupos familiares...
+        <div
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+          aria-label="Cargando grupos familiares"
+        >
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
         </div>
       ) : familiasFiltradas.length === 0 ? (
         <div className="rounded-2xl border border-[#E6E3DC] bg-white p-10 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">

@@ -8,6 +8,7 @@ import { PwaProvider } from "../shared/pwa/PwaProvider";
 import { ThemeProvider } from "../shared/theme/ThemeProvider";
 import { CookieNoticeBanner } from "../shared/ui/CookieNoticeBanner";
 import { MobileHeaderProvider } from "../shared/ui/MobileHeaderContext";
+import { TopProgressBar } from "../shared/ui/TopProgressBar";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -124,6 +125,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-[#F7F5F0] font-sans text-base text-[#1C1B18] antialiased dark:bg-[#141514] dark:text-[#F3F2EE]">
+        <TopProgressBar />
         <PwaProvider>
           <AuthProvider>
             <ThemeProvider>

@@ -23,6 +23,7 @@ import {
 } from "../../shared/contracts";
 import { useDebounce } from "../../shared/hooks/useDebounce";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { SkeletonCard } from "../../shared/ui/Skeleton";
 import { UndoSnackbar } from "../../shared/ui/UndoSnackbar";
 import { useAuth } from "../auth/AuthContext";
 import { EstadoBadge } from "../personas/estado-badge";
@@ -750,8 +751,13 @@ export function MinisteriosView() {
       ) : null}
 
       {cargando ? (
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          Cargando ministerios...
+        <div
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+          aria-label="Cargando ministerios"
+        >
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
         </div>
       ) : modoVista === "portales" ? (
         ministeriosFiltradosPortales.length === 0 ? (

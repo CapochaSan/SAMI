@@ -70,6 +70,7 @@ function serializarMinisterio(
     activo: ministerio.activo,
     esSensible: ministerio.esSensible,
     soloSiervos: ministerio.soloSiervos,
+    admiteSubgrupos: ministerio.admiteSubgrupos,
     requiereSeguimiento:
       extras?.requiereSeguimiento ?? ministerio.requiereSeguimiento,
     nivelAccesoUsuario: extras?.nivelAccesoUsuario ?? "GESTION",
@@ -214,7 +215,8 @@ export class MinisteriosController {
       nombre: datos.nombre,
       descripcion: datos.descripcion,
       esSensible: datos.esSensible,
-      soloSiervos: datos.soloSiervos
+      soloSiervos: datos.soloSiervos,
+      admiteSubgrupos: datos.admiteSubgrupos
     });
     ministerio.actualizarInformacion({
       colorAcento: datos.colorAcento,

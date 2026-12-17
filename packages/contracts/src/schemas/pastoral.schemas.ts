@@ -360,6 +360,7 @@ export interface DetalleMinisterioOutput {
   activo: boolean;
   esSensible: boolean;
   soloSiervos?: boolean;
+  admiteSubgrupos?: boolean;
   requiereSeguimiento: boolean;
   colorAcento: string;
   logoUrl: string | null;

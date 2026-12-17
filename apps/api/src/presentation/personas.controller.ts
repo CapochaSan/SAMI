@@ -420,14 +420,36 @@ export class PersonasController {
       }
     }
 
+    const mapaSubgruposPorPersona = new Map<
+      string,
+      Array<{ rol: string; activo: boolean }>
+    >();
+    if (typeof this.prisma?.asignacionSubgrupoRecord?.findMany === "function") {
+      try {
+        const subRows = await this.prisma.asignacionSubgrupoRecord.findMany({
+          where: { activo: true, subgrupo: { activo: true } },
+          select: { personaId: true, rol: true, activo: true }
+        });
+        for (const sr of subRows) {
+          const lista = mapaSubgruposPorPersona.get(sr.personaId) ?? [];
+          lista.push({ rol: sr.rol, activo: sr.activo });
+          mapaSubgruposPorPersona.set(sr.personaId, lista);
+        }
+      } catch {
+        // Tolerar entornos donde aún no corrió la migración de subgrupos
+      }
+    }
+
     const verDisciplina = await this.puedeVerDisciplinaPastoral(usuario);
 
     let items = personas.map((p) => {
       const mins = mapaMinisteriosPorPersona.get(p.id) ?? [];
       const cels = mapaCelulasPorPersona.get(p.id) ?? [];
+      const subs = mapaSubgruposPorPersona.get(p.id) ?? [];
       const estaSirviendo = calcularEstaSirviendo(
         mins.map((m) => ({ rolEnMinisterio: m.rolEnMinisterio, activa: true })),
-        cels.map((c) => ({ rolEnCelula: c.rolEnCelula, activa: true }))
+        cels.map((c) => ({ rolEnCelula: c.rolEnCelula, activa: true })),
+        subs
       );
 
       return {
@@ -578,12 +600,60 @@ export class PersonasController {
       }
     }
 
+    let subgruposPersona: Array<{
+      id: string;
+      subgrupoId: string;
+      subgrupoNombre: string;
+      ministerioId: string;
+      ministerioNombre: string;
+      rol: string;
+      activo: boolean;
+      suspendidaPorDisciplina: boolean;
+      fechaAlta: string;
+      fechaBaja: string | null;
+    }> = [];
+
+    if (typeof this.prisma?.asignacionSubgrupoRecord?.findMany === "function") {
+      try {
+        const subRows = await this.prisma.asignacionSubgrupoRecord.findMany({
+          where: { personaId: persona.id },
+          include: {
+            subgrupo: {
+              select: {
+                id: true,
+                nombre: true,
+                ministerioId: true,
+                activo: true,
+                ministerio: { select: { nombre: true } }
+              }
+            }
+          },
+          orderBy: { fechaAlta: "desc" }
+        });
+        subgruposPersona = subRows.map((sr) => ({
+          id: sr.id,
+          subgrupoId: sr.subgrupo.id,
+          subgrupoNombre: sr.subgrupo.nombre,
+          ministerioId: sr.subgrupo.ministerioId,
+          ministerioNombre: sr.subgrupo.ministerio.nombre,
+          rol: sr.rol,
+          activo: sr.activo && sr.subgrupo.activo,
+          suspendidaPorDisciplina: sr.suspendidaPorDisciplina,
+          fechaAlta: sr.fechaAlta.toISOString(),
+          fechaBaja: sr.fechaBaja?.toISOString() ?? null
+        }));
+      } catch {
+        // Tolerar entornos sin migración de subgrupos
+      }
+    }
+
     const estaSirviendo = calcularEstaSirviendo(
       asignacionesMinisterio,
       celulasPersona.map((c) => ({
         rolEnCelula: c.rolEnCelula,
         activa: c.activa
-      }))
+      })),
+      subgruposPersona.map((s) => ({ rol: s.rol, activo: s.activo }))
     );
 
     const verDisciplina = await this.puedeVerDisciplinaPastoral(usuario);
@@ -610,6 +680,7 @@ export class PersonasController {
       grupoFamiliar: grupoFamiliarDetalle,
       asignacionesMinisterio,
       celulas: celulasPersona,
+      subgrupos: subgruposPersona,
       usuarioVinculado,
       seguimientosOperativos: puedeVerHistorialOperativo
         ? seguimientos.map((s) => ({

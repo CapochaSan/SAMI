@@ -10,6 +10,7 @@ import {
   ActualizarCronogramaDto,
   ActualizarEspacioComunDto,
   ActualizarNotaReunionDto,
+  ActualizarPeriodoRecesoDto,
   ActualizarReunionAgendaDto,
   CalendarioAgendaResponseDto,
   CrearCronogramaDto,
@@ -679,6 +680,13 @@ export class AgendaService {
       `${a.fecha} ${a.horaInicio}`.localeCompare(`${b.fecha} ${b.horaInicio}`)
     );
 
+    const recesosVisibles =
+      visiblesSet === null
+        ? periodosReceso
+        : periodosReceso.filter(
+            (pr) => pr.ministerioId !== null && visiblesSet.has(pr.ministerioId)
+          );
+
     return {
       desde: desdeStr,
       hasta: hastaStr,
@@ -687,7 +695,7 @@ export class AgendaService {
       cronogramasGenerales,
       reuniones: reunionesDelAlcance,
       espaciosComunes,
-      periodosReceso
+      periodosReceso: recesosVisibles
     };
   }
 
@@ -1639,6 +1647,72 @@ export class AgendaService {
       titulo: params.datos.titulo,
       fechaInicio: params.datos.fechaInicio,
       fechaFin: params.datos.fechaFin
+    };
+  }
+
+  public async actualizarPeriodoReceso(params: {
+    id: string;
+    iglesiaId: string;
+    datos: ActualizarPeriodoRecesoDto;
+  }): Promise<PeriodoRecesoDto> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        ministerio_id: string | null;
+        ministerio_nombre: string | null;
+        celula_id: string | null;
+        titulo: string;
+        fecha_inicio: Date;
+        fecha_fin: Date;
+      }>
+    >`
+      SELECT pr.id, pr.ministerio_id, m.nombre AS ministerio_nombre,
+             pr.celula_id, pr.titulo, pr.fecha_inicio, pr.fecha_fin
+      FROM periodos_receso pr
+      LEFT JOIN ministerios m ON m.id = pr.ministerio_id
+      WHERE pr.id = ${params.id} AND pr.iglesia_id = ${params.iglesiaId}
+      LIMIT 1
+    `;
+    const actual = rows[0];
+    if (!actual) {
+      throw new NotFoundException({
+        statusCode: 404,
+        message: "No encontramos el período de receso solicitado."
+      });
+    }
+
+    const nextTitulo = params.datos.titulo ?? actual.titulo;
+    const nextIniStr =
+      params.datos.fechaInicio ?? formatearFechaUtcDate(actual.fecha_inicio);
+    const nextFinStr =
+      params.datos.fechaFin ?? formatearFechaUtcDate(actual.fecha_fin);
+
+    if (nextFinStr < nextIniStr) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: "La fecha de fin debe ser igual o posterior al inicio."
+      });
+    }
+
+    const fIni = parsearFechaIsoSimple(nextIniStr);
+    const fFin = parsearFechaIsoSimple(nextFinStr);
+
+    await this.prisma.$executeRaw`
+      UPDATE periodos_receso
+      SET titulo = ${nextTitulo},
+          fecha_inicio = ${fIni}::date,
+          fecha_fin = ${fFin}::date
+      WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
+    `;
+
+    return {
+      id: actual.id,
+      ministerioId: actual.ministerio_id,
+      ministerioNombre: actual.ministerio_nombre,
+      celulaId: actual.celula_id,
+      titulo: nextTitulo,
+      fechaInicio: nextIniStr,
+      fechaFin: nextFinStr
     };
   }
 

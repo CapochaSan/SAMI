@@ -83,7 +83,8 @@ export {
 export {
   calcularEstaSirviendo,
   esRolCelulaDeServicio,
-  esRolMinisterioDeServicio
+  esRolMinisterioDeServicio,
+  esRolSubgrupoDeServicio
 } from "./policies/servicio-activo.policy";
 export type {
   AsignacionServicioCelulaView,

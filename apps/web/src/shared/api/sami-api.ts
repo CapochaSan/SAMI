@@ -1361,6 +1361,17 @@ export const samiWebApi = {
     });
   },
 
+  actualizarPeriodoReceso(
+    id: string,
+    payload: import("../contracts").ActualizarPeriodoRecesoDto
+  ): Promise<import("../contracts").PeriodoRecesoDto> {
+    return webApiRequest(`/agenda/recesos/${id}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
   eliminarPeriodoReceso(id: string): Promise<{ mensaje: string }> {
     return webApiRequest(`/agenda/recesos/${id}`, {
       method: "DELETE",

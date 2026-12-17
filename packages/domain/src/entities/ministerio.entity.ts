@@ -71,6 +71,7 @@ export interface MinisterioProps {
   activo?: boolean;
   esSensible?: boolean;
   soloSiervos?: boolean;
+  admiteSubgrupos?: boolean;
   requiereSeguimiento?: boolean;
   colorAcento?: string | null;
   logoUrl?: string | null;
@@ -94,6 +95,7 @@ export class Ministerio {
   private _activo: boolean;
   private _esSensible: boolean;
   private _soloSiervos: boolean;
+  private _admiteSubgrupos: boolean;
   private _requiereSeguimiento: boolean;
   private _colorAcento: string;
   private _logoUrl: string | null;
@@ -117,6 +119,14 @@ export class Ministerio {
     this._activo = props.activo ?? true;
     this._esSensible = props.esSensible ?? false;
     this._soloSiervos = props.soloSiervos ?? false;
+    this._admiteSubgrupos = props.admiteSubgrupos ?? false;
+    if (this._soloSiervos && this._admiteSubgrupos) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "MINISTERIO_INVALIDO",
+        `El ministerio "${this._nombre}" no puede tener activos "Solo siervos" y "Admite subgrupos" al mismo tiempo.`
+      );
+    }
     this._requiereSeguimiento = props.requiereSeguimiento ?? true;
     this._colorAcento = props.colorAcento?.trim() || "#005A70";
     this._logoUrl = props.logoUrl?.trim() || null;
@@ -157,6 +167,10 @@ export class Ministerio {
 
   public get soloSiervos(): boolean {
     return this._soloSiervos;
+  }
+
+  public get admiteSubgrupos(): boolean {
+    return this._admiteSubgrupos;
   }
 
   public get requiereSeguimiento(): boolean {
@@ -299,6 +313,7 @@ export class Ministerio {
     descripcion?: string;
     esSensible?: boolean;
     soloSiervos?: boolean;
+    admiteSubgrupos?: boolean;
     requiereSeguimiento?: boolean;
     colorAcento?: string | null;
     logoUrl?: string | null;
@@ -322,6 +337,16 @@ export class Ministerio {
       this._esSensible = datos.esSensible;
     }
 
+    const nextSoloSiervos = datos.soloSiervos ?? this._soloSiervos;
+    const nextAdmiteSubgrupos = datos.admiteSubgrupos ?? this._admiteSubgrupos;
+    if (nextSoloSiervos && nextAdmiteSubgrupos) {
+      throw new BusinessRuleViolationError(
+        "RN-03",
+        "MINISTERIO_INVALIDO",
+        `No podés activar "Solo siervos" y "Admite subgrupos" al mismo tiempo en "${this._nombre}". Desactivá uno antes de activar el otro.`
+      );
+    }
+
     if (datos.soloSiervos !== undefined) {
       if (datos.soloSiervos && !this._soloSiervos) {
         const asistentesActivos = this._integrantes.filter(
@@ -337,6 +362,10 @@ export class Ministerio {
         }
       }
       this._soloSiervos = datos.soloSiervos;
+    }
+
+    if (datos.admiteSubgrupos !== undefined) {
+      this._admiteSubgrupos = datos.admiteSubgrupos;
     }
 
     if (datos.requiereSeguimiento !== undefined) {

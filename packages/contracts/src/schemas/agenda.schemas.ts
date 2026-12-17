@@ -398,6 +398,33 @@ export const CrearPeriodoRecesoSchema = z
   });
 export type CrearPeriodoRecesoDto = z.infer<typeof CrearPeriodoRecesoSchema>;
 
+export const ActualizarPeriodoRecesoSchema = z
+  .object({
+    titulo: z.string().trim().min(2).max(160).optional(),
+    fechaInicio: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Usá formato AAAA-MM-DD.")
+      .optional(),
+    fechaFin: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Usá formato AAAA-MM-DD.")
+      .optional()
+  })
+  .superRefine((d, ctx) => {
+    if (d.fechaInicio && d.fechaFin && d.fechaFin < d.fechaInicio) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["fechaFin"],
+        message: "La fecha de fin debe ser igual o posterior al inicio."
+      });
+    }
+  });
+export type ActualizarPeriodoRecesoDto = z.infer<
+  typeof ActualizarPeriodoRecesoSchema
+>;
+
 export interface PeriodoRecesoDto {
   id: string;
   ministerioId: string | null;

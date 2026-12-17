@@ -196,8 +196,8 @@ export function ConfiguracionView() {
       setSidebarLogoId(id);
     }
   }
-  const appVersion = process.env.NEXT_PUBLIC_APP_VERSION ?? "1.2.0";
-  const appCodename = process.env.NEXT_PUBLIC_APP_CODENAME ?? "Pastoral";
+  const appVersion = process.env.NEXT_PUBLIC_APP_VERSION ?? "1.3.0";
+  const appCodename = process.env.NEXT_PUBLIC_APP_CODENAME ?? "Congregación";
 
   return (
     <div className="space-y-5">

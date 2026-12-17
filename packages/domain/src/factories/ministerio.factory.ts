@@ -11,6 +11,7 @@ export interface CrearMinisterioParams {
   descripcion?: string;
   esSensible?: boolean;
   soloSiervos?: boolean;
+  admiteSubgrupos?: boolean;
   titular?: Persona;
   opcionesTitular?: OpcionesAsignarTitular;
 }
@@ -23,6 +24,7 @@ export class MinisterioFactory {
       descripcion: params.descripcion,
       esSensible: params.esSensible ?? false,
       soloSiervos: params.soloSiervos ?? false,
+      admiteSubgrupos: params.admiteSubgrupos ?? false,
       activo: true
     });
 

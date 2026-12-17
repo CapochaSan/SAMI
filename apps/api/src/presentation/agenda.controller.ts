@@ -8,6 +8,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  NotFoundException,
   Optional,
   Param,
   Patch,
@@ -23,6 +24,8 @@ import {
   ActualizarEspacioComunSchema,
   ActualizarNotaReunionDto,
   ActualizarNotaReunionSchema,
+  ActualizarPeriodoRecesoDto,
+  ActualizarPeriodoRecesoSchema,
   ActualizarReunionAgendaDto,
   ActualizarReunionAgendaSchema,
   CrearCronogramaDto,
@@ -64,11 +67,31 @@ export class AgendaController {
     private readonly prisma?: PrismaService
   ) {}
 
+  private esAdminOPastor(rol: RolSistema): boolean {
+    return (
+      rol === RolSistema.ADMIN_PASTOR ||
+      rol === RolSistema.ADMIN_SISTEMA ||
+      rol === RolSistema.PASTOR_ANCIANO
+    );
+  }
+
+  private async resolverMinisterioDeCelula(
+    celulaId?: string | null
+  ): Promise<string | null> {
+    if (!celulaId || typeof this.prisma?.$queryRaw !== "function") return null;
+    const rows = await this.prisma.$queryRaw<
+      Array<{ ministerio_id: string | null }>
+    >`
+      SELECT ministerio_id FROM celulas WHERE id = ${celulaId} LIMIT 1
+    `;
+    return rows[0]?.ministerio_id ?? null;
+  }
+
   private async asegurarPermisoGestionMinisterio(
     user: AuthenticatedUser,
     ministerioId?: string | null
   ): Promise<void> {
-    if (user.rol === RolSistema.ADMIN_PASTOR) return;
+    if (this.esAdminOPastor(user.rol)) return;
     if (!ministerioId) {
       throw new ForbiddenException({
         statusCode: 403,
@@ -444,24 +467,68 @@ export class AgendaController {
   @Get("recesos")
   @Roles(
     RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
     RolSistema.LIDER_MINISTERIO,
     RolSistema.SERVIDOR
   )
   @ApiOperation({ summary: "Listar períodos de receso/vacaciones de la iglesia" })
   public async listarPeriodosReceso(@CurrentUser() user: AuthenticatedUser) {
-    return this.agendaService.listarPeriodosReceso(this.asegurarIglesia(user));
+    const iglesiaId = this.asegurarIglesia(user);
+    const lista = await this.agendaService.listarPeriodosReceso(iglesiaId);
+    if (this.esAdminOPastor(user.rol)) {
+      return lista;
+    }
+
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(user);
+    if (alcance.esAdminGlobal) {
+      return lista;
+    }
+
+    const permitidos = new Set(alcance.idsPermitidos);
+    let celulasPermitidas = new Set<string>();
+    if (permitidos.size > 0 && typeof this.prisma?.$queryRaw === "function") {
+      const celRows = await this.prisma.$queryRaw<
+        Array<{ id: string; ministerio_id: string }>
+      >`
+        SELECT id, ministerio_id FROM celulas WHERE iglesia_id = ${iglesiaId}
+      `;
+      celulasPermitidas = new Set(
+        celRows
+          .filter((c) => permitidos.has(c.ministerio_id))
+          .map((c) => c.id)
+      );
+    }
+
+    return lista.filter((receso) => {
+      if (receso.ministerioId && permitidos.has(receso.ministerioId)) {
+        return true;
+      }
+      if (receso.celulaId && celulasPermitidas.has(receso.celulaId)) {
+        return true;
+      }
+      return false;
+    });
   }
 
   @Post("recesos")
   @HttpCode(HttpStatus.CREATED)
-  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO
+  )
   @ApiOperation({ summary: "Crear un período de receso para ministerio/célula o general" })
   public async crearPeriodoReceso(
     @Body(new ZodValidationPipe(CrearPeriodoRecesoSchema))
     body: CrearPeriodoRecesoDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
-    await this.asegurarPermisoGestionMinisterio(user, body.ministerioId);
+    const ministerioEfectivo =
+      body.ministerioId ?? (await this.resolverMinisterioDeCelula(body.celulaId));
+    await this.asegurarPermisoGestionMinisterio(user, ministerioEfectivo);
     return this.agendaService.crearPeriodoReceso({
       iglesiaId: this.asegurarIglesia(user),
       actorId: user.userId,
@@ -469,27 +536,82 @@ export class AgendaController {
     });
   }
 
+  @Patch("recesos/:id")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO
+  )
+  @ApiOperation({ summary: "Editar un período de receso" })
+  public async actualizarPeriodoReceso(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(ActualizarPeriodoRecesoSchema))
+    body: ActualizarPeriodoRecesoDto,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    const iglesiaId = this.asegurarIglesia(user);
+    if (typeof this.prisma?.$queryRaw === "function") {
+      const rows = await this.prisma.$queryRaw<
+        Array<{ ministerio_id: string | null; celula_id: string | null }>
+      >`
+        SELECT ministerio_id, celula_id FROM periodos_receso
+        WHERE id = ${id} AND iglesia_id = ${iglesiaId}
+        LIMIT 1
+      `;
+      if (!rows[0]) {
+        throw new NotFoundException({
+          statusCode: 404,
+          message: "Período de receso no encontrado."
+        });
+      }
+      const ministerioEfectivo =
+        rows[0].ministerio_id ??
+        (await this.resolverMinisterioDeCelula(rows[0].celula_id));
+      await this.asegurarPermisoGestionMinisterio(user, ministerioEfectivo);
+    }
+    return this.agendaService.actualizarPeriodoReceso({
+      id,
+      iglesiaId,
+      datos: body
+    });
+  }
+
   @Delete("recesos/:id")
-  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO
+  )
   @ApiOperation({ summary: "Eliminar un período de receso" })
   public async eliminarPeriodoReceso(
     @Param("id") id: string,
     @CurrentUser() user: AuthenticatedUser
   ) {
-    if (user.rol !== RolSistema.ADMIN_PASTOR && typeof this.prisma?.$queryRaw === "function") {
+    const iglesiaId = this.asegurarIglesia(user);
+    if (typeof this.prisma?.$queryRaw === "function") {
       const rows = await this.prisma.$queryRaw<
-        Array<{ ministerio_id: string | null }>
+        Array<{ ministerio_id: string | null; celula_id: string | null }>
       >`
-        SELECT ministerio_id FROM periodos_receso WHERE id = ${id} LIMIT 1
+        SELECT ministerio_id, celula_id FROM periodos_receso
+        WHERE id = ${id} AND iglesia_id = ${iglesiaId}
+        LIMIT 1
       `;
-      await this.asegurarPermisoGestionMinisterio(
-        user,
-        rows[0]?.ministerio_id ?? null
-      );
+      if (!rows[0]) {
+        throw new NotFoundException({
+          statusCode: 404,
+          message: "Período de receso no encontrado."
+        });
+      }
+      const ministerioEfectivo =
+        rows[0].ministerio_id ??
+        (await this.resolverMinisterioDeCelula(rows[0].celula_id));
+      await this.asegurarPermisoGestionMinisterio(user, ministerioEfectivo);
     }
     return this.agendaService.eliminarPeriodoReceso({
       id,
-      iglesiaId: this.asegurarIglesia(user)
+      iglesiaId
     });
   }
 }

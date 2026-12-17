@@ -22,6 +22,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
+import { Skeleton, SkeletonCard } from "../../shared/ui/Skeleton";
 import {
   CelulaResumenDto,
   EncuentroCelulaResumenDto,
@@ -514,8 +515,16 @@ export function CelulasView() {
 
   if (cargando) {
     return (
-      <div className="rounded-2xl border border-[#E6E3DC] bg-white p-6 text-sm text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        Cargando sección de células...
+      <div className="space-y-4" aria-label="Cargando sección de células">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Skeleton className="h-8 w-56 rounded-xl" />
+          <Skeleton className="h-10 w-36 rounded-xl" />
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
+          <SkeletonCard lines={3} />
+        </div>
       </div>
     );
   }

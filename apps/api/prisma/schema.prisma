@@ -170,6 +170,7 @@ model IglesiaRecord {
   espaciosComunes EspacioComunRecord[]
   periodosReceso  PeriodoRecesoRecord[]
   codigosUnion    CodigoUnionIglesiaRecord[]
+  subgrupos       SubgrupoMinisterioRecord[]
 
   @@index([activo])
   @@map("iglesias")
@@ -213,6 +214,8 @@ model PersonaRecord {
   notasConfidenciales    NotaPastoralConfidencial[]
   procesosParticipados   ProcesoPastoralParticipanteRecord[]
   integrantesFamilia     IntegranteFamiliaRecord[]
+  asignacionesSubgrupo   AsignacionSubgrupoRecord[]
+  asistenciasSubgrupo    AsistenciaSubgrupoRecord[]
   usuario                UsuarioRecord?
 
   @@index([estado])
@@ -329,6 +332,7 @@ model MinisterioRecord {
   activo                      Boolean                      @default(true)
   esSensible                  Boolean                      @default(false) @map("es_sensible")
   soloSiervos                 Boolean                      @default(false) @map("solo_siervos")
+  admiteSubgrupos             Boolean                      @default(false) @map("admite_subgrupos")
   requiereSeguimiento         Boolean                      @default(true) @map("requiere_seguimiento")
   colorAcento                 String                       @default("#005A70") @map("color_acento") @db.VarChar(16)
   logoUrl                     String?                      @map("logo_url") @db.Text
@@ -345,6 +349,7 @@ model MinisterioRecord {
   suscripcionesCronograma     SuscripcionMinisterioCronogramaRecord[]
   reunionesAgenda             ReunionAgendaRecord[]
   periodosReceso              PeriodoRecesoRecord[]
+  subgrupos                   SubgrupoMinisterioRecord[]
 
   @@index([activo])
   @@index([titularId])
@@ -626,6 +631,7 @@ model EspacioComunRecord {
   iglesia     IglesiaRecord               @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
   cronogramas CronogramaActividadRecord[]
   reuniones   ReunionAgendaRecord[]
+  subgrupos   SubgrupoMinisterioRecord[]
 
   @@index([iglesiaId, activo])
   @@map("espacios_comunes")
@@ -667,6 +673,84 @@ model CodigoUnionIglesiaRecord {
 
   @@index([iglesiaId, activo])
   @@map("codigos_union_iglesia")
+}
+
+enum RolEnSubgrupoDb {
+  ENCARGADO_CLASE
+  MAESTRO
+  ALUMNO
+}
+
+/// Subgrupos / Clases dentro de un Ministerio (ej. Escuela Bíblica, Clases por edad).
+model SubgrupoMinisterioRecord {
+  id             String   @id @default(uuid())
+  iglesiaId      String   @map("iglesia_id")
+  ministerioId   String   @map("ministerio_id")
+  nombre         String   @db.VarChar(120)
+  descripcion    String   @default("") @db.Text
+  edadMinima     Int?     @map("edad_minima")
+  edadMaxima     Int?     @map("edad_maxima")
+  espacioComunId String?  @map("espacio_comun_id")
+  lugarLibre     String   @default("") @map("lugar_libre") @db.VarChar(140)
+  activo         Boolean  @default(true)
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+
+  iglesia      IglesiaRecord              @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
+  ministerio   MinisterioRecord           @relation(fields: [ministerioId], references: [id], onDelete: Cascade)
+  espacioComun EspacioComunRecord?        @relation(fields: [espacioComunId], references: [id], onDelete: SetNull)
+  asignaciones AsignacionSubgrupoRecord[]
+  encuentros   EncuentroSubgrupoRecord[]
+
+  @@index([iglesiaId, ministerioId, activo])
+  @@map("subgrupos_ministerio")
+}
+
+model AsignacionSubgrupoRecord {
+  id                      String          @id @default(uuid())
+  subgrupoId              String          @map("subgrupo_id")
+  personaId               String          @map("persona_id")
+  rol                     RolEnSubgrupoDb
+  activo                  Boolean         @default(true)
+  suspendidaPorDisciplina Boolean         @default(false) @map("suspendida_por_disciplina")
+  fechaAlta               DateTime        @default(now()) @map("fecha_alta")
+  fechaBaja               DateTime?       @map("fecha_baja")
+
+  subgrupo SubgrupoMinisterioRecord @relation(fields: [subgrupoId], references: [id], onDelete: Cascade)
+  persona  PersonaRecord            @relation(fields: [personaId], references: [id], onDelete: Cascade)
+
+  @@unique([subgrupoId, personaId, rol])
+  @@index([personaId, activo])
+  @@map("asignaciones_subgrupo")
+}
+
+model EncuentroSubgrupoRecord {
+  id          String   @id @default(uuid())
+  subgrupoId  String   @map("subgrupo_id")
+  fecha       DateTime
+  temaBiblico String   @default("") @map("tema_biblico") @db.VarChar(200)
+  notaGeneral String   @default("") @map("nota_general") @db.Text
+  creadoPorId String   @map("creado_por_id") @db.VarChar(64)
+  creadoEn    DateTime @default(now()) @map("creado_en")
+
+  subgrupo    SubgrupoMinisterioRecord @relation(fields: [subgrupoId], references: [id], onDelete: Cascade)
+  asistencias AsistenciaSubgrupoRecord[]
+
+  @@index([subgrupoId, fecha])
+  @@map("encuentros_subgrupo")
+}
+
+model AsistenciaSubgrupoRecord {
+  id          String  @id @default(uuid())
+  encuentroId String  @map("encuentro_id")
+  personaId   String  @map("persona_id")
+  presente    Boolean
+
+  encuentro EncuentroSubgrupoRecord @relation(fields: [encuentroId], references: [id], onDelete: Cascade)
+  persona   PersonaRecord           @relation(fields: [personaId], references: [id], onDelete: Cascade)
+
+  @@unique([encuentroId, personaId])
+  @@map("asistencias_subgrupo")
 }
 
 /// Notas y actas operativas de reuniones de equipo (independientes de RN-06).
