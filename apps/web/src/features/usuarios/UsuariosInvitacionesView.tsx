@@ -7,6 +7,7 @@ import {
   Eye,
   KeyRound,
   Mail,
+  MoreHorizontal,
   Power,
   QrCode,
   RefreshCw,
@@ -577,10 +578,10 @@ export function UsuariosInvitacionesView() {
       {/* Encabezado estilo SAAC */}
       <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+          <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] sm:block dark:text-[#F3F2EE]">
             Administración de Usuarios e Invitaciones
           </h1>
-          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+          <p className="mt-0.5 hidden text-[15px] text-[#6E6B63] sm:block dark:text-[#9E9B93]">
             {iglesiaNombre} · Gestión de cuentas, roles, claves y estado de
             acceso.
           </p>
@@ -755,7 +756,7 @@ export function UsuariosInvitacionesView() {
                       className="flex items-center justify-between gap-2.5 p-3.5"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="break-all text-[15.5px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
+                        <p className="truncate text-[15.5px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
                           {u.email}
                           {esYo ? (
                             <span className="ml-1.5 text-xs font-medium text-[#78746C]">
@@ -786,15 +787,20 @@ export function UsuariosInvitacionesView() {
                           type="button"
                           aria-haspopup="menu"
                           aria-expanded={menuAbierto}
+                          aria-label="Gestionar usuario"
                           onClick={(e) =>
                             alternarMenuGestion(u, e.currentTarget)
                           }
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] transition active:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-sm font-semibold text-[#1C1B18] transition active:bg-[#EAE6DE] sm:min-h-[44px] sm:px-3 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                         >
-                          <span>Gestionar</span>
+                          <MoreHorizontal
+                            aria-hidden="true"
+                            className="h-4 w-4 sm:hidden"
+                          />
+                          <span className="hidden sm:inline">Gestionar</span>
                           <ChevronDown
                             aria-hidden="true"
-                            className={`h-4 w-4 text-[#6E6B63] transition-transform dark:text-[#9E9B93] ${
+                            className={`hidden h-4 w-4 text-[#6E6B63] transition-transform sm:inline dark:text-[#9E9B93] ${
                               menuAbierto ? "rotate-180" : ""
                             }`}
                           />
@@ -1041,7 +1047,7 @@ export function UsuariosInvitacionesView() {
                         {inv.estado}
                       </span>
                     </div>
-                    <code className="mt-1 inline-block rounded bg-[#F2EFE9] px-1.5 py-0.5 text-[11px] text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]">
+                    <code className="mt-1 hidden rounded bg-[#F2EFE9] px-1.5 py-0.5 text-[11px] text-[#57534E] sm:inline-block dark:bg-[#242725] dark:text-[#C8C4BC]">
                       {inv.token}
                     </code>
                   </div>

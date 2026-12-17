@@ -211,7 +211,16 @@ function configurarFabContextual(pathname: string): {
   modo: "menu" | "visitante";
   ocultarEnMobile: boolean;
 } {
-  if (pathname === "/agenda" || pathname.startsWith("/agenda/")) {
+  if (
+    pathname === "/agenda" ||
+    pathname.startsWith("/agenda/") ||
+    pathname === "/ministerios" ||
+    pathname.startsWith("/ministerios/") ||
+    pathname === "/usuarios" ||
+    pathname.startsWith("/usuarios/") ||
+    pathname === "/consejeria" ||
+    pathname.startsWith("/consejeria/")
+  ) {
     return {
       label: "Nuevo",
       ariaLabel: "Abrir acciones rápidas",
@@ -963,7 +972,7 @@ if (cargando || !usuario) {
               href={item.href}
               prefetch={true}
               onClick={(e) => manejarClickNavegacion(e, item)}
-              className={`relative z-10 flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors duration-200 ${
+              className={`relative z-10 flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70] ${
                 activo
                   ? "text-white"
                   : "text-[#6E6B63] hover:bg-[#F2EFE9]/70 dark:text-[#9E9B93] dark:hover:bg-[#242725]/70"

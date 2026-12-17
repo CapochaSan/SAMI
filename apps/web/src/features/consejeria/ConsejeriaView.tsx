@@ -444,7 +444,7 @@ export function ConsejeriaView() {
       <header className="flex scroll-mt-20 flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+            <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] sm:block dark:text-[#F3F2EE]">
               Consejería Confidencial
             </h1>
             <span
@@ -455,7 +455,7 @@ export function ConsejeriaView() {
               <span>Cifrado RN-06</span>
             </span>
           </div>
-          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+          <p className="mt-0.5 hidden text-[15px] text-[#6E6B63] sm:block dark:text-[#9E9B93]">
             Bóveda cifrada con secreto pastoral, procesos y compartición
             granular revocable.
           </p>

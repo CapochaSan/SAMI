@@ -58,10 +58,10 @@ export function MinisterioResumenCard({
     <article className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac transition hover:border-[#D3CEC3] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:hover:border-[#3A3E3C]">
       <div className="h-1.5 w-full" style={{ backgroundColor: acento }} />
 
-      <div className="flex flex-1 flex-col justify-between p-5">
+      <div className="flex flex-1 flex-col justify-between p-3.5 sm:p-5">
         <div>
-          {/* Cabecera compacta: logo + título + badge */}
-          <div className="flex items-start justify-between gap-2.5">
+          {/* Cabecera compacta: logo + título + badge + botón "+ Sumar" en móvil */}
+          <div className="flex items-center justify-between gap-2.5 sm:items-start">
             <div className="flex min-w-0 items-center gap-3">
               {ministerio.logoUrl ? (
                 <img
@@ -99,18 +99,37 @@ export function MinisterioResumenCard({
                     </span>
                   </div>
                 ) : null}
+                <p className="mt-0.5 text-xs font-medium tabular-nums text-[#6E6B63] sm:hidden dark:text-[#9E9B93]">
+                  {siervos.length} {siervos.length === 1 ? "siervo" : "siervos"} ·{" "}
+                  {asistentes.length}{" "}
+                  {asistentes.length === 1 ? "asistente" : "asistentes"}
+                </p>
               </div>
             </div>
+
+            {!esSoloLectura ? (
+              <button
+                type="button"
+                onClick={() => onSumarClick(ministerio.id)}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-xl bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] sm:hidden dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <UserPlus
+                  className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]"
+                  aria-hidden="true"
+                />
+                <span>+ Sumar</span>
+              </button>
+            ) : null}
           </div>
 
           {ministerio.descripcion ? (
-            <p className="mt-3 line-clamp-2 text-[13.5px] leading-snug text-[#6E6B63] dark:text-[#9E9B93]">
+            <p className="mt-3 hidden line-clamp-2 text-[13.5px] leading-snug text-[#6E6B63] sm:block dark:text-[#9E9B93]">
               {ministerio.descripcion}
             </p>
           ) : null}
 
-          {/* 2 Contadores unificados estilo SAAC: Siervos (+ Encargados) y Asistentes */}
-          <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-[#F7F5F0] p-2.5 text-center dark:bg-[#242725]">
+          {/* 2 Contadores unificados estilo SAAC: Siervos (+ Encargados) y Asistentes (escritorio) */}
+          <div className="mt-4 hidden grid-cols-2 gap-2 rounded-xl bg-[#F7F5F0] p-2.5 text-center sm:grid dark:bg-[#242725]">
             <div className="border-r border-[#E6E3DC] pr-2 dark:border-[#2B2E2C]">
               <p className="text-[10.5px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
                 Siervos
@@ -137,7 +156,7 @@ export function MinisterioResumenCard({
           </div>
 
           {/* Resumen de Encargados + Ratio de cobertura */}
-          <div className="mt-3 space-y-1 text-[13px] text-[#6E6B63] dark:text-[#9E9B93]">
+          <div className="mt-3 hidden space-y-1 text-[13px] text-[#6E6B63] sm:block dark:text-[#9E9B93]">
             <p className="flex items-center gap-1.5 truncate">
               <Star
                 className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
@@ -168,8 +187,8 @@ export function MinisterioResumenCard({
           </div>
         </div>
 
-        {/* Acciones claras */}
-        <div className="mt-4 flex flex-wrap gap-2 border-t border-[#EFECE6] pt-3.5 dark:border-[#2B2E2C]">
+        {/* Acciones claras (escritorio; en móvil la tarjeta es tocable + botón + Sumar) */}
+        <div className="mt-4 hidden flex-wrap gap-2 border-t border-[#EFECE6] pt-3.5 sm:flex dark:border-[#2B2E2C]">
           <Link
             href={`/ministerios/${ministerio.id}`}
             style={{ backgroundColor: acento }}

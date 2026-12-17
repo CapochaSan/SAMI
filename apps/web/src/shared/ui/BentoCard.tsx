@@ -48,7 +48,13 @@ export function BentoCard({
             ) : null}
             <div className="min-w-0">
               {title ? (
-                <h2 className="truncate text-[16px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                <h2
+                  className={`font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] ${
+                    compactMobile
+                      ? "text-[15px] leading-snug sm:text-[16px]"
+                      : "text-[16px]"
+                  }`}
+                >
                   {title}
                 </h2>
               ) : null}

@@ -630,10 +630,11 @@ export function DashboardView() {
             action={
               <Link
                 href="/personas"
-                className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                aria-label="Ver directorio"
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-1.5 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
               >
-                <span>Ver directorio</span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Ver directorio</span>
+                <ArrowRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               </Link>
             }
           >
