@@ -582,6 +582,56 @@ export interface DashboardWidgetsExtrasDto {
     tipo: "RECESO" | "SUSPENSION";
   }>;
   sinServicioTotal: number | null;
+  nuevosVisitantesSemana?: Array<{
+    id: string;
+    nombreCompleto: string;
+    fechaVisita: string;
+  }>;
+  bautismosRecientes?: {
+    total: number;
+    items: Array<{
+      id: string;
+      nombreCompleto: string;
+      fechaBautismo: string;
+    }>;
+  };
+  proximosCumpleanosMinisterio?: Array<{
+    id: string;
+    nombreCompleto: string;
+    fechaDiaMes: string;
+  }>;
+  celulasSinEncargado?: Array<{
+    id: string;
+    nombre: string;
+    ministerioNombre: string;
+  }>;
+  espaciosReservadosHoy?: Array<{
+    id: string;
+    espacioNombre: string;
+    titulo: string;
+    horaInicio: string;
+  }>;
+  discipuladoEnCursoTotal?: number;
+  misClasesEscuelaBiblica?: Array<{
+    id: string;
+    ministerioId: string;
+    nombre: string;
+    rol: string;
+  }>;
+  resumenFamilias?: {
+    totalFamilias: number;
+    sinFamiliaVinculada: number;
+  };
+  equiposConVacantes?: Array<{
+    id: string;
+    nombre: string;
+    totalSiervos: number;
+  }>;
+  recordatoriosActasPendientes?: Array<{
+    id: string;
+    titulo: string;
+    fecha: string;
+  }>;
 }
 
 export interface DashboardResumenWebDto extends DashboardResumenOutput {

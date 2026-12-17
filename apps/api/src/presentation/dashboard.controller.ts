@@ -83,6 +83,56 @@ export interface DashboardWidgetsExtras {
     tipo: "RECESO" | "SUSPENSION";
   }>;
   sinServicioTotal: number | null;
+  nuevosVisitantesSemana?: Array<{
+    id: string;
+    nombreCompleto: string;
+    fechaVisita: string;
+  }>;
+  bautismosRecientes?: {
+    total: number;
+    items: Array<{
+      id: string;
+      nombreCompleto: string;
+      fechaBautismo: string;
+    }>;
+  };
+  proximosCumpleanosMinisterio?: Array<{
+    id: string;
+    nombreCompleto: string;
+    fechaDiaMes: string;
+  }>;
+  celulasSinEncargado?: Array<{
+    id: string;
+    nombre: string;
+    ministerioNombre: string;
+  }>;
+  espaciosReservadosHoy?: Array<{
+    id: string;
+    espacioNombre: string;
+    titulo: string;
+    horaInicio: string;
+  }>;
+  discipuladoEnCursoTotal?: number;
+  misClasesEscuelaBiblica?: Array<{
+    id: string;
+    ministerioId: string;
+    nombre: string;
+    rol: string;
+  }>;
+  resumenFamilias?: {
+    totalFamilias: number;
+    sinFamiliaVinculada: number;
+  };
+  equiposConVacantes?: Array<{
+    id: string;
+    nombre: string;
+    totalSiervos: number;
+  }>;
+  recordatoriosActasPendientes?: Array<{
+    id: string;
+    titulo: string;
+    fecha: string;
+  }>;
 }
 
 @ApiTags("Tablero Pastoral")
@@ -104,21 +154,11 @@ export class DashboardController {
     private readonly prisma?: PrismaService
   ) {}
 
-  @Get("resumen")
-  @Roles(
-    RolSistema.ADMIN_PASTOR,
-    RolSistema.LIDER_MINISTERIO,
-    RolSistema.SERVIDOR
-  )
-  @ApiOperation({
-    summary: "Resumen del tablero pastoral acotado al alcance del usuario",
-    description:
-      "ADMIN_PASTOR recibe vista global de la congregación; los líderes reciben únicamente datos, cumpleaños y seguimientos habilitados de sus ministerios."
-  })
   private async construirWidgetsExtras(params: {
     usuario: AuthenticatedUser;
     esAdminGlobal: boolean;
     idsMinisteriosVisibles: string[];
+    configuracionDashboard?: ConfiguracionDashboardDto | null;
   }): Promise<DashboardWidgetsExtras> {
     const empty: DashboardWidgetsExtras = {
       misTareas: [],
@@ -131,17 +171,27 @@ export class DashboardController {
       alertasRecesos: [],
       sinServicioTotal: null
     };
-    if (!this.prisma || !params.usuario.iglesiaId) return empty;
+    if (!this.prisma || !params?.usuario?.iglesiaId) return empty;
 
     const iglesiaId = params.usuario.iglesiaId;
     const hoyStr = fechaCordobaYmd(0);
     const semanaFinStr = fechaCordobaYmd(7);
     const lunesStr = inicioSemanaCordobaYmd();
+    const hace7Str = fechaCordobaYmd(-7);
+    const hace14Str = fechaCordobaYmd(-14);
+    const hace90Str = fechaCordobaYmd(-90);
     const esPastoralOAdmin =
       params.esAdminGlobal ||
       params.usuario.rol === RolSistema.ADMIN_PASTOR ||
       params.usuario.rol === RolSistema.ADMIN_SISTEMA ||
       params.usuario.rol === RolSistema.PASTOR_ANCIANO;
+
+    const widgetVisible = (id: string, defaultVisible = false): boolean => {
+      const found = params.configuracionDashboard?.widgets?.find(
+        (w) => w.id === id
+      );
+      return found ? found.visible : defaultVisible;
+    };
 
     const [
       misTareas,
@@ -316,6 +366,255 @@ export class DashboardController {
       }))
     ];
 
+    const [
+      nuevosVisitantesRows,
+      bautizadosRows,
+      bautizadosTotal,
+      cumplesMinRows,
+      celulasSinEncRows,
+      espaciosHoyRows,
+      discipuladoTotal,
+      misClasesRows,
+      totalFamilias,
+      sinFamiliaTotal,
+      equiposVacantesRows,
+      actasPendientesRows
+    ] = await Promise.all([
+      widgetVisible("NUEVOS_VISITANTES_SEMANA") &&
+      typeof this.prisma.personaRecord?.findMany === "function"
+        ? this.prisma.personaRecord
+            .findMany({
+              where: {
+                eliminado: false,
+                estado: "VISITANTE_NUEVO",
+                creadoEn: { gte: new Date(`${hace7Str}T00:00:00.000Z`) }
+              },
+              select: { id: true, nombre: true, apellido: true, creadoEn: true },
+              orderBy: { creadoEn: "desc" },
+              take: 5
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+      widgetVisible("BAUTISMOS_RECIENTES") &&
+      typeof this.prisma.personaRecord?.findMany === "function"
+        ? this.prisma.personaRecord
+            .findMany({
+              where: {
+                eliminado: false,
+                estado: "MIEMBRO_BAUTIZADO",
+                fechaBautismo: { gte: new Date(`${hace90Str}T00:00:00.000Z`) }
+              },
+              select: {
+                id: true,
+                nombre: true,
+                apellido: true,
+                fechaBautismo: true
+              },
+              orderBy: { fechaBautismo: "desc" },
+              take: 5
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+      widgetVisible("BAUTISMOS_RECIENTES") &&
+      typeof this.prisma.personaRecord?.count === "function"
+        ? this.prisma.personaRecord
+            .count({
+              where: {
+                eliminado: false,
+                estado: "MIEMBRO_BAUTIZADO",
+                fechaBautismo: { gte: new Date(`${hace90Str}T00:00:00.000Z`) }
+              }
+            })
+            .catch(() => 0)
+        : Promise.resolve(0),
+      widgetVisible("PROXIMOS_CUMPLEANOS_MINISTERIO") &&
+      typeof this.prisma.personaRecord?.findMany === "function"
+        ? this.prisma.personaRecord
+            .findMany({
+              where: {
+                eliminado: false,
+                fechaNacimiento: { not: null },
+                ...(params.esAdminGlobal
+                  ? {}
+                  : {
+                      asignacionesMinisterio: {
+                        some: {
+                          activa: true,
+                          ministerioId: { in: params.idsMinisteriosVisibles }
+                        }
+                      }
+                    })
+              },
+              select: {
+                id: true,
+                nombre: true,
+                apellido: true,
+                fechaNacimiento: true
+              }
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+      esPastoralOAdmin &&
+      widgetVisible("CELULAS_SIN_ENCARGADO") &&
+      typeof this.prisma.$queryRaw === "function"
+        ? this.prisma
+            .$queryRaw<
+              Array<{ id: string; nombre: string; ministerio_nombre: string }>
+            >`
+              SELECT c.id, c.nombre, m.nombre AS ministerio_nombre
+              FROM celulas c
+              INNER JOIN ministerios m ON m.id = c.ministerio_id
+              WHERE c.iglesia_id = ${iglesiaId}
+                AND c.activa = true
+                AND NOT EXISTS (
+                  SELECT 1 FROM integrantes_celula ic
+                  WHERE ic.celula_id = c.id
+                    AND ic.activa = true
+                    AND ic.rol_en_celula = 'ENCARGADO'
+                )
+              ORDER BY c.nombre ASC
+              LIMIT 8
+            `
+            .catch(() => [])
+        : Promise.resolve([]),
+      widgetVisible("ESPACIOS_RESERVADOS_HOY") &&
+      typeof this.prisma.$queryRaw === "function"
+        ? this.prisma
+            .$queryRaw<
+              Array<{
+                id: string;
+                espacio_nombre: string;
+                titulo: string;
+                fecha_inicio: Date;
+              }>
+            >`
+              SELECT r.id, e.nombre AS espacio_nombre, r.titulo, r.fecha_inicio
+              FROM reuniones_agenda r
+              INNER JOIN espacios_comunes e ON e.id = r.espacio_comun_id
+              WHERE r.iglesia_id = ${iglesiaId}
+                AND r.estado != 'CANCELADA'
+                AND r.fecha_inicio >= ${new Date(`${hoyStr}T00:00:00.000Z`)}
+                AND r.fecha_inicio <= ${new Date(`${hoyStr}T23:59:59.999Z`)}
+              ORDER BY r.fecha_inicio ASC
+              LIMIT 8
+            `
+            .catch(() => [])
+        : Promise.resolve([]),
+      widgetVisible("DISCIPULADO_EN_CURSO") &&
+      typeof this.prisma.personaRecord?.count === "function"
+        ? this.prisma.personaRecord
+            .count({
+              where: { eliminado: false, estado: "EN_DISCIPULADO" }
+            })
+            .catch(() => 0)
+        : Promise.resolve(0),
+      widgetVisible("MIS_CLASES_ESCUELA_BIBLICA") &&
+      params.usuario.personaId &&
+      typeof this.prisma.asignacionSubgrupoRecord?.findMany === "function"
+        ? this.prisma.asignacionSubgrupoRecord
+            .findMany({
+              where: {
+                personaId: params.usuario.personaId,
+                activo: true,
+                rol: { in: ["ENCARGADO_CLASE", "MAESTRO"] },
+                subgrupo: { iglesiaId, activo: true }
+              },
+              include: {
+                subgrupo: {
+                  select: { id: true, ministerioId: true, nombre: true }
+                }
+              },
+              take: 6
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+      widgetVisible("RESUMEN_FAMILIAS") &&
+      typeof this.prisma.grupoFamiliarRecord?.count === "function"
+        ? this.prisma.grupoFamiliarRecord.count().catch(() => 0)
+        : Promise.resolve(0),
+      widgetVisible("RESUMEN_FAMILIAS") &&
+      typeof this.prisma.personaRecord?.count === "function"
+        ? this.prisma.personaRecord
+            .count({
+              where: {
+                eliminado: false,
+                integrantesFamilia: { none: {} }
+              }
+            })
+            .catch(() => 0)
+        : Promise.resolve(0),
+      widgetVisible("EQUIPOS_CON_VACANTES") &&
+      (esPastoralOAdmin || params.usuario.rol === RolSistema.LIDER_MINISTERIO) &&
+      typeof this.prisma.ministerioRecord?.findMany === "function"
+        ? this.prisma.ministerioRecord
+            .findMany({
+              where: {
+                activo: true,
+                ...(params.esAdminGlobal
+                  ? {}
+                  : { id: { in: params.idsMinisteriosVisibles } })
+              },
+              select: {
+                id: true,
+                nombre: true,
+                asignaciones: {
+                  where: {
+                    activa: true,
+                    rolEnMinisterio: {
+                      in: ["TITULAR_LIDER", "SERVIDOR_COLABORADOR"]
+                    }
+                  },
+                  select: { id: true }
+                }
+              },
+              orderBy: { nombre: "asc" }
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+      widgetVisible("RECORDATORIOS_ACTAS_PENDIENTES") &&
+      typeof this.prisma.$queryRaw === "function"
+        ? this.prisma
+            .$queryRaw<
+              Array<{ id: string; titulo: string; fecha_inicio: Date }>
+            >`
+              SELECT r.id, r.titulo, r.fecha_inicio
+              FROM reuniones_agenda r
+              WHERE r.iglesia_id = ${iglesiaId}
+                AND r.estado != 'CANCELADA'
+                AND r.fecha_inicio >= ${new Date(`${hace14Str}T00:00:00.000Z`)}
+                AND r.fecha_inicio < ${new Date(`${hoyStr}T00:00:00.000Z`)}
+                AND NOT EXISTS (
+                  SELECT 1 FROM notas_reunion n WHERE n.reunion_id = r.id
+                )
+              ORDER BY r.fecha_inicio DESC
+              LIMIT 5
+            `
+            .catch(() => [])
+        : Promise.resolve([])
+    ]);
+
+    const hoyDate = new Date(`${hoyStr}T00:00:00.000Z`);
+    const proximosCumpleanosMinisterio = cumplesMinRows
+      .filter((p) => {
+        if (!p.fechaNacimiento) return false;
+        const m = p.fechaNacimiento.getUTCMonth();
+        const d = p.fechaNacimiento.getUTCDate();
+        let cand = new Date(Date.UTC(hoyDate.getUTCFullYear(), m, d));
+        if (cand < hoyDate) {
+          cand = new Date(Date.UTC(hoyDate.getUTCFullYear() + 1, m, d));
+        }
+        const diffDias = Math.round(
+          (cand.getTime() - hoyDate.getTime()) / 86_400_000
+        );
+        return diffDias >= 0 && diffDias <= 14;
+      })
+      .slice(0, 6)
+      .map((p) => ({
+        id: p.id,
+        nombreCompleto: `${p.nombre} ${p.apellido}`.trim(),
+        fechaDiaMes: `${String(p.fechaNacimiento!.getUTCDate()).padStart(2, "0")}/${String(p.fechaNacimiento!.getUTCMonth() + 1).padStart(2, "0")}`
+      }));
+
     return {
       misTareas: misTareas.map((t) => ({
         id: t.id,
@@ -342,10 +641,77 @@ export class DashboardController {
           sg.encuentros[0]?.fecha.toISOString().slice(0, 10) ?? null
       })),
       alertasRecesos,
-      sinServicioTotal
+      sinServicioTotal,
+      nuevosVisitantesSemana: nuevosVisitantesRows.map((v) => ({
+        id: v.id,
+        nombreCompleto: `${v.nombre} ${v.apellido}`.trim(),
+        fechaVisita: v.creadoEn.toISOString().slice(0, 10)
+      })),
+      bautismosRecientes: {
+        total: bautizadosTotal,
+        items: bautizadosRows.map((b) => ({
+          id: b.id,
+          nombreCompleto: `${b.nombre} ${b.apellido}`.trim(),
+          fechaBautismo: b.fechaBautismo?.toISOString().slice(0, 10) ?? ""
+        }))
+      },
+      proximosCumpleanosMinisterio,
+      celulasSinEncargado: celulasSinEncRows.map((c) => ({
+        id: c.id,
+        nombre: c.nombre,
+        ministerioNombre: c.ministerio_nombre
+      })),
+      espaciosReservadosHoy: espaciosHoyRows.map((e) => ({
+        id: e.id,
+        espacioNombre: e.espacio_nombre,
+        titulo: e.titulo,
+        horaInicio: new Intl.DateTimeFormat("es-AR", {
+          timeZone: "America/Argentina/Cordoba",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false
+        }).format(e.fecha_inicio)
+      })),
+      discipuladoEnCursoTotal: discipuladoTotal,
+      misClasesEscuelaBiblica: misClasesRows.map((r) => ({
+        id: r.subgrupo.id,
+        ministerioId: r.subgrupo.ministerioId,
+        nombre: r.subgrupo.nombre,
+        rol: r.rol
+      })),
+      resumenFamilias: {
+        totalFamilias,
+        sinFamiliaVinculada: sinFamiliaTotal
+      },
+      equiposConVacantes: equiposVacantesRows
+        .filter((m) => m.asignaciones.length < 3)
+        .slice(0, 6)
+        .map((m) => ({
+          id: m.id,
+          nombre: m.nombre,
+          totalSiervos: m.asignaciones.length
+        })),
+      recordatoriosActasPendientes: actasPendientesRows.map((r) => ({
+        id: r.id,
+        titulo: r.titulo,
+        fecha: r.fecha_inicio.toISOString().slice(0, 10)
+      }))
     };
   }
 
+  @Get("resumen")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary: "Resumen del tablero pastoral acotado al alcance del usuario",
+    description:
+      "ADMIN_PASTOR recibe vista global de la congregación; los líderes reciben únicamente datos, cumpleaños y seguimientos habilitados de sus ministerios."
+  })
   public async resumen(
     @CurrentUser() usuario: AuthenticatedUser
   ): Promise<
@@ -379,7 +745,8 @@ export class DashboardController {
     const widgetsExtras = await this.construirWidgetsExtras({
       usuario,
       esAdminGlobal: alcance.esAdminGlobal,
-      idsMinisteriosVisibles: alcance.idsPermitidos
+      idsMinisteriosVisibles: alcance.idsPermitidos,
+      configuracionDashboard
     });
 
     if (alcance.esAdminGlobal) {

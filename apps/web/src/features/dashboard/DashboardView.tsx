@@ -69,7 +69,17 @@ const DEFAULT_WIDGETS_DASHBOARD: Array<{
   { id: "ESCUELA_BIBLICA", visible: true, compacto: true },
   { id: "ALERTAS_RECESOS", visible: true, compacto: true },
   { id: "PROXIMA_AGENDA", visible: true, compacto: true },
-  { id: "SIN_SERVICIO", visible: true, compacto: true }
+  { id: "SIN_SERVICIO", visible: true, compacto: true },
+  { id: "NUEVOS_VISITANTES_SEMANA", visible: false, compacto: true },
+  { id: "BAUTISMOS_RECIENTES", visible: false, compacto: true },
+  { id: "PROXIMOS_CUMPLEANOS_MINISTERIO", visible: false, compacto: true },
+  { id: "CELULAS_SIN_ENCARGADO", visible: false, compacto: true },
+  { id: "ESPACIOS_RESERVADOS_HOY", visible: false, compacto: true },
+  { id: "DISCIPULADO_EN_CURSO", visible: false, compacto: true },
+  { id: "MIS_CLASES_ESCUELA_BIBLICA", visible: false, compacto: true },
+  { id: "RESUMEN_FAMILIAS", visible: false, compacto: true },
+  { id: "EQUIPOS_CON_VACANTES", visible: false, compacto: true },
+  { id: "RECORDATORIOS_ACTAS_PENDIENTES", visible: false, compacto: true }
 ];
 
 const ETIQUETA_WIDGET_DASHBOARD: Record<WidgetDashboardIdDto, string> = {
@@ -83,7 +93,17 @@ const ETIQUETA_WIDGET_DASHBOARD: Record<WidgetDashboardIdDto, string> = {
   ASISTENCIA_CELULAS: "Asistencia de Células",
   ESCUELA_BIBLICA: "Escuela Bíblica / Clases",
   ALERTAS_RECESOS: "Alertas de Recesos",
-  SIN_SERVICIO: "Miembros Sin Servicio"
+  SIN_SERVICIO: "Miembros Sin Servicio",
+  NUEVOS_VISITANTES_SEMANA: "Nuevos Visitantes (7 días)",
+  BAUTISMOS_RECIENTES: "Bautismos Recientes (90 días)",
+  PROXIMOS_CUMPLEANOS_MINISTERIO: "Cumpleaños de Mis Ministerios",
+  CELULAS_SIN_ENCARGADO: "Células Sin Encargado",
+  ESPACIOS_RESERVADOS_HOY: "Espacios Reservados Hoy",
+  DISCIPULADO_EN_CURSO: "Discipulado en Curso",
+  MIS_CLASES_ESCUELA_BIBLICA: "Mis Clases (Escuela Bíblica)",
+  RESUMEN_FAMILIAS: "Resumen de Familias",
+  EQUIPOS_CON_VACANTES: "Equipos con Vacantes",
+  RECORDATORIOS_ACTAS_PENDIENTES: "Actas Pendientes (Agenda)"
 };
 
 function normalizarConfigDashboard(
@@ -466,7 +486,12 @@ export function DashboardView() {
   const widgetAutorizado = (id: WidgetDashboardIdDto): boolean => {
     if (id === "EMBUDO") return esVistaGlobal;
     if (id === "SEGUIMIENTOS") return mostrarSeguimientos;
-    if (id === "SIN_SERVICIO") return esPastoralOAdmin;
+    if (id === "SIN_SERVICIO" || id === "CELULAS_SIN_ENCARGADO") {
+      return esPastoralOAdmin;
+    }
+    if (id === "EQUIPOS_CON_VACANTES") {
+      return esPastoralOAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
+    }
     if (id === "ESCUELA_BIBLICA") {
       return (
         (resumen.widgetsExtras?.escuelaBiblica?.length ?? 0) > 0 ||
@@ -530,6 +555,7 @@ export function DashboardView() {
         prev ? { ...prev, configuracionDashboard: normalizada } : prev
       );
       setModalPersonalizar(false);
+      void cargarTablero();
     } catch (err) {
       setErrorPersonalizar(
         err instanceof ApiClientError
@@ -1350,6 +1376,445 @@ export function DashboardView() {
                       disponibles para invitar a servir
                     </span>
                   </div>
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "NUEVOS_VISITANTES_SEMANA") {
+              const lista = resumen.widgetsExtras?.nuevosVisitantesSemana ?? [];
+              return (
+                <BentoCard
+                  key="NUEVOS_VISITANTES_SEMANA"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<UserPlus className="h-4 w-4" />}
+                  title="Nuevos Visitantes (7 días)"
+                  subtitle="Últimos visitantes registrados esta semana"
+                  action={
+                    <Link
+                      href="/personas?estado=VISITANTE_NUEVO"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>Ver todos</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  {lista.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      No hubo visitantes nuevos en los últimos 7 días.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {lista.map((v) => (
+                        <li key={v.id} className="py-1.5 first:pt-0 last:pb-0">
+                          <Link
+                            href={`/personas/${v.id}`}
+                            className="flex items-center justify-between gap-2 text-sm hover:text-[#005A70]"
+                          >
+                            <span className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {v.nombreCompleto}
+                            </span>
+                            <span className="shrink-0 text-xs tabular-nums text-[#6E6B63]">
+                              {v.fechaVisita}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "BAUTISMOS_RECIENTES") {
+              const bau = resumen.widgetsExtras?.bautismosRecientes ?? {
+                total: 0,
+                items: []
+              };
+              return (
+                <BentoCard
+                  key="BAUTISMOS_RECIENTES"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<Users className="h-4 w-4" />}
+                  title="Bautismos Recientes (90 días)"
+                  subtitle={`${bau.total} miembro(s) bautizados en los últimos 90 días`}
+                  action={
+                    <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
+                      {bau.total}
+                    </span>
+                  }
+                >
+                  {bau.items.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      No hay bautismos registrados en los últimos 90 días.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {bau.items.map((b) => (
+                        <li key={b.id} className="py-1.5 first:pt-0 last:pb-0">
+                          <Link
+                            href={`/personas/${b.id}`}
+                            className="flex items-center justify-between gap-2 text-sm hover:text-[#005A70]"
+                          >
+                            <span className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {b.nombreCompleto}
+                            </span>
+                            <span className="shrink-0 text-xs tabular-nums text-[#6E6B63]">
+                              {b.fechaBautismo}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "PROXIMOS_CUMPLEANOS_MINISTERIO") {
+              const lista =
+                resumen.widgetsExtras?.proximosCumpleanosMinisterio ?? [];
+              return (
+                <BentoCard
+                  key="PROXIMOS_CUMPLEANOS_MINISTERIO"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<Cake className="h-4 w-4" />}
+                  title="Cumpleaños de Mis Ministerios"
+                  subtitle="Próximos 14 días en tus áreas"
+                >
+                  {lista.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      No hay cumpleaños próximos en los próximos 14 días.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {lista.map((c) => (
+                        <li key={c.id} className="py-1.5 first:pt-0 last:pb-0">
+                          <Link
+                            href={`/personas/${c.id}`}
+                            className="flex items-center justify-between gap-2 text-sm hover:text-[#005A70]"
+                          >
+                            <span className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {c.nombreCompleto}
+                            </span>
+                            <span className="shrink-0 rounded-full bg-[#F5F3EE] px-2 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#242725] dark:text-[#7DD3DF]">
+                              {c.fechaDiaMes}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "CELULAS_SIN_ENCARGADO") {
+              const lista = resumen.widgetsExtras?.celulasSinEncargado ?? [];
+              return (
+                <BentoCard
+                  key="CELULAS_SIN_ENCARGADO"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<AlertTriangle className="h-4 w-4 text-[#B45309]" />}
+                  title="Células Sin Encargado"
+                  subtitle="Células activas que requieren líder asignado"
+                  action={
+                    <Link
+                      href="/celulas"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>Ver células</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  {lista.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      Todas las células activas tienen encargado asignado.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {lista.map((c) => (
+                        <li key={c.id} className="py-1.5 first:pt-0 last:pb-0">
+                          <Link
+                            href={`/celulas/${c.id}`}
+                            className="flex items-center justify-between gap-2 text-sm hover:text-[#005A70]"
+                          >
+                            <span className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {c.nombre}
+                            </span>
+                            <span className="shrink-0 text-xs text-[#6E6B63]">
+                              {c.ministerioNombre}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "ESPACIOS_RESERVADOS_HOY") {
+              const lista = resumen.widgetsExtras?.espaciosReservadosHoy ?? [];
+              return (
+                <BentoCard
+                  key="ESPACIOS_RESERVADOS_HOY"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<CalendarDays className="h-4 w-4" />}
+                  title="Espacios Reservados Hoy"
+                  subtitle="Aulas y salones ocupados en el día"
+                  action={
+                    <Link
+                      href="/agenda"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>Agenda</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  {lista.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      No hay salones reservados para hoy.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {lista.map((e) => (
+                        <li
+                          key={e.id}
+                          className="flex items-center justify-between gap-2 py-1.5 text-sm first:pt-0 last:pb-0"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {e.espacioNombre}
+                            </p>
+                            <p className="truncate text-xs text-[#6E6B63]">
+                              {e.titulo}
+                            </p>
+                          </div>
+                          <span className="shrink-0 text-xs font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
+                            {e.horaInicio}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "DISCIPULADO_EN_CURSO") {
+              const total = resumen.widgetsExtras?.discipuladoEnCursoTotal ?? 0;
+              return (
+                <BentoCard
+                  key="DISCIPULADO_EN_CURSO"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<BookOpen className="h-4 w-4" />}
+                  title="Discipulado en Curso"
+                  subtitle="Personas actualmente en etapa de discipulado"
+                  action={
+                    <Link
+                      href="/personas?estado=EN_DISCIPULADO"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>Ver listado</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-3xl font-bold tabular-nums text-[#005A70] dark:text-[#7DD3DF]">
+                      {total}
+                    </p>
+                    <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      personas en formación
+                    </span>
+                  </div>
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "MIS_CLASES_ESCUELA_BIBLICA") {
+              const lista =
+                resumen.widgetsExtras?.misClasesEscuelaBiblica ?? [];
+              return (
+                <BentoCard
+                  key="MIS_CLASES_ESCUELA_BIBLICA"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<GraduationCap className="h-4 w-4" />}
+                  title="Mis Clases (Escuela Bíblica)"
+                  subtitle="Aulas donde participás como maestro o encargado"
+                >
+                  {lista.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      No tenés clases asignadas actualmente.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {lista.map((cl) => (
+                        <li
+                          key={cl.id}
+                          className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {cl.nombre}
+                            </p>
+                            <p className="text-xs text-[#6E6B63]">
+                              {cl.rol === "ENCARGADO_CLASE"
+                                ? "Encargado de clase"
+                                : "Maestro"}
+                            </p>
+                          </div>
+                          <Link
+                            href={`/ministerios/${cl.ministerioId}/clases/${cl.id}`}
+                            className="shrink-0 rounded-xl bg-[#005A70] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#004657]"
+                          >
+                            Pasar asistencia
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "RESUMEN_FAMILIAS") {
+              const fam = resumen.widgetsExtras?.resumenFamilias ?? {
+                totalFamilias: 0,
+                sinFamiliaVinculada: 0
+              };
+              return (
+                <BentoCard
+                  key="RESUMEN_FAMILIAS"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<UsersRound className="h-4 w-4" />}
+                  title="Resumen de Familias"
+                  subtitle="Grupos familiares activos y personas sin grupo"
+                  action={
+                    <Link
+                      href="/familias"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>Ver familias</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-xl bg-[#F5F3EE] p-2.5 text-center dark:bg-[#242725]">
+                      <p className="text-[11px] font-semibold uppercase text-[#6E6B63]">
+                        Familias
+                      </p>
+                      <p className="mt-0.5 text-xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {fam.totalFamilias}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#FEF3E6] p-2.5 text-center dark:bg-[#2B2214]">
+                      <p className="text-[11px] font-semibold uppercase text-[#B45309] dark:text-[#FCD39D]">
+                        Sin familia
+                      </p>
+                      <p className="mt-0.5 text-xl font-bold tabular-nums text-[#B45309] dark:text-[#FCD39D]">
+                        {fam.sinFamiliaVinculada}
+                      </p>
+                    </div>
+                  </div>
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "EQUIPOS_CON_VACANTES") {
+              const lista = resumen.widgetsExtras?.equiposConVacantes ?? [];
+              return (
+                <BentoCard
+                  key="EQUIPOS_CON_VACANTES"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<Users className="h-4 w-4" />}
+                  title="Equipos con Vacantes"
+                  subtitle="Ministerios activos con menos de 3 siervos"
+                >
+                  {lista.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      Todos tus ministerios cuentan con al menos 3 siervos.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {lista.map((m) => (
+                        <li key={m.id} className="py-1.5 first:pt-0 last:pb-0">
+                          <Link
+                            href={`/ministerios/${m.id}`}
+                            className="flex items-center justify-between gap-2 text-sm hover:text-[#005A70]"
+                          >
+                            <span className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {m.nombre}
+                            </span>
+                            <span className="shrink-0 rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#B45309]">
+                              {m.totalSiervos} siervo(s)
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "RECORDATORIOS_ACTAS_PENDIENTES") {
+              const lista =
+                resumen.widgetsExtras?.recordatoriosActasPendientes ?? [];
+              return (
+                <BentoCard
+                  key="RECORDATORIOS_ACTAS_PENDIENTES"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<CalendarDays className="h-4 w-4" />}
+                  title="Actas Pendientes (14 días)"
+                  subtitle="Reuniones recientes sin nota general cargada"
+                  action={
+                    <Link
+                      href="/agenda"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>Ir a agenda</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  {lista.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      No hay actas pendientes en los últimos 14 días.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {lista.map((r) => (
+                        <li key={r.id} className="py-1.5 first:pt-0 last:pb-0">
+                          <Link
+                            href="/agenda"
+                            className="flex items-center justify-between gap-2 text-sm hover:text-[#005A70]"
+                          >
+                            <span className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {r.titulo}
+                            </span>
+                            <span className="shrink-0 text-xs tabular-nums text-[#6E6B63]">
+                              {r.fecha}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </BentoCard>
               );
             }
