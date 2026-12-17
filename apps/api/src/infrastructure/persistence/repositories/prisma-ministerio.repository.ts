@@ -18,10 +18,17 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
 
   public async guardar(ministerio: Ministerio): Promise<void> {
     const data = MinisterioMapper.aPersistencia(ministerio);
+    const configuracionPestanasDb =
+      ministerio.configuracionPestanas === null
+        ? Prisma.JsonNull
+        : (ministerio.configuracionPestanas as unknown as Prisma.InputJsonValue);
 
     await this.prisma.ministerioRecord.upsert({
       where: { id: data.id },
-      create: data,
+      create: {
+        ...data,
+        configuracionPestanas: configuracionPestanasDb
+      },
       update: {
         nombre: data.nombre,
         descripcion: data.descripcion,
@@ -29,6 +36,7 @@ export class PrismaMinisterioRepository implements IMinisterioRepository {
         esSensible: data.esSensible,
         soloSiervos: data.soloSiervos,
         admiteSubgrupos: data.admiteSubgrupos,
+        configuracionPestanas: configuracionPestanasDb,
         colorAcento: data.colorAcento,
         logoUrl: data.logoUrl,
         titularId: data.titularId,

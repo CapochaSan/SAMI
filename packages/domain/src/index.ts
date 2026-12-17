@@ -92,6 +92,7 @@ export type {
 } from "./policies/servicio-activo.policy";
 export type {
   AsignacionMinisterio,
+  ConfiguracionPestanasMinisterio,
   MinisterioProps,
   OpcionesAsignarTitular,
   SolicitudIncorporarMiembro

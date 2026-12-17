@@ -1,4 +1,5 @@
 import {
+  ConfiguracionPestanasMinisterio,
   Ministerio,
   MinisterioProps,
   OpcionesAsignarTitular
@@ -12,6 +13,7 @@ export interface CrearMinisterioParams {
   esSensible?: boolean;
   soloSiervos?: boolean;
   admiteSubgrupos?: boolean;
+  configuracionPestanas?: ConfiguracionPestanasMinisterio | null;
   titular?: Persona;
   opcionesTitular?: OpcionesAsignarTitular;
 }
@@ -25,6 +27,7 @@ export class MinisterioFactory {
       esSensible: params.esSensible ?? false,
       soloSiervos: params.soloSiervos ?? false,
       admiteSubgrupos: params.admiteSubgrupos ?? false,
+      configuracionPestanas: params.configuracionPestanas ?? null,
       activo: true
     });
 

@@ -91,7 +91,10 @@ import { Aes256GcmCipherService } from "../infrastructure/security/aes-256-gcm-c
 import { AgendaController } from "./agenda.controller";
 import { BusquedaController } from "./busqueda.controller";
 import { CelulasController } from "./celulas.controller";
-import { DashboardController } from "./dashboard.controller";
+import {
+  DashboardController,
+  UsuariosPreferenciasController
+} from "./dashboard.controller";
 import { FamiliasController } from "./familias.controller";
 import { IglesiasController } from "./iglesias.controller";
 import { MinisteriosController } from "./ministerios.controller";
@@ -109,6 +112,7 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
     BusquedaController,
     CelulasController,
     DashboardController,
+    UsuariosPreferenciasController,
     FamiliasController,
     IglesiasController,
     PersonasController,

@@ -182,7 +182,14 @@ import {
   IntegranteSubgrupoDto,
   SubgrupoResumenDto,
   SubgrupoDetalleDto,
-  EncuentroSubgrupoDto
+  EncuentroSubgrupoDto,
+  PestanaMinisterioIdDto,
+  PestanaMinisterioOcultableDto,
+  ConfiguracionPestanasMinisterioDto,
+  ConfiguracionPestanasMinisterioSchema,
+  WidgetDashboardIdDto,
+  ConfiguracionDashboardDto,
+  ConfiguracionDashboardSchema
 } from "@sami/contracts";
 
 export {
@@ -479,7 +486,12 @@ export type {
   IntegranteSubgrupoDto,
   SubgrupoResumenDto,
   SubgrupoDetalleDto,
-  EncuentroSubgrupoDto
+  EncuentroSubgrupoDto,
+  PestanaMinisterioIdDto,
+  PestanaMinisterioOcultableDto,
+  ConfiguracionPestanasMinisterioDto,
+  WidgetDashboardIdDto,
+  ConfiguracionDashboardDto
 };
 
 export {
@@ -487,7 +499,9 @@ export {
   CrearSubgrupoSchema,
   ActualizarSubgrupoSchema,
   AsignarIntegrantesSubgrupoSchema,
-  CrearEncuentroSubgrupoSchema
+  CrearEncuentroSubgrupoSchema,
+  ConfiguracionPestanasMinisterioSchema,
+  ConfiguracionDashboardSchema
 };
 
 export interface MinisterioWebItemDto {
@@ -498,6 +512,7 @@ export interface MinisterioWebItemDto {
   esSensible: boolean;
   soloSiervos?: boolean;
   admiteSubgrupos?: boolean;
+  configuracionPestanas?: ConfiguracionPestanasMinisterioDto | null;
   requiereSeguimiento?: boolean;
   nivelAccesoUsuario?: NivelAccesoMinisterioDto;
   colorAcento?: string;
@@ -541,6 +556,7 @@ export interface FamiliaConsultaItemDto {
 export interface DashboardResumenWebDto extends DashboardResumenOutput {
   alcance?: "GLOBAL" | "MINISTERIOS_ASIGNADOS";
   mostrarSeguimientos?: boolean;
+  configuracionDashboard?: ConfiguracionDashboardDto | null;
 }
 
 export interface DetalleMinisterioWebDto extends DetalleMinisterioOutput {

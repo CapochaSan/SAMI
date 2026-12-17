@@ -268,8 +268,9 @@ model UsuarioRecord {
   iglesiaId         String?             @map("iglesia_id")
   proveedorAuth     ProveedorAuthDb     @default(LOCAL) @map("proveedor_auth")
   googleSub         String?             @unique @map("google_sub") @db.VarChar(255)
-  estadoVinculacion EstadoVinculacionDb @default(SIN_IGLESIA) @map("estado_vinculacion")
-  creadoEn          DateTime            @default(now()) @map("creado_en")
+  estadoVinculacion      EstadoVinculacionDb @default(SIN_IGLESIA) @map("estado_vinculacion")
+  configuracionDashboard Json?               @map("configuracion_dashboard")
+  creadoEn               DateTime            @default(now()) @map("creado_en")
   actualizadoEn     DateTime            @updatedAt @map("actualizado_en")
 
   iglesia                      IglesiaRecord?                @relation(fields: [iglesiaId], references: [id], onDelete: SetNull)
@@ -333,6 +334,7 @@ model MinisterioRecord {
   esSensible                  Boolean                      @default(false) @map("es_sensible")
   soloSiervos                 Boolean                      @default(false) @map("solo_siervos")
   admiteSubgrupos             Boolean                      @default(false) @map("admite_subgrupos")
+  configuracionPestanas       Json?                        @map("configuracion_pestanas")
   requiereSeguimiento         Boolean                      @default(true) @map("requiere_seguimiento")
   colorAcento                 String                       @default("#005A70") @map("color_acento") @db.VarChar(16)
   logoUrl                     String?                      @map("logo_url") @db.Text

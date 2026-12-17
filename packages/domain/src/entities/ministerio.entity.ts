@@ -64,6 +64,21 @@ export interface SolicitudIncorporarMiembro {
   fechaAsignacion?: Date;
 }
 
+export interface ConfiguracionPestanasMinisterio {
+  orden: Array<
+    | "INICIO"
+    | "CLASES"
+    | "INTEGRANTES"
+    | "CUMPLEANOS"
+    | "TAREAS"
+    | "CELULAS"
+    | "AGENDA"
+  >;
+  ocultas: Array<
+    "CLASES" | "INTEGRANTES" | "CUMPLEANOS" | "TAREAS" | "CELULAS" | "AGENDA"
+  >;
+}
+
 export interface MinisterioProps {
   id?: string;
   nombre: string;
@@ -72,6 +87,7 @@ export interface MinisterioProps {
   esSensible?: boolean;
   soloSiervos?: boolean;
   admiteSubgrupos?: boolean;
+  configuracionPestanas?: ConfiguracionPestanasMinisterio | null;
   requiereSeguimiento?: boolean;
   colorAcento?: string | null;
   logoUrl?: string | null;
@@ -96,6 +112,7 @@ export class Ministerio {
   private _esSensible: boolean;
   private _soloSiervos: boolean;
   private _admiteSubgrupos: boolean;
+  private _configuracionPestanas: ConfiguracionPestanasMinisterio | null;
   private _requiereSeguimiento: boolean;
   private _colorAcento: string;
   private _logoUrl: string | null;
@@ -127,6 +144,7 @@ export class Ministerio {
         `El ministerio "${this._nombre}" no puede tener activos "Solo siervos" y "Admite subgrupos" al mismo tiempo.`
       );
     }
+    this._configuracionPestanas = props.configuracionPestanas ?? null;
     this._requiereSeguimiento = props.requiereSeguimiento ?? true;
     this._colorAcento = props.colorAcento?.trim() || "#005A70";
     this._logoUrl = props.logoUrl?.trim() || null;
@@ -171,6 +189,10 @@ export class Ministerio {
 
   public get admiteSubgrupos(): boolean {
     return this._admiteSubgrupos;
+  }
+
+  public get configuracionPestanas(): ConfiguracionPestanasMinisterio | null {
+    return this._configuracionPestanas;
   }
 
   public get requiereSeguimiento(): boolean {
@@ -314,6 +336,7 @@ export class Ministerio {
     esSensible?: boolean;
     soloSiervos?: boolean;
     admiteSubgrupos?: boolean;
+    configuracionPestanas?: ConfiguracionPestanasMinisterio | null;
     requiereSeguimiento?: boolean;
     colorAcento?: string | null;
     logoUrl?: string | null;
@@ -366,6 +389,19 @@ export class Ministerio {
 
     if (datos.admiteSubgrupos !== undefined) {
       this._admiteSubgrupos = datos.admiteSubgrupos;
+    }
+
+    if (datos.configuracionPestanas !== undefined) {
+      if (
+        datos.configuracionPestanas !== null &&
+        (datos.configuracionPestanas.ocultas as string[]).includes("INICIO")
+      ) {
+        throw new DomainError(
+          "MINISTERIO_INVALIDO",
+          'La pestaña "Inicio" no puede ocultarse.'
+        );
+      }
+      this._configuracionPestanas = datos.configuracionPestanas;
     }
 
     if (datos.requiereSeguimiento !== undefined) {

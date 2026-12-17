@@ -809,6 +809,16 @@ export const samiWebApi = {
     });
   },
 
+  guardarConfiguracionDashboard(
+    payload: import("../contracts").ConfiguracionDashboardDto
+  ): Promise<{ configuracionDashboard: import("../contracts").ConfiguracionDashboardDto }> {
+    return webApiRequest("/usuarios/me/dashboard", {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
   // --- Subgrupos / Escuela Bíblica (Bloque 8A/8B) ---
   async listarSubgruposMinisterio(
     ministerioId: string

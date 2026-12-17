@@ -132,6 +132,7 @@ export class ObtenerDetalleMinisterioUseCase
       esSensible: ministerio.esSensible,
       soloSiervos: ministerio.soloSiervos,
       admiteSubgrupos: ministerio.admiteSubgrupos,
+      configuracionPestanas: ministerio.configuracionPestanas,
       requiereSeguimiento: ministerio.requiereSeguimiento,
       colorAcento: ministerio.colorAcento,
       logoUrl: ministerio.logoUrl,

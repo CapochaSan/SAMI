@@ -53,7 +53,9 @@ import {
   PersonaListaItemDto,
   RolSistema,
   SexoDto,
-  SubgrupoResumenDto
+  SubgrupoResumenDto,
+  PestanaMinisterioIdDto,
+  PestanaMinisterioOcultableDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
@@ -99,6 +101,26 @@ const ETIQUETA_FRECUENCIA: Record<FrecuenciaCelulaDto, string> = {
   SEMANAL: "Semanal",
   QUINCENAL: "Quincenal",
   MENSUAL: "Mensual"
+};
+
+const ORDEN_PESTANAS_MINISTERIO_DEFAULT: PestanaMinisterioIdDto[] = [
+  "INICIO",
+  "CUMPLEANOS",
+  "INTEGRANTES",
+  "TAREAS",
+  "CELULAS",
+  "CLASES",
+  "AGENDA"
+];
+
+const ETIQUETA_PESTANA_MINISTERIO: Record<PestanaMinisterioIdDto, string> = {
+  INICIO: "Inicio",
+  CUMPLEANOS: "Cumpleaños",
+  INTEGRANTES: "Integrantes",
+  TAREAS: "Tareas",
+  CELULAS: "Células",
+  CLASES: "Clases",
+  AGENDA: "Agenda"
 };
 
 const PALETA_MINISTERIO: Array<{ hex: string; nombre: string }> = [
@@ -234,6 +256,12 @@ export function DetalleMinisterioView({
   const [editRequiereSeguimiento, setEditRequiereSeguimiento] = useState(true);
   const [editSoloSiervos, setEditSoloSiervos] = useState(false);
   const [editAdmiteSubgrupos, setEditAdmiteSubgrupos] = useState(false);
+  const [editOrdenPestanas, setEditOrdenPestanas] = useState<
+    PestanaMinisterioIdDto[]
+  >(ORDEN_PESTANAS_MINISTERIO_DEFAULT);
+  const [editOcultasPestanas, setEditOcultasPestanas] = useState<
+    PestanaMinisterioOcultableDto[]
+  >([]);
   const [editColorAcento, setEditColorAcento] = useState("#005A70");
   const [editLogoUrl, setEditLogoUrl] = useState("");
   const [procesandoLogo, setProcesandoLogo] = useState(false);
@@ -321,6 +349,15 @@ export function DetalleMinisterioView({
         setEditRequiereSeguimiento(det.requiereSeguimiento ?? true);
         setEditSoloSiervos(Boolean(det.soloSiervos));
         setEditAdmiteSubgrupos(Boolean(det.admiteSubgrupos));
+        const ordenBase = det.configuracionPestanas?.orden ?? [];
+        const ordenNormalizado: PestanaMinisterioIdDto[] = [
+          ...ordenBase,
+          ...ORDEN_PESTANAS_MINISTERIO_DEFAULT.filter(
+            (id) => !ordenBase.includes(id)
+          )
+        ];
+        setEditOrdenPestanas(ordenNormalizado);
+        setEditOcultasPestanas(det.configuracionPestanas?.ocultas ?? []);
         setEditColorAcento(det.colorAcento || "#005A70");
         setEditLogoUrl(det.logoUrl ?? "");
       } catch (err) {
@@ -568,6 +605,10 @@ export function DetalleMinisterioView({
       esSensible: true,
       soloSiervos: editSoloSiervos,
       admiteSubgrupos: editAdmiteSubgrupos,
+      configuracionPestanas: {
+        orden: editOrdenPestanas,
+        ocultas: editOcultasPestanas
+      },
       requiereSeguimiento: editRequiereSeguimiento,
       colorAcento: editColorAcento,
       logoUrl: editLogoUrl.trim() ? editLogoUrl.trim() : null
@@ -597,6 +638,11 @@ export function DetalleMinisterioView({
                 actualizado.admiteSubgrupos ??
                 validacion.data.admiteSubgrupos ??
                 prev.admiteSubgrupos,
+              configuracionPestanas:
+                actualizado.configuracionPestanas !== undefined
+                  ? actualizado.configuracionPestanas
+                  : (validacion.data.configuracionPestanas ??
+                    prev.configuracionPestanas),
               requiereSeguimiento:
                 actualizado.requiereSeguimiento ?? prev.requiereSeguimiento,
               colorAcento: actualizado.colorAcento ?? prev.colorAcento,
@@ -799,49 +845,76 @@ export function DetalleMinisterioView({
       </div>
 
       {/* Subsecciones del Ministerio (Móvil + Web) */}
-      <SubSectionTabs<SubSeccionMinisterio>
-        ariaLabel="Subsecciones del ministerio"
-        accentColor={acento}
-        activeId={subSeccion}
-        onChange={setSubSeccion}
-        items={[
-          { id: "inicio", label: "Inicio", Icon: LayoutGrid },
+      {(() => {
+        const mapTabs: Record<
+          PestanaMinisterioIdDto,
           {
+            id: SubSeccionMinisterio;
+            label: string;
+            count?: number;
+            Icon: typeof LayoutGrid;
+          }
+        > = {
+          INICIO: { id: "inicio", label: "Inicio", Icon: LayoutGrid },
+          CUMPLEANOS: {
             id: "cumpleanos",
             label: "Cumpleaños",
             count: detalle.cumpleanosDelMes.length,
             Icon: Cake
           },
-          {
+          INTEGRANTES: {
             id: "integrantes",
             label: "Integrantes",
             count: totalIntegrantes,
             Icon: Users
           },
-          {
-            id: "tareas",
-            label: "Tareas",
-            Icon: CheckSquare
-          },
-          {
+          TAREAS: { id: "tareas", label: "Tareas", Icon: CheckSquare },
+          CELULAS: {
             id: "celulas",
             label: "Células",
             count: celulasMinisterio.length,
             Icon: BookOpen
           },
-          ...(detalle.admiteSubgrupos
-            ? [
-                {
-                  id: "clases" as SubSeccionMinisterio,
-                  label: "Clases",
-                  count: subgruposMinisterio.length,
-                  Icon: GraduationCap
-                }
-              ]
-            : []),
-          { id: "agenda", label: "Agenda", Icon: CalendarDays }
-        ]}
-      />
+          CLASES: {
+            id: "clases",
+            label: "Clases",
+            count: subgruposMinisterio.length,
+            Icon: GraduationCap
+          },
+          AGENDA: { id: "agenda", label: "Agenda", Icon: CalendarDays }
+        };
+
+        const ordenConfig =
+          detalle.configuracionPestanas?.orden ??
+          ORDEN_PESTANAS_MINISTERIO_DEFAULT;
+        const ordenFinal: PestanaMinisterioIdDto[] = [
+          ...ordenConfig,
+          ...ORDEN_PESTANAS_MINISTERIO_DEFAULT.filter(
+            (id) => !ordenConfig.includes(id)
+          )
+        ];
+        const ocultasSet = new Set<string>(
+          detalle.configuracionPestanas?.ocultas ?? []
+        );
+
+        const items = ordenFinal
+          .filter((id) => {
+            if (id === "INICIO") return true;
+            if (id === "CLASES" && !detalle.admiteSubgrupos) return false;
+            return !ocultasSet.has(id);
+          })
+          .map((id) => mapTabs[id]);
+
+        return (
+          <SubSectionTabs<SubSeccionMinisterio>
+            ariaLabel="Subsecciones del ministerio"
+            accentColor={acento}
+            activeId={subSeccion}
+            onChange={setSubSeccion}
+            items={items}
+          />
+        );
+      })()}
 
       {confirmacion ? (
         <div
@@ -2401,6 +2474,105 @@ export function DetalleMinisterioView({
               </span>
             </span>
           </label>
+
+          {/* Pestañas visibles y orden */}
+          <div className="space-y-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+            <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              Pestañas visibles y orden
+            </p>
+            <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+              Elegí qué pestañas se muestran en el portal y su orden. «Inicio» siempre permanece visible.
+            </p>
+            <ul className="divide-y divide-[#E6E3DC] rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              {editOrdenPestanas
+                .filter((id) => id !== "CLASES" || editAdmiteSubgrupos)
+                .map((id, idx, arr) => {
+                  const esInicio = id === "INICIO";
+                  const visible =
+                    esInicio ||
+                    !editOcultasPestanas.includes(
+                      id as PestanaMinisterioOcultableDto
+                    );
+                  return (
+                    <li
+                      key={id}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+                    >
+                      <label className="flex cursor-pointer items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          disabled={esInicio}
+                          checked={visible}
+                          onChange={(e) => {
+                            if (esInicio) return;
+                            const idOcultable =
+                              id as PestanaMinisterioOcultableDto;
+                            if (e.target.checked) {
+                              setEditOcultasPestanas((prev) =>
+                                prev.filter((x) => x !== idOcultable)
+                              );
+                            } else {
+                              setEditOcultasPestanas((prev) =>
+                                prev.includes(idOcultable)
+                                  ? prev
+                                  : [...prev, idOcultable]
+                              );
+                            }
+                          }}
+                          className="h-4 w-4 accent-[#005A70]"
+                        />
+                        <span className="font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {ETIQUETA_PESTANA_MINISTERIO[id]}
+                          {esInicio ? " (fija)" : ""}
+                        </span>
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => {
+                            const fullIdx = editOrdenPestanas.indexOf(id);
+                            const prevId = arr[idx - 1];
+                            if (!prevId) return;
+                            const prevFullIdx = editOrdenPestanas.indexOf(prevId);
+                            setEditOrdenPestanas((prev) => {
+                              const next = [...prev];
+                              next[fullIdx] = prevId;
+                              next[prevFullIdx] = id;
+                              return next;
+                            });
+                          }}
+                          aria-label={`Subir ${ETIQUETA_PESTANA_MINISTERIO[id]}`}
+                          className="rounded-lg border border-[#E6E3DC] px-2 py-1 text-xs font-bold text-[#1C1B18] hover:bg-[#F7F5F0] disabled:opacity-30 dark:border-[#2B2E2C] dark:text-[#F3F2EE]"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === arr.length - 1}
+                          onClick={() => {
+                            const fullIdx = editOrdenPestanas.indexOf(id);
+                            const nextId = arr[idx + 1];
+                            if (!nextId) return;
+                            const nextFullIdx = editOrdenPestanas.indexOf(nextId);
+                            setEditOrdenPestanas((prev) => {
+                              const next = [...prev];
+                              next[fullIdx] = nextId;
+                              next[nextFullIdx] = id;
+                              return next;
+                            });
+                          }}
+                          aria-label={`Bajar ${ETIQUETA_PESTANA_MINISTERIO[id]}`}
+                          className="rounded-lg border border-[#E6E3DC] px-2 py-1 text-xs font-bold text-[#1C1B18] hover:bg-[#F7F5F0] disabled:opacity-30 dark:border-[#2B2E2C] dark:text-[#F3F2EE]"
+                        >
+                          ↓
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+            </ul>
+          </div>
 
           <div className="flex flex-col-reverse gap-2.5 pt-1 sm:flex-row sm:justify-end">
             <button

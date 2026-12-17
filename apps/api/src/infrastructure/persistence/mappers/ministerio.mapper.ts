@@ -4,6 +4,7 @@ import {
 } from "@prisma/client";
 import {
   AsignacionMinisterio,
+  ConfiguracionPestanasMinisterio,
   Ministerio,
   MinisterioFactory,
   normalizarRolEnMinisterio
@@ -40,6 +41,9 @@ export class MinisterioMapper {
       esSensible: registro.esSensible,
       soloSiervos: registro.soloSiervos,
       admiteSubgrupos: registro.admiteSubgrupos,
+      configuracionPestanas:
+        (registro.configuracionPestanas as ConfiguracionPestanasMinisterio | null) ??
+        null,
       colorAcento: registro.colorAcento,
       logoUrl: registro.logoUrl,
       titularId: registro.titularId,
@@ -59,6 +63,7 @@ export class MinisterioMapper {
       esSensible: ministerio.esSensible,
       soloSiervos: ministerio.soloSiervos,
       admiteSubgrupos: ministerio.admiteSubgrupos,
+      configuracionPestanas: ministerio.configuracionPestanas ?? undefined,
       colorAcento: ministerio.colorAcento,
       logoUrl: ministerio.logoUrl,
       titularId: ministerio.titularId,

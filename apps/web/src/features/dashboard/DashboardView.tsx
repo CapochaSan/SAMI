@@ -5,11 +5,13 @@ import {
   Bell,
   BellOff,
   Cake,
+  CalendarDays,
   Check,
   Mail,
   MessageCircle,
   PhoneCall,
   Plus,
+  SlidersHorizontal,
   Users,
   UsersRound
 } from "lucide-react";
@@ -20,11 +22,14 @@ import { samiWebApi } from "../../shared/api/sami-api";
 import {
   BandejaSeguimientoWebItemDto,
   CanalContactoOperativoDto,
+  ConfiguracionDashboardDto,
   CumpleaneroDelMesDto,
   DashboardResumenWebDto,
   EstadoPersonaDto,
   MinisterioWebItemDto,
-  RolSistema
+  OcurrenciaCalendarioDto,
+  RolSistema,
+  WidgetDashboardIdDto
 } from "../../shared/contracts";
 import { BentoCard } from "../../shared/ui/BentoCard";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
@@ -42,6 +47,53 @@ const KPIS_RECORRIDO: KpiEstadoConfig[] = [
   { estado: "EN_DISCIPULADO", titulo: "Discipulado" },
   { estado: "MIEMBRO_BAUTIZADO", titulo: "Miembros" }
 ];
+
+const DEFAULT_WIDGETS_DASHBOARD: Array<{
+  id: WidgetDashboardIdDto;
+  visible: boolean;
+}> = [
+  { id: "EMBUDO", visible: true },
+  { id: "SEGUIMIENTOS", visible: true },
+  { id: "CUMPLEANOS", visible: true },
+  { id: "MINISTERIOS_FIJADOS", visible: true },
+  { id: "PROXIMA_AGENDA", visible: true }
+];
+
+const ETIQUETA_WIDGET_DASHBOARD: Record<WidgetDashboardIdDto, string> = {
+  EMBUDO: "Recorrido Congregacional",
+  SEGUIMIENTOS: "Mis Seguimientos",
+  CUMPLEANOS: "Cumpleaños del Mes",
+  MINISTERIOS_FIJADOS: "Ministerios Fijados",
+  PROXIMA_AGENDA: "Próxima Agenda"
+};
+
+function normalizarConfigDashboard(
+  raw?: ConfiguracionDashboardDto | null
+): ConfiguracionDashboardDto {
+  const base = raw?.widgets ?? [];
+  const widgets = [
+    ...base.filter((w) =>
+      DEFAULT_WIDGETS_DASHBOARD.some((d) => d.id === w.id)
+    ),
+    ...DEFAULT_WIDGETS_DASHBOARD.filter(
+      (d) => !base.some((w) => w.id === d.id)
+    )
+  ];
+  return {
+    widgets,
+    ministeriosFijadosIds: raw?.ministeriosFijadosIds ?? []
+  };
+}
+
+function fechaCordobaIsoOffset(dias = 0): string {
+  const d = new Date(Date.now() + dias * 86_400_000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Cordoba",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(d);
+}
 
 interface ContactoEnEspera {
   item: BandejaSeguimientoWebItemDto;
@@ -116,6 +168,22 @@ export function DashboardView() {
     null
   );
 
+  // Personalización del Dashboard
+  const [configDashboard, setConfigDashboard] =
+    useState<ConfiguracionDashboardDto>(() => normalizarConfigDashboard(null));
+  const [proximosEventos, setProximosEventos] = useState<
+    OcurrenciaCalendarioDto[]
+  >([]);
+  const [modalPersonalizar, setModalPersonalizar] = useState(false);
+  const [draftWidgets, setDraftWidgets] = useState<
+    Array<{ id: WidgetDashboardIdDto; visible: boolean }>
+  >(DEFAULT_WIDGETS_DASHBOARD);
+  const [draftFijadosIds, setDraftFijadosIds] = useState<string[]>([]);
+  const [guardandoPersonalizar, setGuardandoPersonalizar] = useState(false);
+  const [errorPersonalizar, setErrorPersonalizar] = useState<string | null>(
+    null
+  );
+
   const puedeVerBandeja = usuario?.rol === RolSistema.LIDER_MINISTERIO;
   const puedeVerMinisterios =
     usuario?.rol === RolSistema.ADMIN_PASTOR ||
@@ -124,7 +192,7 @@ export function DashboardView() {
 
   const cargarTablero = useCallback(async () => {
     try {
-      const [resResumen, resMinisterios, resBandeja] = await Promise.all([
+      const [resResumen, resMinisterios, resBandeja, resAgenda] = await Promise.all([
         samiWebApi.obtenerResumenDashboard(),
         samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] })),
         puedeVerBandeja
@@ -139,10 +207,24 @@ export function DashboardView() {
               totalPendientes: 0,
               totalDisponiblesParaTomar: 0,
               items: []
-            })
+            }),
+        samiWebApi
+          .obtenerCalendarioAgenda({
+            desde: fechaCordobaIsoOffset(0),
+            hasta: fechaCordobaIsoOffset(14)
+          })
+          .catch(() => null)
       ]);
 
       setResumen(resResumen);
+      setConfigDashboard(
+        normalizarConfigDashboard(resResumen.configuracionDashboard)
+      );
+      setProximosEventos(
+        (resAgenda?.ocurrencias ?? [])
+          .filter((o) => !o.suspendido && o.estado !== "CANCELADA")
+          .slice(0, 5)
+      );
       setMinisterios(resMinisterios.items);
       setBandeja(resBandeja.items);
       setTotalDisponiblesSeg(resBandeja.totalDisponiblesParaTomar ?? 0);
@@ -354,6 +436,53 @@ export function DashboardView() {
       ? resumen.mostrarSeguimientos
       : puedeVerBandeja;
 
+  const widgetAutorizado = (id: WidgetDashboardIdDto): boolean => {
+    if (id === "EMBUDO") return esVistaGlobal;
+    if (id === "SEGUIMIENTOS") return mostrarSeguimientos;
+    return true;
+  };
+
+  const abrirPersonalizarInicio = () => {
+    setErrorPersonalizar(null);
+    setDraftWidgets(configDashboard.widgets);
+    setDraftFijadosIds(configDashboard.ministeriosFijadosIds);
+    setModalPersonalizar(true);
+  };
+
+  const manejarGuardarPersonalizar = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrorPersonalizar(null);
+    setGuardandoPersonalizar(true);
+    const payload: ConfiguracionDashboardDto = {
+      widgets: draftWidgets,
+      ministeriosFijadosIds: draftFijadosIds
+    };
+    try {
+      const res = await samiWebApi.guardarConfiguracionDashboard(payload);
+      const normalizada = normalizarConfigDashboard(res.configuracionDashboard);
+      setConfigDashboard(normalizada);
+      setResumen((prev) =>
+        prev ? { ...prev, configuracionDashboard: normalizada } : prev
+      );
+      setModalPersonalizar(false);
+    } catch (err) {
+      setErrorPersonalizar(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos guardar tu configuración de Inicio."
+      );
+    } finally {
+      setGuardandoPersonalizar(false);
+    }
+  };
+
+  const ministeriosMostrados =
+    configDashboard.ministeriosFijadosIds.length > 0
+      ? ministerios.filter((m) =>
+          configDashboard.ministeriosFijadosIds.includes(m.id)
+        )
+      : ministerios.slice(0, 6);
+
   return (
     <div className="space-y-6">
       {/* Encabezado limpio estilo SAAC */}
@@ -369,21 +498,35 @@ export function DashboardView() {
           </p>
         </div>
 
-        <Link
-          href={esVistaGlobal ? "/personas" : "/ministerios"}
-          className="hidden min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657] lg:inline-flex"
-        >
-          <Users className="h-4 w-4" aria-hidden="true" />
-          <span>
-            {esVistaGlobal ? "Directorio de Personas" : "Ir a Mis Ministerios"}
-          </span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={abrirPersonalizarInicio}
+            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+          >
+            <SlidersHorizontal className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+            <span>Personalizar Inicio</span>
+          </button>
+
+          <Link
+            href={esVistaGlobal ? "/personas" : "/ministerios"}
+            className="hidden min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657] lg:inline-flex"
+          >
+            <Users className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {esVistaGlobal ? "Directorio de Personas" : "Ir a Mis Ministerios"}
+            </span>
+          </Link>
+        </div>
       </header>
 
       {/* Bento Grid limpio estilo SAAC */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* 1. Recorrido Congregacional (exclusivo para Pastores/Ancianos/Administradores) */}
-        {esVistaGlobal ? (
+        {configDashboard.widgets
+          .filter((w) => w.visible && widgetAutorizado(w.id))
+          .map((w) => {
+            if (w.id === "EMBUDO") {
+              return (
           <BentoCard
             className="lg:col-span-12"
             icon={<Users className="h-4 w-4" />}
@@ -460,10 +603,11 @@ export function DashboardView() {
               })}
             </div>
           </BentoCard>
-        ) : null}
+              );
+            }
 
-        {/* 2. Mis Seguimientos Suscriptos (solo para líderes cuyo ministerio habilita seguimiento) */}
-        {mostrarSeguimientos ? (
+            if (w.id === "SEGUIMIENTOS") {
+              return (
           <BentoCard
             className="lg:col-span-5"
             icon={<PhoneCall className="h-4 w-4" />}
@@ -602,9 +746,11 @@ export function DashboardView() {
               )}
             </div>
           </BentoCard>
-        ) : null}
+              );
+            }
 
-        {/* 3. Cumpleaños del Mes */}
+            if (w.id === "CUMPLEANOS") {
+              return (
         <BentoCard
           className="lg:col-span-7"
           icon={<Cake className="h-4 w-4" />}
@@ -716,16 +862,28 @@ export function DashboardView() {
             </div>
           )}
         </BentoCard>
+              );
+            }
 
-        {/* 4. Resumen Ministerial */}
+            if (w.id === "MINISTERIOS_FIJADOS") {
+              return (
         <BentoCard
+          key="MINISTERIOS_FIJADOS"
           className={!esVistaGlobal && mostrarSeguimientos ? "lg:col-span-12" : "lg:col-span-5"}
           icon={<UsersRound className="h-4 w-4" />}
-          title={esVistaGlobal ? "Ministerios y Equipos" : "Tus Ministerios"}
+          title={
+            configDashboard.ministeriosFijadosIds.length > 0
+              ? "Ministerios Fijados"
+              : esVistaGlobal
+                ? "Ministerios y Equipos"
+                : "Tus Ministerios"
+          }
           subtitle={
-            esVistaGlobal
-              ? "Ocupación actual de áreas activas"
-              : "Portales ministeriales habilitados para tu usuario"
+            configDashboard.ministeriosFijadosIds.length > 0
+              ? "Acceso rápido en 1 toque a tus áreas frecuentes"
+              : esVistaGlobal
+                ? "Ocupación actual de áreas activas"
+                : "Portales ministeriales habilitados para tu usuario"
           }
           action={
             puedeVerMinisterios ? (
@@ -739,7 +897,7 @@ export function DashboardView() {
             ) : null
           }
         >
-          {ministerios.length === 0 ? (
+          {ministeriosMostrados.length === 0 ? (
             <div className="rounded-xl bg-[#F5F3EE] p-6 text-center text-[14.5px] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
               {esVistaGlobal
                 ? "Aún no hay ministerios registrados."
@@ -747,7 +905,7 @@ export function DashboardView() {
             </div>
           ) : (
             <div className="space-y-4">
-              {ministerios.slice(0, 6).map((min) => {
+              {ministeriosMostrados.map((min) => {
                 const integrantes = min.integrantesActivos.length;
                 const barraPct = Math.min(100, Math.max(10, integrantes * 20));
                 return (
@@ -791,6 +949,64 @@ export function DashboardView() {
             </div>
           )}
         </BentoCard>
+              );
+            }
+
+            if (w.id === "PROXIMA_AGENDA") {
+              return (
+                <BentoCard
+                  key="PROXIMA_AGENDA"
+                  className="lg:col-span-12"
+                  icon={<CalendarDays className="h-4 w-4" />}
+                  title="Próxima Agenda"
+                  subtitle="Próximas actividades y reuniones en los próximos 14 días"
+                  action={
+                    <Link
+                      href="/agenda"
+                      className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>Abrir agenda</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  {proximosEventos.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      No hay eventos programados para los próximos 14 días.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {proximosEventos.map((ev) => (
+                        <Link
+                          key={ev.clave}
+                          href="/agenda"
+                          className="flex flex-col justify-between rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3.5 transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                        >
+                          <div className="space-y-1">
+                            <p className="text-xs font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
+                              {ev.fecha} · {ev.horaInicio}
+                            </p>
+                            <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {ev.titulo}
+                            </p>
+                          </div>
+                          {ev.ministerioNombre || ev.lugar ? (
+                            <p className="mt-1.5 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                              {[ev.ministerioNombre, ev.lugar]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          ) : null}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </BentoCard>
+              );
+            }
+
+            return null;
+          })}
       </div>
 
       {/* BottomSheet para Suscribirse a Seguimientos Pendientes */}
@@ -972,6 +1188,171 @@ export function DashboardView() {
         onUndo={deshacerContactoPendiente}
         onDismiss={() => void confirmarEnvioContactoPendiente()}
       />
+
+      {/* BottomSheet: Personalizar Inicio */}
+      <BottomSheet
+        open={modalPersonalizar}
+        title="Personalizar Inicio"
+        subtitle="Elegí qué tarjetas mostrar, su orden y tus ministerios fijados."
+        onClose={() => setModalPersonalizar(false)}
+      >
+        <form
+          onSubmit={(e) => void manejarGuardarPersonalizar(e)}
+          className="space-y-5"
+        >
+          {errorPersonalizar ? (
+            <p className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]">
+              {errorPersonalizar}
+            </p>
+          ) : null}
+
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]">
+              Tarjetas visibles y orden
+            </p>
+            <ul className="divide-y divide-[#EFECE6] rounded-xl border border-[#E6E3DC] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+              {draftWidgets
+                .filter((w) => widgetAutorizado(w.id))
+                .map((w, idx, arr) => (
+                  <li
+                    key={w.id}
+                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                  >
+                    <label className="flex cursor-pointer items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={w.visible}
+                        onChange={(e) => {
+                          const nextVal = e.target.checked;
+                          setDraftWidgets((prev) =>
+                            prev.map((item) =>
+                              item.id === w.id
+                                ? { ...item, visible: nextVal }
+                                : item
+                            )
+                          );
+                        }}
+                        className="h-4 w-4 accent-[#005A70]"
+                      />
+                      <span className="font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {ETIQUETA_WIDGET_DASHBOARD[w.id]}
+                      </span>
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => {
+                          const prevItem = arr[idx - 1];
+                          if (!prevItem) return;
+                          setDraftWidgets((prev) => {
+                            const next = [...prev];
+                            const a = next.findIndex((x) => x.id === w.id);
+                            const b = next.findIndex(
+                              (x) => x.id === prevItem.id
+                            );
+                            if (a >= 0 && b >= 0) {
+                              const tmp = next[a]!;
+                              next[a] = next[b]!;
+                              next[b] = tmp;
+                            }
+                            return next;
+                          });
+                        }}
+                        aria-label={`Subir ${ETIQUETA_WIDGET_DASHBOARD[w.id]}`}
+                        className="rounded-lg border border-[#E6E3DC] px-2 py-1 text-xs font-bold disabled:opacity-30 dark:border-[#2B2E2C]"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === arr.length - 1}
+                        onClick={() => {
+                          const nextItem = arr[idx + 1];
+                          if (!nextItem) return;
+                          setDraftWidgets((prev) => {
+                            const next = [...prev];
+                            const a = next.findIndex((x) => x.id === w.id);
+                            const b = next.findIndex(
+                              (x) => x.id === nextItem.id
+                            );
+                            if (a >= 0 && b >= 0) {
+                              const tmp = next[a]!;
+                              next[a] = next[b]!;
+                              next[b] = tmp;
+                            }
+                            return next;
+                          });
+                        }}
+                        aria-label={`Bajar ${ETIQUETA_WIDGET_DASHBOARD[w.id]}`}
+                        className="rounded-lg border border-[#E6E3DC] px-2 py-1 text-xs font-bold disabled:opacity-30 dark:border-[#2B2E2C]"
+                      >
+                        ↓
+                      </button>
+                    </div>
+                  </li>
+                ))}
+            </ul>
+          </div>
+
+          {ministerios.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]">
+                Ministerios fijados ({draftFijadosIds.length})
+              </p>
+              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                Si no fijás ninguno, se muestran los primeros ministerios visibles.
+              </p>
+              <div className="max-h-44 space-y-1 overflow-y-auto rounded-xl border border-[#E6E3DC] p-2 dark:border-[#2B2E2C]">
+                {ministerios.map((m) => {
+                  const marcado = draftFijadosIds.includes(m.id);
+                  return (
+                    <label
+                      key={m.id}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm hover:bg-[#F7F5F0] dark:hover:bg-[#242725]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={marcado}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setDraftFijadosIds((prev) => [...prev, m.id]);
+                          } else {
+                            setDraftFijadosIds((prev) =>
+                              prev.filter((id) => id !== m.id)
+                            );
+                          }
+                        }}
+                        className="h-4 w-4 accent-[#005A70]"
+                      />
+                      <span className="truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {m.nombre}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="sticky bottom-0 flex justify-end gap-2 border-t border-[#EFECE6] bg-white pt-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <button
+              type="button"
+              onClick={() => setModalPersonalizar(false)}
+              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoPersonalizar}
+              className="min-h-[44px] rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoPersonalizar ? "Guardando..." : "Guardar preferencias"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
     </div>
   );
 }

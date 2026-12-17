@@ -96,6 +96,70 @@ const LogoUrlSeguroSchema = z
     "El logo debe ser una imagen PNG, JPG o WebP válida, o una URL segura (https://...)."
   );
 
+export const PestanaMinisterioIdSchema = z.enum([
+  "INICIO",
+  "CLASES",
+  "INTEGRANTES",
+  "CUMPLEANOS",
+  "TAREAS",
+  "CELULAS",
+  "AGENDA"
+]);
+export type PestanaMinisterioIdDto = z.infer<typeof PestanaMinisterioIdSchema>;
+
+export const PestanaMinisterioOcultableSchema = z.enum([
+  "CLASES",
+  "INTEGRANTES",
+  "CUMPLEANOS",
+  "TAREAS",
+  "CELULAS",
+  "AGENDA"
+]);
+export type PestanaMinisterioOcultableDto = z.infer<
+  typeof PestanaMinisterioOcultableSchema
+>;
+
+export const ConfiguracionPestanasMinisterioSchema = z
+  .object({
+    orden: z.array(PestanaMinisterioIdSchema).min(1),
+    ocultas: z.array(PestanaMinisterioOcultableSchema).default([])
+  })
+  .superRefine((val, ctx) => {
+    if ((val.ocultas as string[]).includes("INICIO")) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["ocultas"],
+        message: 'La pestaña "Inicio" no puede ocultarse.'
+      });
+    }
+  });
+
+export type ConfiguracionPestanasMinisterioDto = z.infer<
+  typeof ConfiguracionPestanasMinisterioSchema
+>;
+
+export const WidgetDashboardIdSchema = z.enum([
+  "EMBUDO",
+  "SEGUIMIENTOS",
+  "CUMPLEANOS",
+  "MINISTERIOS_FIJADOS",
+  "PROXIMA_AGENDA"
+]);
+export type WidgetDashboardIdDto = z.infer<typeof WidgetDashboardIdSchema>;
+
+export const ConfiguracionDashboardSchema = z.object({
+  widgets: z.array(
+    z.object({
+      id: WidgetDashboardIdSchema,
+      visible: z.boolean()
+    })
+  ),
+  ministeriosFijadosIds: z.array(z.string().trim().min(1)).default([])
+});
+export type ConfiguracionDashboardDto = z.infer<
+  typeof ConfiguracionDashboardSchema
+>;
+
 export const CrearMinisterioSchema = z.object({
   nombre: z
     .string({ required_error: "Por favor, ingresá el nombre del ministerio." })
@@ -111,6 +175,7 @@ export const CrearMinisterioSchema = z.object({
   esSensible: z.boolean().optional().default(false),
   soloSiervos: z.boolean().optional().default(false),
   admiteSubgrupos: z.boolean().optional().default(false),
+  configuracionPestanas: ConfiguracionPestanasMinisterioSchema.nullable().optional(),
   requiereSeguimiento: z.boolean().optional().default(true),
   colorAcento: z
     .string()
@@ -141,6 +206,7 @@ export const ActualizarMinisterioSchema = z.object({
   esSensible: z.boolean().optional(),
   soloSiervos: z.boolean().optional(),
   admiteSubgrupos: z.boolean().optional(),
+  configuracionPestanas: ConfiguracionPestanasMinisterioSchema.nullable().optional(),
   requiereSeguimiento: z.boolean().optional(),
   colorAcento: z
     .string()

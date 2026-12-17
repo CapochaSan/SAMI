@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ConfiguracionPestanasMinisterioDto } from "./ministerio.schemas";
 import {
   EstadoCivilSchema,
   EstadoPersonaSchema,
@@ -361,6 +362,7 @@ export interface DetalleMinisterioOutput {
   esSensible: boolean;
   soloSiervos?: boolean;
   admiteSubgrupos?: boolean;
+  configuracionPestanas?: ConfiguracionPestanasMinisterioDto | null;
   requiereSeguimiento: boolean;
   colorAcento: string;
   logoUrl: string | null;
