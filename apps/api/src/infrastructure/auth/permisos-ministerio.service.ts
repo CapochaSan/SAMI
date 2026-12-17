@@ -21,6 +21,8 @@ export interface AlcanceMinisteriosResuelto {
   puedeGestionar(ministerioId: string): boolean;
   puedeVerCelula(celulaId: string, ministerioId?: string | null): boolean;
   puedeGestionarCelula(celulaId: string, ministerioId?: string | null): boolean;
+  puedeVerEncuentrosCelula(celulaId: string, ministerioId?: string | null): boolean;
+  puedeGestionarIntegrantesCelula(celulaId: string, ministerioId?: string | null): boolean;
 }
 
 @Injectable()
@@ -293,11 +295,15 @@ export class PermisosMinisterioService {
         puedeVer: () => true,
         puedeGestionar: () => true,
         puedeVerCelula: () => true,
-        puedeGestionarCelula: () => true
+        puedeGestionarCelula: () => true,
+        puedeVerEncuentrosCelula: () => true,
+        puedeGestionarIntegrantesCelula: () => true
       };
     }
 
     const nivelesPorMinisterio = new Map<string, NivelAccesoMinisterioDto>();
+    const ministeriosTitularIds = new Set<string>();
+    const ministeriosSiervoIds = new Set<string>();
     let verTodosMinisterios = false;
     let puedeModificarPersonas = !this.tieneSqlDisponible();
     let verTodasCelulas = false;
@@ -310,14 +316,17 @@ export class PermisosMinisterioService {
       verTodasCelulas = explicitos.verTodasCelulas;
       for (const p of explicitos.permisosMinisterios) {
         nivelesPorMinisterio.set(p.ministerioId, p.nivelAcceso);
+        if (p.nivelAcceso === "GESTION") {
+          ministeriosTitularIds.add(p.ministerioId);
+        }
       }
 
       if (usuario.personaId) {
         // Ministerios propios donde es titular o servidor activo (salvo que tenga explícito SOLO_LECTURA)
         const propios = await this.prisma.$queryRaw<
-          Array<{ ministerio_id: string }>
+          Array<{ ministerio_id: string; es_titular: boolean }>
         >`
-          SELECT DISTINCT am.ministerio_id
+          SELECT DISTINCT am.ministerio_id, (am.rol_en_ministerio = 'TITULAR_LIDER') AS es_titular
           FROM asignaciones_ministerio am
           INNER JOIN ministerios m ON m.id = am.ministerio_id
           WHERE am.persona_id = ${usuario.personaId}
@@ -325,7 +334,7 @@ export class PermisosMinisterioService {
             AND m.activo = true
             AND am.rol_en_ministerio IN ('TITULAR_LIDER', 'SERVIDOR_COLABORADOR')
           UNION
-          SELECT id AS ministerio_id
+          SELECT id AS ministerio_id, true AS es_titular
           FROM ministerios
           WHERE titular_id = ${usuario.personaId}
             AND activo = true
@@ -333,6 +342,11 @@ export class PermisosMinisterioService {
         for (const row of propios) {
           if (!nivelesPorMinisterio.has(row.ministerio_id)) {
             nivelesPorMinisterio.set(row.ministerio_id, "GESTION");
+          }
+          if (row.es_titular) {
+            ministeriosTitularIds.add(row.ministerio_id);
+          } else {
+            ministeriosSiervoIds.add(row.ministerio_id);
           }
         }
 
@@ -361,7 +375,10 @@ export class PermisosMinisterioService {
     const idsPermitidos = Array.from(nivelesPorMinisterio.keys());
     const setCelulasEncargado = new Set(celulasEncargadoIds);
     const puedeAccederCelulas =
-      verTodasCelulas || celulasEncargadoIds.length > 0;
+      verTodasCelulas ||
+      celulasEncargadoIds.length > 0 ||
+      ministeriosTitularIds.size > 0 ||
+      ministeriosSiervoIds.size > 0;
 
     return {
       esAdminGlobal: false,
@@ -384,9 +401,23 @@ export class PermisosMinisterioService {
             (verTodosMinisterios || nivelesPorMinisterio.has(ministerioId))
         ),
       puedeGestionarCelula: (celulaId: string, ministerioId?: string | null) =>
+        verTodasCelulas ||
+        setCelulasEncargado.has(celulaId) ||
+        Boolean(ministerioId && ministeriosTitularIds.has(ministerioId)),
+      puedeVerEncuentrosCelula: (celulaId: string, ministerioId?: string | null) =>
+        verTodasCelulas ||
+        setCelulasEncargado.has(celulaId) ||
+        Boolean(ministerioId && ministeriosTitularIds.has(ministerioId)),
+      puedeGestionarIntegrantesCelula: (
+        celulaId: string,
+        ministerioId?: string | null
+      ) =>
+        verTodasCelulas ||
         setCelulasEncargado.has(celulaId) ||
         Boolean(
-          ministerioId && nivelesPorMinisterio.get(ministerioId) === "GESTION"
+          ministerioId &&
+            (ministeriosTitularIds.has(ministerioId) ||
+              ministeriosSiervoIds.has(ministerioId))
         )
     };
   }

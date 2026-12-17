@@ -171,6 +171,8 @@ export interface CelulaDetalleDto extends CelulaResumenDto {
   asistentesDetalle: IntegranteCelulaDto[];
   seguimientos: SeguimientoCelulaDto[];
   puedeGestionar?: boolean;
+  puedeVerEncuentros?: boolean;
+  puedeGestionarIntegrantes?: boolean;
 }
 
 // --- Encuentros de Célula y Asistencia ---

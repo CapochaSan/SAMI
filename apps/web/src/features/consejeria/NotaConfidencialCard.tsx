@@ -4,8 +4,9 @@ import {
   Archive,
   ArchiveRestore,
   ChevronDown,
-  ChevronUp,
   ClipboardList,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
   Pencil,
@@ -15,7 +16,7 @@ import {
   X
 } from "lucide-react";
 import Link from "next/link";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -78,7 +79,6 @@ export function NotaConfidencialCard({
   usuariosActivos,
   procesos = [],
   mostrarNombrePersona = true,
-  compacta = true,
   seleccionable = false,
   seleccionada = false,
   onToggleSeleccion,
@@ -86,7 +86,9 @@ export function NotaConfidencialCard({
   onSolicitarAceptarConfidencialidad,
   onActualizada
 }: NotaConfidencialCardProps) {
-  const [expandida, setExpandida] = useState(!compacta);
+  const [contenidoVisible, setContenidoVisible] = useState(false);
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [editando, setEditando] = useState(false);
   const [editTitulo, setEditTitulo] = useState(nota.tituloResumen ?? "");
   const [editContenido, setEditContenido] = useState(nota.contenido ?? "");
@@ -111,6 +113,24 @@ export function NotaConfidencialCard({
     []
   );
   const [errorAuditoria, setErrorAuditoria] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!menuAbierto) return;
+    function handleOutside(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuAbierto(false);
+      }
+    }
+    function handleEsc(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuAbierto(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [menuAbierto]);
 
   const accesosActivos = nota.accesosActivos ?? [];
   const catConfig = MAPA_CATEGORIAS_CONSEJERIA[nota.categoria];
@@ -297,7 +317,17 @@ export function NotaConfidencialCard({
 
   return (
     <article
+      onClick={(e) => {
+        if (nota.requiereAceptacionConfidencialidad) return;
+        const target = e.target as HTMLElement;
+        if (target.closest("button, a, input, select, textarea, [role='menu']")) {
+          return;
+        }
+        setContenidoVisible((prev) => !prev);
+      }}
       className={`rounded-2xl border bg-white p-5 shadow-saac transition sm:p-6 dark:bg-[#1C1E1D] ${
+        !nota.requiereAceptacionConfidencialidad ? "cursor-pointer hover:border-[#C9C4B9] dark:hover:border-[#3A3E3B]" : ""
+      } ${
         seleccionada
           ? "border-[#005A70] ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:ring-[#67C6D4]"
           : "border-[#E6E3DC] dark:border-[#2B2E2C]"
@@ -379,9 +409,163 @@ export function NotaConfidencialCard({
             </p>
           </div>
         </div>
+
+        {/* Acciones rápidas: Ver contenido + Menú único Gestionar */}
+        <div className="flex shrink-0 items-center gap-2">
+          {!nota.requiereAceptacionConfidencialidad ? (
+            <button
+              type="button"
+              onClick={() => setContenidoVisible((prev) => !prev)}
+              aria-expanded={contenidoVisible}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+            >
+              {contenidoVisible ? (
+                <>
+                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ocultar</span>
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ver contenido</span>
+                </>
+              )}
+            </button>
+          ) : null}
+
+          {nota.esAutor ? (
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuAbierto}
+                onClick={() => setMenuAbierto((prev) => !prev)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#005A70]/35 bg-white px-3.5 text-xs font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/60 dark:border-[#67C6D4]/40 dark:bg-[#1C1E1D] dark:text-[#7DD3DF] dark:hover:bg-[#005A70]/25"
+              >
+                <span>Gestionar</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${
+                    menuAbierto ? "rotate-180" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {menuAbierto ? (
+                <div
+                  role="menu"
+                  aria-label="Acciones de la nota"
+                  className="absolute right-0 z-30 mt-1.5 w-52 overflow-hidden rounded-xl border border-[#E6E3DC] bg-white py-1 shadow-lg dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                >
+                  {onSolicitarCompartirIndividual && !nota.archivada ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuAbierto(false);
+                        onSolicitarCompartirIndividual(nota);
+                      }}
+                      className="flex min-h-[42px] w-full items-center gap-2.5 px-3.5 text-left text-sm font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                    >
+                      <Share2 className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                      <span>Compartir</span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuAbierto(false);
+                      setMostrarAcl((prev) => !prev);
+                    }}
+                    className="flex min-h-[42px] w-full items-center gap-2.5 px-3.5 text-left text-sm font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                  >
+                    <KeyRound className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                    <span>
+                      {mostrarAcl
+                        ? "Ocultar Accesos"
+                        : `Accesos (${accesosActivos.length})`}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={archivando}
+                    onClick={() => {
+                      setMenuAbierto(false);
+                      void manejarAlternarArchivo();
+                    }}
+                    className="flex min-h-[42px] w-full items-center gap-2.5 px-3.5 text-left text-sm font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] disabled:opacity-50 dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                  >
+                    {nota.archivada ? (
+                      <>
+                        <ArchiveRestore className="h-4 w-4 text-[#6E6B63]" aria-hidden="true" />
+                        <span>{archivando ? "Procesando..." : "Desarchivar"}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Archive className="h-4 w-4 text-[#6E6B63]" aria-hidden="true" />
+                        <span>{archivando ? "Procesando..." : "Archivar"}</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuAbierto(false);
+                      void alternarAuditoria();
+                    }}
+                    className="flex min-h-[42px] w-full items-center gap-2.5 px-3.5 text-left text-sm font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                  >
+                    <ClipboardList className="h-4 w-4 text-[#6E6B63]" aria-hidden="true" />
+                    <span>
+                      {mostrarAuditoria ? "Ocultar Auditoría" : "Ver Auditoría"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuAbierto(false);
+                      setEditTitulo(nota.tituloResumen ?? "");
+                      setEditContenido(nota.contenido ?? "");
+                      setEditCategoria(nota.categoria);
+                      setEditProcesoId(nota.procesoId ?? "");
+                      setEditando(true);
+                    }}
+                    className="flex min-h-[42px] w-full items-center gap-2.5 px-3.5 text-left text-sm font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                  >
+                    <Pencil className="h-4 w-4 text-[#6E6B63]" aria-hidden="true" />
+                    <span>Editar</span>
+                  </button>
+
+                  <div className="my-1 border-t border-[#EFECE6] dark:border-[#2B2E2C]" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuAbierto(false);
+                      setConfirmandoEliminar(true);
+                    }}
+                    className="flex min-h-[42px] w-full items-center gap-2.5 px-3.5 text-left text-sm font-medium text-[#B91C1C] transition hover:bg-[#FDECEC] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <span>Eliminar</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      {/* Contenido descifrado SOLO en memoria React o cartel de compromiso pendiente */}
+      {/* Contenido descifrado SOLO al desplegar (privacidad visual RN-06) */}
       {nota.requiereAceptacionConfidencialidad ? (
         <div className="mt-4 flex flex-col items-start justify-between gap-3 rounded-xl border border-[#B7DDE3] bg-[#E6F2F4]/80 p-4 sm:flex-row sm:items-center dark:border-[#1E4B55] dark:bg-[#0F2A30]">
           <div className="flex items-start gap-2.5 text-base text-[#005A70] dark:text-[#7DD3DF]">
@@ -409,115 +593,15 @@ export function NotaConfidencialCard({
             <span>Aceptar y leer</span>
           </button>
         </div>
-      ) : (
+      ) : contenidoVisible ? (
         <div className="mt-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3.5 text-base leading-relaxed text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725]/70 dark:text-[#F3F2EE]">
-          <p className={expandida ? "whitespace-pre-wrap" : "line-clamp-2"}>
-            {nota.contenido}
-          </p>
-          {compacta && nota.contenido.length > 120 ? (
-            <button
-              type="button"
-              onClick={() => setExpandida((prev) => !prev)}
-              className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
-            >
-              {expandida ? (
-                <>
-                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Contraer</span>
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Ver nota completa</span>
-                </>
-              )}
-            </button>
-          ) : null}
+          <p className="whitespace-pre-wrap">{nota.contenido}</p>
         </div>
-      )}
+      ) : null}
 
-      {/* Controles exclusivos del autor (Compartir, Archivar/Desarchivar, ACL + Auditoría Ciega) */}
-      {nota.esAutor ? (
+      {/* Paneles desplegables exclusivos del autor (ACL + Auditoría Ciega) */}
+      {nota.esAutor && (errorAcl || mostrarAcl || mostrarAuditoria) ? (
         <div className="mt-4 space-y-4 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]">
-          <div className="flex flex-wrap gap-2">
-            {onSolicitarCompartirIndividual && !nota.archivada ? (
-              <button
-                type="button"
-                onClick={() => onSolicitarCompartirIndividual(nota)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
-              >
-                <Share2 aria-hidden="true" className="h-4 w-4" />
-                <span>Compartir</span>
-              </button>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={() => setMostrarAcl((prev) => !prev)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#005A70] bg-white px-4 text-sm font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/50 dark:border-[#33A1A6] dark:bg-transparent dark:text-[#67C6D4] dark:hover:bg-[#005A70]/20"
-            >
-              <KeyRound aria-hidden="true" className="h-4 w-4" />
-              <span>
-                {mostrarAcl
-                  ? "Ocultar Accesos"
-                  : `Accesos (${accesosActivos.length})`}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={archivando}
-              onClick={() => void manejarAlternarArchivo()}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] disabled:opacity-60 dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
-            >
-              {nota.archivada ? (
-                <>
-                  <ArchiveRestore aria-hidden="true" className="h-4 w-4" />
-                  <span>{archivando ? "Procesando..." : "Desarchivar"}</span>
-                </>
-              ) : (
-                <>
-                  <Archive aria-hidden="true" className="h-4 w-4" />
-                  <span>{archivando ? "Procesando..." : "Archivar"}</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void alternarAuditoria()}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
-            >
-              <ClipboardList aria-hidden="true" className="h-4 w-4" />
-              <span>
-                {mostrarAuditoria ? "Ocultar Auditoría" : "Ver Auditoría"}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setEditTitulo(nota.tituloResumen ?? "");
-                setEditContenido(nota.contenido ?? "");
-                setEditCategoria(nota.categoria);
-                setEditProcesoId(nota.procesoId ?? "");
-                setEditando(true);
-              }}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              <Pencil aria-hidden="true" className="h-4 w-4" />
-              <span>Editar</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setConfirmandoEliminar(true)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#FDECEC] px-4 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FADADA] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
-            >
-              <Trash2 aria-hidden="true" className="h-4 w-4" />
-              <span>Eliminar</span>
-            </button>
-          </div>
 
           {errorAcl ? (
             <div

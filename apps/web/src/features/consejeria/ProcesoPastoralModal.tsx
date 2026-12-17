@@ -1,10 +1,13 @@
 "use client";
 
-import { Check, Share2, X } from "lucide-react";
+import { Check, Plus, Search, Share2, X } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  CelulaResumenDto,
+  EstadoPersonaDto,
+  MinisterioWebItemDto,
   PersonaListaItemDto,
   ProcesoPastoralResumenDto,
   RolSistema,
@@ -12,12 +15,16 @@ import {
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { SearchableCombobox } from "../../shared/ui/SearchableCombobox";
+import { ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
+import { normalizarTextoConsejeria } from "./categoria-consejeria";
 
 export interface ProcesoPastoralModalProps {
   abierto: boolean;
   modo: "crear" | "concluir" | "compartir";
   proceso?: ProcesoPastoralResumenDto | null;
   personas: PersonaListaItemDto[];
+  ministerios?: MinisterioWebItemDto[];
+  celulas?: CelulaResumenDto[];
   usuariosActivos: UsuarioActivoItemDto[];
   usuarioActualId?: string;
   onCerrar: () => void;
@@ -29,6 +36,8 @@ export function ProcesoPastoralModal({
   modo,
   proceso,
   personas,
+  ministerios = [],
+  celulas = [],
   usuariosActivos,
   usuarioActualId,
   onCerrar,
@@ -36,7 +45,10 @@ export function ProcesoPastoralModal({
 }: ProcesoPastoralModalProps) {
   const [titulo, setTitulo] = useState("");
   const [participantesIds, setParticipantesIds] = useState<string[]>([]);
-  const [selectorPersona, setSelectorPersona] = useState("");
+  const [busquedaPersona, setBusquedaPersona] = useState("");
+  const [filtroMinisterioId, setFiltroMinisterioId] = useState("");
+  const [filtroCelulaId, setFiltroCelulaId] = useState("");
+  const [filtroEstado, setFiltroEstado] = useState<"" | EstadoPersonaDto>("");
   const [conclusion, setConclusion] = useState("");
   const [destinatarioId, setDestinatarioId] = useState("");
   const [motivoCompartir, setMotivoCompartir] = useState("");
@@ -49,7 +61,10 @@ export function ProcesoPastoralModal({
       setParticipantesIds(
         proceso?.participantes.map((p) => p.personaId) ?? []
       );
-      setSelectorPersona("");
+      setBusquedaPersona("");
+      setFiltroMinisterioId("");
+      setFiltroCelulaId("");
+      setFiltroEstado("");
       setConclusion("");
       setDestinatarioId("");
       setMotivoCompartir("");
@@ -57,13 +72,35 @@ export function ProcesoPastoralModal({
     }
   }, [abierto, proceso]);
 
-  const disponiblesCombobox = useMemo(
-    () =>
-      personas
-        .filter((p) => !participantesIds.includes(p.id))
-        .map((p) => ({ value: p.id, label: p.nombreCompleto })),
-    [personas, participantesIds]
-  );
+  const personasDisponibles = useMemo(() => {
+    const q = normalizarTextoConsejeria(busquedaPersona);
+    const seleccionadasSet = new Set(participantesIds);
+    return personas.filter((p) => {
+      if (seleccionadasSet.has(p.id)) return false;
+      if (
+        filtroMinisterioId &&
+        !(p.ministerios ?? []).some((m) => m.ministerioId === filtroMinisterioId)
+      ) {
+        return false;
+      }
+      if (
+        filtroCelulaId &&
+        !(p.celulas ?? []).some((c) => c.celulaId === filtroCelulaId)
+      ) {
+        return false;
+      }
+      if (filtroEstado && p.estado !== filtroEstado) return false;
+      if (!q) return true;
+      return normalizarTextoConsejeria(p.nombreCompleto).includes(q);
+    });
+  }, [
+    personas,
+    participantesIds,
+    filtroMinisterioId,
+    filtroCelulaId,
+    filtroEstado,
+    busquedaPersona
+  ]);
 
   const destinatariosElegibles = useMemo(
     () =>
@@ -144,6 +181,7 @@ export function ProcesoPastoralModal({
       subtitle="Agrupación confidencial RN-06 (individual, noviazgo, matrimonio o hermanos)."
       onClose={onCerrar}
       closeOnBackdropClick={false}
+      wide={modo === "crear"}
     >
       <form onSubmit={(e) => void manejarSubmit(e)} className="space-y-4">
         {error ? (
@@ -176,28 +214,27 @@ export function ProcesoPastoralModal({
               />
             </div>
 
-            <div className="space-y-2">
-              <SearchableCombobox
-                label="Agregar participante(s) *"
-                value={selectorPersona}
-                onChange={(id) => {
-                  if (id && !participantesIds.includes(id)) {
-                    setParticipantesIds((prev) => [...prev, id]);
-                  }
-                  setSelectorPersona("");
-                }}
-                options={disponiblesCombobox}
-                placeholder="Buscá por nombre o apellido..."
-              />
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="proceso-buscar-persona"
+                  className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Participantes * ({participantesIds.length} seleccionados)
+                </label>
+                <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                  {personasDisponibles.length} disponibles de {personas.length}
+                </span>
+              </div>
 
               {participantesIds.length > 0 ? (
-                <div className="flex flex-wrap gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-2.5 dark:border-[#2B2E2C] dark:bg-[#141514]/50">
                   {participantesIds.map((id) => {
                     const p = personas.find((x) => x.id === id);
                     return (
                       <span
                         key={id}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F2F4] px-3 py-1.5 text-sm font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F2F4] px-3 py-1 text-sm font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
                       >
                         <span>{p?.nombreCompleto ?? id}</span>
                         <button
@@ -217,6 +254,108 @@ export function ProcesoPastoralModal({
                   })}
                 </div>
               ) : null}
+
+              {/* Buscador + filtros rápidos por Ministerio, Célula y Estado */}
+              <div className="space-y-2 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0]/60 p-3 dark:border-[#2B2E2C] dark:bg-[#242725]/50">
+                <div className="relative">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                  />
+                  <input
+                    id="proceso-buscar-persona"
+                    type="search"
+                    value={busquedaPersona}
+                    onChange={(e) => setBusquedaPersona(e.target.value)}
+                    placeholder="Buscar por nombre o apellido en toda la congregación..."
+                    className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white pl-9 pr-3 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <select
+                    aria-label="Filtrar participantes por ministerio"
+                    value={filtroMinisterioId}
+                    onChange={(e) => setFiltroMinisterioId(e.target.value)}
+                    className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Todos los ministerios</option>
+                    {ministerios.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nombre}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label="Filtrar participantes por célula"
+                    value={filtroCelulaId}
+                    onChange={(e) => setFiltroCelulaId(e.target.value)}
+                    className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Todas las células</option>
+                    {celulas.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label="Filtrar participantes por estado"
+                    value={filtroEstado}
+                    onChange={(e) =>
+                      setFiltroEstado(e.target.value as "" | EstadoPersonaDto)
+                    }
+                    className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Todos los estados</option>
+                    {(Object.keys(ETIQUETA_ESTADO_PERSONA) as EstadoPersonaDto[]).map(
+                      (est) => (
+                        <option key={est} value={est}>
+                          {ETIQUETA_ESTADO_PERSONA[est]}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+
+                {/* Lista inline sin cortes ni doble scroll */}
+                <div className="max-h-56 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                  {personasDisponibles.length === 0 ? (
+                    <p className="px-3.5 py-4 text-center text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      No hay personas que coincidan con estos filtros.
+                    </p>
+                  ) : (
+                    personasDisponibles.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() =>
+                          setParticipantesIds((prev) => [...prev, p.id])
+                        }
+                        className="flex min-h-[42px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm transition hover:bg-[#F7F5F0] dark:hover:bg-[#242725]"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {p.nombreCompleto}
+                          </span>
+                          <span className="block truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                            {ETIQUETA_ESTADO_PERSONA[p.estado] ?? p.estado}
+                            {p.ministerios && p.ministerios.length > 0
+                              ? ` · ${p.ministerios.map((m) => m.ministerioNombre).join(", ")}`
+                              : ""}
+                          </span>
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#E6F2F4] px-2.5 py-1 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          Agregar
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
             </div>
           </>
         ) : null}
@@ -246,6 +385,7 @@ export function ProcesoPastoralModal({
               label="Destinatario autorizado (Pastor, Anciano o Líder) *"
               value={destinatarioId}
               onChange={setDestinatarioId}
+              maxVisible={50}
               placeholder="Buscá por nombre o correo..."
               options={destinatariosElegibles.map((u) => ({
                 value: u.id,

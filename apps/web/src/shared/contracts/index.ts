@@ -151,7 +151,8 @@ import {
   TipoSeguimientoCelulaDto,
   TipoTareaMinisterioDto,
   UsuarioPerfilDto,
-  VerificarCodigoYCrearUsuarioSchema
+  VerificarCodigoYCrearUsuarioSchema,
+  VisibilidadAgendaDto
 } from "@sami/contracts";
 
 export {
@@ -207,6 +208,7 @@ export {
 };
 
 export type {
+  VisibilidadAgendaDto,
   AccesoActivoNotaDto,
   AceptarConfidencialidadDto,
   ActualizarCronogramaDto,

@@ -25,6 +25,12 @@ export const EstadoEventoAgendaSchema = z.enum([
 ]);
 export type EstadoEventoAgendaDto = z.infer<typeof EstadoEventoAgendaSchema>;
 
+export const VisibilidadAgendaSchema = z.enum([
+  "PUBLICO_CONGREGACION",
+  "SOLO_MINISTERIO"
+]);
+export type VisibilidadAgendaDto = z.infer<typeof VisibilidadAgendaSchema>;
+
 const HORA_HH_MM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const CrearCronogramaSchema = z
@@ -70,7 +76,8 @@ export const CrearCronogramaSchema = z
       .trim()
       .max(140, "El lugar no puede superar los 140 caracteres.")
       .optional()
-      .default("")
+      .default(""),
+    visibilidad: VisibilidadAgendaSchema.optional().default("PUBLICO_CONGREGACION")
   })
   .superRefine((data, ctx) => {
     if (
@@ -101,6 +108,7 @@ export const ActualizarCronogramaSchema = z.object({
     .optional(),
   duracionMinutos: z.number().int().min(15).max(720).optional(),
   lugar: z.string().trim().max(140).optional(),
+  visibilidad: VisibilidadAgendaSchema.optional(),
   activo: z.boolean().optional()
 });
 
@@ -162,7 +170,8 @@ export const CrearReunionAgendaSchema = z.object({
     .trim()
     .max(500, "El motivo no puede superar los 500 caracteres.")
     .nullable()
-    .optional()
+    .optional(),
+  visibilidad: VisibilidadAgendaSchema.optional().default("PUBLICO_CONGREGACION")
 });
 
 export type CrearReunionAgendaDto = z.infer<typeof CrearReunionAgendaSchema>;
@@ -174,7 +183,8 @@ export const ActualizarReunionAgendaSchema = z.object({
   fechaFin: z.string().trim().nullable().optional(),
   lugar: z.string().trim().max(140).optional(),
   estado: EstadoEventoAgendaSchema.optional(),
-  motivoCambio: z.string().trim().max(500).nullable().optional()
+  motivoCambio: z.string().trim().max(500).nullable().optional(),
+  visibilidad: VisibilidadAgendaSchema.optional()
 });
 
 export type ActualizarReunionAgendaDto = z.infer<
@@ -243,6 +253,7 @@ export interface CronogramaActividadDto {
   horaInicio: string;
   duracionMinutos: number;
   lugar: string;
+  visibilidad?: VisibilidadAgendaDto;
   activo: boolean;
   suscripciones: SuscripcionCronogramaDto[];
 }
@@ -262,6 +273,7 @@ export interface ReunionAgendaDto {
   fechaFin: string | null;
   lugar: string;
   motivoCambio: string | null;
+  visibilidad?: VisibilidadAgendaDto;
   notas: NotaReunionDto[];
 }
 
@@ -284,6 +296,7 @@ export interface OcurrenciaCalendarioDto {
   ministerioId: string | null;
   ministerioNombre: string | null;
   colorAcento: string;
+  visibilidad?: VisibilidadAgendaDto;
   cronogramaId: string | null;
   reunionId: string | null;
   rolServicio: string | null;

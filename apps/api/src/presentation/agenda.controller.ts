@@ -145,11 +145,17 @@ export class AgendaController {
     @Query("hasta") hasta?: string,
     @Query("ministerioId") ministerioId?: string
   ) {
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(user);
     return this.agendaService.obtenerCalendario({
       iglesiaId: this.asegurarIglesia(user),
       desde,
       hasta,
-      ministerioId
+      ministerioId,
+      ministeriosVisiblesIds:
+        alcance.esAdminGlobal || alcance.verTodosMinisterios
+          ? null
+          : alcance.idsPermitidos
     });
   }
 
@@ -261,6 +267,12 @@ export class AgendaController {
     @CurrentUser() user: AuthenticatedUser
   ) {
     await this.asegurarPermisoGestionMinisterio(user, body.ministerioId);
+    if (body.cronogramaOrigenId) {
+      const minCron = await this.obtenerMinisterioDeCronograma(
+        body.cronogramaOrigenId
+      );
+      await this.asegurarPermisoGestionMinisterio(user, minCron);
+    }
     return this.agendaService.crearReunion({
       iglesiaId: this.asegurarIglesia(user),
       actorId: user.userId,

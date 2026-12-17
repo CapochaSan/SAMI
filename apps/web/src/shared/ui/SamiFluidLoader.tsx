@@ -27,129 +27,164 @@ export function SamiFluidLoader({
       role="status"
       aria-live="polite"
       aria-label={mensaje}
-      className="flex min-h-screen flex-col items-center justify-center bg-[#F7F5F0] p-6 transition-colors dark:bg-[#141514]"
+      className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#F7F5F0] p-6 transition-colors dark:bg-[#141514]"
     >
       <style>{`
-        @keyframes samiSpinClockwise {
+        @keyframes samiHaloRotate {
           0% { transform: rotate(0deg); }
           100% { transform: rotate(360deg); }
         }
-        @keyframes samiSpinCounter {
-          0% { transform: rotate(360deg); }
-          100% { transform: rotate(0deg); }
+        @keyframes samiWaterRipple {
+          0% {
+            transform: scale(0.76);
+            opacity: 0;
+          }
+          18% {
+            opacity: 0.48;
+          }
+          100% {
+            transform: scale(1.58);
+            opacity: 0;
+          }
         }
-        @keyframes samiLogoMorph {
+        @keyframes samiLogoBreath {
           0%, 100% {
-            transform: scale(1);
-            opacity: 1;
-            filter: blur(0px);
+            transform: scale(0.97);
           }
-          35%, 65% {
-            transform: scale(0.84);
-            opacity: 0.42;
-            filter: blur(0.6px);
+          50% {
+            transform: scale(1.03);
           }
         }
-        @keyframes samiOuterPulse {
+        @keyframes samiAmbientGlow {
           0%, 100% {
-            stroke-dashoffset: 195;
-            opacity: 0.25;
+            transform: scale(0.95);
+            opacity: 0.35;
           }
-          35%, 65% {
-            stroke-dashoffset: 48;
-            opacity: 1;
-          }
-        }
-        @keyframes samiAccentOrbit {
-          0%, 100% {
-            stroke-dashoffset: 160;
-            opacity: 0.2;
-          }
-          35%, 65% {
-            stroke-dashoffset: 38;
-            opacity: 0.95;
+          50% {
+            transform: scale(1.08);
+            opacity: 0.62;
           }
         }
-        .sami-ring-cw {
-          transform-origin: 60px 60px;
-          animation: samiSpinClockwise 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+        @keyframes samiTextShimmer {
+          0% {
+            transform: translateX(-120%);
+          }
+          100% {
+            transform: translateX(220%);
+          }
         }
-        .sami-ring-ccw {
-          transform-origin: 60px 60px;
-          animation: samiSpinCounter 1.9s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+        .sami-halo-ring {
+          background: conic-gradient(
+            from 0deg,
+            transparent 0deg,
+            rgba(0, 90, 112, 0.15) 65deg,
+            #005A70 140deg,
+            #3BA3A8 215deg,
+            #E07A38 275deg,
+            rgba(224, 122, 56, 0.1) 325deg,
+            transparent 360deg
+          );
+          -webkit-mask: radial-gradient(
+            farthest-side,
+            transparent calc(100% - 2px),
+            #000 calc(100% - 1.5px)
+          );
+          mask: radial-gradient(
+            farthest-side,
+            transparent calc(100% - 2px),
+            #000 calc(100% - 1.5px)
+          );
+          animation: samiHaloRotate 3.4s linear infinite;
+          will-change: transform;
         }
-        .sami-logo-core {
-          animation: samiLogoMorph 2.8s ease-in-out infinite;
+        .sami-ripple {
+          border: 1px solid rgba(59, 163, 168, 0.42);
+          animation: samiWaterRipple 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+          will-change: transform, opacity;
         }
-        .sami-arc-teal {
-          stroke-dasharray: 220;
-          animation: samiOuterPulse 2.8s ease-in-out infinite;
+        .sami-ripple-delay-1 {
+          border-color: rgba(0, 90, 112, 0.32);
+          animation-delay: 1.05s;
         }
-        .sami-arc-orange {
-          stroke-dasharray: 180;
-          animation: samiAccentOrbit 2.8s ease-in-out infinite;
+        .sami-ripple-delay-2 {
+          border-color: rgba(224, 122, 56, 0.24);
+          animation-delay: 2.1s;
+        }
+        .sami-logo-breath {
+          animation: samiLogoBreath 3.6s ease-in-out infinite;
+          will-change: transform;
+        }
+        .sami-ambient-glow {
+          background: radial-gradient(
+            circle,
+            rgba(59, 163, 168, 0.28) 0%,
+            rgba(0, 90, 112, 0.14) 48%,
+            transparent 72%
+          );
+          animation: samiAmbientGlow 3.6s ease-in-out infinite;
+          will-change: transform, opacity;
+        }
+        .sami-shimmer-sweep {
+          background: linear-gradient(
+            90deg,
+            transparent 0%,
+            rgba(255, 255, 255, 0.65) 50%,
+            transparent 100%
+          );
+          animation: samiTextShimmer 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+          will-change: transform;
+        }
+        .dark .sami-shimmer-sweep {
+          background: linear-gradient(
+            90deg,
+            transparent 0%,
+            rgba(255, 255, 255, 0.22) 50%,
+            transparent 100%
+          );
         }
         @media (prefers-reduced-motion: reduce) {
-          .sami-ring-cw,
-          .sami-ring-ccw,
-          .sami-logo-core,
-          .sami-arc-teal,
-          .sami-arc-orange {
+          .sami-halo-ring,
+          .sami-ripple,
+          .sami-logo-breath,
+          .sami-ambient-glow,
+          .sami-shimmer-sweep {
             animation: none !important;
+          }
+          .sami-ripple {
+            opacity: 0;
           }
         }
       `}</style>
 
-      <div className="relative flex h-32 w-32 items-center justify-center">
-        {/* Anillos fluidos exteriores en SVG (Petróleo, Turquesa y Naranja) */}
-        <svg
-          viewBox="0 0 120 120"
-          className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      <div className="relative flex h-36 w-36 items-center justify-center">
+        {/* Resplandor ambiental suave */}
+        <div
           aria-hidden="true"
-        >
-          {/* Arco fluido principal */}
-          <g className="sami-ring-cw">
-            <circle
-              cx="60"
-              cy="60"
-              r="50"
-              fill="none"
-              stroke="#005A70"
-              strokeWidth="4.2"
-              strokeLinecap="round"
-              className="sami-arc-teal"
-            />
-            <circle
-              cx="60"
-              cy="60"
-              r="45"
-              fill="none"
-              stroke="#3BA3A8"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeDasharray="65 215"
-            />
-            <circle cx="108" cy="46" r="2.2" fill="#3BA3A8" />
-          </g>
+          className="sami-ambient-glow pointer-events-none absolute inset-1 rounded-full"
+        />
 
-          {/* Arco fluido secundario en contra-rotación */}
-          <g className="sami-ring-ccw">
-            <circle
-              cx="60"
-              cy="60"
-              r="54"
-              fill="none"
-              stroke="#E07A38"
-              strokeWidth="2.3"
-              strokeLinecap="round"
-              className="sami-arc-orange"
-            />
-            <circle cx="23" cy="96" r="1.8" fill="#E07A38" />
-          </g>
-        </svg>
+        {/* Ondas concéntricas líquidas ("Río de Vida") */}
+        <span
+          aria-hidden="true"
+          className="sami-ripple pointer-events-none absolute inset-3 rounded-full"
+        />
+        <span
+          aria-hidden="true"
+          className="sami-ripple sami-ripple-delay-1 pointer-events-none absolute inset-3 rounded-full"
+        />
+        <span
+          aria-hidden="true"
+          className="sami-ripple sami-ripple-delay-2 pointer-events-none absolute inset-3 rounded-full"
+        />
 
-        {/* Logo real de Iglesia Río de Vida en el centro */}
-        <div className="sami-logo-core relative z-10 flex h-[84px] w-[84px] items-center justify-center overflow-hidden rounded-full shadow-saac">
+        {/* Halo fino rotativo con conic-gradient + máscara CSS */}
+        <div
+          aria-hidden="true"
+          className="sami-halo-ring pointer-events-none absolute inset-5 rounded-full"
+        />
+
+        {/* Contenedor orgánico del logo */}
+        <div className="sami-logo-breath relative z-10 flex h-[86px] w-[86px] items-center justify-center overflow-hidden rounded-full bg-white/90 shadow-[0_8px_30px_rgba(0,90,112,0.14)] ring-1 ring-black/5 backdrop-blur-sm dark:bg-[#1C1E1D]/90 dark:shadow-[0_8px_30px_rgba(0,0,0,0.45)] dark:ring-white/10">
           {!imgError ? (
             <img
               src={option.src}
@@ -161,20 +196,27 @@ export function SamiFluidLoader({
                   ? "h-full w-full object-cover"
                   : option.estilo === "isotipo_blanco"
                     ? "h-full w-full bg-[#005A70] object-contain p-3.5"
-                    : "h-full w-full border border-[#E6E3DC] bg-white object-contain p-2.5"
+                    : "h-full w-full bg-white object-contain p-2.5"
               }
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-[#005A70] text-lg font-bold text-white">
+            <div className="flex h-full w-full items-center justify-center bg-[#005A70] text-lg font-bold tracking-tight text-white">
               RV
             </div>
           )}
         </div>
       </div>
 
-      <p className="mt-5 text-[15px] font-medium tracking-tight text-[#6E6B63] dark:text-[#9E9B93]">
-        {mensaje}
-      </p>
+      {/* Tipografía limpia con shimmer sutil acelerado por GPU */}
+      <div className="relative mt-5 overflow-hidden px-2 py-0.5">
+        <p className="text-[14px] font-medium tracking-[-0.01em] text-[#5B5850] dark:text-[#A8A49B]">
+          {mensaje}
+        </p>
+        <div
+          aria-hidden="true"
+          className="sami-shimmer-sweep pointer-events-none absolute inset-y-0 left-0 w-1/2"
+        />
+      </div>
     </div>
   );
 }

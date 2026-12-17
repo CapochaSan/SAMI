@@ -508,12 +508,12 @@ export class CelulasController {
     let items: CelulaResumenDto[] = celulaRows
       .filter((c) => {
         if (minFiltro && minFiltro !== "SIN_MINISTERIO") {
-          return c.ministerio_id === minFiltro;
+          return (
+            c.ministerio_id === minFiltro &&
+            alcance.puedeVerCelula(c.id, c.ministerio_id)
+          );
         }
-        if (alcance.esAdminGlobal || alcance.verTodasCelulas) {
-          return true;
-        }
-        return alcance.celulasEncargadoIds.includes(c.id);
+        return alcance.puedeVerCelula(c.id, c.ministerio_id);
       })
       .map((c) => {
         const encargados = encPorCelula.get(c.id) ?? [];
@@ -570,6 +570,22 @@ export class CelulasController {
     const alcance =
       await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
 
+    if (celulaId) {
+      const celCheck = await this.prisma.$queryRaw<
+        Array<{ id: string; ministerio_id: string | null }>
+      >`
+        SELECT id, ministerio_id FROM celulas WHERE id = ${celulaId} AND iglesia_id = ${iglesiaId} LIMIT 1
+      `;
+      if (
+        celCheck[0] &&
+        !alcance.puedeVerEncuentrosCelula(celCheck[0].id, celCheck[0].ministerio_id)
+      ) {
+        throw new ForbiddenException(
+          "No tenés permisos para ver los encuentros de esta célula."
+        );
+      }
+    }
+
     const rows = await this.prisma.$queryRaw<EncuentroRow[]>`
       SELECT
         e.id,
@@ -595,7 +611,7 @@ export class CelulasController {
     const filtrados = rows.filter((r) => {
       if (celulaId && r.celula_id !== celulaId) return false;
       if (ministerioId && r.ministerio_id !== ministerioId) return false;
-      return alcance.puedeVerCelula(r.celula_id, r.ministerio_id);
+      return alcance.puedeVerEncuentrosCelula(r.celula_id, r.ministerio_id);
     });
 
     const items: EncuentroCelulaResumenDto[] = filtrados.map((r) => ({
@@ -645,8 +661,10 @@ export class CelulasController {
     if (!m) {
       throw new NotFoundException("No se encontró el encuentro.");
     }
-    if (!alcance.puedeVerCelula(m.celula_id, m.ministerio_id)) {
-      throw new ForbiddenException("No tenés acceso a este encuentro.");
+    if (!alcance.puedeVerEncuentrosCelula(m.celula_id, m.ministerio_id)) {
+      throw new ForbiddenException(
+        "No tenés permisos para ver los encuentros de esta célula."
+      );
     }
 
     const puedeGestionar = alcance.puedeGestionarCelula(
@@ -1213,6 +1231,14 @@ export class CelulasController {
       puedeGestionar: alcance.puedeGestionarCelula(
         detalle.id,
         detalle.ministerioId
+      ),
+      puedeVerEncuentros: alcance.puedeVerEncuentrosCelula(
+        detalle.id,
+        detalle.ministerioId
+      ),
+      puedeGestionarIntegrantes: alcance.puedeGestionarIntegrantesCelula(
+        detalle.id,
+        detalle.ministerioId
       )
     };
   }
@@ -1454,7 +1480,9 @@ export class CelulasController {
     if (!actual) {
       throw new NotFoundException("No se encontró la célula.");
     }
-    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+    if (
+      !alcance.puedeGestionarIntegrantesCelula(actual.id, actual.ministerioId)
+    ) {
       throw new ForbiddenException(
         "No tenés permisos para sumar integrantes a esta célula."
       );
@@ -1552,7 +1580,9 @@ export class CelulasController {
     if (!actual) {
       throw new NotFoundException("No se encontró la célula.");
     }
-    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+    if (
+      !alcance.puedeGestionarIntegrantesCelula(actual.id, actual.ministerioId)
+    ) {
       throw new ForbiddenException(
         "No tenés permisos para quitar integrantes de esta célula."
       );

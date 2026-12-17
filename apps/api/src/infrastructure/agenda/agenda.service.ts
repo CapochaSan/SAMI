@@ -23,7 +23,8 @@ import {
   RolSistema,
   SuscribirMinisterioCronogramaDto,
   SuscripcionCronogramaDto,
-  TipoEventoAgendaDto
+  TipoEventoAgendaDto,
+  VisibilidadAgendaDto
 } from "@sami/contracts";
 import { PrismaService } from "../prisma/prisma.service";
 
@@ -41,6 +42,7 @@ interface CronogramaRow {
   hora_inicio: string;
   duracion_minutos: number;
   lugar: string;
+  visibilidad: VisibilidadAgendaDto;
   activo: boolean;
 }
 
@@ -68,6 +70,7 @@ interface ReunionRow {
   fecha_inicio: Date;
   fecha_fin: Date | null;
   lugar: string;
+  visibilidad: VisibilidadAgendaDto;
   motivo_cambio: string | null;
 }
 
@@ -183,6 +186,7 @@ export class AgendaService {
     desde?: string;
     hasta?: string;
     ministerioId?: string;
+    ministeriosVisiblesIds?: string[] | null;
   }): Promise<CalendarioAgendaResponseDto> {
     const ahora = new Date();
     const desdeDate = params.desde
@@ -228,6 +232,7 @@ export class AgendaService {
         c.hora_inicio,
         c.duracion_minutos,
         c.lugar,
+        c.visibilidad,
         c.activo
       FROM cronogramas_actividad c
       LEFT JOIN ministerios m ON m.id = c.ministerio_id
@@ -266,8 +271,22 @@ export class AgendaService {
       suscripcionesPorCron.set(s.cronograma_id, lista);
     }
 
-    const todosCronogramas: CronogramaActividadDto[] = cronogramaRows.map(
-      (c) => ({
+    const visiblesSet = params.ministeriosVisiblesIds
+      ? new Set(params.ministeriosVisiblesIds)
+      : null;
+    const esVisiblePorPrivacidad = (
+      vis: VisibilidadAgendaDto | undefined,
+      itemMinId: string | null
+    ): boolean => {
+      if (vis !== "SOLO_MINISTERIO") return true;
+      if (!itemMinId) return true;
+      if (visiblesSet === null) return true;
+      return visiblesSet.has(itemMinId);
+    };
+
+    const todosCronogramas: CronogramaActividadDto[] = cronogramaRows
+      .filter((c) => esVisiblePorPrivacidad(c.visibilidad, c.ministerio_id))
+      .map((c) => ({
         id: c.id,
         ministerioId: c.ministerio_id,
         ministerioNombre: c.ministerio_nombre,
@@ -280,10 +299,10 @@ export class AgendaService {
         horaInicio: c.hora_inicio,
         duracionMinutos: c.duracion_minutos,
         lugar: c.lugar,
+        visibilidad: c.visibilidad ?? "PUBLICO_CONGREGACION",
         activo: c.activo,
         suscripciones: suscripcionesPorCron.get(c.id) ?? []
-      })
-    );
+      }));
 
     const cronogramasGenerales = todosCronogramas.filter(
       (c) => c.ministerioId === null
@@ -305,6 +324,7 @@ export class AgendaService {
         r.fecha_inicio,
         r.fecha_fin,
         r.lugar,
+        r.visibilidad,
         r.motivo_cambio
       FROM reuniones_agenda r
       LEFT JOIN ministerios m ON m.id = r.ministerio_id
@@ -350,25 +370,28 @@ export class AgendaService {
       }
     }
 
-    const todasReuniones: ReunionAgendaDto[] = reunionRows.map((r) => ({
-      id: r.id,
-      ministerioId: r.ministerio_id,
-      ministerioNombre: r.ministerio_nombre,
-      ministerioColor: r.ministerio_color ?? "#005A70",
-      cronogramaOrigenId: r.cronograma_origen_id,
-      fechaOcurrenciaOriginal: r.fecha_ocurrencia_original
-        ? formatearFechaUtcDate(r.fecha_ocurrencia_original)
-        : null,
-      tipo: r.tipo,
-      estado: r.estado,
-      titulo: r.titulo,
-      descripcion: r.descripcion,
-      fechaInicio: r.fecha_inicio.toISOString(),
-      fechaFin: r.fecha_fin ? r.fecha_fin.toISOString() : null,
-      lugar: r.lugar,
-      motivoCambio: r.motivo_cambio,
-      notas: notasPorReunion.get(r.id) ?? []
-    }));
+    const todasReuniones: ReunionAgendaDto[] = reunionRows
+      .filter((r) => esVisiblePorPrivacidad(r.visibilidad, r.ministerio_id))
+      .map((r) => ({
+        id: r.id,
+        ministerioId: r.ministerio_id,
+        ministerioNombre: r.ministerio_nombre,
+        ministerioColor: r.ministerio_color ?? "#005A70",
+        cronogramaOrigenId: r.cronograma_origen_id,
+        fechaOcurrenciaOriginal: r.fecha_ocurrencia_original
+          ? formatearFechaUtcDate(r.fecha_ocurrencia_original)
+          : null,
+        tipo: r.tipo,
+        estado: r.estado,
+        titulo: r.titulo,
+        descripcion: r.descripcion,
+        fechaInicio: r.fecha_inicio.toISOString(),
+        fechaFin: r.fecha_fin ? r.fecha_fin.toISOString() : null,
+        lugar: r.lugar,
+        visibilidad: r.visibilidad ?? "PUBLICO_CONGREGACION",
+        motivoCambio: r.motivo_cambio,
+        notas: notasPorReunion.get(r.id) ?? []
+      }));
 
     // Índices de excepciones y suspensiones globales
     const suspensionesGlobales = todasReuniones.filter(
@@ -474,6 +497,7 @@ export class AgendaService {
           ministerioId: cron.ministerioId,
           ministerioNombre: cron.ministerioNombre,
           colorAcento: cron.ministerioColor,
+          visibilidad: cron.visibilidad,
           cronogramaId: cron.id,
           reunionId: suspIndividual?.id ?? null,
           rolServicio: null,
@@ -553,6 +577,7 @@ export class AgendaService {
         ministerioId: r.ministerioId,
         ministerioNombre: r.ministerioNombre,
         colorAcento: r.ministerioColor,
+        visibilidad: r.visibilidad,
         cronogramaId: r.cronogramaOrigenId,
         reunionId: r.id,
         rolServicio: null,
@@ -600,7 +625,7 @@ export class AgendaService {
       INSERT INTO cronogramas_actividad (
         id, iglesia_id, ministerio_id, titulo, descripcion, frecuencia,
         dia_semana, semana_del_mes, hora_inicio, duracion_minutos, lugar,
-        activo, creado_por_id, creado_en, actualizado_en
+        visibilidad, activo, creado_por_id, creado_en, actualizado_en
       ) VALUES (
         ${id},
         ${params.iglesiaId},
@@ -613,6 +638,7 @@ export class AgendaService {
         ${params.datos.horaInicio},
         ${params.datos.duracionMinutos ?? 90},
         ${params.datos.lugar ?? ""},
+        ${params.datos.visibilidad ?? "PUBLICO_CONGREGACION"}::"VisibilidadAgendaDb",
         true,
         ${params.actorId},
         NOW(),
@@ -644,11 +670,12 @@ export class AgendaService {
         hora_inicio: string;
         duracion_minutos: number;
         lugar: string;
+        visibilidad: VisibilidadAgendaDto;
         activo: boolean;
       }>
     >`
       SELECT id, ministerio_id, titulo, descripcion, frecuencia, dia_semana,
-             semana_del_mes, hora_inicio, duracion_minutos, lugar, activo
+             semana_del_mes, hora_inicio, duracion_minutos, lugar, visibilidad, activo
       FROM cronogramas_actividad
       WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
       LIMIT 1
@@ -685,6 +712,7 @@ export class AgendaService {
         hora_inicio = ${params.datos.horaInicio ?? actual.hora_inicio},
         duracion_minutos = ${params.datos.duracionMinutos ?? actual.duracion_minutos},
         lugar = ${params.datos.lugar ?? actual.lugar},
+        visibilidad = ${params.datos.visibilidad ?? actual.visibilidad}::"VisibilidadAgendaDb",
         activo = ${params.datos.activo ?? actual.activo},
         actualizado_en = NOW()
       WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
@@ -836,7 +864,7 @@ export class AgendaService {
       INSERT INTO reuniones_agenda (
         id, iglesia_id, ministerio_id, cronograma_origen_id,
         fecha_ocurrencia_original, tipo, estado, titulo, descripcion,
-        fecha_inicio, fecha_fin, lugar, motivo_cambio,
+        fecha_inicio, fecha_fin, lugar, visibilidad, motivo_cambio,
         creado_por_id, creado_en, actualizado_en
       ) VALUES (
         ${id},
@@ -851,6 +879,7 @@ export class AgendaService {
         ${fechaInicio},
         ${fechaFin},
         ${params.datos.lugar ?? ""},
+        ${params.datos.visibilidad ?? "PUBLICO_CONGREGACION"}::"VisibilidadAgendaDb",
         ${params.datos.motivoCambio ?? null},
         ${params.actorId},
         NOW(),
@@ -874,7 +903,7 @@ export class AgendaService {
       SELECT id, iglesia_id, ministerio_id, NULL::text AS ministerio_nombre,
              NULL::text AS ministerio_color, cronograma_origen_id,
              fecha_ocurrencia_original, tipo, estado, titulo, descripcion,
-             fecha_inicio, fecha_fin, lugar, motivo_cambio
+             fecha_inicio, fecha_fin, lugar, visibilidad, motivo_cambio
       FROM reuniones_agenda
       WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
       LIMIT 1
@@ -927,6 +956,7 @@ export class AgendaService {
         fecha_inicio = ${nextFechaInicio},
         fecha_fin = ${nextFechaFin},
         lugar = ${params.datos.lugar ?? actual.lugar},
+        visibilidad = ${params.datos.visibilidad ?? actual.visibilidad}::"VisibilidadAgendaDb",
         estado = ${nextEstado}::"EstadoEventoAgendaDb",
         motivo_cambio = ${
           params.datos.motivoCambio !== undefined

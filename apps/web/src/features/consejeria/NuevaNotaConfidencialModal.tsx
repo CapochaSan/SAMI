@@ -1,10 +1,12 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   CategoriaNotaConfidencialDto,
+  CelulaResumenDto,
+  MinisterioWebItemDto,
   PersonaListaItemDto,
   ProcesoPastoralResumenDto
 } from "../../shared/contracts";
@@ -15,10 +17,14 @@ import { CATEGORIAS_CONSEJERIA } from "./categoria-consejeria";
 export interface NuevaNotaConfidencialModalProps {
   abierto: boolean;
   personas: PersonaListaItemDto[];
+  ministerios?: MinisterioWebItemDto[];
+  celulas?: CelulaResumenDto[];
   procesos?: ProcesoPastoralResumenDto[];
   suscriptasIds?: Set<string>;
   personaFijaId?: string;
   personaFijaNombre?: string;
+  initialPersonaId?: string;
+  initialProcesoId?: string;
   onCerrar: () => void;
   onSolicitarNuevoProceso?: () => void;
   onCreada: (mensaje: string) => void;
@@ -27,16 +33,22 @@ export interface NuevaNotaConfidencialModalProps {
 export function NuevaNotaConfidencialModal({
   abierto,
   personas,
+  ministerios = [],
+  celulas = [],
   procesos = [],
   suscriptasIds,
   personaFijaId,
   personaFijaNombre,
+  initialPersonaId,
+  initialProcesoId,
   onCerrar,
   onSolicitarNuevoProceso,
   onCreada
 }: NuevaNotaConfidencialModalProps) {
-  const [personaId, setPersonaId] = useState(personaFijaId ?? "");
-  const [procesoId, setProcesoId] = useState("");
+  const [personaId, setPersonaId] = useState(personaFijaId ?? initialPersonaId ?? "");
+  const [procesoId, setProcesoId] = useState(initialProcesoId ?? "");
+  const [filtroMinisterioId, setFiltroMinisterioId] = useState("");
+  const [filtroCelulaId, setFiltroCelulaId] = useState("");
   const [incluirTodaCongregacion, setIncluirTodaCongregacion] = useState(
     !suscriptasIds || suscriptasIds.size === 0
   );
@@ -47,17 +59,45 @@ export function NuevaNotaConfidencialModal({
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  useEffect(() => {
+    if (!abierto) return;
+    if (initialPersonaId) {
+      setPersonaId(initialPersonaId);
+      if (suscriptasIds && !suscriptasIds.has(initialPersonaId)) {
+        setIncluirTodaCongregacion(true);
+      }
+    }
+    if (initialProcesoId) {
+      setProcesoId(initialProcesoId);
+    }
+  }, [abierto, initialPersonaId, initialProcesoId, suscriptasIds]);
+
   const personasOpciones = useMemo(() => {
     const base =
       !incluirTodaCongregacion && suscriptasIds && suscriptasIds.size > 0
         ? personas.filter((p) => suscriptasIds.has(p.id))
         : personas;
-    return base.map((p) => ({
+    const filtradas = base.filter((p) => {
+      if (
+        filtroMinisterioId &&
+        !(p.ministerios ?? []).some((m) => m.ministerioId === filtroMinisterioId)
+      ) {
+        return false;
+      }
+      if (
+        filtroCelulaId &&
+        !(p.celulas ?? []).some((c) => c.celulaId === filtroCelulaId)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    return filtradas.map((p) => ({
       value: p.id,
       label: p.nombreCompleto,
       hint: suscriptasIds?.has(p.id) ? "En tu seguimiento" : undefined
     }));
-  }, [personas, suscriptasIds, incluirTodaCongregacion]);
+  }, [personas, suscriptasIds, incluirTodaCongregacion, filtroMinisterioId, filtroCelulaId]);
 
   const procesosOpciones = useMemo(
     () =>
@@ -142,12 +182,47 @@ export function NuevaNotaConfidencialModal({
             Persona: {personaFijaNombre ?? personaFijaId}
           </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
+            {(ministerios.length > 0 || celulas.length > 0) ? (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {ministerios.length > 0 ? (
+                  <select
+                    aria-label="Filtrar persona por ministerio"
+                    value={filtroMinisterioId}
+                    onChange={(e) => setFiltroMinisterioId(e.target.value)}
+                    className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Ministerio: Todos</option>
+                    {ministerios.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nombre}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                {celulas.length > 0 ? (
+                  <select
+                    aria-label="Filtrar persona por célula"
+                    value={filtroCelulaId}
+                    onChange={(e) => setFiltroCelulaId(e.target.value)}
+                    className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Célula: Todas</option>
+                    {celulas.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+              </div>
+            ) : null}
             <SearchableCombobox
               id="nota-persona"
               label="Persona *"
               value={personaId}
               onChange={setPersonaId}
+              maxVisible={50}
               placeholder="Escribí nombre o apellido..."
               options={personasOpciones}
             />

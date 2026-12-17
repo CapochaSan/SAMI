@@ -15,7 +15,7 @@ import {
   User,
   X
 } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -41,10 +41,120 @@ import {
 
 const ETIQUETA_ESTADO: Record<EstadoAsignacionTareaDto, string> = {
   PENDIENTE: "Pendiente",
-  CONFIRMADA: "Confirmada",
+  CONFIRMADA: "En curso",
   COMPLETADA: "Completada",
   CANCELADA: "Cancelada"
 };
+
+const ESTADOS_ORDENADOS: EstadoAsignacionTareaDto[] = [
+  "PENDIENTE",
+  "CONFIRMADA",
+  "COMPLETADA",
+  "CANCELADA"
+];
+
+function EstadoTareaPill({
+  estado,
+  puedeGestionar,
+  actualizando,
+  onCambiarEstado
+}: {
+  estado: EstadoAsignacionTareaDto;
+  puedeGestionar: boolean;
+  actualizando?: boolean;
+  onCambiarEstado: (nuevo: EstadoAsignacionTareaDto) => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    function handleOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setAbierto(false);
+      }
+    }
+    function handleEsc(e: KeyboardEvent) {
+      if (e.key === "Escape") setAbierto(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [abierto]);
+
+  if (!puedeGestionar) {
+    return (
+      <span
+        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${claseEstado(estado)}`}
+      >
+        {ETIQUETA_ESTADO[estado]}
+      </span>
+    );
+  }
+
+  return (
+    <div
+      ref={ref}
+      className="relative shrink-0"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        disabled={actualizando}
+        aria-haspopup="menu"
+        aria-expanded={abierto}
+        title="Cambiar estado en 1 clic"
+        onClick={() => setAbierto((prev) => !prev)}
+        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition hover:ring-2 hover:ring-[#005A70]/30 disabled:opacity-60 ${claseEstado(estado)}`}
+      >
+        <span>{actualizando ? "..." : ETIQUETA_ESTADO[estado]}</span>
+        <span aria-hidden="true" className="text-[9px] opacity-75">
+          ▾
+        </span>
+      </button>
+
+      {abierto ? (
+        <div
+          role="menu"
+          aria-label="Cambiar estado de la tarea"
+          className="absolute right-0 z-30 mt-1 w-36 overflow-hidden rounded-xl border border-[#E6E3DC] bg-white p-1 shadow-lg dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+        >
+          {ESTADOS_ORDENADOS.map((est) => {
+            const activo = est === estado;
+            return (
+              <button
+                key={est}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAbierto(false);
+                  if (!activo) onCambiarEstado(est);
+                }}
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-semibold transition ${
+                  activo
+                    ? "bg-[#F2EFE9] dark:bg-[#242725]"
+                    : "hover:bg-[#F7F5F0] dark:hover:bg-[#242725]"
+                }`}
+              >
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${claseEstado(est)}`}
+                >
+                  {ETIQUETA_ESTADO[est]}
+                </span>
+                {activo ? (
+                  <Check className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function claseEstado(estado: EstadoAsignacionTareaDto): string {
   switch (estado) {
@@ -141,6 +251,9 @@ export function TareasMinisterioTab({
   const [editPersonaId, setEditPersonaId] = useState("");
   const [editNotas, setEditNotas] = useState("");
   const [guardandoEditAsig, setGuardandoEditAsig] = useState(false);
+  const [cambiandoEstadoId, setCambiandoEstadoId] = useState<string | null>(
+    null
+  );
 
   const grilla = useMemo(() => construirGrillaMes(anio, mes), [anio, mes]);
   const desdeRango =
@@ -365,6 +478,37 @@ export function TareasMinisterioTab({
     setEditHora(a.horaInicio ?? "");
     setEditPersonaId(a.personaId);
     setEditNotas(a.notas ?? "");
+  }
+
+  async function manejarCambioEstadoRapido(
+    a: AsignacionTareaMinisterioDto,
+    nuevoEstado: EstadoAsignacionTareaDto
+  ) {
+    if (!puedeGestionar) return;
+    setCambiandoEstadoId(a.id);
+    setError(null);
+    try {
+      setAsignaciones((prev) =>
+        prev.map((item) =>
+          item.id === a.id ? { ...item, estado: nuevoEstado } : item
+        )
+      );
+      await samiWebApi.actualizarAsignacionTareaMinisterio(ministerioId, a.id, {
+        estado: nuevoEstado
+      });
+      setConfirmacion(
+        `Estado actualizado a "${ETIQUETA_ESTADO[nuevoEstado]}".`
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar el estado de la tarea."
+      );
+      await cargar(true);
+    } finally {
+      setCambiandoEstadoId(null);
+    }
   }
 
   async function manejarActualizarAsignacion(e: FormEvent) {
@@ -867,11 +1011,18 @@ export function TareasMinisterioTab({
                   <div className="space-y-2">
                     {(asignacionesPorFecha.get(fechaSelMobile) ?? []).map(
                       (a) => (
-                        <button
+                        <div
                           key={a.id}
-                          type="button"
+                          role="button"
+                          tabIndex={0}
                           onClick={() => abrirDetalleAsignacion(a)}
-                          className="flex w-full items-center gap-3 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0]/80 p-3 text-left dark:border-[#2B2E2C] dark:bg-[#242725]"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              abrirDetalleAsignacion(a);
+                            }
+                          }}
+                          className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0]/80 p-3 text-left transition hover:border-[#005A70]/35 dark:border-[#2B2E2C] dark:bg-[#242725]"
                         >
                           <span
                             style={{ backgroundColor: a.tipoTareaColor }}
@@ -887,11 +1038,14 @@ export function TareasMinisterioTab({
                               <span className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                                 {a.tipoTareaNombre}
                               </span>
-                              <span
-                                className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${claseEstado(a.estado)}`}
-                              >
-                                {ETIQUETA_ESTADO[a.estado]}
-                              </span>
+                              <EstadoTareaPill
+                                estado={a.estado}
+                                puedeGestionar={puedeGestionar}
+                                actualizando={cambiandoEstadoId === a.id}
+                                onCambiarEstado={(nuevo) =>
+                                  void manejarCambioEstadoRapido(a, nuevo)
+                                }
+                              />
                             </div>
                             <p className="truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                               {a.personaNombre}
@@ -899,7 +1053,7 @@ export function TareasMinisterioTab({
                               {a.tituloEvento ? ` · ${a.tituloEvento}` : ""}
                             </p>
                           </div>
-                        </button>
+                        </div>
                       )
                     )}
                   </div>
@@ -1016,11 +1170,18 @@ export function TareasMinisterioTab({
                   </div>
                   <div className="divide-y divide-[#EFECE6] bg-white dark:divide-[#2B2E2C] dark:bg-[#1C1E1D]">
                     {items.map((a) => (
-                      <button
+                      <div
                         key={a.id}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         onClick={() => abrirDetalleAsignacion(a)}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#FAF8F4] dark:hover:bg-[#242725]"
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            abrirDetalleAsignacion(a);
+                          }
+                        }}
+                        className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#FAF8F4] dark:hover:bg-[#242725]"
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <span
@@ -1046,12 +1207,15 @@ export function TareasMinisterioTab({
                             </p>
                           </div>
                         </div>
-                        <span
-                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${claseEstado(a.estado)}`}
-                        >
-                          {ETIQUETA_ESTADO[a.estado]}
-                        </span>
-                      </button>
+                        <EstadoTareaPill
+                          estado={a.estado}
+                          puedeGestionar={puedeGestionar}
+                          actualizando={cambiandoEstadoId === a.id}
+                          onCambiarEstado={(nuevo) =>
+                            void manejarCambioEstadoRapido(a, nuevo)
+                          }
+                        />
+                      </div>
                     ))}
                   </div>
                 </div>

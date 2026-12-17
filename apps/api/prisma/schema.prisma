@@ -533,6 +533,7 @@ model CronogramaActividadRecord {
   horaInicio      String                 @map("hora_inicio") @db.VarChar(5)
   duracionMinutos Int                    @default(90) @map("duracion_minutos")
   lugar           String                 @default("") @db.VarChar(140)
+  visibilidad     VisibilidadAgendaDb    @default(PUBLICO_CONGREGACION)
   activo          Boolean                @default(true)
   creadoPorId     String                 @map("creado_por_id") @db.VarChar(64)
   creadoEn        DateTime               @default(now()) @map("creado_en")
@@ -579,6 +580,7 @@ model ReunionAgendaRecord {
   fechaInicio             DateTime             @map("fecha_inicio")
   fechaFin                DateTime?            @map("fecha_fin")
   lugar                   String               @default("") @db.VarChar(140)
+  visibilidad             VisibilidadAgendaDb  @default(PUBLICO_CONGREGACION)
   motivoCambio            String?              @map("motivo_cambio") @db.Text
   creadoPorId             String               @map("creado_por_id") @db.VarChar(64)
   creadoEn                DateTime             @default(now()) @map("creado_en")
@@ -625,6 +627,11 @@ model SuscripcionSeguimientoRecord {
   @@index([personaId])
   @@index([iglesiaId])
   @@map("suscripciones_seguimiento")
+}
+
+enum VisibilidadAgendaDb {
+  PUBLICO_CONGREGACION
+  SOLO_MINISTERIO
 }
 
 enum FrecuenciaCelulaDb {

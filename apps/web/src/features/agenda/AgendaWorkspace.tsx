@@ -35,7 +35,8 @@ import {
   OcurrenciaCalendarioDto,
   ReunionAgendaDto,
   RolSistema,
-  TipoEventoAgendaDto
+  TipoEventoAgendaDto,
+  VisibilidadAgendaDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { useAuth } from "../auth/AuthContext";
@@ -71,14 +72,19 @@ export function AgendaWorkspace({
   const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
   const esVistaGlobal = !ministerioId;
   const [tieneGestionGlobal, setTieneGestionGlobal] = useState(esAdmin);
+  const [ministeriosGestionablesIds, setMinisteriosGestionablesIds] = useState<
+    Set<string>
+  >(new Set());
 
   useEffect(() => {
-    if (esAdmin || !esVistaGlobal || soloLectura) {
+    if (esAdmin || soloLectura) {
       setTieneGestionGlobal(esAdmin);
+      setMinisteriosGestionablesIds(new Set());
       return;
     }
     if (usuario?.rol !== RolSistema.LIDER_MINISTERIO) {
       setTieneGestionGlobal(false);
+      setMinisteriosGestionablesIds(new Set());
       return;
     }
     let activo = true;
@@ -86,24 +92,41 @@ export function AgendaWorkspace({
       .obtenerMiAlcance()
       .then((alc) => {
         if (!activo) return;
-        const puedeAlguno = alc.permisosMinisterios.some(
-          (p) => p.nivelAcceso === "GESTION"
-        );
-        setTieneGestionGlobal(alc.esAdminGlobal || puedeAlguno);
+        const gestionables = alc.permisosMinisterios
+          .filter((p) => p.nivelAcceso === "GESTION")
+          .map((p) => p.ministerioId);
+        setMinisteriosGestionablesIds(new Set(gestionables));
+        setTieneGestionGlobal(alc.esAdminGlobal || gestionables.length > 0);
       })
       .catch(() => {
-        if (activo) setTieneGestionGlobal(false);
+        if (activo) {
+          setTieneGestionGlobal(false);
+          setMinisteriosGestionablesIds(new Set());
+        }
       });
     return () => {
       activo = false;
     };
-  }, [esAdmin, esVistaGlobal, soloLectura, usuario?.rol]);
+  }, [esAdmin, soloLectura, usuario?.rol]);
 
   const puedeGestionar =
     !soloLectura &&
     (esAdmin ||
       (usuario?.rol === RolSistema.LIDER_MINISTERIO &&
         (!esVistaGlobal || tieneGestionGlobal)));
+
+  const puedeGestionarMinisterio = useCallback(
+    (itemMinId?: string | null) => {
+      if (soloLectura) return false;
+      if (esAdmin) return true;
+      if (!itemMinId) return false;
+      return (
+        usuario?.rol === RolSistema.LIDER_MINISTERIO &&
+        ministeriosGestionablesIds.has(itemMinId)
+      );
+    },
+    [soloLectura, esAdmin, usuario?.rol, ministeriosGestionablesIds]
+  );
 
   const hoy = useMemo(() => new Date(), []);
   const hoyStr = useMemo(() => formatearYyyyMmDd(hoy), [hoy]);
@@ -137,6 +160,8 @@ export function AgendaWorkspace({
   const [cronHora, setCronHora] = useState("20:00");
   const [cronLugar, setCronLugar] = useState("");
   const [cronDescripcion, setCronDescripcion] = useState("");
+  const [cronVisibilidad, setCronVisibilidad] =
+    useState<VisibilidadAgendaDto>("PUBLICO_CONGREGACION");
   const [guardandoCron, setGuardandoCron] = useState(false);
   const [errorCron, setErrorCron] = useState<string | null>(null);
 
@@ -157,6 +182,8 @@ export function AgendaWorkspace({
   const [evtLugar, setEvtLugar] = useState("");
   const [evtDescripcion, setEvtDescripcion] = useState("");
   const [evtMotivo, setEvtMotivo] = useState("");
+  const [evtVisibilidad, setEvtVisibilidad] =
+    useState<VisibilidadAgendaDto>("PUBLICO_CONGREGACION");
   const [evtCronOrigenId, setEvtCronOrigenId] = useState<string | null>(null);
   const [evtFechaOrig, setEvtFechaOrig] = useState<string | null>(null);
   const [guardandoEvt, setGuardandoEvt] = useState(false);
@@ -300,6 +327,7 @@ export function AgendaWorkspace({
     setCronHora(esGeneral ? "10:00" : "20:30");
     setCronLugar("");
     setCronDescripcion("");
+    setCronVisibilidad("PUBLICO_CONGREGACION");
     setErrorCron(null);
     setModalCronAbierto(true);
   }
@@ -315,6 +343,7 @@ export function AgendaWorkspace({
     setCronHora(cron.horaInicio);
     setCronLugar(cron.lugar);
     setCronDescripcion(cron.descripcion);
+    setCronVisibilidad(cron.visibilidad ?? "PUBLICO_CONGREGACION");
     setErrorCron(null);
     setModalCronAbierto(true);
   }
@@ -335,7 +364,8 @@ export function AgendaWorkspace({
         semanaDelMes: null,
         horaInicio,
         duracionMinutos: 120,
-        lugar: "Templo Principal"
+        lugar: "Templo Principal",
+        visibilidad: "PUBLICO_CONGREGACION"
       });
       setConfirmacion(res.mensaje);
       await cargar();
@@ -361,7 +391,8 @@ export function AgendaWorkspace({
       semanaDelMes: cronFrecuencia === "MENSUAL_ORDINAL" ? cronSemanaMes : null,
       horaInicio: cronHora,
       duracionMinutos: 90,
-      lugar: cronLugar
+      lugar: cronLugar,
+      visibilidad: cronEsGeneral ? "PUBLICO_CONGREGACION" : cronVisibilidad
     };
 
     const val = CrearCronogramaSchema.safeParse(payload);
@@ -480,6 +511,7 @@ export function AgendaWorkspace({
     setEvtLugar(opts?.lugar ?? "");
     setEvtDescripcion("");
     setEvtMotivo("");
+    setEvtVisibilidad("PUBLICO_CONGREGACION");
     setEvtCronOrigenId(opts?.cronOrigenId ?? null);
     setEvtFechaOrig(opts?.fechaOrig ?? null);
     setErrorEvt(null);
@@ -503,7 +535,9 @@ export function AgendaWorkspace({
       fechaInicio: new Date(evtFechaInicio).toISOString(),
       fechaFin: evtFechaFin ? new Date(evtFechaFin).toISOString() : null,
       lugar: evtLugar,
-      motivoCambio: evtMotivo.trim() ? evtMotivo.trim() : null
+      motivoCambio: evtMotivo.trim() ? evtMotivo.trim() : null,
+      visibilidad:
+        evtTipo === "SUSPENSION_GLOBAL" ? "PUBLICO_CONGREGACION" : evtVisibilidad
     };
 
     const val = CrearReunionAgendaSchema.safeParse(payload);
@@ -672,7 +706,11 @@ export function AgendaWorkspace({
       setReunionActivaId(oc.reunionId);
       return;
     }
-    if (oc.origen === "CRONOGRAMA" && oc.cronogramaId && puedeGestionar) {
+    if (
+      oc.origen === "CRONOGRAMA" &&
+      oc.cronogramaId &&
+      puedeGestionarMinisterio(oc.ministerioId)
+    ) {
       setOcurrenciaRegularActiva(oc);
     }
   }
@@ -1084,6 +1122,11 @@ export function AgendaWorkspace({
                           {c.ministerioNombre}
                         </span>
                       ) : null}
+                      {c.visibilidad === "SOLO_MINISTERIO" ? (
+                        <span className="rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
+                          Solo ministerio
+                        </span>
+                      ) : null}
                     </div>
                     <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                       {formatearReglaCronograma(c)}
@@ -1091,7 +1134,7 @@ export function AgendaWorkspace({
                     </p>
                   </div>
 
-                  {puedeGestionar ? (
+                  {puedeGestionarMinisterio(c.ministerioId) ? (
                     <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
@@ -1951,6 +1994,32 @@ export function AgendaWorkspace({
             />
           </div>
 
+          {!cronEsGeneral ? (
+            <div>
+              <label
+                htmlFor="cron-visibilidad"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Visibilidad en calendario
+              </label>
+              <select
+                id="cron-visibilidad"
+                value={cronVisibilidad}
+                onChange={(e) =>
+                  setCronVisibilidad(e.target.value as VisibilidadAgendaDto)
+                }
+                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="PUBLICO_CONGREGACION">
+                  Visible en agenda general y otros ministerios
+                </option>
+                <option value="SOLO_MINISTERIO">
+                  Solo este ministerio (reunión interna / ensayo)
+                </option>
+              </select>
+            </div>
+          ) : null}
+
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button
               type="button"
@@ -2311,6 +2380,32 @@ export function AgendaWorkspace({
             </div>
           )}
 
+          {evtTipo !== "SUSPENSION_GLOBAL" ? (
+            <div>
+              <label
+                htmlFor="evt-visibilidad"
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Visibilidad en calendario
+              </label>
+              <select
+                id="evt-visibilidad"
+                value={evtVisibilidad}
+                onChange={(e) =>
+                  setEvtVisibilidad(e.target.value as VisibilidadAgendaDto)
+                }
+                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="PUBLICO_CONGREGACION">
+                  Visible en agenda general y otros ministerios
+                </option>
+                <option value="SOLO_MINISTERIO">
+                  Solo este ministerio (reunión interna / ensayo)
+                </option>
+              </select>
+            </div>
+          ) : null}
+
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button
               type="button"
@@ -2346,7 +2441,7 @@ export function AgendaWorkspace({
         {reunionActiva ? (
           <div className="space-y-5">
             {/* Sección Reprogramar / Cancelar */}
-            {puedeGestionar ? (
+            {puedeGestionarMinisterio(reunionActiva.ministerioId) ? (
               <form
                 onSubmit={(e) => void manejarReprogramarReunion(e)}
                 className="space-y-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]"
@@ -2433,7 +2528,7 @@ export function AgendaWorkspace({
                 <span>Notas y Actas de Equipo ({reunionActiva.notas.length})</span>
               </h4>
 
-              {puedeGestionar ? (
+              {puedeGestionarMinisterio(reunionActiva.ministerioId) ? (
                 <form
                   onSubmit={(e) => void manejarGuardarNota(e)}
                   className="space-y-2.5 rounded-xl border border-[#EFECE6] bg-white p-3.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
@@ -2511,7 +2606,7 @@ export function AgendaWorkspace({
                           </p>
                         </div>
 
-                        {puedeGestionar ? (
+                        {puedeGestionarMinisterio(reunionActiva.ministerioId) ? (
                           <div className="flex items-center gap-1">
                             <button
                               type="button"

@@ -143,13 +143,6 @@ export function EncuentroDetalleSheet({
     setAsistencias((prev) => prev.map((a) => ({ ...a, presente: valor })));
   }
 
-  function actualizarNotaPersona(personaId: string, nota: string) {
-    if (!puedeGestionar) return;
-    setAsistencias((prev) =>
-      prev.map((a) => (a.personaId === personaId ? { ...a, nota } : a))
-    );
-  }
-
   async function manejarGuardarTodo(e: FormEvent) {
     e.preventDefault();
     if (!detalle || !puedeGestionar) return;
@@ -467,21 +460,6 @@ export function EncuentroDetalleSheet({
                           </span>
                         </div>
                       </label>
-
-                      <input
-                        type="text"
-                        disabled={!puedeGestionar}
-                        value={a.nota}
-                        onChange={(e) =>
-                          actualizarNotaPersona(a.personaId, e.target.value)
-                        }
-                        placeholder={
-                          puedeGestionar
-                            ? "Observación breve (opc.)"
-                            : a.nota || ""
-                        }
-                        className="min-h-[40px] w-full rounded-lg border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none disabled:border-transparent disabled:bg-transparent dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] sm:w-48 sm:text-sm"
-                      />
                     </div>
                   ))}
                 </div>

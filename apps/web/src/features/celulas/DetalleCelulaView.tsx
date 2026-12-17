@@ -10,6 +10,7 @@ import {
   ClipboardList,
   Download,
   FileSpreadsheet,
+  Lock,
   MapPin,
   MessageCircle,
   Pencil,
@@ -49,6 +50,7 @@ import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
 import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
+import { NuevaNotaConfidencialModal } from "../consejeria/NuevaNotaConfidencialModal";
 import { formatearHorarioCelula } from "./CelulasView";
 import { EncuentroDetalleSheet } from "./EncuentroDetalleSheet";
 
@@ -77,6 +79,16 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
 
   const [celula, setCelula] = useState<CelulaDetalleDto | null>(null);
   const puedeGestionar = Boolean(celula?.puedeGestionar);
+  const puedeVerEncuentros = celula ? (celula.puedeVerEncuentros ?? puedeGestionar) : true;
+  const puedeGestionarIntegrantes = Boolean(
+    celula?.puedeGestionarIntegrantes ?? puedeGestionar
+  );
+  const [notaConfidencialPersona, setNotaConfidencialPersona] = useState<{
+    id: string;
+    nombre: string;
+  } | null>(null);
+  const [modalNotaConfidencialAbierto, setModalNotaConfidencialAbierto] =
+    useState(false);
   const [encuentros, setEncuentros] = useState<EncuentroCelulaResumenDto[]>([]);
   const [busquedaEnc, setBusquedaEnc] = useState("");
   const [pageEnc, setPageEnc] = useState(1);
@@ -645,9 +657,9 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             </div>
           </div>
 
-          {puedeGestionar ? (
+          {(puedeGestionar || puedeGestionarIntegrantes) ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              {esAdmin ? (
+              {puedeGestionar && esAdmin ? (
                 <button
                   type="button"
                   disabled={enviandoRec}
@@ -659,18 +671,22 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                   <span>{enviandoRec ? "Enviando..." : "Recordar asistencia"}</span>
                 </button>
               ) : null}
-              <button
-                type="button"
-                onClick={() => {
-                  setSeleccionados({});
-                  setBusquedaModal("");
-                  setModalSumar(true);
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657]"
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                <span>Sumar</span>
-              </button>
+              {puedeGestionarIntegrantes ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSeleccionados({});
+                    setBusquedaModal("");
+                    setModalSumar(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657]"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>Sumar</span>
+                </button>
+              ) : null}
+              {puedeGestionar ? (
+                <>
               <button
                 type="button"
                 onClick={abrirEditar}
@@ -687,6 +703,8 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
+                </>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -736,11 +754,11 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         </div>
       ) : null}
 
-      {/* Subsecciones: Integrantes · Encuentros y Asistencia · Seguimiento */}
+      {/* Subsecciones: Integrantes · Encuentros (si puedeVerEncuentros) · Notas */}
       <SubSectionTabs<"integrantes" | "encuentros" | "seguimiento">
         ariaLabel="Subsecciones de la célula"
         accentColor={celula.colorAcento || "#005A70"}
-        activeId={tab}
+        activeId={!puedeVerEncuentros && tab === "encuentros" ? "integrantes" : tab}
         onChange={setTab}
         items={[
           {
@@ -749,12 +767,16 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             count: todosIntegrantes.length,
             Icon: Users
           },
-          {
-            id: "encuentros",
-            label: "Encuentros",
-            count: encuentros.length,
-            Icon: ClipboardCheck
-          },
+          ...(puedeVerEncuentros
+            ? [
+                {
+                  id: "encuentros" as const,
+                  label: "Encuentros",
+                  count: encuentros.length,
+                  Icon: ClipboardCheck
+                }
+              ]
+            : []),
           {
             id: "seguimiento",
             label: "Notas",
@@ -851,32 +873,55 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                         </span>
                       </div>
 
-                      {puedeGestionar ? (
+                      {(puedeGestionar || puedeGestionarIntegrantes || usuario?.esAncianoOPastor) ? (
                         <div className="flex shrink-0 items-center gap-1.5">
-                          <select
-                            aria-label={`Rol de ${i.nombreCompleto}`}
-                            value={i.rolEnCelula}
-                            onChange={(e) =>
-                              void manejarCambiarRol(
-                                i.personaId,
-                                e.target.value as RolEnCelulaDto
-                              )
-                            }
-                            className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-sm font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                          >
-                            <option value="ENCARGADO">Encargado</option>
-                            <option value="ASISTENTE">Asistente</option>
-                          </select>
+                          {usuario?.esAncianoOPastor ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotaConfidencialPersona({
+                                  id: i.personaId,
+                                  nombre: i.nombreCompleto
+                                });
+                                setModalNotaConfidencialAbierto(true);
+                              }}
+                              title="Crear nota confidencial (Consejería RN-06)"
+                              aria-label={`Crear nota confidencial para ${i.nombreCompleto}`}
+                              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 text-xs font-medium text-[#005A70] transition hover:bg-[#E6F2F4] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#67C6D4]"
+                            >
+                              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span className="hidden sm:inline">Nota confidencial</span>
+                            </button>
+                          ) : null}
 
-                          <button
-                            type="button"
-                            onClick={() => void manejarQuitar(i.personaId)}
-                            aria-label={`Quitar a ${i.nombreCompleto} de la célula`}
-                            title="Quitar de la célula"
-                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#F5F3EE] text-[#B91C1C] transition hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
-                          >
-                            <UserMinus className="h-4 w-4" aria-hidden="true" />
-                          </button>
+                          {puedeGestionar ? (
+                            <select
+                              aria-label={`Rol de ${i.nombreCompleto}`}
+                              value={i.rolEnCelula}
+                              onChange={(e) =>
+                                void manejarCambiarRol(
+                                  i.personaId,
+                                  e.target.value as RolEnCelulaDto
+                                )
+                              }
+                              className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-sm font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                            >
+                              <option value="ENCARGADO">Encargado</option>
+                              <option value="ASISTENTE">Asistente</option>
+                            </select>
+                          ) : null}
+
+                          {puedeGestionarIntegrantes ? (
+                            <button
+                              type="button"
+                              onClick={() => void manejarQuitar(i.personaId)}
+                              aria-label={`Quitar a ${i.nombreCompleto} de la célula`}
+                              title="Quitar de la célula"
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-[#F5F3EE] text-[#B91C1C] transition hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
+                            >
+                              <UserMinus className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          ) : null}
                         </div>
                       ) : null}
                     </div>
@@ -896,7 +941,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             onPageSizeChange={setPageSize}
           />
         </section>
-      ) : tab === "encuentros" ? (
+      ) : tab === "encuentros" && puedeVerEncuentros ? (
         <section className="space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="relative min-w-[200px] flex-1">
@@ -1135,13 +1180,32 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         </section>
       ) : (
         <div className="space-y-4">
-          {/* Registrar nota de juntada o seguimiento (solo si puedeGestionar) */}
+          {/* Registrar nota general del encuentro/juntada (solo si puedeGestionar) */}
           {puedeGestionar ? (
           <form
             onSubmit={(e) => void manejarAgregarSeguimiento(e)}
             className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
           >
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]">
+                Notas generales de la célula / juntada
+              </p>
+              {usuario?.esAncianoOPastor ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotaConfidencialPersona(null);
+                    setModalNotaConfidencialAbierto(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 py-1 text-xs font-semibold text-[#005A70] transition hover:bg-[#E6F2F4] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#67C6D4]"
+                >
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Crear nota confidencial (Consejería)</span>
+                </button>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <select
                 aria-label="Tipo de registro"
                 value={segTipo}
@@ -1151,25 +1215,8 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                 className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
               >
                 <option value="REUNION">Juntada / Devocional</option>
-                <option value="SEGUIMIENTO_PERSONAL">
-                  Seguimiento personal
-                </option>
                 <option value="ORACION">Motivo de oración</option>
                 <option value="VISITA">Visita</option>
-              </select>
-
-              <select
-                aria-label="Persona vinculada (opcional)"
-                value={segPersonaId}
-                onChange={(e) => setSegPersonaId(e.target.value)}
-                className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              >
-                <option value="">General de toda la célula</option>
-                {todosIntegrantes.map((i) => (
-                  <option key={i.personaId} value={i.personaId}>
-                    {i.nombreCompleto}
-                  </option>
-                ))}
               </select>
 
               <input
@@ -1187,7 +1234,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
               minLength={3}
               value={segNota}
               onChange={(e) => setSegNota(e.target.value)}
-              placeholder="Anotá asistencia, tema compartido, pedidos de oración o seguimiento..."
+              placeholder="Anotá tema compartido, pedidos de oración o resumen general de la juntada..."
               className="w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
 
@@ -1521,6 +1568,23 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
           </div>
         </form>
       </BottomSheet>
+
+      <NuevaNotaConfidencialModal
+        abierto={modalNotaConfidencialAbierto}
+        personas={todasPersonas}
+        ministerios={ministerios}
+        personaFijaId={notaConfidencialPersona?.id}
+        personaFijaNombre={notaConfidencialPersona?.nombre}
+        onCerrar={() => {
+          setModalNotaConfidencialAbierto(false);
+          setNotaConfidencialPersona(null);
+        }}
+        onCreada={(msg) => {
+          setModalNotaConfidencialAbierto(false);
+          setNotaConfidencialPersona(null);
+          setConfirmacion(`${msg} (Guardada en Consejería Confidencial RN-06)`);
+        }}
+      />
     </div>
   );
 }
