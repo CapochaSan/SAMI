@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  Bell,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   Image as ImageIcon,
@@ -15,8 +17,11 @@ import {
   Sparkles,
   Sun
 } from "lucide-react";
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
+import { ApiClientError } from "../../shared/api/http-client";
+import { samiWebApi } from "../../shared/api/sami-api";
 import { RolSistema } from "../../shared/contracts";
+import { SincronizarIcsModal } from "../agenda/SincronizarIcsModal";
 import { usePwa } from "../../shared/pwa/PwaProvider";
 import {
   BRAND_LOGO_OPTIONS,
@@ -129,7 +134,25 @@ function ConfigAccordionSection({
   );
 }
 
-type SeccionConfigId = "apariencia" | "logos" | "pwa" | "cuenta";
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding)
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+type SeccionConfigId =
+  | "apariencia"
+  | "logos"
+  | "pwa"
+  | "notificaciones"
+  | "cuenta";
 
 export function ConfiguracionView() {
   const { usuario, logout } = useAuth();
@@ -152,8 +175,106 @@ export function ConfiguracionView() {
     apariencia: false,
     logos: false,
     pwa: false,
+    notificaciones: false,
     cuenta: false
   });
+  const [pushActivo, setPushActivo] = useState(false);
+  const [pushCargando, setPushCargando] = useState(false);
+  const [pushMensaje, setPushMensaje] = useState<string | null>(null);
+  const [pushError, setPushError] = useState<string | null>(null);
+  const [modalIcsAbierto, setModalIcsAbierto] = useState(false);
+
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window)
+    ) {
+      return;
+    }
+    navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => {
+        if (sub) setPushActivo(true);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  async function manejarTogglePush(activar: boolean) {
+    setPushError(null);
+    setPushMensaje(null);
+    if (
+      typeof window === "undefined" ||
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window) ||
+      !("Notification" in window)
+    ) {
+      setPushError("Este navegador no soporta notificaciones Web Push.");
+      return;
+    }
+
+    setPushCargando(true);
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (!activar) {
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          await samiWebApi.desuscribirPush(sub.endpoint).catch(() => undefined);
+          await sub.unsubscribe();
+        }
+        setPushActivo(false);
+        setPushMensaje("Notificaciones desactivadas en este dispositivo.");
+        return;
+      }
+
+      const permiso = await Notification.requestPermission();
+      if (permiso !== "granted") {
+        setPushError(
+          "No se otorgó permiso de notificaciones en el navegador."
+        );
+        return;
+      }
+
+      const keyRes = await samiWebApi.obtenerPushPublicKey();
+      if (!keyRes.habilitado || !keyRes.publicKey) {
+        setPushError(
+          "El servidor aún no tiene configuradas las llaves VAPID de notificaciones."
+        );
+        return;
+      }
+
+      const applicationServerKey = urlBase64ToUint8Array(keyRes.publicKey);
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: applicationServerKey.buffer as ArrayBuffer
+      });
+      const json = sub.toJSON();
+      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+        throw new Error("No se pudieron leer las claves de suscripción.");
+      }
+
+      await samiWebApi.suscribirPush({
+        endpoint: json.endpoint,
+        keys: {
+          p256dh: json.keys.p256dh,
+          auth: json.keys.auth
+        },
+        userAgent: navigator.userAgent
+      });
+      setPushActivo(true);
+      setPushMensaje("Notificaciones activadas en este dispositivo.");
+    } catch (err) {
+      setPushError(
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "No pudimos actualizar la suscripción de notificaciones."
+      );
+    } finally {
+      setPushCargando(false);
+    }
+  }
   const [mismoLogoGlobal, setMismoLogoGlobal] = useState(
     () => sidebarLogoId === loginLogoId
   );
@@ -196,8 +317,8 @@ export function ConfiguracionView() {
       setSidebarLogoId(id);
     }
   }
-  const appVersion = process.env.NEXT_PUBLIC_APP_VERSION ?? "1.3.0";
-  const appCodename = process.env.NEXT_PUBLIC_APP_CODENAME ?? "Congregación";
+  const appVersion = process.env.NEXT_PUBLIC_APP_VERSION ?? "1.5.0";
+  const appCodename = process.env.NEXT_PUBLIC_APP_CODENAME ?? "Pulso";
 
   return (
     <div className="space-y-5">
@@ -702,6 +823,67 @@ export function ConfiguracionView() {
           </div>
         </ConfigAccordionSection>
 
+        {/* 3B. Notificaciones y Calendario */}
+        <ConfigAccordionSection
+          id="notificaciones"
+          icon={<Bell className="h-5 w-5" />}
+          title="Notificaciones y Calendario"
+          badge={pushActivo ? "Push activo" : undefined}
+          summary="Avisos en este dispositivo y sincronización .ics con tu calendario"
+          open={abiertas.notificaciones}
+          onToggle={() => toggleSeccion("notificaciones")}
+        >
+          <div className="space-y-4">
+            {pushError ? (
+              <p className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]">
+                {pushError}
+              </p>
+            ) : null}
+            {pushMensaje ? (
+              <p className="rounded-xl bg-[#E6F2F4] p-3 text-sm font-semibold text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
+                {pushMensaje}
+              </p>
+            ) : null}
+
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <div>
+                <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Activar notificaciones en este dispositivo
+                </p>
+                <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                  Recibí avisos operativos de tareas y agenda (nunca contenido confidencial RN-06).
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                disabled={pushCargando}
+                checked={pushActivo}
+                onChange={(e) => void manejarTogglePush(e.target.checked)}
+                className="h-5 w-5 shrink-0 accent-[#005A70]"
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <div>
+                <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Calendario externo (Google / Apple / Outlook)
+                </p>
+                <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                  Suscribite con un enlace personal revocable a tus reuniones y horarios.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalIcsAbierto(true)}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657]"
+              >
+                <CalendarDays className="h-4 w-4" aria-hidden="true" />
+                <span>Sincronizar con mi calendario (.ics)</span>
+              </button>
+            </div>
+          </div>
+        </ConfigAccordionSection>
+
         {/* 4. Cuenta y Seguridad */}
         {usuario ? (
           <ConfigAccordionSection
@@ -757,7 +939,12 @@ export function ConfiguracionView() {
         <p className="mt-0.5 text-[12px] opacity-85">
           Iglesia Cristiana Evangélica Río de Vida · Río II
         </p>
-      </footer>      
+      </footer>
+
+      <SincronizarIcsModal
+        open={modalIcsAbierto}
+        onClose={() => setModalIcsAbierto(false)}
+      />
     </div>
     
   );

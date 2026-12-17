@@ -8,7 +8,7 @@ const pkg = JSON.parse(
 const nextConfig = {
     env:{
       NEXT_PUBLIC_APP_VERSION: pkg.version,
-      NEXT_PUBLIC_APP_CODENAME: "Congregación"},
+      NEXT_PUBLIC_APP_CODENAME: "Pulso"},
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,

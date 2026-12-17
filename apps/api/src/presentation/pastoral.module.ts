@@ -88,13 +88,18 @@ import { PrismaNotaPastoralRepository } from "../infrastructure/persistence/repo
 import { PrismaSeguimientoRepository } from "../infrastructure/persistence/repositories/prisma-seguimiento.repository";
 import { PrismaUnitOfWork } from "../infrastructure/persistence/repositories/prisma-unit-of-work";
 import { Aes256GcmCipherService } from "../infrastructure/security/aes-256-gcm-cipher.service";
-import { AgendaController } from "./agenda.controller";
+import {
+  AgendaController,
+  AgendaPublicaIcsController
+} from "./agenda.controller";
 import { BusquedaController } from "./busqueda.controller";
 import { CelulasController } from "./celulas.controller";
 import {
   DashboardController,
   UsuariosPreferenciasController
 } from "./dashboard.controller";
+import { NotificacionesController } from "./notificaciones.controller";
+import { PushNotificationService } from "../infrastructure/notifications/push-notification.service";
 import { FamiliasController } from "./familias.controller";
 import { IglesiasController } from "./iglesias.controller";
 import { MinisteriosController } from "./ministerios.controller";
@@ -109,10 +114,12 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
   imports: [AuthModule],
   controllers: [
     AgendaController,
+    AgendaPublicaIcsController,
     BusquedaController,
     CelulasController,
     DashboardController,
     UsuariosPreferenciasController,
+    NotificacionesController,
     FamiliasController,
     IglesiasController,
     PersonasController,
@@ -124,6 +131,7 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
     NotasConfidencialesController
   ],
   providers: [
+    PushNotificationService,
     {
       provide: UNIT_OF_WORK,
       useClass: PrismaUnitOfWork

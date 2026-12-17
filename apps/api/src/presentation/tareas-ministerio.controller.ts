@@ -9,6 +9,7 @@ import {
   HttpStatus,
   Inject,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -16,6 +17,7 @@ import {
   UseGuards
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { PushNotificationService } from "../infrastructure/notifications/push-notification.service";
 import {
   ActualizarAsignacionTareaSchema,
   ActualizarTipoTareaMinisterioSchema,
@@ -87,7 +89,10 @@ export class TareasMinisterioController {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(PermisosMinisterioService)
-    private readonly permisosMinisterioService: PermisosMinisterioService
+    private readonly permisosMinisterioService: PermisosMinisterioService,
+    @Optional()
+    @Inject(PushNotificationService)
+    private readonly pushService?: PushNotificationService
   ) {}
 
   @Get("tipos")
@@ -425,6 +430,18 @@ export class TareasMinisterioController {
         creados.push(id);
       }
     });
+
+    if (this.pushService && dto.personaIds.length > 0) {
+      void Promise.all(
+        dto.personaIds.map((pid) =>
+          this.pushService!.enviarAPersona(pid, {
+            title: "Nueva tarea de ministerio",
+            body: `Tenés una nueva asignación operativa para el ${dto.fecha}.`,
+            url: `/ministerios/${ministerioId}`
+          }).catch(() => undefined)
+        )
+      );
+    }
 
     return {
       ids: creados,

@@ -41,6 +41,7 @@ import {
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { SkeletonCalendar } from "../../shared/ui/Skeleton";
 import { useAuth } from "../auth/AuthContext";
+import { SincronizarIcsModal } from "./SincronizarIcsModal";
 import {
   construirGrillaMes,
   DIAS_SEMANA_CORTOS,
@@ -176,6 +177,7 @@ export function AgendaWorkspace({
   const [errorEspacio, setErrorEspacio] = useState<string | null>(null);
 
   const [modalRecesosAbierto, setModalRecesosAbierto] = useState(false);
+  const [modalIcsAbierto, setModalIcsAbierto] = useState(false);
   const [editRecesoId, setEditRecesoId] = useState<string | null>(null);
   const [recesoTitulo, setRecesoTitulo] = useState("");
   const [recesoMinisterioId, setRecesoMinisterioId] = useState(ministerioId ?? "");
@@ -917,6 +919,15 @@ export function AgendaWorkspace({
             ) : null}
           </div>
         ) : null}
+
+        <button
+          type="button"
+          onClick={() => setModalIcsAbierto(true)}
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+        >
+          <CalendarDays className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+          <span>Sincronizar .ics</span>
+        </button>
       </div>
 
       {confirmacion ? (
@@ -3104,6 +3115,10 @@ export function AgendaWorkspace({
           })()}
         </div>
       </BottomSheet>
+      <SincronizarIcsModal
+        open={modalIcsAbierto}
+        onClose={() => setModalIcsAbierto(false)}
+      />
     </div>
   );
 }

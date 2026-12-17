@@ -1,0 +1,160 @@
+import { Inject, Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import * as webpush from "web-push";
+import { PrismaService } from "../prisma/prisma.service";
+
+export interface PushPayloadGenerico {
+  title: string;
+  body: string;
+  url?: string;
+  icon?: string;
+}
+
+@Injectable()
+export class PushNotificationService implements OnModuleInit {
+  private readonly logger = new Logger(PushNotificationService.name);
+  private vapidHabilitado = false;
+  private publicKey = "";
+
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  public onModuleInit(): void {
+    const publicKey = (process.env.VAPID_PUBLIC_KEY ?? "").trim();
+    const privateKey = (process.env.VAPID_PRIVATE_KEY ?? "").trim();
+    const subject =
+      (process.env.VAPID_SUBJECT ?? "").trim() ||
+      "mailto:contacto@iglesiariodevida.org";
+
+    if (!publicKey || !privateKey) {
+      this.logger.warn(
+        "VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY no configuradas. Las notificaciones Web Push degradarán a log en consola."
+      );
+      this.vapidHabilitado = false;
+      this.publicKey = "";
+      return;
+    }
+
+    try {
+      webpush.setVapidDetails(subject, publicKey, privateKey);
+      this.publicKey = publicKey;
+      this.vapidHabilitado = true;
+    } catch (err) {
+      this.logger.warn(
+        `No se pudieron inicializar las llaves VAPID (${err instanceof Error ? err.message : "error"}). Se degradará a log en consola.`
+      );
+      this.vapidHabilitado = false;
+      this.publicKey = "";
+    }
+  }
+
+  public obtenerPublicKey(): { publicKey: string; habilitado: boolean } {
+    return {
+      publicKey: this.publicKey,
+      habilitado: this.vapidHabilitado
+    };
+  }
+
+  public async suscribir(params: {
+    usuarioId: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+    userAgent?: string | null;
+  }): Promise<{ ok: boolean }> {
+    await this.prisma.suscripcionPushRecord.upsert({
+      where: { endpoint: params.endpoint },
+      create: {
+        usuarioId: params.usuarioId,
+        endpoint: params.endpoint,
+        p256dh: params.p256dh,
+        auth: params.auth,
+        userAgent: params.userAgent ? params.userAgent.slice(0, 480) : null
+      },
+      update: {
+        usuarioId: params.usuarioId,
+        p256dh: params.p256dh,
+        auth: params.auth,
+        userAgent: params.userAgent ? params.userAgent.slice(0, 480) : null
+      }
+    });
+    return { ok: true };
+  }
+
+  public async desuscribir(params: {
+    usuarioId: string;
+    endpoint: string;
+  }): Promise<{ ok: boolean }> {
+    await this.prisma.suscripcionPushRecord.deleteMany({
+      where: {
+        usuarioId: params.usuarioId,
+        endpoint: params.endpoint
+      }
+    });
+    return { ok: true };
+  }
+
+  public async enviarAUsuario(
+    usuarioId: string,
+    payload: PushPayloadGenerico
+  ): Promise<void> {
+    if (!this.vapidHabilitado) {
+      this.logger.log(
+        `[Push Preview -> usuario ${usuarioId}] ${payload.title}: ${payload.body} (${payload.url ?? "/"})`
+      );
+      return;
+    }
+
+    const suscripciones = await this.prisma.suscripcionPushRecord.findMany({
+      where: { usuarioId }
+    });
+    if (suscripciones.length === 0) return;
+
+    const jsonPayload = JSON.stringify({
+      title: payload.title,
+      body: payload.body,
+      icon: payload.icon ?? "/icons/icon-192x192.png",
+      data: {
+        url: payload.url ?? "/dashboard"
+      }
+    });
+
+    await Promise.all(
+      suscripciones.map(async (sub) => {
+        try {
+          await webpush.sendNotification(
+            {
+              endpoint: sub.endpoint,
+              keys: { p256dh: sub.p256dh, auth: sub.auth }
+            },
+            jsonPayload
+          );
+        } catch (err: unknown) {
+          const statusCode =
+            typeof err === "object" && err !== null && "statusCode" in err
+              ? Number((err as { statusCode?: unknown }).statusCode)
+              : 0;
+          if (statusCode === 410 || statusCode === 404) {
+            await this.prisma.suscripcionPushRecord
+              .delete({ where: { id: sub.id } })
+              .catch(() => undefined);
+          } else {
+            this.logger.warn(
+              `Error enviando Web Push a ${sub.id}: ${err instanceof Error ? err.message : "desconocido"}`
+            );
+          }
+        }
+      })
+    );
+  }
+
+  public async enviarAPersona(
+    personaId: string,
+    payload: PushPayloadGenerico
+  ): Promise<void> {
+    const usuario = await this.prisma.usuarioRecord.findUnique({
+      where: { personaId },
+      select: { id: true, activo: true }
+    });
+    if (!usuario || !usuario.activo) return;
+    await this.enviarAUsuario(usuario.id, payload);
+  }
+}

@@ -40,7 +40,8 @@
     "pdfkit": "^0.15.2",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "swagger-ui-express": "^5.0.1"
+    "swagger-ui-express": "^5.0.1",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@nestjs/testing": "^10.4.15",
@@ -50,6 +51,7 @@
     "@types/passport-jwt": "^4.0.1",
     "@types/pdfkit": "^0.17.7",
     "@types/supertest": "^6.0.2",
+    "@types/web-push": "^3.6.4",
     "prisma": "5.22.0",
     "supertest": "^7.0.0",
     "ts-node": "^10.9.2",

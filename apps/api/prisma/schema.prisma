@@ -270,6 +270,7 @@ model UsuarioRecord {
   googleSub         String?             @unique @map("google_sub") @db.VarChar(255)
   estadoVinculacion      EstadoVinculacionDb @default(SIN_IGLESIA) @map("estado_vinculacion")
   configuracionDashboard Json?               @map("configuracion_dashboard")
+  tokenCalendarioIcs     String?             @unique @map("token_calendario_ics") @db.VarChar(120)
   creadoEn               DateTime            @default(now()) @map("creado_en")
   actualizadoEn     DateTime            @updatedAt @map("actualizado_en")
 
@@ -283,6 +284,7 @@ model UsuarioRecord {
   reglasComparticionDest       ReglaComparticionConsejeriaRecord[] @relation("ReglaComparticionDestinatario")
   auditoriasComoActor          AuditoriaAccesoConfidencial[]      @relation("AuditoriaConfidencialActor")
   auditoriasComoDestinatario   AuditoriaAccesoConfidencial[]      @relation("AuditoriaConfidencialDestinatario")
+  suscripcionesPush            SuscripcionPushRecord[]
 
   @@index([rol])
   @@index([activo])
@@ -290,6 +292,21 @@ model UsuarioRecord {
   @@index([iglesiaId])
   @@index([estadoVinculacion])
   @@map("usuarios")
+}
+
+model SuscripcionPushRecord {
+  id        String   @id @default(cuid())
+  usuarioId String   @map("usuario_id")
+  endpoint  String   @unique @db.Text
+  p256dh    String   @db.Text
+  auth      String   @db.Text
+  userAgent String?  @map("user_agent") @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  usuario UsuarioRecord @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@map("suscripciones_push")
 }
 
 model InvitacionIglesiaRecord {

@@ -1516,6 +1516,47 @@ export const samiWebApi = {
     });
   },
 
+  obtenerTokenIcs(): Promise<{ token: string; url: string }> {
+    return webApiRequest("/agenda/ics/token", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  regenerarTokenIcs(): Promise<{ token: string; url: string }> {
+    return webApiRequest("/agenda/ics/regenerar", {
+      method: "POST",
+      requireAuth: true
+    });
+  },
+
+  obtenerPushPublicKey(): Promise<{ publicKey: string; habilitado: boolean }> {
+    return webApiRequest("/notificaciones/push/public-key", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  suscribirPush(payload: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    userAgent?: string;
+  }): Promise<{ ok: boolean }> {
+    return webApiRequest("/notificaciones/push/suscribir", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  desuscribirPush(endpoint: string): Promise<{ ok: boolean }> {
+    return webApiRequest("/notificaciones/push/desuscribir", {
+      method: "DELETE",
+      body: { endpoint },
+      requireAuth: true
+    });
+  },
+
   eliminarPeriodoReceso(id: string): Promise<{ mensaje: string }> {
     return webApiRequest(`/agenda/recesos/${id}`, {
       method: "DELETE",

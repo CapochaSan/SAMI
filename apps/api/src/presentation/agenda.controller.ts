@@ -5,6 +5,7 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Inject,
@@ -14,8 +15,15 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards
 } from "@nestjs/common";
+import { randomBytes } from "node:crypto";
+
+interface HttpRequestLike {
+  headers: Record<string, string | string[] | undefined>;
+  protocol?: string;
+}
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
   ActualizarCronogramaDto,
@@ -613,5 +621,224 @@ export class AgendaController {
       id,
       iglesiaId
     });
+  }
+
+  // =========================================================================
+  // FEED .ICS (TOKEN REVOCABLE POR USUARIO)
+  // =========================================================================
+
+  private construirUrlIcs(req: HttpRequestLike, token: string): string {
+    const protoHeader = req.headers["x-forwarded-proto"];
+    const proto = Array.isArray(protoHeader)
+      ? protoHeader[0]
+      : protoHeader?.split(",")[0]?.trim() || req.protocol || "https";
+    const hostHeader = req.headers["x-forwarded-host"] ?? req.headers.host;
+    const host = Array.isArray(hostHeader)
+      ? hostHeader[0]
+      : hostHeader || "localhost:3001";
+    const apiBase =
+      process.env.PUBLIC_API_URL?.replace(/\/$/, "") || `${proto}://${host}`;
+    return `${apiBase}/api/v1/agenda/calendario/${token}.ics`;
+  }
+
+  @Get("ics/token")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({ summary: "Obtener o generar el enlace .ics personal del usuario" })
+  public async obtenerTokenIcs(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: HttpRequestLike
+  ): Promise<{ token: string; url: string }> {
+    if (!this.prisma) {
+      throw new BadRequestException("Prisma no disponible.");
+    }
+    const existing = await this.prisma.usuarioRecord.findUnique({
+      where: { id: user.userId },
+      select: { tokenCalendarioIcs: true }
+    });
+    let token = existing?.tokenCalendarioIcs ?? null;
+    if (!token) {
+      token = randomBytes(24).toString("hex");
+      await this.prisma.usuarioRecord.update({
+        where: { id: user.userId },
+        data: { tokenCalendarioIcs: token }
+      });
+    }
+    return { token, url: this.construirUrlIcs(req, token) };
+  }
+
+  @Post("ics/regenerar")
+  @HttpCode(HttpStatus.OK)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({ summary: "Revocar el enlace .ics anterior y generar uno nuevo" })
+  public async regenerarTokenIcs(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: HttpRequestLike
+  ): Promise<{ token: string; url: string }> {
+    if (!this.prisma) {
+      throw new BadRequestException("Prisma no disponible.");
+    }
+    const token = randomBytes(24).toString("hex");
+    await this.prisma.usuarioRecord.update({
+      where: { id: user.userId },
+      data: { tokenCalendarioIcs: token }
+    });
+    return { token, url: this.construirUrlIcs(req, token) };
+  }
+}
+
+function escaparIcsTexto(valor: string): string {
+  return valor
+    .replace(/\\/g, "\\\\")
+    .replace(/\r?\n/g, "\\n")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,");
+}
+
+function fechaIcsCordoba(fechaYmd: string, horaHm: string, sumarMinutos = 0): string {
+  const [y, m, d] = fechaYmd.split("-").map(Number);
+  const [hh, mm] = horaHm.split(":").map(Number);
+  const dt = new Date(
+    Date.UTC(y || 2026, (m || 1) - 1, d || 1, hh || 0, (mm || 0) + sumarMinutos, 0)
+  );
+  const yy = String(dt.getUTCFullYear()).padStart(4, "0");
+  const mo = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const da = String(dt.getUTCDate()).padStart(2, "0");
+  const ho = String(dt.getUTCHours()).padStart(2, "0");
+  const mi = String(dt.getUTCMinutes()).padStart(2, "0");
+  return `${yy}${mo}${da}T${ho}${mi}00`;
+}
+
+function fechaCordobaOffsetYmd(diasOffset: number): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Cordoba",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date(Date.now() + diasOffset * 86_400_000));
+}
+
+@ApiTags("Agenda Pública (.ics)")
+@Controller("agenda")
+export class AgendaPublicaIcsController {
+  constructor(
+    @Inject(AgendaService) private readonly agendaService: AgendaService,
+    @Inject(PermisosMinisterioService)
+    private readonly permisosMinisterioService: PermisosMinisterioService,
+    @Inject(PrismaService) private readonly prisma: PrismaService
+  ) {}
+
+  @Get("calendario/:tokenIcs")
+  @Header("Content-Type", "text/calendar; charset=utf-8")
+  @Header("Content-Disposition", 'inline; filename="sami-agenda.ics"')
+  @Header("Cache-Control", "no-store")
+  @ApiOperation({ summary: "Feed público RFC 5545 (.ics) por token revocable" })
+  public async descargarCalendarioIcs(
+    @Param("tokenIcs") tokenIcs: string
+  ): Promise<string> {
+    const token = tokenIcs.replace(/\.ics$/i, "").trim();
+    if (!token) {
+      throw new NotFoundException("Enlace de calendario inválido.");
+    }
+
+    const usuarioRow = await this.prisma.usuarioRecord.findUnique({
+      where: { tokenCalendarioIcs: token },
+      select: {
+        id: true,
+        email: true,
+        rol: true,
+        activo: true,
+        personaId: true,
+        iglesiaId: true
+      }
+    });
+
+    if (!usuarioRow || !usuarioRow.activo || !usuarioRow.iglesiaId) {
+      throw new NotFoundException(
+        "El enlace de calendario no existe o fue revocado."
+      );
+    }
+
+    const usuarioAuth: AuthenticatedUser = {
+      userId: usuarioRow.id,
+      email: usuarioRow.email,
+      rol: usuarioRow.rol as unknown as RolSistema,
+      personaId: usuarioRow.personaId,
+      iglesiaId: usuarioRow.iglesiaId,
+      estadoVinculacion: "ACTIVO_EN_IGLESIA"
+    };
+
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuarioAuth);
+
+    const calendario = await this.agendaService.obtenerCalendario({
+      iglesiaId: usuarioRow.iglesiaId,
+      desde: fechaCordobaOffsetYmd(-7),
+      hasta: fechaCordobaOffsetYmd(90),
+      ministeriosVisiblesIds: alcance.esAdminGlobal
+        ? null
+        : alcance.idsPermitidos
+    });
+
+    const lineas: string[] = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//SAMI//Iglesia Rio de Vida//ES",
+      "CALSCALE:GREGORIAN",
+      "METHOD:PUBLISH",
+      "X-WR-CALNAME:SAMI · Agenda",
+      "X-WR-TIMEZONE:America/Argentina/Cordoba",
+      "BEGIN:VTIMEZONE",
+      "TZID:America/Argentina/Cordoba",
+      "BEGIN:STANDARD",
+      "DTSTART:19700101T000000",
+      "TZOFFSETFROM:-0300",
+      "TZOFFSETTO:-0300",
+      "TZNAME:ART",
+      "END:STANDARD",
+      "END:VTIMEZONE"
+    ];
+
+    const dtstamp = new Date()
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace(/\.\d{3}Z$/, "Z");
+
+    for (const oc of calendario.ocurrencias) {
+      if (oc.suspendido || oc.estado === "CANCELADA") continue;
+      const dtStart = fechaIcsCordoba(oc.fecha, oc.horaInicio, 0);
+      const dtEnd = fechaIcsCordoba(oc.fecha, oc.horaInicio, 90);
+      const resumen = oc.ministerioNombre
+        ? `[${oc.ministerioNombre}] ${oc.titulo}`
+        : oc.titulo;
+
+      lineas.push("BEGIN:VEVENT");
+      lineas.push(`UID:${escaparIcsTexto(oc.clave)}@sami.iglesiariodevida.org`);
+      lineas.push(`DTSTAMP:${dtstamp}`);
+      lineas.push(`DTSTART;TZID=America/Argentina/Cordoba:${dtStart}`);
+      lineas.push(`DTEND;TZID=America/Argentina/Cordoba:${dtEnd}`);
+      lineas.push(`SUMMARY:${escaparIcsTexto(resumen)}`);
+      if (oc.lugar) {
+        lineas.push(`LOCATION:${escaparIcsTexto(oc.lugar)}`);
+      }
+      if (oc.descripcion) {
+        lineas.push(`DESCRIPTION:${escaparIcsTexto(oc.descripcion)}`);
+      }
+      lineas.push("END:VEVENT");
+    }
+
+    lineas.push("END:VCALENDAR");
+    return `${lineas.join("\r\n")}\r\n`;
   }
 }
