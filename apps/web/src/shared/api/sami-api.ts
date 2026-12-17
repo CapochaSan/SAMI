@@ -1320,6 +1320,94 @@ export const samiWebApi = {
     });
   },
 
+  listarEspaciosComunes(): Promise<import("../contracts").EspacioComunDto[]> {
+    return webApiRequest("/agenda/espacios-comunes", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearEspacioComun(
+    payload: import("../contracts").CrearEspacioComunDto
+  ): Promise<import("../contracts").EspacioComunDto> {
+    return webApiRequest("/agenda/espacios-comunes", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarEspacioComun(id: string): Promise<{ mensaje: string }> {
+    return webApiRequest(`/agenda/espacios-comunes/${id}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  listarPeriodosReceso(): Promise<import("../contracts").PeriodoRecesoDto[]> {
+    return webApiRequest("/agenda/recesos", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearPeriodoReceso(
+    payload: import("../contracts").CrearPeriodoRecesoDto
+  ): Promise<import("../contracts").PeriodoRecesoDto> {
+    return webApiRequest("/agenda/recesos", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarPeriodoReceso(id: string): Promise<{ mensaje: string }> {
+    return webApiRequest(`/agenda/recesos/${id}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  listarCodigosUnion(): Promise<import("../contracts").CodigoUnionIglesiaDto[]> {
+    return webApiRequest("/iglesias/codigos-union", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearCodigoUnion(
+    payload: import("../contracts").CrearCodigoUnionDto
+  ): Promise<import("../contracts").CodigoUnionIglesiaDto> {
+    return webApiRequest("/iglesias/codigos-union", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  revocarCodigoUnion(id: string): Promise<{ mensaje: string }> {
+    return webApiRequest(`/iglesias/codigos-union/${id}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  unirsePorCodigo(
+    payload: import("../contracts").UnirsePorCodigoDto
+  ): Promise<{
+    iglesiaId: string;
+    iglesiaNombre: string;
+    estadoVinculacion: string;
+    rol: string;
+    mensaje: string;
+  }> {
+    return webApiRequest("/iglesias/unirse-por-codigo", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
   actualizarPermisosUsuario(
     usuarioId: string,
     payload: ActualizarPermisosUsuarioDto

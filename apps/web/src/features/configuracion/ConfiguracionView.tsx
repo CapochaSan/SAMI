@@ -42,6 +42,10 @@ function etiquetaRol(rol: RolSistema): string {
   switch (rol) {
     case RolSistema.ADMIN_PASTOR:
       return "Pastor / Administrador";
+    case RolSistema.ADMIN_SISTEMA:
+      return "Administrador de Sistema";
+    case RolSistema.PASTOR_ANCIANO:
+      return "Pastor / Anciano";
     case RolSistema.LIDER_MINISTERIO:
       return "Líder de Ministerio";
     case RolSistema.SERVIDOR:

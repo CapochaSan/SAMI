@@ -37,6 +37,9 @@ import {
   AuthResponseDto,
   CambiarEstadoUsuarioDto,
   CambiarEstadoUsuarioSchema,
+  CodigoUnionIglesiaDto,
+  CrearCodigoUnionDto,
+  CrearCodigoUnionSchema,
   CrearInvitacionDto,
   CrearInvitacionSchema,
   InicializarIglesiaDto,
@@ -44,8 +47,11 @@ import {
   InvitacionResumenDto,
   ResetearPasswordUsuarioDto,
   ResetearPasswordUsuarioSchema,
-  RolSistema
+  RolSistema,
+  UnirsePorCodigoDto,
+  UnirsePorCodigoSchema
 } from "@sami/contracts";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   Email,
   IIglesiaRepository,
@@ -204,9 +210,9 @@ export class IglesiasController {
 
   @Get("invitaciones")
   @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
-  @Roles(RolSistema.ADMIN_PASTOR)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
   @ApiOperation({
-    summary: "Listar usuarios activos e invitaciones de la iglesia (solo ADMIN_PASTOR)"
+    summary: "Listar usuarios activos e invitaciones de la iglesia (solo ADMIN_PASTOR / ADMIN_SISTEMA)"
   })
   public async listarPanelUsuariosEInvitaciones(
     @CurrentUser() usuario: AuthenticatedUser
@@ -315,9 +321,9 @@ export class IglesiasController {
   @Post("invitaciones")
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
-  @Roles(RolSistema.ADMIN_PASTOR)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
   @ApiOperation({
-    summary: "Crear y enviar una invitación por correo (solo ADMIN_PASTOR)"
+    summary: "Crear y enviar una invitación por correo (solo ADMIN_PASTOR / ADMIN_SISTEMA)"
   })
   public async crearInvitacion(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -336,9 +342,9 @@ export class IglesiasController {
   @Delete("invitaciones/:id")
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
-  @Roles(RolSistema.ADMIN_PASTOR)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
   @ApiOperation({
-    summary: "Revocar una invitación pendiente (solo ADMIN_PASTOR)"
+    summary: "Revocar una invitación pendiente (solo ADMIN_PASTOR / ADMIN_SISTEMA)"
   })
   public async revocarInvitacion(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -353,9 +359,9 @@ export class IglesiasController {
   @Post("usuarios/:id/reset-password")
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
-  @Roles(RolSistema.ADMIN_PASTOR)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
   @ApiOperation({
-    summary: "Resetear contraseña de un usuario (solo ADMIN_PASTOR)"
+    summary: "Resetear contraseña de un usuario (solo ADMIN_PASTOR / ADMIN_SISTEMA)"
   })
   public async resetearPasswordUsuario(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -372,9 +378,9 @@ export class IglesiasController {
 
   @Patch("usuarios/:id/estado")
   @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
-  @Roles(RolSistema.ADMIN_PASTOR)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
   @ApiOperation({
-    summary: "Activar o desactivar un usuario (solo ADMIN_PASTOR)"
+    summary: "Activar o desactivar un usuario (solo ADMIN_PASTOR / ADMIN_SISTEMA)"
   })
   public async cambiarEstadoUsuario(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -391,9 +397,9 @@ export class IglesiasController {
 
   @Patch("usuarios/:id/rol")
   @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
-  @Roles(RolSistema.ADMIN_PASTOR)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
   @ApiOperation({
-    summary: "Asignar o cambiar rol y permisos pastorales (solo ADMIN_PASTOR)"
+    summary: "Asignar o cambiar rol y permisos pastorales (solo ADMIN_PASTOR / ADMIN_SISTEMA)"
   })
   public async actualizarRolUsuario(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -412,7 +418,7 @@ export class IglesiasController {
   @Patch("usuarios/:id/permisos")
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
-  @Roles(RolSistema.ADMIN_PASTOR)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
   @ApiOperation({
     summary:
       "Configurar ministerios asociados y vistas personalizadas (Gestión o Solo Lectura) para un usuario"
@@ -438,7 +444,7 @@ export class IglesiasController {
   @Patch("usuarios/:id/vincular-persona")
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
-  @Roles(RolSistema.ADMIN_PASTOR)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
   @ApiOperation({
     summary:
       "Vincular o desvincular una cuenta de usuario con una ficha del directorio de personas"
@@ -511,6 +517,186 @@ export class IglesiasController {
       mensaje: personaId
         ? `Usuario ${actualizado.email} vinculado a la ficha correctamente.`
         : `Usuario ${actualizado.email} desvinculado de la ficha.`
+    };
+  }
+
+  // =========================================================================
+  // CÓDIGOS DE UNIÓN TEMPORAL (TALLERES / ONBOARDING MASIVO)
+  // =========================================================================
+
+  @Get("codigos-union")
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
+  @ApiOperation({
+    summary: "Listar códigos de unión temporal (activos y vencidos)"
+  })
+  public async listarCodigosUnion(
+    @CurrentUser() usuario: AuthenticatedUser
+  ): Promise<CodigoUnionIglesiaDto[]> {
+    if (!this.prisma || !usuario.iglesiaId) return [];
+    const rows = await this.prisma.codigoUnionIglesiaRecord.findMany({
+      where: { iglesiaId: usuario.iglesiaId },
+      orderBy: { creadoEn: "desc" },
+      take: 50
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      iglesiaId: r.iglesiaId,
+      codigo: r.codigo,
+      creadoPorId: r.creadoPorId,
+      expiraEn: r.expiraEn.toISOString(),
+      maxUsos: r.maxUsos,
+      usosActuales: r.usosActuales,
+      requiereAprobacion: r.requiereAprobacion,
+      activo: r.activo,
+      creadoEn: r.creadoEn.toISOString()
+    }));
+  }
+
+  @Post("codigos-union")
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
+  @ApiOperation({
+    summary: "Generar código/link de unión temporal (2h, 24h o 7d)"
+  })
+  public async crearCodigoUnion(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body(new ZodValidationPipe(CrearCodigoUnionSchema))
+    body: CrearCodigoUnionDto
+  ): Promise<CodigoUnionIglesiaDto> {
+    if (!this.prisma || !usuario.iglesiaId) {
+      throw new BadRequestException("Iglesia activa no disponible.");
+    }
+
+    const horas =
+      body.vigencia === "2h" ? 2 : body.vigencia === "7d" ? 24 * 7 : 24;
+    const expiraEn = new Date(Date.now() + horas * 60 * 60 * 1000);
+    const sufijo = randomBytes(3).toString("hex").toUpperCase().slice(0, 4);
+    const codigo = `RIO-${sufijo}`;
+
+    const creado = await this.prisma.codigoUnionIglesiaRecord.create({
+      data: {
+        id: randomUUID(),
+        iglesiaId: usuario.iglesiaId,
+        codigo,
+        creadoPorId: usuario.userId,
+        expiraEn,
+        maxUsos: body.maxUsos ?? null,
+        usosActuales: 0,
+        requiereAprobacion: Boolean(body.requiereAprobacion),
+        activo: true
+      }
+    });
+
+    return {
+      id: creado.id,
+      iglesiaId: creado.iglesiaId,
+      codigo: creado.codigo,
+      creadoPorId: creado.creadoPorId,
+      expiraEn: creado.expiraEn.toISOString(),
+      maxUsos: creado.maxUsos,
+      usosActuales: creado.usosActuales,
+      requiereAprobacion: creado.requiereAprobacion,
+      activo: creado.activo,
+      creadoEn: creado.creadoEn.toISOString()
+    };
+  }
+
+  @Delete("codigos-union/:id")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
+  @ApiOperation({
+    summary: "Revocar inmediatamente un código de unión temporal"
+  })
+  public async revocarCodigoUnion(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") id: string
+  ): Promise<{ mensaje: string }> {
+    if (!this.prisma || !usuario.iglesiaId) {
+      throw new BadRequestException("Iglesia activa no disponible.");
+    }
+    const res = await this.prisma.codigoUnionIglesiaRecord.updateMany({
+      where: { id, iglesiaId: usuario.iglesiaId },
+      data: { activo: false }
+    });
+    if (res.count === 0) {
+      throw new NotFoundException("No se encontró el código de unión.");
+    }
+    return { mensaje: "Código de unión revocado." };
+  }
+
+  @Post("unirse-por-codigo")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({
+    summary: "Vincular al usuario autenticado a una iglesia mediante código temporal"
+  })
+  public async unirsePorCodigo(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body(new ZodValidationPipe(UnirsePorCodigoSchema))
+    body: UnirsePorCodigoDto
+  ) {
+    if (!this.prisma) {
+      throw new BadRequestException("Servicio de base de datos no disponible.");
+    }
+
+    const codigoNorm = body.codigo.trim().toUpperCase();
+    const registro = await this.prisma.codigoUnionIglesiaRecord.findUnique({
+      where: { codigo: codigoNorm },
+      include: { iglesia: { select: { id: true, nombre: true, activo: true } } }
+    });
+
+    if (!registro || !registro.activo) {
+      throw new BadRequestException(
+        "El código de unión no existe o fue revocado."
+      );
+    }
+    if (registro.expiraEn.getTime() < Date.now()) {
+      throw new BadRequestException("Este código de unión ya expiró.");
+    }
+    if (
+      registro.maxUsos !== null &&
+      registro.usosActuales >= registro.maxUsos
+    ) {
+      throw new BadRequestException(
+        "Este código de unión alcanzó su límite máximo de usos."
+      );
+    }
+
+    const nuevoEstado = registro.requiereAprobacion
+      ? "PENDIENTE_APROBACION"
+      : "ACTIVO_EN_IGLESIA";
+
+    const actualizado = await this.prisma.$transaction(async (tx) => {
+      await tx.codigoUnionIglesiaRecord.update({
+        where: { id: registro.id },
+        data: { usosActuales: { increment: 1 } }
+      });
+
+      return tx.usuarioRecord.update({
+        where: { id: usuario.userId },
+        data: {
+          iglesiaId: registro.iglesiaId,
+          rol: "SERVIDOR",
+          esAncianoOPastor: false,
+          verTodosMinisterios: false,
+          puedeModificarPersonas: false,
+          verTodasCelulas: false,
+          estadoVinculacion: nuevoEstado
+        }
+      });
+    });
+
+    return {
+      iglesiaId: registro.iglesiaId,
+      iglesiaNombre: registro.iglesia.nombre,
+      estadoVinculacion: actualizado.estadoVinculacion,
+      rol: actualizado.rol,
+      mensaje: registro.requiereAprobacion
+        ? `Solicitud enviada a ${registro.iglesia.nombre}. Un administrador aprobará tu ingreso.`
+        : `¡Bienvenido! Te uniste a ${registro.iglesia.nombre} como Servidor.`
     };
   }
 }

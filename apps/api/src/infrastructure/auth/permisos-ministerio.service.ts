@@ -281,7 +281,10 @@ export class PermisosMinisterioService {
   public async resolverAlcanceUsuario(
     usuario: AuthenticatedUser
   ): Promise<AlcanceMinisteriosResuelto> {
-    const esAdminGlobal = usuario.rol === RolSistema.ADMIN_PASTOR;
+    const esAdminGlobal =
+      usuario.rol === RolSistema.ADMIN_PASTOR ||
+      usuario.rol === RolSistema.ADMIN_SISTEMA ||
+      usuario.rol === RolSistema.PASTOR_ANCIANO;
     if (esAdminGlobal) {
       return {
         esAdminGlobal: true,

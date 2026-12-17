@@ -1,6 +1,39 @@
 import { z } from "zod";
 import { RolSistemaSchema } from "./auth.schemas";
 
+export const VigenciaCodigoUnionSchema = z.enum(["2h", "24h", "7d"]);
+export type VigenciaCodigoUnionDto = z.infer<typeof VigenciaCodigoUnionSchema>;
+
+export const CrearCodigoUnionSchema = z.object({
+  vigencia: VigenciaCodigoUnionSchema.default("24h"),
+  maxUsos: z.number().int().min(1).max(1000).nullable().optional(),
+  requiereAprobacion: z.boolean().optional().default(false)
+});
+export type CrearCodigoUnionDto = z.infer<typeof CrearCodigoUnionSchema>;
+
+export const UnirsePorCodigoSchema = z.object({
+  codigo: z
+    .string({ required_error: "Ingresá el código de unión." })
+    .trim()
+    .toUpperCase()
+    .min(4, "El código ingresado es demasiado corto.")
+    .max(24)
+});
+export type UnirsePorCodigoDto = z.infer<typeof UnirsePorCodigoSchema>;
+
+export interface CodigoUnionIglesiaDto {
+  id: string;
+  iglesiaId: string;
+  codigo: string;
+  creadoPorId: string;
+  expiraEn: string;
+  maxUsos: number | null;
+  usosActuales: number;
+  requiereAprobacion: boolean;
+  activo: boolean;
+  creadoEn: string;
+}
+
 export const EstadoInvitacionSchema = z.enum([
   "PENDIENTE",
   "ACEPTADA",

@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const RolSistema = {
   ADMIN_PASTOR: "ADMIN_PASTOR",
+  ADMIN_SISTEMA: "ADMIN_SISTEMA",
+  PASTOR_ANCIANO: "PASTOR_ANCIANO",
   LIDER_MINISTERIO: "LIDER_MINISTERIO",
   SERVIDOR: "SERVIDOR",
   MIEMBRO: "MIEMBRO"
@@ -12,6 +14,8 @@ export type RolSistema = (typeof RolSistema)[keyof typeof RolSistema];
 export const RolSistemaSchema = z.enum(
   [
     RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
     RolSistema.LIDER_MINISTERIO,
     RolSistema.SERVIDOR,
     RolSistema.MIEMBRO
@@ -19,7 +23,7 @@ export const RolSistemaSchema = z.enum(
   {
     errorMap: () => ({
       message:
-        "El rol seleccionado no es válido. Debe ser Pastor/Administrador, Líder de Ministerio, Servidor o Miembro."
+        "El rol seleccionado no es válido. Debe ser Pastor/Administrador, Administrador de Sistema, Pastor/Anciano, Líder de Ministerio, Servidor o Miembro."
     })
   }
 );
@@ -76,6 +80,7 @@ export type ProveedorAuthDto = z.infer<typeof ProveedorAuthSchema>;
 
 export const EstadoVinculacionSchema = z.enum([
   "SIN_IGLESIA",
+  "PENDIENTE_APROBACION",
   "ACTIVO_EN_IGLESIA"
 ]);
 export type EstadoVinculacionDto = z.infer<typeof EstadoVinculacionSchema>;

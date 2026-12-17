@@ -78,6 +78,8 @@ enum EstadoTareaSeguimientoDb {
 
 enum RolSistemaDb {
   ADMIN_PASTOR
+  ADMIN_SISTEMA
+  PASTOR_ANCIANO
   LIDER_MINISTERIO
   SERVIDOR
   MIEMBRO
@@ -122,6 +124,7 @@ enum ProveedorAuthDb {
 
 enum EstadoVinculacionDb {
   SIN_IGLESIA
+  PENDIENTE_APROBACION
   ACTIVO_EN_IGLESIA
 }
 
@@ -162,8 +165,11 @@ model IglesiaRecord {
 
   usuarios     UsuarioRecord[]
   invitaciones InvitacionIglesiaRecord[]
-  cronogramas  CronogramaActividadRecord[]
-  reuniones    ReunionAgendaRecord[]
+  cronogramas     CronogramaActividadRecord[]
+  reuniones       ReunionAgendaRecord[]
+  espaciosComunes EspacioComunRecord[]
+  periodosReceso  PeriodoRecesoRecord[]
+  codigosUnion    CodigoUnionIglesiaRecord[]
 
   @@index([activo])
   @@map("iglesias")
@@ -338,6 +344,7 @@ model MinisterioRecord {
   cronogramas                 CronogramaActividadRecord[]
   suscripcionesCronograma     SuscripcionMinisterioCronogramaRecord[]
   reunionesAgenda             ReunionAgendaRecord[]
+  periodosReceso              PeriodoRecesoRecord[]
 
   @@index([activo])
   @@index([titularId])
@@ -530,19 +537,23 @@ model CronogramaActividadRecord {
   titulo          String                 @db.VarChar(140)
   descripcion     String                 @default("") @db.Text
   frecuencia      FrecuenciaCronogramaDb @default(SEMANAL)
-  diaSemana       Int                    @map("dia_semana")
-  semanaDelMes    Int?                   @map("semana_del_mes")
-  horaInicio      String                 @map("hora_inicio") @db.VarChar(5)
-  duracionMinutos Int                    @default(90) @map("duracion_minutos")
-  lugar           String                 @default("") @db.VarChar(140)
-  visibilidad     VisibilidadAgendaDb    @default(PUBLICO_CONGREGACION)
-  activo          Boolean                @default(true)
-  creadoPorId     String                 @map("creado_por_id") @db.VarChar(64)
-  creadoEn        DateTime               @default(now()) @map("creado_en")
-  actualizadoEn   DateTime               @updatedAt @map("actualizado_en")
+  diaSemana        Int                    @map("dia_semana")
+  semanaDelMes     Int?                   @map("semana_del_mes")
+  semanasExcluidas String                 @default("") @map("semanas_excluidas") @db.VarChar(40)
+  horaInicio       String                 @map("hora_inicio") @db.VarChar(5)
+  duracionMinutos  Int                    @default(90) @map("duracion_minutos")
+  lugar            String                 @default("") @db.VarChar(140)
+  espacioComunId   String?                @map("espacio_comun_id")
+  lugarLibre       String                 @default("") @map("lugar_libre") @db.VarChar(140)
+  visibilidad      VisibilidadAgendaDb    @default(PUBLICO_CONGREGACION)
+  activo           Boolean                @default(true)
+  creadoPorId      String                 @map("creado_por_id") @db.VarChar(64)
+  creadoEn         DateTime               @default(now()) @map("creado_en")
+  actualizadoEn    DateTime               @updatedAt @map("actualizado_en")
 
   iglesia         IglesiaRecord                           @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
   ministerio      MinisterioRecord?                       @relation(fields: [ministerioId], references: [id], onDelete: Cascade)
+  espacioComun    EspacioComunRecord?                     @relation(fields: [espacioComunId], references: [id], onDelete: SetNull)
   suscripciones   SuscripcionMinisterioCronogramaRecord[]
   excepciones     ReunionAgendaRecord[]
 
@@ -582,6 +593,8 @@ model ReunionAgendaRecord {
   fechaInicio             DateTime             @map("fecha_inicio")
   fechaFin                DateTime?            @map("fecha_fin")
   lugar                   String               @default("") @db.VarChar(140)
+  espacioComunId          String?              @map("espacio_comun_id")
+  lugarLibre              String               @default("") @map("lugar_libre") @db.VarChar(140)
   visibilidad             VisibilidadAgendaDb  @default(PUBLICO_CONGREGACION)
   motivoCambio            String?              @map("motivo_cambio") @db.Text
   creadoPorId             String               @map("creado_por_id") @db.VarChar(64)
@@ -591,12 +604,69 @@ model ReunionAgendaRecord {
   iglesia          IglesiaRecord              @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
   ministerio       MinisterioRecord?          @relation(fields: [ministerioId], references: [id], onDelete: Cascade)
   cronogramaOrigen CronogramaActividadRecord? @relation(fields: [cronogramaOrigenId], references: [id], onDelete: SetNull)
+  espacioComun     EspacioComunRecord?        @relation(fields: [espacioComunId], references: [id], onDelete: SetNull)
   notas            NotaReunionRecord[]
 
   @@index([iglesiaId, fechaInicio])
   @@index([ministerioId, fechaInicio])
   @@index([cronogramaOrigenId, fechaOcurrenciaOriginal])
   @@map("reuniones_agenda")
+}
+
+/// Espacios físicos comunes de la iglesia para control de superposición horaria.
+model EspacioComunRecord {
+  id            String   @id @default(uuid())
+  iglesiaId     String   @map("iglesia_id")
+  nombre        String   @db.VarChar(120)
+  capacidad     Int?
+  activo        Boolean  @default(true)
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  iglesia     IglesiaRecord               @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
+  cronogramas CronogramaActividadRecord[]
+  reuniones   ReunionAgendaRecord[]
+
+  @@index([iglesiaId, activo])
+  @@map("espacios_comunes")
+}
+
+/// Períodos de vacaciones/receso donde se omiten ocurrencias automáticas de horarios fijos.
+model PeriodoRecesoRecord {
+  id           String   @id @default(uuid())
+  iglesiaId    String   @map("iglesia_id")
+  ministerioId String?  @map("ministerio_id")
+  celulaId     String?  @map("celula_id")
+  titulo       String   @db.VarChar(160)
+  fechaInicio  DateTime @map("fecha_inicio") @db.Date
+  fechaFin     DateTime @map("fecha_fin") @db.Date
+  creadoPorId  String   @map("creado_por_id") @db.VarChar(64)
+  creadoEn     DateTime @default(now()) @map("creado_en")
+
+  iglesia    IglesiaRecord     @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
+  ministerio MinisterioRecord? @relation(fields: [ministerioId], references: [id], onDelete: Cascade)
+
+  @@index([iglesiaId, fechaInicio, fechaFin])
+  @@map("periodos_receso")
+}
+
+/// Códigos temporales de unión masiva para talleres / onboarding sin invitación individual por correo.
+model CodigoUnionIglesiaRecord {
+  id                 String   @id @default(uuid())
+  iglesiaId          String   @map("iglesia_id")
+  codigo             String   @unique @db.VarChar(24)
+  creadoPorId        String   @map("creado_por_id") @db.VarChar(64)
+  expiraEn           DateTime @map("expira_en")
+  maxUsos            Int?     @map("max_usos")
+  usosActuales       Int      @default(0) @map("usos_actuales")
+  requiereAprobacion Boolean  @default(false) @map("requiere_aprobacion")
+  activo             Boolean  @default(true)
+  creadoEn           DateTime @default(now()) @map("creado_en")
+
+  iglesia IglesiaRecord @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+
+  @@index([iglesiaId, activo])
+  @@map("codigos_union_iglesia")
 }
 
 /// Notas y actas operativas de reuniones de equipo (independientes de RN-06).

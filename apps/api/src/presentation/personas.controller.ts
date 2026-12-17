@@ -177,7 +177,12 @@ export class PersonasController {
     usuario?: AuthenticatedUser
   ): Promise<boolean> {
     if (!usuario) return false;
-    if (usuario.rol === RolSistema.ADMIN_PASTOR) return true;
+    if (
+      usuario.rol === RolSistema.ADMIN_PASTOR ||
+      usuario.rol === RolSistema.PASTOR_ANCIANO
+    ) {
+      return true;
+    }
     if (!this.usuarioRepository) return false;
     const registro = await this.usuarioRepository.buscarPorId(usuario.userId);
     return Boolean(registro?.esAncianoOPastor);
@@ -583,25 +588,42 @@ export class PersonasController {
 
     const verDisciplina = await this.puedeVerDisciplinaPastoral(usuario);
 
+    let puedeVerHistorialOperativo = verDisciplina;
+    if (!puedeVerHistorialOperativo && usuario) {
+      const alcance =
+        await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+      const esEncargadoDeMinisterio = asignacionesMinisterio.some(
+        (a) => a.activa && alcance.puedeGestionar(a.ministerioId)
+      );
+      const esEncargadoDeCelula = celulasPersona.some(
+        (c) => c.activa && alcance.celulasEncargadoIds.includes(c.celulaId)
+      );
+      puedeVerHistorialOperativo =
+        esEncargadoDeMinisterio || esEncargadoDeCelula;
+    }
+
     return {
       ...serializarPersona(persona, verDisciplina),
+      puedeVerHistorialOperativo,
       discipuladorNombre: discipulador?.nombreCompleto ?? null,
       estaSirviendo,
       grupoFamiliar: grupoFamiliarDetalle,
       asignacionesMinisterio,
       celulas: celulasPersona,
       usuarioVinculado,
-      seguimientosOperativos: seguimientos.map((s) => ({
-        id: s.id,
-        tipo: s.tipo,
-        fecha: s.fecha.toISOString(),
-        autorId: s.autorId,
-        nota: s.nota,
-        estadoAnterior: s.estadoAnterior,
-        estadoNuevo: s.estadoNuevo,
-        completado: s.completado,
-        fechaCompletado: s.fechaCompletado?.toISOString() ?? null
-      }))
+      seguimientosOperativos: puedeVerHistorialOperativo
+        ? seguimientos.map((s) => ({
+            id: s.id,
+            tipo: s.tipo,
+            fecha: s.fecha.toISOString(),
+            autorId: s.autorId,
+            nota: s.nota,
+            estadoAnterior: s.estadoAnterior,
+            estadoNuevo: s.estadoNuevo,
+            completado: s.completado,
+            fechaCompletado: s.fechaCompletado?.toISOString() ?? null
+          }))
+        : []
     };
   }
 

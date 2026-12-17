@@ -159,11 +159,28 @@ export function AgendaWorkspace({
   const [cronSemanaMes, setCronSemanaMes] = useState(1);
   const [cronHora, setCronHora] = useState("20:00");
   const [cronLugar, setCronLugar] = useState("");
+  const [cronEspacioId, setCronEspacioId] = useState<string>("OTRO_LIBRE");
+  const [cronSemanasExcluidas, setCronSemanasExcluidas] = useState<number[]>([]);
   const [cronDescripcion, setCronDescripcion] = useState("");
   const [cronVisibilidad, setCronVisibilidad] =
     useState<VisibilidadAgendaDto>("PUBLICO_CONGREGACION");
   const [guardandoCron, setGuardandoCron] = useState(false);
   const [errorCron, setErrorCron] = useState<string | null>(null);
+
+  // Modales de Espacios Comunes (Admin) y Períodos de Receso
+  const [modalEspaciosAbierto, setModalEspaciosAbierto] = useState(false);
+  const [nuevoEspacioNombre, setNuevoEspacioNombre] = useState("");
+  const [nuevoEspacioCap, setNuevoEspacioCap] = useState("");
+  const [guardandoEspacio, setGuardandoEspacio] = useState(false);
+  const [errorEspacio, setErrorEspacio] = useState<string | null>(null);
+
+  const [modalRecesosAbierto, setModalRecesosAbierto] = useState(false);
+  const [recesoTitulo, setRecesoTitulo] = useState("");
+  const [recesoMinisterioId, setRecesoMinisterioId] = useState(ministerioId ?? "");
+  const [recesoFechaInicio, setRecesoFechaInicio] = useState("");
+  const [recesoFechaFin, setRecesoFechaFin] = useState("");
+  const [guardandoReceso, setGuardandoReceso] = useState(false);
+  const [errorReceso, setErrorReceso] = useState<string | null>(null);
 
   // Modal: Suscribir Ministerio a Reunión General
   const [cronParaSuscribir, setCronParaSuscribir] =
@@ -180,6 +197,7 @@ export function AgendaWorkspace({
   const [evtFechaInicio, setEvtFechaInicio] = useState("");
   const [evtFechaFin, setEvtFechaFin] = useState("");
   const [evtLugar, setEvtLugar] = useState("");
+  const [evtEspacioId, setEvtEspacioId] = useState<string>("OTRO_LIBRE");
   const [evtDescripcion, setEvtDescripcion] = useState("");
   const [evtMotivo, setEvtMotivo] = useState("");
   const [evtVisibilidad, setEvtVisibilidad] =
@@ -326,6 +344,8 @@ export function AgendaWorkspace({
     setCronSemanaMes(1);
     setCronHora(esGeneral ? "10:00" : "20:30");
     setCronLugar("");
+    setCronEspacioId("OTRO_LIBRE");
+    setCronSemanasExcluidas([]);
     setCronDescripcion("");
     setCronVisibilidad("PUBLICO_CONGREGACION");
     setErrorCron(null);
@@ -340,8 +360,10 @@ export function AgendaWorkspace({
     setCronFrecuencia(cron.frecuencia);
     setCronDiaSemana(cron.diaSemana);
     setCronSemanaMes(cron.semanaDelMes ?? 1);
+    setCronSemanasExcluidas(cron.semanasExcluidas ?? []);
     setCronHora(cron.horaInicio);
-    setCronLugar(cron.lugar);
+    setCronEspacioId(cron.espacioComunId ? cron.espacioComunId : "OTRO_LIBRE");
+    setCronLugar(cron.lugarLibre || cron.lugar);
     setCronDescripcion(cron.descripcion);
     setCronVisibilidad(cron.visibilidad ?? "PUBLICO_CONGREGACION");
     setErrorCron(null);
@@ -362,9 +384,11 @@ export function AgendaWorkspace({
         frecuencia: "SEMANAL",
         diaSemana,
         semanaDelMes: null,
+        semanasExcluidas: [],
         horaInicio,
         duracionMinutos: 120,
         lugar: "Templo Principal",
+        lugarLibre: "Templo Principal",
         visibilidad: "PUBLICO_CONGREGACION"
       });
       setConfirmacion(res.mensaje);
@@ -382,6 +406,8 @@ export function AgendaWorkspace({
     e.preventDefault();
     setErrorCron(null);
 
+    const esEspacioComun =
+      cronEspacioId && cronEspacioId !== "OTRO_LIBRE";
     const payload = {
       ministerioId: cronEsGeneral ? null : cronMinisterioId || ministerioId || null,
       titulo: cronTitulo,
@@ -389,9 +415,12 @@ export function AgendaWorkspace({
       frecuencia: cronFrecuencia,
       diaSemana: cronDiaSemana,
       semanaDelMes: cronFrecuencia === "MENSUAL_ORDINAL" ? cronSemanaMes : null,
+      semanasExcluidas: cronFrecuencia === "SEMANAL" ? cronSemanasExcluidas : [],
       horaInicio: cronHora,
       duracionMinutos: 90,
-      lugar: cronLugar,
+      lugar: esEspacioComun ? "" : cronLugar,
+      espacioComunId: esEspacioComun ? cronEspacioId : null,
+      lugarLibre: esEspacioComun ? "" : cronLugar,
       visibilidad: cronEsGeneral ? "PUBLICO_CONGREGACION" : cronVisibilidad
     };
 
@@ -509,6 +538,7 @@ export function AgendaWorkspace({
       opts?.tipo === "SUSPENSION_GLOBAL" ? `${fechaBase}T23:59` : ""
     );
     setEvtLugar(opts?.lugar ?? "");
+    setEvtEspacioId("OTRO_LIBRE");
     setEvtDescripcion("");
     setEvtMotivo("");
     setEvtVisibilidad("PUBLICO_CONGREGACION");
@@ -522,6 +552,10 @@ export function AgendaWorkspace({
     e.preventDefault();
     setErrorEvt(null);
 
+    const esEspacioComunEvt =
+      evtTipo !== "SUSPENSION_GLOBAL" &&
+      evtEspacioId &&
+      evtEspacioId !== "OTRO_LIBRE";
     const payload = {
       ministerioId:
         evtTipo === "SUSPENSION_GLOBAL"
@@ -534,7 +568,9 @@ export function AgendaWorkspace({
       descripcion: evtDescripcion,
       fechaInicio: new Date(evtFechaInicio).toISOString(),
       fechaFin: evtFechaFin ? new Date(evtFechaFin).toISOString() : null,
-      lugar: evtLugar,
+      lugar: esEspacioComunEvt ? "" : evtLugar,
+      espacioComunId: esEspacioComunEvt ? evtEspacioId : null,
+      lugarLibre: esEspacioComunEvt ? "" : evtLugar,
       motivoCambio: evtMotivo.trim() ? evtMotivo.trim() : null,
       visibilidad:
         evtTipo === "SUSPENSION_GLOBAL" ? "PUBLICO_CONGREGACION" : evtVisibilidad
@@ -831,20 +867,51 @@ export function AgendaWorkspace({
               <span>Reunión / Evento</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                setRecesoTitulo("");
+                setRecesoMinisterioId(ministerioId ?? "");
+                setRecesoFechaInicio("");
+                setRecesoFechaFin("");
+                setErrorReceso(null);
+                setModalRecesosAbierto(true);
+              }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <CalendarClock className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+              <span>Recesos ({data?.periodosReceso?.length ?? 0})</span>
+            </button>
+
             {esAdmin ? (
-              <button
-                type="button"
-                onClick={() =>
-                  abrirNuevoEvento({
-                    tipo: "SUSPENSION_GLOBAL",
-                    titulo: "Actividades suspendidas (Evento Especial)"
-                  })
-                }
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] px-3.5 text-sm font-semibold text-[#B45309] transition hover:bg-[#FDE6CC] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
-              >
-                <Ban className="h-4 w-4" />
-                <span>Suspensión global</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNuevoEspacioNombre("");
+                    setNuevoEspacioCap("");
+                    setErrorEspacio(null);
+                    setModalEspaciosAbierto(true);
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <MapPin className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+                  <span>Espacios ({data?.espaciosComunes?.length ?? 0})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    abrirNuevoEvento({
+                      tipo: "SUSPENSION_GLOBAL",
+                      titulo: "Actividades suspendidas (Evento Especial)"
+                    })
+                  }
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] px-3.5 text-sm font-semibold text-[#B45309] transition hover:bg-[#FDE6CC] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
+                >
+                  <Ban className="h-4 w-4" />
+                  <span>Suspensión global</span>
+                </button>
+              </>
             ) : null}
           </div>
         ) : null}
@@ -1977,21 +2044,77 @@ export function AgendaWorkspace({
             </div>
           </div>
 
-          <div>
+          {cronFrecuencia === "SEMANAL" ? (
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]">
+                Excluir semanas del mes (opcional, ej. excepto el 3er viernes)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { num: 1, label: "1ª" },
+                  { num: 2, label: "2ª" },
+                  { num: 3, label: "3ª" },
+                  { num: 4, label: "4ª" },
+                  { num: 5, label: "Última" }
+                ].map((sem) => {
+                  const activa = cronSemanasExcluidas.includes(sem.num);
+                  return (
+                    <button
+                      key={sem.num}
+                      type="button"
+                      onClick={() =>
+                        setCronSemanasExcluidas((prev) =>
+                          activa
+                            ? prev.filter((n) => n !== sem.num)
+                            : [...prev, sem.num]
+                        )
+                      }
+                      className={`min-h-[34px] rounded-full border px-3 text-xs font-semibold transition ${
+                        activa
+                          ? "border-[#B91C1C] bg-[#FDECEC] text-[#B91C1C] dark:border-[#FCA5A5]/40 dark:bg-[#3A1E1E] dark:text-[#FCA5A5]"
+                          : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      }`}
+                    >
+                      {activa ? `Excepto ${sem.label}` : sem.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="space-y-2">
             <label
-              htmlFor="cron-lugar"
-              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              htmlFor="cron-espacio"
+              className="block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
-              Lugar / Salón (opcional)
+              Espacio / Lugar (control de superposición)
             </label>
-            <input
-              id="cron-lugar"
-              type="text"
-              placeholder="Ej. Templo Principal, Salón de Jóvenes"
-              value={cronLugar}
-              onChange={(e) => setCronLugar(e.target.value)}
-              className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-4 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            />
+            <select
+              id="cron-espacio"
+              value={cronEspacioId}
+              onChange={(e) => setCronEspacioId(e.target.value)}
+              className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              {(data?.espaciosComunes ?? []).map((esp) => (
+                <option key={esp.id} value={esp.id}>
+                  {esp.nombre}
+                  {esp.capacidad ? ` (${esp.capacidad} pers.)` : ""}
+                </option>
+              ))}
+              <option value="OTRO_LIBRE">Otro (lugar libre)</option>
+            </select>
+
+            {cronEspacioId === "OTRO_LIBRE" ? (
+              <input
+                id="cron-lugar"
+                type="text"
+                placeholder="Ej. Templo Principal, Salón de Jóvenes, Casa de líderes..."
+                value={cronLugar}
+                onChange={(e) => setCronLugar(e.target.value)}
+                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-4 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            ) : null}
           </div>
 
           {!cronEsGeneral ? (
@@ -2324,21 +2447,37 @@ export function AgendaWorkspace({
                 />
               </div>
             ) : (
-              <div>
+              <div className="space-y-2">
                 <label
-                  htmlFor="evt-lugar"
-                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                  htmlFor="evt-espacio"
+                  className="block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
                 >
-                  Lugar (opcional)
+                  Espacio / Lugar
                 </label>
-                <input
-                  id="evt-lugar"
-                  type="text"
-                  placeholder="Ej. Salón anexo / Casa de líderes"
-                  value={evtLugar}
-                  onChange={(e) => setEvtLugar(e.target.value)}
-                  className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                />
+                <select
+                  id="evt-espacio"
+                  value={evtEspacioId}
+                  onChange={(e) => setEvtEspacioId(e.target.value)}
+                  className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  {(data?.espaciosComunes ?? []).map((esp) => (
+                    <option key={esp.id} value={esp.id}>
+                      {esp.nombre}
+                      {esp.capacidad ? ` (${esp.capacidad} pers.)` : ""}
+                    </option>
+                  ))}
+                  <option value="OTRO_LIBRE">Otro (lugar libre)</option>
+                </select>
+                {evtEspacioId === "OTRO_LIBRE" ? (
+                  <input
+                    id="evt-lugar"
+                    type="text"
+                    placeholder="Ej. Salón anexo / Casa de líderes"
+                    value={evtLugar}
+                    onChange={(e) => setEvtLugar(e.target.value)}
+                    className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                ) : null}
               </div>
             )}
           </div>
@@ -2640,6 +2779,252 @@ export function AgendaWorkspace({
             </div>
           </div>
         ) : null}
+      </BottomSheet>
+
+      {/* ==================================================================
+          MODAL 6: GESTIÓN DE ESPACIOS COMUNES (SOLO ADMIN)
+         ================================================================== */}
+      <BottomSheet
+        open={modalEspaciosAbierto && esAdmin}
+        title="Espacios Comunes"
+        subtitle="Salones y lugares compartidos para controlar superposición horaria."
+        onClose={() => setModalEspaciosAbierto(false)}
+      >
+        <div className="space-y-4">
+          {errorEspacio ? (
+            <p className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]">
+              {errorEspacio}
+            </p>
+          ) : null}
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (nuevoEspacioNombre.trim().length < 2) return;
+              setGuardandoEspacio(true);
+              setErrorEspacio(null);
+              try {
+                await samiWebApi.crearEspacioComun({
+                  nombre: nuevoEspacioNombre.trim(),
+                  capacidad: nuevoEspacioCap ? Number(nuevoEspacioCap) : null
+                });
+                setNuevoEspacioNombre("");
+                setNuevoEspacioCap("");
+                await cargar();
+              } catch (err) {
+                setErrorEspacio(
+                  err instanceof ApiClientError
+                    ? err.message
+                    : "No pudimos crear el espacio."
+                );
+              } finally {
+                setGuardandoEspacio(false);
+              }
+            }}
+            className="flex flex-col gap-2 sm:flex-row"
+          >
+            <input
+              type="text"
+              required
+              minLength={2}
+              placeholder="Ej. Templo, Salón, Escuela..."
+              value={nuevoEspacioNombre}
+              onChange={(e) => setNuevoEspacioNombre(e.target.value)}
+              className="min-h-[44px] flex-1 rounded-xl bg-[#F2EFE9] px-3.5 text-sm text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+            <input
+              type="number"
+              min={1}
+              placeholder="Cap. (opc.)"
+              value={nuevoEspacioCap}
+              onChange={(e) => setNuevoEspacioCap(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl bg-[#F2EFE9] px-3 text-sm text-[#1C1B18] sm:w-28 dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+            <button
+              type="submit"
+              disabled={guardandoEspacio}
+              className="min-h-[44px] rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              Agregar
+            </button>
+          </form>
+
+          {(data?.espaciosComunes ?? []).length === 0 ? (
+            <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+              Todavía no hay espacios comunes configurados.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[#EFECE6] rounded-xl border border-[#E6E3DC] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+              {(data?.espaciosComunes ?? []).map((esp) => (
+                <li
+                  key={esp.id}
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                >
+                  <span className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    {esp.nombre}
+                    {esp.capacidad ? (
+                      <span className="ml-2 text-xs font-normal text-[#6E6B63]">
+                        ({esp.capacidad} personas)
+                      </span>
+                    ) : null}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await samiWebApi.eliminarEspacioComun(esp.id);
+                      await cargar();
+                    }}
+                    className="rounded-lg p-1.5 text-[#B91C1C] hover:bg-[#FDECEC]"
+                    title="Desactivar espacio"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </BottomSheet>
+
+      {/* ==================================================================
+          MODAL 7: PERÍODOS DE RECESO / VACACIONES
+         ================================================================== */}
+      <BottomSheet
+        open={modalRecesosAbierto && puedeGestionar}
+        title="Períodos de Receso y Vacaciones"
+        subtitle="Omiten ocurrencias automáticas de horarios fijos; podés seguir creando eventos especiales puntuales."
+        onClose={() => setModalRecesosAbierto(false)}
+      >
+        <div className="space-y-4">
+          {errorReceso ? (
+            <p className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]">
+              {errorReceso}
+            </p>
+          ) : null}
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!recesoTitulo.trim() || !recesoFechaInicio || !recesoFechaFin)
+                return;
+              setGuardandoReceso(true);
+              setErrorReceso(null);
+              try {
+                await samiWebApi.crearPeriodoReceso({
+                  titulo: recesoTitulo.trim(),
+                  ministerioId: recesoMinisterioId || null,
+                  fechaInicio: recesoFechaInicio,
+                  fechaFin: recesoFechaFin
+                });
+                setRecesoTitulo("");
+                setRecesoFechaInicio("");
+                setRecesoFechaFin("");
+                await cargar();
+              } catch (err) {
+                setErrorReceso(
+                  err instanceof ApiClientError
+                    ? err.message
+                    : "No pudimos crear el período de receso."
+                );
+              } finally {
+                setGuardandoReceso(false);
+              }
+            }}
+            className="space-y-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]/60"
+          >
+            <input
+              type="text"
+              required
+              placeholder="Ej. Vacaciones de Verano, Receso de Julio..."
+              value={recesoTitulo}
+              onChange={(e) => setRecesoTitulo(e.target.value)}
+              className="min-h-[42px] w-full rounded-xl bg-white px-3.5 text-sm text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+            />
+
+            {esVistaGlobal ? (
+              <select
+                value={recesoMinisterioId}
+                onChange={(e) => setRecesoMinisterioId(e.target.value)}
+                className="min-h-[42px] w-full rounded-xl bg-white px-3 text-sm text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                {esAdmin ? <option value="">Toda la iglesia</option> : null}
+                {ministerios
+                  .filter((m) => puedeGestionarMinisterio(m.id))
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre}
+                    </option>
+                  ))}
+              </select>
+            ) : null}
+
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="date"
+                required
+                aria-label="Inicio del receso"
+                value={recesoFechaInicio}
+                onChange={(e) => setRecesoFechaInicio(e.target.value)}
+                className="min-h-[42px] w-full rounded-xl bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              />
+              <input
+                type="date"
+                required
+                aria-label="Fin del receso"
+                value={recesoFechaFin}
+                onChange={(e) => setRecesoFechaFin(e.target.value)}
+                className="min-h-[42px] w-full rounded-xl bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={guardandoReceso}
+              className="min-h-[42px] w-full rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoReceso ? "Guardando..." : "+ Agregar período de receso"}
+            </button>
+          </form>
+
+          {(data?.periodosReceso ?? []).length === 0 ? (
+            <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+              No hay períodos de receso registrados.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[#EFECE6] rounded-xl border border-[#E6E3DC] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+              {(data?.periodosReceso ?? []).map((pr) => (
+                <li
+                  key={pr.id}
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                >
+                  <div>
+                    <p className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                      {pr.titulo}
+                    </p>
+                    <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      {pr.ministerioNombre ?? "Toda la iglesia"} · {pr.fechaInicio} al{" "}
+                      {pr.fechaFin}
+                    </p>
+                  </div>
+                  {puedeGestionarMinisterio(pr.ministerioId) ||
+                  (esAdmin && pr.ministerioId === null) ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await samiWebApi.eliminarPeriodoReceso(pr.id);
+                        await cargar();
+                      }}
+                      className="rounded-lg p-1.5 text-[#B91C1C] hover:bg-[#FDECEC]"
+                      title="Eliminar receso"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </BottomSheet>
     </div>
   );

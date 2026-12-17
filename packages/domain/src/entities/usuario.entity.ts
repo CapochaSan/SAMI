@@ -16,6 +16,7 @@ export type ProveedorAuth = (typeof ProveedorAuth)[keyof typeof ProveedorAuth];
 
 export const EstadoVinculacion = {
   SIN_IGLESIA: "SIN_IGLESIA",
+  PENDIENTE_APROBACION: "PENDIENTE_APROBACION",
   ACTIVO_EN_IGLESIA: "ACTIVO_EN_IGLESIA"
 } as const;
 
@@ -167,7 +168,17 @@ export class Usuario {
   }
 
   public esAdminPastor(): boolean {
-    return this._rol === RolSistema.ADMIN_PASTOR;
+    return (
+      this._rol === RolSistema.ADMIN_PASTOR ||
+      this._rol === RolSistema.PASTOR_ANCIANO
+    );
+  }
+
+  public esAdminTecnico(): boolean {
+    return (
+      this._rol === RolSistema.ADMIN_PASTOR ||
+      this._rol === RolSistema.ADMIN_SISTEMA
+    );
   }
 
   public tieneIglesiaActiva(): boolean {

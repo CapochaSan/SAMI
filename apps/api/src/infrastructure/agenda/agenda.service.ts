@@ -8,17 +8,22 @@ import {
 import { randomUUID } from "node:crypto";
 import {
   ActualizarCronogramaDto,
+  ActualizarEspacioComunDto,
   ActualizarNotaReunionDto,
   ActualizarReunionAgendaDto,
   CalendarioAgendaResponseDto,
   CrearCronogramaDto,
+  CrearEspacioComunDto,
   CrearNotaReunionDto,
+  CrearPeriodoRecesoDto,
   CrearReunionAgendaDto,
   CronogramaActividadDto,
+  EspacioComunDto,
   EstadoEventoAgendaDto,
   FrecuenciaCronogramaDto,
   NotaReunionDto,
   OcurrenciaCalendarioDto,
+  PeriodoRecesoDto,
   ReunionAgendaDto,
   RolSistema,
   SuscribirMinisterioCronogramaDto,
@@ -26,6 +31,7 @@ import {
   TipoEventoAgendaDto,
   VisibilidadAgendaDto
 } from "@sami/contracts";
+import { obtenerFechaHoyArgentina } from "@sami/domain";
 import { PrismaService } from "../prisma/prisma.service";
 
 interface CronogramaRow {
@@ -39,9 +45,13 @@ interface CronogramaRow {
   frecuencia: FrecuenciaCronogramaDto;
   dia_semana: number;
   semana_del_mes: number | null;
+  semanas_excluidas: string;
   hora_inicio: string;
   duracion_minutos: number;
   lugar: string;
+  espacio_comun_id: string | null;
+  espacio_comun_nombre: string | null;
+  lugar_libre: string;
   visibilidad: VisibilidadAgendaDto;
   activo: boolean;
 }
@@ -70,6 +80,9 @@ interface ReunionRow {
   fecha_inicio: Date;
   fecha_fin: Date | null;
   lugar: string;
+  espacio_comun_id: string | null;
+  espacio_comun_nombre: string | null;
+  lugar_libre: string;
   visibilidad: VisibilidadAgendaDto;
   motivo_cambio: string | null;
 }
@@ -86,7 +99,7 @@ interface NotaRow {
 }
 
 const APP_TIMEZONE =
-  process.env["APP_TIMEZONE"]?.trim() || "America/Argentina/Buenos_Aires";
+  process.env["APP_TIMEZONE"]?.trim() || "America/Argentina/Cordoba";
 
 const FMT_FECHA_ZONA = new Intl.DateTimeFormat("en-CA", {
   timeZone: APP_TIMEZONE,
@@ -152,25 +165,62 @@ function parsearFechaHora(raw: string): Date {
   return d;
 }
 
+function parsearSemanasExcluidas(raw?: string | null): number[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
+}
+
+function serializarSemanasExcluidas(arr?: number[]): string {
+  if (!arr || arr.length === 0) return "";
+  return Array.from(new Set(arr.filter((n) => n >= 1 && n <= 5)))
+    .sort((a, b) => a - b)
+    .join(",");
+}
+
+function horaAMinutos(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
+function minutosAHora(min: number): string {
+  const norm = ((min % 1440) + 1440) % 1440;
+  const h = Math.floor(norm / 60);
+  const m = norm % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
 function coincideFechaConCronograma(
   fecha: Date,
-  cron: CronogramaActividadDto
+  cron: Pick<
+    CronogramaActividadDto,
+    "diaSemana" | "frecuencia" | "semanaDelMes" | "semanasExcluidas"
+  >
 ): boolean {
   if (fecha.getDay() !== cron.diaSemana) {
     return false;
   }
+  const diaMes = fecha.getDate();
+  const ordinal = Math.floor((diaMes - 1) / 7) + 1;
+  const diasEnMes = new Date(
+    fecha.getFullYear(),
+    fecha.getMonth() + 1,
+    0
+  ).getDate();
+  const esUltima = diaMes + 7 > diasEnMes;
+
+  const excluidas = cron.semanasExcluidas ?? [];
+  if (excluidas.includes(ordinal) || (esUltima && excluidas.includes(5))) {
+    return false;
+  }
+
   if (cron.frecuencia === "SEMANAL") {
     return true;
   }
-  const diaMes = fecha.getDate();
-  const ordinal = Math.floor((diaMes - 1) / 7) + 1;
   if (cron.semanaDelMes === 5) {
-    const diasEnMes = new Date(
-      fecha.getFullYear(),
-      fecha.getMonth() + 1,
-      0
-    ).getDate();
-    return diaMes + 7 > diasEnMes;
+    return esUltima;
   }
   return cron.semanaDelMes === ordinal;
 }
@@ -188,13 +238,13 @@ export class AgendaService {
     ministerioId?: string;
     ministeriosVisiblesIds?: string[] | null;
   }): Promise<CalendarioAgendaResponseDto> {
-    const ahora = new Date();
+    const hoyAr = obtenerFechaHoyArgentina();
     const desdeDate = params.desde
       ? parsearFechaIsoSimple(params.desde)
-      : new Date(ahora.getFullYear(), ahora.getMonth(), 1);
+      : new Date(hoyAr.anio, hoyAr.mesIndice, 1);
     const hastaDate = params.hasta
       ? parsearFechaIsoSimple(params.hasta)
-      : new Date(ahora.getFullYear(), ahora.getMonth() + 1, 0);
+      : new Date(hoyAr.anio, hoyAr.mesIndice + 1, 0);
 
     const desdeStr = formatearFechaLocal(desdeDate);
     const hastaStr = formatearFechaLocal(hastaDate);
@@ -229,13 +279,18 @@ export class AgendaService {
         c.frecuencia,
         c.dia_semana,
         c.semana_del_mes,
+        c.semanas_excluidas,
         c.hora_inicio,
         c.duracion_minutos,
         c.lugar,
+        c.espacio_comun_id,
+        ec.nombre AS espacio_comun_nombre,
+        c.lugar_libre,
         c.visibilidad,
         c.activo
       FROM cronogramas_actividad c
       LEFT JOIN ministerios m ON m.id = c.ministerio_id
+      LEFT JOIN espacios_comunes ec ON ec.id = c.espacio_comun_id
       WHERE c.iglesia_id = ${params.iglesiaId}
         AND c.activo = true
       ORDER BY c.ministerio_id IS NOT NULL, c.dia_semana ASC, c.hora_inicio ASC
@@ -296,9 +351,13 @@ export class AgendaService {
         frecuencia: c.frecuencia,
         diaSemana: c.dia_semana,
         semanaDelMes: c.semana_del_mes,
+        semanasExcluidas: parsearSemanasExcluidas(c.semanas_excluidas),
         horaInicio: c.hora_inicio,
         duracionMinutos: c.duracion_minutos,
-        lugar: c.lugar,
+        lugar: c.espacio_comun_nombre || c.lugar_libre || c.lugar,
+        espacioComunId: c.espacio_comun_id,
+        espacioComunNombre: c.espacio_comun_nombre,
+        lugarLibre: c.lugar_libre || "",
         visibilidad: c.visibilidad ?? "PUBLICO_CONGREGACION",
         activo: c.activo,
         suscripciones: suscripcionesPorCron.get(c.id) ?? []
@@ -324,10 +383,14 @@ export class AgendaService {
         r.fecha_inicio,
         r.fecha_fin,
         r.lugar,
+        r.espacio_comun_id,
+        ec.nombre AS espacio_comun_nombre,
+        r.lugar_libre,
         r.visibilidad,
         r.motivo_cambio
       FROM reuniones_agenda r
       LEFT JOIN ministerios m ON m.id = r.ministerio_id
+      LEFT JOIN espacios_comunes ec ON ec.id = r.espacio_comun_id
       WHERE r.iglesia_id = ${params.iglesiaId}
         AND (
           (r.fecha_inicio >= ${rangoInicioSql} AND r.fecha_inicio <= ${rangoFinSql})
@@ -387,7 +450,10 @@ export class AgendaService {
         descripcion: r.descripcion,
         fechaInicio: r.fecha_inicio.toISOString(),
         fechaFin: r.fecha_fin ? r.fecha_fin.toISOString() : null,
-        lugar: r.lugar,
+        lugar: r.espacio_comun_nombre || r.lugar_libre || r.lugar,
+        espacioComunId: r.espacio_comun_id,
+        espacioComunNombre: r.espacio_comun_nombre,
+        lugarLibre: r.lugar_libre || "",
         visibilidad: r.visibilidad ?? "PUBLICO_CONGREGACION",
         motivoCambio: r.motivo_cambio,
         notas: notasPorReunion.get(r.id) ?? []
@@ -440,6 +506,21 @@ export class AgendaService {
         )
       : todasReuniones;
 
+    const [espaciosComunes, periodosReceso] = await Promise.all([
+      this.listarEspaciosComunes(params.iglesiaId),
+      this.listarPeriodosReceso(params.iglesiaId)
+    ]);
+
+    const estaEnReceso = (
+      fechaStr: string,
+      ministerioIdItem: string | null
+    ): boolean =>
+      periodosReceso.some((pr) => {
+        if (fechaStr < pr.fechaInicio || fechaStr > pr.fechaFin) return false;
+        if (pr.ministerioId === null && pr.celulaId === null) return true;
+        return Boolean(ministerioIdItem && pr.ministerioId === ministerioIdItem);
+      });
+
     // Expandir cronogramas día a día en el rango [desdeDate..hastaDate]
     const ocurrencias: OcurrenciaCalendarioDto[] = [];
     const cursor = new Date(
@@ -466,6 +547,7 @@ export class AgendaService {
       // 1. Cronogramas propios del alcance
       for (const cron of cronogramasDelAlcance) {
         if (!coincideFechaConCronograma(cursor, cron)) continue;
+        if (estaEnReceso(fechaStr, cron.ministerioId)) continue;
 
         const exc = excepcionesPorClave.get(`${cron.id}:${fechaStr}`);
         // Si fue reprogramada a otro día/hora, no duplicar en la fecha original
@@ -497,6 +579,9 @@ export class AgendaService {
           ministerioId: cron.ministerioId,
           ministerioNombre: cron.ministerioNombre,
           colorAcento: cron.ministerioColor,
+          espacioComunId: cron.espacioComunId,
+          espacioComunNombre: cron.espacioComunNombre,
+          lugarLibre: cron.lugarLibre,
           visibilidad: cron.visibilidad,
           cronogramaId: cron.id,
           reunionId: suspIndividual?.id ?? null,
@@ -514,6 +599,7 @@ export class AgendaService {
       // 2. Si estamos dentro de un Ministerio, proyectar sus servicios generales suscriptos
       for (const { cronograma, suscripcion } of suscripcionesDelMinisterio) {
         if (!coincideFechaConCronograma(cursor, cronograma)) continue;
+        if (estaEnReceso(fechaStr, suscripcion.ministerioId)) continue;
 
         const exc = excepcionesPorClave.get(`${cronograma.id}:${fechaStr}`);
         if (exc && exc.tipo === "REPROGRAMACION") continue;
@@ -577,6 +663,9 @@ export class AgendaService {
         ministerioId: r.ministerioId,
         ministerioNombre: r.ministerioNombre,
         colorAcento: r.ministerioColor,
+        espacioComunId: r.espacioComunId,
+        espacioComunNombre: r.espacioComunNombre,
+        lugarLibre: r.lugarLibre,
         visibilidad: r.visibilidad,
         cronogramaId: r.cronogramaOrigenId,
         reunionId: r.id,
@@ -596,7 +685,9 @@ export class AgendaService {
       ocurrencias,
       cronogramas: cronogramasDelAlcance,
       cronogramasGenerales,
-      reuniones: reunionesDelAlcance
+      reuniones: reunionesDelAlcance,
+      espaciosComunes,
+      periodosReceso
     };
   }
 
@@ -620,11 +711,30 @@ export class AgendaService {
       params.datos.frecuencia === "MENSUAL_ORDINAL"
         ? (params.datos.semanaDelMes ?? 1)
         : null;
+    const semanasExcluidasStr = serializarSemanasExcluidas(
+      params.datos.semanasExcluidas
+    );
+    const espacioComunId = params.datos.espacioComunId?.trim() || null;
+    const lugarLibre = espacioComunId
+      ? ""
+      : (params.datos.lugarLibre ?? params.datos.lugar ?? "").trim();
+
+    await this.validarSuperposicionCronograma({
+      iglesiaId: params.iglesiaId,
+      espacioComunId,
+      diaSemana: params.datos.diaSemana,
+      frecuencia: params.datos.frecuencia,
+      semanaDelMes,
+      semanasExcluidas: params.datos.semanasExcluidas ?? [],
+      horaInicio: params.datos.horaInicio,
+      duracionMinutos: params.datos.duracionMinutos ?? 90
+    });
 
     await this.prisma.$executeRaw`
       INSERT INTO cronogramas_actividad (
         id, iglesia_id, ministerio_id, titulo, descripcion, frecuencia,
-        dia_semana, semana_del_mes, hora_inicio, duracion_minutos, lugar,
+        dia_semana, semana_del_mes, semanas_excluidas, hora_inicio,
+        duracion_minutos, lugar, espacio_comun_id, lugar_libre,
         visibilidad, activo, creado_por_id, creado_en, actualizado_en
       ) VALUES (
         ${id},
@@ -635,9 +745,12 @@ export class AgendaService {
         ${params.datos.frecuencia}::"FrecuenciaCronogramaDb",
         ${params.datos.diaSemana},
         ${semanaDelMes},
+        ${semanasExcluidasStr},
         ${params.datos.horaInicio},
         ${params.datos.duracionMinutos ?? 90},
-        ${params.datos.lugar ?? ""},
+        ${lugarLibre || params.datos.lugar || ""},
+        ${espacioComunId},
+        ${lugarLibre},
         ${params.datos.visibilidad ?? "PUBLICO_CONGREGACION"}::"VisibilidadAgendaDb",
         true,
         ${params.actorId},
@@ -667,15 +780,19 @@ export class AgendaService {
         frecuencia: FrecuenciaCronogramaDto;
         dia_semana: number;
         semana_del_mes: number | null;
+        semanas_excluidas: string;
         hora_inicio: string;
         duracion_minutos: number;
         lugar: string;
+        espacio_comun_id: string | null;
+        lugar_libre: string;
         visibilidad: VisibilidadAgendaDto;
         activo: boolean;
       }>
     >`
       SELECT id, ministerio_id, titulo, descripcion, frecuencia, dia_semana,
-             semana_del_mes, hora_inicio, duracion_minutos, lugar, visibilidad, activo
+             semana_del_mes, semanas_excluidas, hora_inicio, duracion_minutos,
+             lugar, espacio_comun_id, lugar_libre, visibilidad, activo
       FROM cronogramas_actividad
       WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
       LIMIT 1
@@ -700,6 +817,31 @@ export class AgendaService {
       nextFrec === "MENSUAL_ORDINAL"
         ? (params.datos.semanaDelMes ?? actual.semana_del_mes ?? 1)
         : null;
+    const nextSemanasExcluidas =
+      params.datos.semanasExcluidas !== undefined
+        ? params.datos.semanasExcluidas
+        : parsearSemanasExcluidas(actual.semanas_excluidas);
+    const nextEspacioComunId =
+      params.datos.espacioComunId !== undefined
+        ? params.datos.espacioComunId?.trim() || null
+        : actual.espacio_comun_id;
+    const nextLugarLibre = nextEspacioComunId
+      ? ""
+      : (params.datos.lugarLibre ?? params.datos.lugar ?? actual.lugar_libre).trim();
+
+    if (params.datos.activo !== false) {
+      await this.validarSuperposicionCronograma({
+        iglesiaId: params.iglesiaId,
+        excludeCronogramaId: params.id,
+        espacioComunId: nextEspacioComunId,
+        diaSemana: params.datos.diaSemana ?? actual.dia_semana,
+        frecuencia: nextFrec,
+        semanaDelMes: nextSemana,
+        semanasExcluidas: nextSemanasExcluidas,
+        horaInicio: params.datos.horaInicio ?? actual.hora_inicio,
+        duracionMinutos: params.datos.duracionMinutos ?? actual.duracion_minutos
+      });
+    }
 
     await this.prisma.$executeRaw`
       UPDATE cronogramas_actividad
@@ -709,9 +851,12 @@ export class AgendaService {
         frecuencia = ${nextFrec}::"FrecuenciaCronogramaDb",
         dia_semana = ${params.datos.diaSemana ?? actual.dia_semana},
         semana_del_mes = ${nextSemana},
+        semanas_excluidas = ${serializarSemanasExcluidas(nextSemanasExcluidas)},
         hora_inicio = ${params.datos.horaInicio ?? actual.hora_inicio},
         duracion_minutos = ${params.datos.duracionMinutos ?? actual.duracion_minutos},
-        lugar = ${params.datos.lugar ?? actual.lugar},
+        lugar = ${nextLugarLibre || params.datos.lugar || actual.lugar},
+        espacio_comun_id = ${nextEspacioComunId},
+        lugar_libre = ${nextLugarLibre},
         visibilidad = ${params.datos.visibilidad ?? actual.visibilidad}::"VisibilidadAgendaDb",
         activo = ${params.datos.activo ?? actual.activo},
         actualizado_en = NOW()
@@ -859,12 +1004,27 @@ export class AgendaService {
           ? "CANCELADA"
           : "PROGRAMADA";
 
+    const espacioComunId = params.datos.espacioComunId?.trim() || null;
+    const lugarLibre = espacioComunId
+      ? ""
+      : (params.datos.lugarLibre ?? params.datos.lugar ?? "").trim();
+
+    if (estadoInicial !== "CANCELADA") {
+      await this.validarSuperposicionReunion({
+        iglesiaId: params.iglesiaId,
+        espacioComunId,
+        fechaInicio,
+        fechaFin
+      });
+    }
+
     const id = randomUUID();
     await this.prisma.$executeRaw`
       INSERT INTO reuniones_agenda (
         id, iglesia_id, ministerio_id, cronograma_origen_id,
         fecha_ocurrencia_original, tipo, estado, titulo, descripcion,
-        fecha_inicio, fecha_fin, lugar, visibilidad, motivo_cambio,
+        fecha_inicio, fecha_fin, lugar, espacio_comun_id, lugar_libre,
+        visibilidad, motivo_cambio,
         creado_por_id, creado_en, actualizado_en
       ) VALUES (
         ${id},
@@ -878,7 +1038,9 @@ export class AgendaService {
         ${params.datos.descripcion ?? ""},
         ${fechaInicio},
         ${fechaFin},
-        ${params.datos.lugar ?? ""},
+        ${lugarLibre || params.datos.lugar || ""},
+        ${espacioComunId},
+        ${lugarLibre},
         ${params.datos.visibilidad ?? "PUBLICO_CONGREGACION"}::"VisibilidadAgendaDb",
         ${params.datos.motivoCambio ?? null},
         ${params.actorId},
@@ -903,7 +1065,8 @@ export class AgendaService {
       SELECT id, iglesia_id, ministerio_id, NULL::text AS ministerio_nombre,
              NULL::text AS ministerio_color, cronograma_origen_id,
              fecha_ocurrencia_original, tipo, estado, titulo, descripcion,
-             fecha_inicio, fecha_fin, lugar, visibilidad, motivo_cambio
+             fecha_inicio, fecha_fin, lugar, espacio_comun_id,
+             NULL::text AS espacio_comun_nombre, lugar_libre, visibilidad, motivo_cambio
       FROM reuniones_agenda
       WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
       LIMIT 1
@@ -948,6 +1111,24 @@ export class AgendaService {
       nextEstado = "REPROGRAMADA";
     }
 
+    const nextEspacioComunId =
+      params.datos.espacioComunId !== undefined
+        ? params.datos.espacioComunId?.trim() || null
+        : actual.espacio_comun_id;
+    const nextLugarLibre = nextEspacioComunId
+      ? ""
+      : (params.datos.lugarLibre ?? params.datos.lugar ?? actual.lugar_libre).trim();
+
+    if (nextEstado !== "CANCELADA") {
+      await this.validarSuperposicionReunion({
+        iglesiaId: params.iglesiaId,
+        excludeReunionId: params.id,
+        espacioComunId: nextEspacioComunId,
+        fechaInicio: nextFechaInicio,
+        fechaFin: nextFechaFin
+      });
+    }
+
     await this.prisma.$executeRaw`
       UPDATE reuniones_agenda
       SET
@@ -955,7 +1136,9 @@ export class AgendaService {
         descripcion = ${params.datos.descripcion ?? actual.descripcion},
         fecha_inicio = ${nextFechaInicio},
         fecha_fin = ${nextFechaFin},
-        lugar = ${params.datos.lugar ?? actual.lugar},
+        lugar = ${nextLugarLibre || params.datos.lugar || actual.lugar},
+        espacio_comun_id = ${nextEspacioComunId},
+        lugar_libre = ${nextLugarLibre},
         visibilidad = ${params.datos.visibilidad ?? actual.visibilidad}::"VisibilidadAgendaDb",
         estado = ${nextEstado}::"EstadoEventoAgendaDb",
         motivo_cambio = ${
@@ -1121,5 +1304,352 @@ export class AgendaService {
     `;
 
     return { mensaje: "Nota eliminada correctamente." };
+  }
+
+  // =========================================================================
+  // ESPACIOS COMUNES Y VALIDACIÓN DE SUPERPOSICIÓN
+  // =========================================================================
+
+  public async listarEspaciosComunes(
+    iglesiaId: string
+  ): Promise<EspacioComunDto[]> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        nombre: string;
+        capacidad: number | null;
+        activo: boolean;
+      }>
+    >`
+      SELECT id, nombre, capacidad, activo
+      FROM espacios_comunes
+      WHERE iglesia_id = ${iglesiaId} AND activo = true
+      ORDER BY nombre ASC
+    `;
+    return rows.map((r) => ({
+      id: r.id,
+      nombre: r.nombre,
+      capacidad: r.capacidad,
+      activo: r.activo
+    }));
+  }
+
+  public async crearEspacioComun(params: {
+    iglesiaId: string;
+    datos: CrearEspacioComunDto;
+  }): Promise<EspacioComunDto> {
+    const id = randomUUID();
+    await this.prisma.$executeRaw`
+      INSERT INTO espacios_comunes (
+        id, iglesia_id, nombre, capacidad, activo, creado_en, actualizado_en
+      ) VALUES (
+        ${id}, ${params.iglesiaId}, ${params.datos.nombre},
+        ${params.datos.capacidad ?? null}, true, NOW(), NOW()
+      )
+    `;
+    return {
+      id,
+      nombre: params.datos.nombre,
+      capacidad: params.datos.capacidad ?? null,
+      activo: true
+    };
+  }
+
+  public async actualizarEspacioComun(params: {
+    id: string;
+    iglesiaId: string;
+    datos: ActualizarEspacioComunDto;
+  }): Promise<EspacioComunDto> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; nombre: string; capacidad: number | null; activo: boolean }>
+    >`
+      SELECT id, nombre, capacidad, activo
+      FROM espacios_comunes
+      WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
+      LIMIT 1
+    `;
+    const actual = rows[0];
+    if (!actual) {
+      throw new NotFoundException({
+        statusCode: 404,
+        message: "No encontramos el espacio común solicitado."
+      });
+    }
+    const nextNombre = params.datos.nombre ?? actual.nombre;
+    const nextCap =
+      params.datos.capacidad !== undefined
+        ? params.datos.capacidad
+        : actual.capacidad;
+    const nextActivo = params.datos.activo ?? actual.activo;
+
+    await this.prisma.$executeRaw`
+      UPDATE espacios_comunes
+      SET nombre = ${nextNombre}, capacidad = ${nextCap}, activo = ${nextActivo}, actualizado_en = NOW()
+      WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
+    `;
+    return {
+      id: params.id,
+      nombre: nextNombre,
+      capacidad: nextCap,
+      activo: nextActivo
+    };
+  }
+
+  public async eliminarEspacioComun(params: {
+    id: string;
+    iglesiaId: string;
+  }): Promise<{ mensaje: string }> {
+    await this.prisma.$executeRaw`
+      UPDATE espacios_comunes
+      SET activo = false, actualizado_en = NOW()
+      WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
+    `;
+    return { mensaje: "Espacio común desactivado." };
+  }
+
+  private async obtenerNombreEspacio(espacioComunId: string): Promise<string> {
+    const rows = await this.prisma.$queryRaw<Array<{ nombre: string }>>`
+      SELECT nombre FROM espacios_comunes WHERE id = ${espacioComunId} LIMIT 1
+    `;
+    return rows[0]?.nombre ?? "Espacio seleccionado";
+  }
+
+  private async validarSuperposicionCronograma(params: {
+    iglesiaId: string;
+    excludeCronogramaId?: string;
+    espacioComunId: string | null;
+    diaSemana: number;
+    frecuencia: FrecuenciaCronogramaDto;
+    semanaDelMes: number | null;
+    semanasExcluidas: number[];
+    horaInicio: string;
+    duracionMinutos: number;
+  }): Promise<void> {
+    if (!params.espacioComunId) return;
+
+    const iniA = horaAMinutos(params.horaInicio);
+    const finA = iniA + params.duracionMinutos;
+    const nombreEspacio = await this.obtenerNombreEspacio(params.espacioComunId);
+
+    const existentes = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        titulo: string;
+        frecuencia: FrecuenciaCronogramaDto;
+        semana_del_mes: number | null;
+        semanas_excluidas: string;
+        hora_inicio: string;
+        duracion_minutos: number;
+      }>
+    >`
+      SELECT id, titulo, frecuencia, semana_del_mes, semanas_excluidas, hora_inicio, duracion_minutos
+      FROM cronogramas_actividad
+      WHERE iglesia_id = ${params.iglesiaId}
+        AND espacio_comun_id = ${params.espacioComunId}
+        AND dia_semana = ${params.diaSemana}
+        AND activo = true
+    `;
+
+    for (const ex of existentes) {
+      if (params.excludeCronogramaId && ex.id === params.excludeCronogramaId) {
+        continue;
+      }
+      const iniB = horaAMinutos(ex.hora_inicio);
+      const finB = iniB + ex.duracion_minutos;
+      if (!(iniA < finB && iniB < finA)) continue;
+
+      // Verificar si comparten al menos una semana ordinal del mes (1..5)
+      const exclA = new Set(params.semanasExcluidas);
+      const exclB = new Set(parsearSemanasExcluidas(ex.semanas_excluidas));
+      const semanasA =
+        params.frecuencia === "SEMANAL"
+          ? [1, 2, 3, 4, 5].filter((s) => !exclA.has(s))
+          : params.semanaDelMes && !exclA.has(params.semanaDelMes)
+            ? [params.semanaDelMes]
+            : [];
+      const semanasB =
+        ex.frecuencia === "SEMANAL"
+          ? [1, 2, 3, 4, 5].filter((s) => !exclB.has(s))
+          : ex.semana_del_mes && !exclB.has(ex.semana_del_mes)
+            ? [ex.semana_del_mes]
+            : [];
+
+      const colisionaSemana = semanasA.some((s) => semanasB.includes(s));
+      if (colisionaSemana) {
+        throw new BadRequestException({
+          statusCode: 400,
+          message: `El espacio "${nombreEspacio}" ya está ocupado por "${ex.titulo}" en la franja ${ex.hora_inicio}–${minutosAHora(finB)} hs.`
+        });
+      }
+    }
+  }
+
+  private async validarSuperposicionReunion(params: {
+    iglesiaId: string;
+    excludeReunionId?: string;
+    espacioComunId: string | null;
+    fechaInicio: Date;
+    fechaFin: Date | null;
+  }): Promise<void> {
+    if (!params.espacioComunId) return;
+
+    const fechaStr = formatearFechaEnZona(params.fechaInicio);
+    const horaStr = formatearHoraEnZona(params.fechaInicio);
+    const iniA = horaAMinutos(horaStr);
+    const finA = params.fechaFin
+      ? Math.max(iniA + 15, horaAMinutos(formatearHoraEnZona(params.fechaFin)))
+      : iniA + 90;
+
+    const nombreEspacio = await this.obtenerNombreEspacio(params.espacioComunId);
+
+    // 1. Verificar contra otras reuniones concretas en el mismo espacio y día
+    const reuniones = await this.prisma.$queryRaw<
+      Array<{ id: string; titulo: string; fecha_inicio: Date; fecha_fin: Date | null }>
+    >`
+      SELECT id, titulo, fecha_inicio, fecha_fin
+      FROM reuniones_agenda
+      WHERE iglesia_id = ${params.iglesiaId}
+        AND espacio_comun_id = ${params.espacioComunId}
+        AND estado <> 'CANCELADA'
+    `;
+
+    for (const r of reuniones) {
+      if (params.excludeReunionId && r.id === params.excludeReunionId) continue;
+      if (formatearFechaEnZona(r.fecha_inicio) !== fechaStr) continue;
+      const horaB = formatearHoraEnZona(r.fecha_inicio);
+      const iniB = horaAMinutos(horaB);
+      const finB = r.fecha_fin
+        ? Math.max(iniB + 15, horaAMinutos(formatearHoraEnZona(r.fecha_fin)))
+        : iniB + 90;
+      if (iniA < finB && iniB < finA) {
+        throw new BadRequestException({
+          statusCode: 400,
+          message: `El espacio "${nombreEspacio}" ya está ocupado el ${fechaStr} por "${r.titulo}" en la franja ${horaB}–${minutosAHora(finB)} hs.`
+        });
+      }
+    }
+
+    // 2. Verificar contra horarios fijos en ese espacio para esa fecha
+    const fechaLocal = parsearFechaIsoSimple(fechaStr);
+    const cronogramas = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        titulo: string;
+        frecuencia: FrecuenciaCronogramaDto;
+        dia_semana: number;
+        semana_del_mes: number | null;
+        semanas_excluidas: string;
+        hora_inicio: string;
+        duracion_minutos: number;
+      }>
+    >`
+      SELECT id, titulo, frecuencia, dia_semana, semana_del_mes, semanas_excluidas, hora_inicio, duracion_minutos
+      FROM cronogramas_actividad
+      WHERE iglesia_id = ${params.iglesiaId}
+        AND espacio_comun_id = ${params.espacioComunId}
+        AND activo = true
+    `;
+
+    for (const c of cronogramas) {
+      const coincide = coincideFechaConCronograma(fechaLocal, {
+        diaSemana: c.dia_semana,
+        frecuencia: c.frecuencia,
+        semanaDelMes: c.semana_del_mes,
+        semanasExcluidas: parsearSemanasExcluidas(c.semanas_excluidas)
+      });
+      if (!coincide) continue;
+      const iniB = horaAMinutos(c.hora_inicio);
+      const finB = iniB + c.duracion_minutos;
+      if (iniA < finB && iniB < finA) {
+        throw new BadRequestException({
+          statusCode: 400,
+          message: `El espacio "${nombreEspacio}" ya está ocupado por el horario fijo "${c.titulo}" en la franja ${c.hora_inicio}–${minutosAHora(finB)} hs.`
+        });
+      }
+    }
+  }
+
+  // =========================================================================
+  // PERÍODOS DE RECESO / VACACIONES
+  // =========================================================================
+
+  public async listarPeriodosReceso(
+    iglesiaId: string
+  ): Promise<PeriodoRecesoDto[]> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        ministerio_id: string | null;
+        ministerio_nombre: string | null;
+        celula_id: string | null;
+        titulo: string;
+        fecha_inicio: Date;
+        fecha_fin: Date;
+      }>
+    >`
+      SELECT pr.id, pr.ministerio_id, m.nombre AS ministerio_nombre,
+             pr.celula_id, pr.titulo, pr.fecha_inicio, pr.fecha_fin
+      FROM periodos_receso pr
+      LEFT JOIN ministerios m ON m.id = pr.ministerio_id
+      WHERE pr.iglesia_id = ${iglesiaId}
+      ORDER BY pr.fecha_inicio DESC
+    `;
+    return rows.map((r) => ({
+      id: r.id,
+      ministerioId: r.ministerio_id,
+      ministerioNombre: r.ministerio_nombre,
+      celulaId: r.celula_id,
+      titulo: r.titulo,
+      fechaInicio: formatearFechaUtcDate(r.fecha_inicio),
+      fechaFin: formatearFechaUtcDate(r.fecha_fin)
+    }));
+  }
+
+  public async crearPeriodoReceso(params: {
+    iglesiaId: string;
+    actorId: string;
+    datos: CrearPeriodoRecesoDto;
+  }): Promise<PeriodoRecesoDto> {
+    const id = randomUUID();
+    const fIni = parsearFechaIsoSimple(params.datos.fechaInicio);
+    const fFin = parsearFechaIsoSimple(params.datos.fechaFin);
+
+    await this.prisma.$executeRaw`
+      INSERT INTO periodos_receso (
+        id, iglesia_id, ministerio_id, celula_id, titulo,
+        fecha_inicio, fecha_fin, creado_por_id, creado_en
+      ) VALUES (
+        ${id},
+        ${params.iglesiaId},
+        ${params.datos.ministerioId ?? null},
+        ${params.datos.celulaId ?? null},
+        ${params.datos.titulo},
+        ${fIni}::date,
+        ${fFin}::date,
+        ${params.actorId},
+        NOW()
+      )
+    `;
+
+    return {
+      id,
+      ministerioId: params.datos.ministerioId ?? null,
+      ministerioNombre: null,
+      celulaId: params.datos.celulaId ?? null,
+      titulo: params.datos.titulo,
+      fechaInicio: params.datos.fechaInicio,
+      fechaFin: params.datos.fechaFin
+    };
+  }
+
+  public async eliminarPeriodoReceso(params: {
+    id: string;
+    iglesiaId: string;
+  }): Promise<{ mensaje: string }> {
+    await this.prisma.$executeRaw`
+      DELETE FROM periodos_receso
+      WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
+    `;
+    return { mensaje: "Período de receso eliminado." };
   }
 }

@@ -8,6 +8,7 @@ import {
   Check,
   ChevronRight,
   ChevronsUpDown,
+  HelpCircle,
   Home,
   LayoutGrid,
   Lock,
@@ -78,6 +79,8 @@ const NAV_ITEMS: NavItem[] = [
     Icon: Users,
     roles: [
       RolSistema.ADMIN_PASTOR,
+      RolSistema.ADMIN_SISTEMA,
+      RolSistema.PASTOR_ANCIANO,
       RolSistema.LIDER_MINISTERIO,
       RolSistema.SERVIDOR
     ]
@@ -86,7 +89,7 @@ const NAV_ITEMS: NavItem[] = [
     href: "/familias",
     label: "Familias",
     Icon: Home,
-    roles: [RolSistema.ADMIN_PASTOR]
+    roles: [RolSistema.ADMIN_PASTOR, RolSistema.PASTOR_ANCIANO]
   },
   {
     href: "/ministerios",
@@ -95,6 +98,8 @@ const NAV_ITEMS: NavItem[] = [
     Icon: UsersRound,
     roles: [
       RolSistema.ADMIN_PASTOR,
+      RolSistema.ADMIN_SISTEMA,
+      RolSistema.PASTOR_ANCIANO,
       RolSistema.LIDER_MINISTERIO,
       RolSistema.SERVIDOR
     ]
@@ -106,6 +111,8 @@ const NAV_ITEMS: NavItem[] = [
     Icon: BookOpen,
     roles: [
       RolSistema.ADMIN_PASTOR,
+      RolSistema.ADMIN_SISTEMA,
+      RolSistema.PASTOR_ANCIANO,
       RolSistema.LIDER_MINISTERIO,
       RolSistema.SERVIDOR
     ]
@@ -116,6 +123,8 @@ const NAV_ITEMS: NavItem[] = [
     Icon: CalendarDays,
     roles: [
       RolSistema.ADMIN_PASTOR,
+      RolSistema.ADMIN_SISTEMA,
+      RolSistema.PASTOR_ANCIANO,
       RolSistema.LIDER_MINISTERIO,
       RolSistema.SERVIDOR
     ]
@@ -124,19 +133,23 @@ const NAV_ITEMS: NavItem[] = [
     href: "/reportes",
     label: "Reportes",
     Icon: BarChart3,
-    roles: [RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO]
+    roles: [
+      RolSistema.ADMIN_PASTOR,
+      RolSistema.PASTOR_ANCIANO,
+      RolSistema.LIDER_MINISTERIO
+    ]
   },
   {
     href: "/consejeria",
     label: "Consejería",
     Icon: Lock,
-    roles: [RolSistema.ADMIN_PASTOR]
+    roles: [RolSistema.ADMIN_PASTOR, RolSistema.PASTOR_ANCIANO]
   },
   {
     href: "/usuarios",
     label: "Usuarios",
     Icon: ShieldCheck,
-    roles: [RolSistema.ADMIN_PASTOR]
+    roles: [RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA]
   },
   {
     href: "/configuracion",
@@ -145,6 +158,21 @@ const NAV_ITEMS: NavItem[] = [
     Icon: Settings,
     roles: [
       RolSistema.ADMIN_PASTOR,
+      RolSistema.ADMIN_SISTEMA,
+      RolSistema.PASTOR_ANCIANO,
+      RolSistema.LIDER_MINISTERIO,
+      RolSistema.SERVIDOR
+    ]
+  },
+  {
+    href: "/ayuda",
+    label: "Ayuda",
+    shortLabel: "Ayuda",
+    Icon: HelpCircle,
+    roles: [
+      RolSistema.ADMIN_PASTOR,
+      RolSistema.ADMIN_SISTEMA,
+      RolSistema.PASTOR_ANCIANO,
       RolSistema.LIDER_MINISTERIO,
       RolSistema.SERVIDOR
     ]
@@ -155,6 +183,10 @@ function etiquetaRol(rol: RolSistema): string {
   switch (rol) {
     case RolSistema.ADMIN_PASTOR:
       return "Pastor / Admin";
+    case RolSistema.ADMIN_SISTEMA:
+      return "Admin. Sistema";
+    case RolSistema.PASTOR_ANCIANO:
+      return "Pastor / Anciano";
     case RolSistema.LIDER_MINISTERIO:
       return "Líder de Ministerio";
     case RolSistema.SERVIDOR:
@@ -221,6 +253,7 @@ function tituloSeccionMobile(pathname: string): string {
   if (pathname.startsWith("/consejeria")) return "Consejería";
   if (pathname.startsWith("/usuarios")) return "Usuarios";
   if (pathname.startsWith("/configuracion")) return "Configuración";
+  if (pathname.startsWith("/ayuda")) return "Manual de Ayuda";
   return "Inicio";
 }
 
@@ -410,7 +443,8 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
           item.href === "/celulas" ||
           item.href === "/agenda" ||
           item.href === "/reportes" ||
-          item.href === "/configuracion"
+          item.href === "/configuracion" ||
+          item.href === "/ayuda"
         );
       }
       if (item.href === "/consejeria") {
@@ -418,12 +452,16 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
       }
       if (item.href === "/celulas") {
         return (
-          usuario.rol === RolSistema.ADMIN_PASTOR || puedeAccederCelulas
+          usuario.rol === RolSistema.ADMIN_PASTOR ||
+          usuario.rol === RolSistema.PASTOR_ANCIANO ||
+          usuario.rol === RolSistema.ADMIN_SISTEMA ||
+          puedeAccederCelulas
         );
       }
       if (item.href === "/reportes") {
         return (
           usuario.rol === RolSistema.ADMIN_PASTOR ||
+          usuario.rol === RolSistema.PASTOR_ANCIANO ||
           usuario.rol === RolSistema.LIDER_MINISTERIO ||
           puedeAccederCelulas
         );

@@ -3,7 +3,8 @@ import {
   PermisoDenegadoError,
   RolSistema,
   Usuario,
-  UsuarioInactivoError
+  UsuarioInactivoError,
+  esRolAdminTecnico
 } from "@sami/domain";
 import { IPasswordHasher } from "../../ports/password-hasher.port";
 import { IUsuarioRepository } from "../../ports/usuario.repository";
@@ -42,9 +43,9 @@ export class AdministrarUsuarioUseCase {
     if (!actor.activo) {
       throw new UsuarioInactivoError();
     }
-    if (actor.rol !== RolSistema.ADMIN_PASTOR) {
+    if (!esRolAdminTecnico(actor.rol)) {
       throw new PermisoDenegadoError(
-        "Solo un Pastor o Administrador puede administrar cuentas de usuario."
+        "Solo un Administrador o Pastor autorizado puede administrar cuentas de usuario."
       );
     }
 
@@ -141,15 +142,22 @@ export class AdministrarUsuarioUseCase {
       params.objetivoUsuarioId
     );
 
-    if (actor.id === objetivo.id && params.rol !== RolSistema.ADMIN_PASTOR) {
+    if (actor.id === objetivo.id && !esRolAdminTecnico(params.rol)) {
       throw new PermisoDenegadoError(
-        "No podés quitarte el rol de Pastor / Administrador a vos mismo."
+        "No podés quitarte el rol de Administrador a vos mismo."
       );
     }
 
     objetivo.cambiarRol(params.rol);
     if (params.esAncianoOPastor !== undefined) {
       objetivo.actualizarHabilitacionPastoral(params.esAncianoOPastor);
+    } else if (params.rol === RolSistema.ADMIN_SISTEMA) {
+      objetivo.actualizarHabilitacionPastoral(false);
+    } else if (
+      params.rol === RolSistema.ADMIN_PASTOR ||
+      params.rol === RolSistema.PASTOR_ANCIANO
+    ) {
+      objetivo.actualizarHabilitacionPastoral(true);
     }
 
     await this.usuarioRepository.guardar(objetivo);

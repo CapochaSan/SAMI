@@ -100,7 +100,9 @@ export type { CrearSeguimientoProps } from "./entities/seguimiento.entity";
 export {
   NOMBRES_ROL_SISTEMA,
   ROLES_CON_ACCESO_MVP,
-  RolSistema
+  RolSistema,
+  esRolAdminTecnico,
+  esRolPastoralAutorizado
 } from "./entities/rol-sistema.enum";
 export {
   EstadoVinculacion,

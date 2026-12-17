@@ -153,7 +153,7 @@ export class AuthController {
   @Post("register")
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(RolSistema.ADMIN_PASTOR)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
   @ApiBearerAuth()
   @ApiOperation({
     summary: "Registrar nuevo usuario (solo ADMIN_PASTOR)",

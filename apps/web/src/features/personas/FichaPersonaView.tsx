@@ -1398,7 +1398,8 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       ============================================================ */}
       {tabActiva === "perfil" ? (
         <div className="space-y-5">
-          {/* Sub-sección A: Historial de Seguimiento Operativo (RN-04) */}
+          {/* Sub-sección A: Historial de Seguimiento Operativo (RN-04, restringido a Pastores/Ancianos y Encargados del ministerio/célula) */}
+          {(persona as { puedeVerHistorialOperativo?: boolean }).puedeVerHistorialOperativo !== false ? (
           <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -1538,6 +1539,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
               </ol>
             )}
           </section>
+          ) : null}
 
           {/* Sub-sección B: Configuración de Usuario */}
           <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">

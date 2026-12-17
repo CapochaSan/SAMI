@@ -19,14 +19,20 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
   ActualizarCronogramaDto,
   ActualizarCronogramaSchema,
+  ActualizarEspacioComunDto,
+  ActualizarEspacioComunSchema,
   ActualizarNotaReunionDto,
   ActualizarNotaReunionSchema,
   ActualizarReunionAgendaDto,
   ActualizarReunionAgendaSchema,
   CrearCronogramaDto,
   CrearCronogramaSchema,
+  CrearEspacioComunDto,
+  CrearEspacioComunSchema,
   CrearNotaReunionDto,
   CrearNotaReunionSchema,
+  CrearPeriodoRecesoDto,
+  CrearPeriodoRecesoSchema,
   CrearReunionAgendaDto,
   CrearReunionAgendaSchema,
   RolSistema,
@@ -368,6 +374,121 @@ export class AgendaController {
     await this.asegurarPermisoGestionMinisterio(user, minId);
     return this.agendaService.eliminarNota({
       notaId,
+      iglesiaId: this.asegurarIglesia(user)
+    });
+  }
+
+  // =========================================================================
+  // ESPACIOS COMUNES (Solo ADMIN_PASTOR crea/edita/elimina)
+  // =========================================================================
+
+  @Get("espacios-comunes")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({ summary: "Listar espacios comunes activos de la iglesia" })
+  public async listarEspaciosComunes(@CurrentUser() user: AuthenticatedUser) {
+    return this.agendaService.listarEspaciosComunes(this.asegurarIglesia(user));
+  }
+
+  @Post("espacios-comunes")
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
+  @ApiOperation({ summary: "Crear un espacio común (Solo Administrador/Pastor)" })
+  public async crearEspacioComun(
+    @Body(new ZodValidationPipe(CrearEspacioComunSchema))
+    body: CrearEspacioComunDto,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return this.agendaService.crearEspacioComun({
+      iglesiaId: this.asegurarIglesia(user),
+      datos: body
+    });
+  }
+
+  @Patch("espacios-comunes/:id")
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
+  @ApiOperation({ summary: "Actualizar un espacio común" })
+  public async actualizarEspacioComun(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(ActualizarEspacioComunSchema))
+    body: ActualizarEspacioComunDto,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return this.agendaService.actualizarEspacioComun({
+      id,
+      iglesiaId: this.asegurarIglesia(user),
+      datos: body
+    });
+  }
+
+  @Delete("espacios-comunes/:id")
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
+  @ApiOperation({ summary: "Desactivar un espacio común" })
+  public async eliminarEspacioComun(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    return this.agendaService.eliminarEspacioComun({
+      id,
+      iglesiaId: this.asegurarIglesia(user)
+    });
+  }
+
+  // =========================================================================
+  // PERÍODOS DE RECESO / VACACIONES
+  // =========================================================================
+
+  @Get("recesos")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({ summary: "Listar períodos de receso/vacaciones de la iglesia" })
+  public async listarPeriodosReceso(@CurrentUser() user: AuthenticatedUser) {
+    return this.agendaService.listarPeriodosReceso(this.asegurarIglesia(user));
+  }
+
+  @Post("recesos")
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({ summary: "Crear un período de receso para ministerio/célula o general" })
+  public async crearPeriodoReceso(
+    @Body(new ZodValidationPipe(CrearPeriodoRecesoSchema))
+    body: CrearPeriodoRecesoDto,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    await this.asegurarPermisoGestionMinisterio(user, body.ministerioId);
+    return this.agendaService.crearPeriodoReceso({
+      iglesiaId: this.asegurarIglesia(user),
+      actorId: user.userId,
+      datos: body
+    });
+  }
+
+  @Delete("recesos/:id")
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({ summary: "Eliminar un período de receso" })
+  public async eliminarPeriodoReceso(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser
+  ) {
+    if (user.rol !== RolSistema.ADMIN_PASTOR && typeof this.prisma?.$queryRaw === "function") {
+      const rows = await this.prisma.$queryRaw<
+        Array<{ ministerio_id: string | null }>
+      >`
+        SELECT ministerio_id FROM periodos_receso WHERE id = ${id} LIMIT 1
+      `;
+      await this.asegurarPermisoGestionMinisterio(
+        user,
+        rows[0]?.ministerio_id ?? null
+      );
+    }
+    return this.agendaService.eliminarPeriodoReceso({
+      id,
       iglesiaId: this.asegurarIglesia(user)
     });
   }

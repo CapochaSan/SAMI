@@ -60,6 +60,11 @@ export const CrearCronogramaSchema = z
       .max(5, "La semana del mes debe estar entre 1 y 5 (última).")
       .nullable()
       .optional(),
+    semanasExcluidas: z
+      .array(z.number().int().min(1).max(5))
+      .max(4)
+      .optional()
+      .default([]),
     horaInicio: z
       .string({ required_error: "Ingresá el horario (HH:mm)." })
       .trim()
@@ -75,6 +80,13 @@ export const CrearCronogramaSchema = z
       .string()
       .trim()
       .max(140, "El lugar no puede superar los 140 caracteres.")
+      .optional()
+      .default(""),
+    espacioComunId: z.string().trim().min(1).nullable().optional(),
+    lugarLibre: z
+      .string()
+      .trim()
+      .max(140, "El lugar libre no puede superar los 140 caracteres.")
       .optional()
       .default(""),
     visibilidad: VisibilidadAgendaSchema.optional().default("PUBLICO_CONGREGACION")
@@ -101,6 +113,7 @@ export const ActualizarCronogramaSchema = z.object({
   frecuencia: FrecuenciaCronogramaSchema.optional(),
   diaSemana: z.number().int().min(0).max(6).optional(),
   semanaDelMes: z.number().int().min(1).max(5).nullable().optional(),
+  semanasExcluidas: z.array(z.number().int().min(1).max(5)).max(4).optional(),
   horaInicio: z
     .string()
     .trim()
@@ -108,6 +121,8 @@ export const ActualizarCronogramaSchema = z.object({
     .optional(),
   duracionMinutos: z.number().int().min(15).max(720).optional(),
   lugar: z.string().trim().max(140).optional(),
+  espacioComunId: z.string().trim().min(1).nullable().optional(),
+  lugarLibre: z.string().trim().max(140).optional(),
   visibilidad: VisibilidadAgendaSchema.optional(),
   activo: z.boolean().optional()
 });
@@ -165,6 +180,13 @@ export const CrearReunionAgendaSchema = z.object({
     .max(140, "El lugar no puede superar los 140 caracteres.")
     .optional()
     .default(""),
+  espacioComunId: z.string().trim().min(1).nullable().optional(),
+  lugarLibre: z
+    .string()
+    .trim()
+    .max(140, "El lugar libre no puede superar los 140 caracteres.")
+    .optional()
+    .default(""),
   motivoCambio: z
     .string()
     .trim()
@@ -182,6 +204,8 @@ export const ActualizarReunionAgendaSchema = z.object({
   fechaInicio: z.string().trim().min(10).optional(),
   fechaFin: z.string().trim().nullable().optional(),
   lugar: z.string().trim().max(140).optional(),
+  espacioComunId: z.string().trim().min(1).nullable().optional(),
+  lugarLibre: z.string().trim().max(140).optional(),
   estado: EstadoEventoAgendaSchema.optional(),
   motivoCambio: z.string().trim().max(500).nullable().optional(),
   visibilidad: VisibilidadAgendaSchema.optional()
@@ -250,9 +274,13 @@ export interface CronogramaActividadDto {
   frecuencia: FrecuenciaCronogramaDto;
   diaSemana: number;
   semanaDelMes: number | null;
+  semanasExcluidas?: number[];
   horaInicio: string;
   duracionMinutos: number;
   lugar: string;
+  espacioComunId?: string | null;
+  espacioComunNombre?: string | null;
+  lugarLibre?: string;
   visibilidad?: VisibilidadAgendaDto;
   activo: boolean;
   suscripciones: SuscripcionCronogramaDto[];
@@ -272,6 +300,9 @@ export interface ReunionAgendaDto {
   fechaInicio: string;
   fechaFin: string | null;
   lugar: string;
+  espacioComunId?: string | null;
+  espacioComunNombre?: string | null;
+  lugarLibre?: string;
   motivoCambio: string | null;
   visibilidad?: VisibilidadAgendaDto;
   notas: NotaReunionDto[];
@@ -296,6 +327,9 @@ export interface OcurrenciaCalendarioDto {
   ministerioId: string | null;
   ministerioNombre: string | null;
   colorAcento: string;
+  espacioComunId?: string | null;
+  espacioComunNombre?: string | null;
+  lugarLibre?: string;
   visibilidad?: VisibilidadAgendaDto;
   cronogramaId: string | null;
   reunionId: string | null;
@@ -309,6 +343,71 @@ export interface OcurrenciaCalendarioDto {
   }>;
 }
 
+export const CrearEspacioComunSchema = z.object({
+  nombre: z
+    .string({ required_error: "Ingresá el nombre del espacio." })
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(120),
+  capacidad: z.number().int().positive().max(10000).nullable().optional()
+});
+export type CrearEspacioComunDto = z.infer<typeof CrearEspacioComunSchema>;
+
+export const ActualizarEspacioComunSchema = z.object({
+  nombre: z.string().trim().min(2).max(120).optional(),
+  capacidad: z.number().int().positive().max(10000).nullable().optional(),
+  activo: z.boolean().optional()
+});
+export type ActualizarEspacioComunDto = z.infer<
+  typeof ActualizarEspacioComunSchema
+>;
+
+export interface EspacioComunDto {
+  id: string;
+  nombre: string;
+  capacidad: number | null;
+  activo: boolean;
+}
+
+export const CrearPeriodoRecesoSchema = z
+  .object({
+    ministerioId: z.string().trim().min(1).nullable().optional(),
+    celulaId: z.string().trim().min(1).nullable().optional(),
+    titulo: z
+      .string({ required_error: "Ingresá el título del receso." })
+      .trim()
+      .min(2, "El título debe tener al menos 2 caracteres.")
+      .max(160),
+    fechaInicio: z
+      .string({ required_error: "Indicá la fecha de inicio." })
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Usá formato AAAA-MM-DD."),
+    fechaFin: z
+      .string({ required_error: "Indicá la fecha de fin." })
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Usá formato AAAA-MM-DD.")
+  })
+  .superRefine((d, ctx) => {
+    if (d.fechaFin < d.fechaInicio) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["fechaFin"],
+        message: "La fecha de fin debe ser igual o posterior al inicio."
+      });
+    }
+  });
+export type CrearPeriodoRecesoDto = z.infer<typeof CrearPeriodoRecesoSchema>;
+
+export interface PeriodoRecesoDto {
+  id: string;
+  ministerioId: string | null;
+  ministerioNombre: string | null;
+  celulaId: string | null;
+  titulo: string;
+  fechaInicio: string;
+  fechaFin: string;
+}
+
 export interface CalendarioAgendaResponseDto {
   desde: string;
   hasta: string;
@@ -316,4 +415,6 @@ export interface CalendarioAgendaResponseDto {
   cronogramas: CronogramaActividadDto[];
   cronogramasGenerales: CronogramaActividadDto[];
   reuniones: ReunionAgendaDto[];
+  espaciosComunes?: EspacioComunDto[];
+  periodosReceso?: PeriodoRecesoDto[];
 }

@@ -52,6 +52,7 @@ export function LoginView() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tokenInvitacionUrl = searchParams.get("invitacion") ?? "";
+  const codigoUnionUrl = searchParams.get("codigo") ?? "";
 
   const { usuario, login, aplicarSesionAuth, avisoSesion, limpiarAvisoSesion } =
     useAuth();
@@ -60,6 +61,7 @@ export function LoginView() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [codigoOtp, setCodigoOtp] = useState("");
+  const [codigoUnion, setCodigoUnion] = useState(codigoUnionUrl);
   const [mensajeInfo, setMensajeInfo] = useState<string | null>(null);
   const [errorGeneral, setErrorGeneral] = useState<{
     message: string;
@@ -96,11 +98,29 @@ export function LoginView() {
           .aceptarInvitacion(tokenInvitacionUrl)
           .then((res) => aplicarSesionAuth(res, true))
           .catch(() => router.replace("/dashboard"));
+      } else if (
+        codigoUnion.trim() &&
+        usuario.estadoVinculacion === "SIN_IGLESIA"
+      ) {
+        void samiWebApi
+          .unirsePorCodigo({ codigo: codigoUnion.trim() })
+          .then((res) => {
+            setMensajeInfo(res.mensaje);
+            router.replace("/dashboard");
+          })
+          .catch((err) => {
+            setErrorGeneral({
+              message:
+                err instanceof ApiClientError
+                  ? err.message
+                  : "No pudimos vincular el código de unión."
+            });
+          });
       } else {
         router.replace("/dashboard");
       }
     }
-  }, [usuario, router, tokenInvitacionUrl, aplicarSesionAuth]);
+  }, [usuario, router, tokenInvitacionUrl, codigoUnion, aplicarSesionAuth]);
 
   useEffect(() => {
     if (!googleClientId || typeof window === "undefined") return;
@@ -576,6 +596,29 @@ export function LoginView() {
             </button>
           </form>
         )}
+
+        <div className="mt-5 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]">
+          <label
+            htmlFor="codigo-union-login"
+            className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+          >
+            ¿Tenés un código de unión temporal (taller)?
+          </label>
+          <input
+            id="codigo-union-login"
+            type="text"
+            value={codigoUnion}
+            onChange={(e) => setCodigoUnion(e.target.value.toUpperCase())}
+            placeholder="Ej. RIO-4K9M (opcional)"
+            className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 text-sm font-mono uppercase tracking-wider text-[#1C1B18] placeholder:font-sans placeholder:normal-case placeholder:tracking-normal focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+          />
+          {codigoUnion.trim() ? (
+            <p className="mt-1 text-[11px] text-[#005A70] dark:text-[#67C6D4]">
+              Al iniciar sesión o crear tu cuenta se aplicará el código{" "}
+              <strong>{codigoUnion.trim()}</strong>.
+            </p>
+          ) : null}
+        </div>
       </div>
 
       <p className="mt-6 text-center text-[13px] text-[#78746C] dark:text-[#9E9B93]">

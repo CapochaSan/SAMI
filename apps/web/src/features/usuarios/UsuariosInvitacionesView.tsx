@@ -3,13 +3,17 @@
 import {
   CheckCircle2,
   ChevronDown,
+  Copy,
   Eye,
   KeyRound,
   Mail,
   Power,
+  QrCode,
+  RefreshCw,
   Search,
   Shield,
   ShieldCheck,
+  Trash2,
   UserPlus,
   UsersRound,
   X
@@ -27,6 +31,7 @@ import { createPortal } from "react-dom";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  CodigoUnionIglesiaDto,
   CrearInvitacionSchema,
   InvitacionResumenDto,
   MinisterioWebItemDto,
@@ -35,7 +40,8 @@ import {
   PersonaListaItemDto,
   ResetearPasswordUsuarioSchema,
   RolSistema,
-  UsuarioSinIglesiaDto
+  UsuarioSinIglesiaDto,
+  VigenciaCodigoUnionDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { coincideTextoNormalizado } from "../../shared/ui/HighlightedText";
@@ -68,6 +74,8 @@ type InvitacionSortKey = "email" | "rol" | "estado";
 
 const ETIQUETA_ROL: Record<string, string> = {
   ADMIN_PASTOR: "Pastor / Administrador",
+  ADMIN_SISTEMA: "Administrador de Sistema",
+  PASTOR_ANCIANO: "Pastor / Anciano",
   LIDER_MINISTERIO: "Líder de Ministerio",
   SERVIDOR: "Servidor",
   MIEMBRO: "Miembro"
@@ -76,7 +84,10 @@ const ETIQUETA_ROL: Record<string, string> = {
 function badgeRolEstilo(rol: string): string {
   switch (rol) {
     case "ADMIN_PASTOR":
+    case "PASTOR_ANCIANO":
       return "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]";
+    case "ADMIN_SISTEMA":
+      return "bg-[#EDE9FE] text-[#5B21B6] dark:bg-[#5B21B6]/25 dark:text-[#DDD6FE]";
     case "LIDER_MINISTERIO":
       return "bg-[#FEF3E6] text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]";
     case "SERVIDOR":
@@ -176,15 +187,27 @@ export function UsuariosInvitacionesView() {
   >({});
   const [guardandoPermisos, setGuardandoPermisos] = useState(false);
 
+  // Códigos de Unión Temporal (Talleres)
+  const [codigosUnion, setCodigosUnion] = useState<CodigoUnionIglesiaDto[]>([]);
+  const [cuVigencia, setCuVigencia] = useState<VigenciaCodigoUnionDto>("24h");
+  const [cuMaxUsos, setCuMaxUsos] = useState("");
+  const [cuRequiereAprob, setCuRequiereAprob] = useState(false);
+  const [generandoCodigo, setGenerandoCodigo] = useState(false);
+  const [codigoQrAmpliado, setCodigoQrAmpliado] =
+    useState<CodigoUnionIglesiaDto | null>(null);
+  const [copiadoCodigoId, setCopiadoCodigoId] = useState<string | null>(null);
+
   const cargarPanel = useCallback(async () => {
     setCargando(true);
     setErrorGeneral(null);
     try {
-      const [panel, resPersonas, resMinisterios] = await Promise.all([
+      const [panel, resPersonas, resMinisterios, resCodigos] = await Promise.all([
         samiWebApi.obtenerPanelUsuariosEInvitaciones(),
         samiWebApi.listarPersonas().catch(() => ({ total: 0, items: [] })),
-        samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] }))
+        samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] })),
+        samiWebApi.listarCodigosUnion().catch(() => [])
       ]);
+      setCodigosUnion(resCodigos);
       if (panel.iglesia?.nombre) {
         setIglesiaNombre(panel.iglesia.nombre);
       }
@@ -660,6 +683,12 @@ export function UsuariosInvitacionesView() {
               <option value="">Todos los roles</option>
               <option value={RolSistema.ADMIN_PASTOR}>
                 Pastor / Administrador
+              </option>
+              <option value={RolSistema.PASTOR_ANCIANO}>
+                Pastor / Anciano
+              </option>
+              <option value={RolSistema.ADMIN_SISTEMA}>
+                Administrador de Sistema
               </option>
               <option value={RolSistema.LIDER_MINISTERIO}>
                 Líder de Ministerio
@@ -1137,6 +1166,238 @@ export function UsuariosInvitacionesView() {
         )}
       </section>
 
+      {/* Sección: Código de Unión Temporal (Talleres / Onboarding Masivo) */}
+      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              <QrCode className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+              <span>Código de Unión Temporal (Talleres)</span>
+            </h2>
+            <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+              Generá un código o enlace directo temporal para que varios servidores se unan sin invitación individual.
+            </p>
+          </div>
+        </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setGenerandoCodigo(true);
+            try {
+              await samiWebApi.crearCodigoUnion({
+                vigencia: cuVigencia,
+                maxUsos: cuMaxUsos.trim() ? Number(cuMaxUsos) : null,
+                requiereAprobacion: cuRequiereAprob
+              });
+              setCuMaxUsos("");
+              await cargarPanel();
+            } catch (err) {
+              setErrorGeneral(
+                err instanceof ApiClientError
+                  ? err.message
+                  : "No pudimos generar el código de unión."
+              );
+            } finally {
+              setGenerandoCodigo(false);
+            }
+          }}
+          className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/60"
+        >
+          <div>
+            <label
+              htmlFor="cu-vigencia"
+              className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Vigencia
+            </label>
+            <select
+              id="cu-vigencia"
+              value={cuVigencia}
+              onChange={(e) =>
+                setCuVigencia(e.target.value as VigenciaCodigoUnionDto)
+              }
+              className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+            >
+              <option value="2h">2 horas</option>
+              <option value="24h">24 horas</option>
+              <option value="7d">7 días</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="cu-max-usos"
+              className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Límite de usos (opc.)
+            </label>
+            <input
+              id="cu-max-usos"
+              type="number"
+              min={1}
+              max={1000}
+              placeholder="Ilimitado"
+              value={cuMaxUsos}
+              onChange={(e) => setCuMaxUsos(e.target.value)}
+              className="min-h-[42px] w-32 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <label className="flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]">
+            <input
+              type="checkbox"
+              checked={cuRequiereAprob}
+              onChange={(e) => setCuRequiereAprob(e.target.checked)}
+              className="h-4 w-4 accent-[#005A70]"
+            />
+            <span>Requiere aprobación</span>
+          </label>
+
+          <button
+            type="submit"
+            disabled={generandoCodigo}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            <span>{generandoCodigo ? "Generando..." : "Generar código"}</span>
+          </button>
+        </form>
+
+        {codigosUnion.length === 0 ? (
+          <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+            Todavía no generaste códigos de unión temporal.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {codigosUnion.map((c) => {
+              const expiraMs = new Date(c.expiraEn).getTime();
+              const vencido = expiraMs < Date.now();
+              const minutosRest = Math.max(
+                0,
+                Math.round((expiraMs - Date.now()) / 60000)
+              );
+              const tiempoTxt = !c.activo
+                ? "Revocado"
+                : vencido
+                  ? "Vencido"
+                  : minutosRest >= 1440
+                    ? `Expira en ${Math.round(minutosRest / 1440)}d`
+                    : minutosRest >= 60
+                      ? `Expira en ${Math.round(minutosRest / 60)}h`
+                      : `Expira en ${minutosRest}m`;
+              const enlaceDirecto =
+                typeof window !== "undefined"
+                  ? `${window.location.origin}/login?codigo=${c.codigo}`
+                  : `/login?codigo=${c.codigo}`;
+              const vigente = c.activo && !vencido;
+
+              return (
+                <div
+                  key={c.id}
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/60 p-3.5 sm:flex-row sm:items-center dark:border-[#2B2E2C] dark:bg-[#242725]/60"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-lg bg-[#E6F2F4] px-2.5 py-0.5 font-mono text-sm font-bold tracking-wider text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                        {c.codigo}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          vigente
+                            ? "bg-[#ECFDF5] text-[#047857] dark:bg-emerald-950/50 dark:text-emerald-300"
+                            : "bg-[#FDECEC] text-[#B91C1C] dark:bg-red-950/50 dark:text-red-300"
+                        }`}
+                      >
+                        {tiempoTxt}
+                      </span>
+                      <span className="text-xs font-medium tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                        Usos: {c.usosActuales} / {c.maxUsos ?? "∞"}
+                      </span>
+                      {c.requiereAprobacion ? (
+                        <span className="rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]">
+                          Con aprobación
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(enlaceDirecto);
+                        setCopiadoCodigoId(c.id);
+                        setTimeout(() => setCopiadoCodigoId(null), 2000);
+                      }}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    >
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {copiadoCodigoId === c.id ? "¡Copiado!" : "Copiar link"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setCodigoQrAmpliado(c)}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4]/50 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#67C6D4]"
+                    >
+                      <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Ampliar</span>
+                    </button>
+
+                    {c.activo ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await samiWebApi.revocarCodigoUnion(c.id);
+                          await cargarPanel();
+                        }}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#FDECEC] px-2.5 text-xs font-semibold text-[#B91C1C] hover:bg-[#FAD7D7] dark:bg-[#3A1E1E] dark:text-[#FCA5A5]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Revocar</span>
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <BottomSheet
+        open={Boolean(codigoQrAmpliado)}
+        title="Código de Unión para Taller"
+        subtitle="Proyectá o compartí este código para que los participantes ingresen desde /login."
+        onClose={() => setCodigoQrAmpliado(null)}
+      >
+        {codigoQrAmpliado ? (
+          <div className="space-y-4 py-2 text-center">
+            <div className="mx-auto inline-flex flex-col items-center rounded-2xl border-2 border-dashed border-[#005A70]/40 bg-[#F7F5F0] px-8 py-6 dark:bg-[#242725]">
+              <QrCode
+                className="mb-3 h-16 w-16 text-[#005A70] dark:text-[#67C6D4]"
+                aria-hidden="true"
+              />
+              <p className="font-mono text-4xl font-bold tracking-[0.2em] text-[#005A70] dark:text-[#7DD3DF]">
+                {codigoQrAmpliado.codigo}
+              </p>
+              <p className="mt-2 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                Usos: {codigoQrAmpliado.usosActuales} /{" "}
+                {codigoQrAmpliado.maxUsos ?? "∞"}
+              </p>
+            </div>
+            <p className="break-all rounded-xl bg-[#F2EFE9] px-3 py-2 font-mono text-xs text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+              {typeof window !== "undefined"
+                ? `${window.location.origin}/login?codigo=${codigoQrAmpliado.codigo}`
+                : `/login?codigo=${codigoQrAmpliado.codigo}`}
+            </p>
+          </div>
+        ) : null}
+      </BottomSheet>
+
       {/* BottomSheet: Invitar miembro o líder */}
       <BottomSheet
         open={modalInvitarAbierto}
@@ -1219,6 +1480,12 @@ export function UsuariosInvitacionesView() {
               <option value={RolSistema.SERVIDOR}>Servidor de Recepción</option>
               <option value={RolSistema.ADMIN_PASTOR}>
                 Pastor / Administrador
+              </option>
+              <option value={RolSistema.PASTOR_ANCIANO}>
+                Pastor / Anciano
+              </option>
+              <option value={RolSistema.ADMIN_SISTEMA}>
+                Administrador de Sistema
               </option>
               <option value={RolSistema.MIEMBRO}>
                 Miembro (solo directorio)
@@ -1348,6 +1615,12 @@ export function UsuariosInvitacionesView() {
             >
               <option value={RolSistema.ADMIN_PASTOR}>
                 Pastor / Administrador
+              </option>
+              <option value={RolSistema.PASTOR_ANCIANO}>
+                Pastor / Anciano
+              </option>
+              <option value={RolSistema.ADMIN_SISTEMA}>
+                Administrador de Sistema
               </option>
               <option value={RolSistema.LIDER_MINISTERIO}>
                 Líder de Ministerio
