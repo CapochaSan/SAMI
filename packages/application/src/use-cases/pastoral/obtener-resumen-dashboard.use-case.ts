@@ -6,7 +6,8 @@ import {
   PermisoDenegadoError,
   RolSistema,
   UsuarioInactivoError,
-  esEstadoActivo
+  esEstadoActivo,
+  obtenerFechaHoyArgentina
 } from "@sami/domain";
 import { IUnitOfWork } from "../../ports/unit-of-work.port";
 import { UseCase } from "../../use-case.interface";
@@ -76,9 +77,11 @@ export class ObtenerResumenDashboardUseCase
       ]);
 
       const fechaRef = entrada.fechaReferencia ?? new Date();
-      const anioActual = fechaRef.getUTCFullYear();
-      const mesActual = fechaRef.getUTCMonth(); // 0..11
-      const diaActual = fechaRef.getUTCDate();
+      const {
+        anio: anioActual,
+        mesIndice: mesActual,
+        dia: diaActual
+      } = obtenerFechaHoyArgentina(fechaRef);
 
       const embudo = {
         VISITANTE_NUEVO: 0,

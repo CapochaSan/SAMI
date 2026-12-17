@@ -3,11 +3,15 @@
 import {
   Archive,
   ArchiveRestore,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   KeyRound,
   Lock,
+  Pencil,
   Share2,
   ShieldCheck,
+  Trash2,
   X
 } from "lucide-react";
 import Link from "next/link";
@@ -16,11 +20,15 @@ import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   AuditoriaConfidencialItemDto,
+  CategoriaNotaConfidencialDto,
   NotaConfidencialVisibleDto,
+  ProcesoPastoralResumenDto,
   RolSistema,
   UsuarioActivoItemDto
 } from "../../shared/contracts";
+import { BottomSheet } from "../../shared/ui/BottomSheet";
 import {
+  CATEGORIAS_CONSEJERIA,
   MAPA_CATEGORIAS_CONSEJERIA,
   normalizarTextoConsejeria
 } from "./categoria-consejeria";
@@ -32,7 +40,9 @@ const ETIQUETA_EVENTO_AUDITORIA: Record<string, string> = {
   LECTURA_CONSULTADA: "Lectura consultada",
   NOTA_ARCHIVADA: "Nota archivada",
   NOTA_DESARCHIVADA: "Nota desarchivada",
-  CONFIDENCIALIDAD_ACEPTADA: "Compromiso de secreto pastoral aceptado"
+  CONFIDENCIALIDAD_ACEPTADA: "Compromiso de secreto pastoral aceptado",
+  NOTA_EDITADA: "Nota editada",
+  NOTA_ELIMINADA: "Nota eliminada"
 };
 
 function formatearFechaHora(iso: string): string {
@@ -50,7 +60,9 @@ function formatearFechaHora(iso: string): string {
 export interface NotaConfidencialCardProps {
   nota: NotaConfidencialVisibleDto;
   usuariosActivos: UsuarioActivoItemDto[];
+  procesos?: ProcesoPastoralResumenDto[];
   mostrarNombrePersona?: boolean;
+  compacta?: boolean;
   seleccionable?: boolean;
   seleccionada?: boolean;
   onToggleSeleccion?: (notaId: string) => void;
@@ -64,7 +76,9 @@ export interface NotaConfidencialCardProps {
 export function NotaConfidencialCard({
   nota,
   usuariosActivos,
+  procesos = [],
   mostrarNombrePersona = true,
+  compacta = true,
   seleccionable = false,
   seleccionada = false,
   onToggleSeleccion,
@@ -72,6 +86,17 @@ export function NotaConfidencialCard({
   onSolicitarAceptarConfidencialidad,
   onActualizada
 }: NotaConfidencialCardProps) {
+  const [expandida, setExpandida] = useState(!compacta);
+  const [editando, setEditando] = useState(false);
+  const [editTitulo, setEditTitulo] = useState(nota.tituloResumen ?? "");
+  const [editContenido, setEditContenido] = useState(nota.contenido ?? "");
+  const [editCategoria, setEditCategoria] =
+    useState<CategoriaNotaConfidencialDto>(nota.categoria);
+  const [editProcesoId, setEditProcesoId] = useState(nota.procesoId ?? "");
+  const [guardandoEdit, setGuardandoEdit] = useState(false);
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
+  const [eliminando, setEliminando] = useState(false);
+
   const [mostrarAcl, setMostrarAcl] = useState(false);
   const [busquedaUsuario, setBusquedaUsuario] = useState("");
   const [destinatarioId, setDestinatarioId] = useState("");
@@ -89,6 +114,13 @@ export function NotaConfidencialCard({
 
   const accesosActivos = nota.accesosActivos ?? [];
   const catConfig = MAPA_CATEGORIAS_CONSEJERIA[nota.categoria];
+  const procesoAsociado = useMemo(
+    () =>
+      nota.procesoId
+        ? procesos.find((p) => p.id === nota.procesoId) ?? null
+        : null,
+    [nota.procesoId, procesos]
+  );
 
   const usuariosDisponibles = useMemo(() => {
     const idsConAcceso = new Set(
@@ -193,6 +225,52 @@ export function NotaConfidencialCard({
     }
   }
 
+  async function manejarGuardarEdicion(e: FormEvent) {
+    e.preventDefault();
+    if (editContenido.trim().length < 5) {
+      setErrorAcl("El contenido debe tener al menos 5 caracteres.");
+      return;
+    }
+    setGuardandoEdit(true);
+    setErrorAcl(null);
+    try {
+      const res = await samiWebApi.editarNotaConfidencial(nota.notaId, {
+        tituloResumen: editTitulo.trim() || null,
+        contenido: editContenido.trim(),
+        categoria: editCategoria,
+        procesoId: editProcesoId || null
+      });
+      setEditando(false);
+      onActualizada(res.mensaje);
+    } catch (err) {
+      setErrorAcl(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos guardar los cambios de la nota."
+      );
+    } finally {
+      setGuardandoEdit(false);
+    }
+  }
+
+  async function manejarEliminarNota() {
+    setEliminando(true);
+    setErrorAcl(null);
+    try {
+      const res = await samiWebApi.eliminarNotaConfidencial(nota.notaId);
+      setConfirmandoEliminar(false);
+      onActualizada(res.mensaje);
+    } catch (err) {
+      setErrorAcl(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos eliminar esta nota."
+      );
+    } finally {
+      setEliminando(false);
+    }
+  }
+
   async function alternarAuditoria() {
     if (mostrarAuditoria) {
       setMostrarAuditoria(false);
@@ -264,6 +342,12 @@ export function NotaConfidencialCard({
                   Archivada
                 </span>
               ) : null}
+
+              {procesoAsociado ? (
+                <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                  Proceso: {procesoAsociado.titulo}
+                </span>
+              ) : null}
             </div>
 
             <h3 className="mt-2.5 text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -326,8 +410,29 @@ export function NotaConfidencialCard({
           </button>
         </div>
       ) : (
-        <div className="mt-4 whitespace-pre-wrap rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 text-base leading-relaxed text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725]/70 dark:text-[#F3F2EE]">
-          {nota.contenido}
+        <div className="mt-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3.5 text-base leading-relaxed text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725]/70 dark:text-[#F3F2EE]">
+          <p className={expandida ? "whitespace-pre-wrap" : "line-clamp-2"}>
+            {nota.contenido}
+          </p>
+          {compacta && nota.contenido.length > 120 ? (
+            <button
+              type="button"
+              onClick={() => setExpandida((prev) => !prev)}
+              className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+            >
+              {expandida ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Contraer</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ver nota completa</span>
+                </>
+              )}
+            </button>
+          ) : null}
         </div>
       )}
 
@@ -387,6 +492,30 @@ export function NotaConfidencialCard({
               <span>
                 {mostrarAuditoria ? "Ocultar Auditoría" : "Ver Auditoría"}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditTitulo(nota.tituloResumen ?? "");
+                setEditContenido(nota.contenido ?? "");
+                setEditCategoria(nota.categoria);
+                setEditProcesoId(nota.procesoId ?? "");
+                setEditando(true);
+              }}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <Pencil aria-hidden="true" className="h-4 w-4" />
+              <span>Editar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setConfirmandoEliminar(true)}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#FDECEC] px-4 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FADADA] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
+            >
+              <Trash2 aria-hidden="true" className="h-4 w-4" />
+              <span>Eliminar</span>
             </button>
           </div>
 
@@ -570,6 +699,155 @@ export function NotaConfidencialCard({
           ) : null}
         </div>
       ) : null}
+
+      <BottomSheet
+        open={editando}
+        title="Editar Nota Confidencial"
+        subtitle="El contenido actualizado volverá a cifrarse con AES-256-GCM."
+        onClose={() => setEditando(false)}
+        closeOnBackdropClick={false}
+      >
+        <form
+          onSubmit={(e) => void manejarGuardarEdicion(e)}
+          className="space-y-4"
+        >
+          <div>
+            <label
+              htmlFor={`edit-cat-${nota.notaId}`}
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Categoría
+            </label>
+            <select
+              id={`edit-cat-${nota.notaId}`}
+              value={editCategoria}
+              onChange={(e) =>
+                setEditCategoria(e.target.value as CategoriaNotaConfidencialDto)
+              }
+              className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              {CATEGORIAS_CONSEJERIA.map((c) => (
+                <option key={c.valor} value={c.valor}>
+                  {c.etiqueta}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {procesos.some((p) => p.esAutor) ? (
+            <div>
+              <label
+                htmlFor={`edit-proc-${nota.notaId}`}
+                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Proceso Pastoral (opcional)
+              </label>
+              <select
+                id={`edit-proc-${nota.notaId}`}
+                value={editProcesoId}
+                onChange={(e) => setEditProcesoId(e.target.value)}
+                className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">Sin proceso asociado</option>
+                {procesos
+                  .filter((p) => p.esAutor)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.titulo} ({p.estado === "CONCLUIDO" ? "Concluido" : "En curso"})
+                    </option>
+                  ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div>
+            <label
+              htmlFor={`edit-titulo-${nota.notaId}`}
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Título resumen (opcional)
+            </label>
+            <input
+              id={`edit-titulo-${nota.notaId}`}
+              type="text"
+              maxLength={120}
+              value={editTitulo}
+              onChange={(e) => setEditTitulo(e.target.value)}
+              className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor={`edit-contenido-${nota.notaId}`}
+              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              Contenido confidencial *
+            </label>
+            <textarea
+              id={`edit-contenido-${nota.notaId}`}
+              rows={5}
+              required
+              value={editContenido}
+              onChange={(e) => setEditContenido(e.target.value)}
+              className="w-full rounded-xl border border-[#E6E3DC] bg-[#F2EFE9] p-3.5 text-base text-[#1C1B18] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={guardandoEdit}
+              onClick={() => setEditando(false)}
+              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoEdit}
+              className="min-h-[44px] rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoEdit ? "Guardando..." : "Guardar cambios"}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
+
+      <BottomSheet
+        open={confirmandoEliminar}
+        title="Eliminar Nota Confidencial"
+        subtitle="Esta acción ocultará la nota de tus bandejas y quedará registrada en auditoría ciega."
+        onClose={() => setConfirmandoEliminar(false)}
+      >
+        <div className="space-y-4">
+          <p className="text-base text-[#1C1B18] dark:text-[#F3F2EE]">
+            ¿Confirmás eliminar la nota{" "}
+            <strong>
+              {nota.tituloResumen || "de acompañamiento confidencial"}
+            </strong>
+            ?
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={eliminando}
+              onClick={() => setConfirmandoEliminar(false)}
+              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={eliminando}
+              onClick={() => void manejarEliminarNota()}
+              className="min-h-[44px] rounded-xl bg-[#B91C1C] px-5 text-sm font-semibold text-white hover:bg-[#991B1B] disabled:opacity-60"
+            >
+              {eliminando ? "Eliminando..." : "Confirmar eliminación"}
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
     </article>
   );
 }

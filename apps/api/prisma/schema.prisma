@@ -95,6 +95,12 @@ enum TipoAlcanceComparticionDb {
   INDIVIDUAL
   PERSONA
   LOTE_FILTRO
+  PROCESO
+}
+
+enum EstadoProcesoPastoralDb {
+  EN_CURSO
+  CONCLUIDO
 }
 
 enum TipoEventoAuditoriaConfidencialDb {
@@ -105,6 +111,8 @@ enum TipoEventoAuditoriaConfidencialDb {
   NOTA_ARCHIVADA
   NOTA_DESARCHIVADA
   CONFIDENCIALIDAD_ACEPTADA
+  NOTA_EDITADA
+  NOTA_ELIMINADA
 }
 
 enum ProveedorAuthDb {
@@ -197,6 +205,7 @@ model PersonaRecord {
   ministeriosTitular     MinisterioRecord[]           @relation("MinisterioTitular")
   asignacionesMinisterio AsignacionMinisterioRecord[]
   notasConfidenciales    NotaPastoralConfidencial[]
+  procesosParticipados   ProcesoPastoralParticipanteRecord[]
   integrantesFamilia     IntegranteFamiliaRecord[]
   usuario                UsuarioRecord?
 
@@ -313,6 +322,7 @@ model MinisterioRecord {
   descripcion                 String                       @default("") @db.Text
   activo                      Boolean                      @default(true)
   esSensible                  Boolean                      @default(false) @map("es_sensible")
+  soloSiervos                 Boolean                      @default(false) @map("solo_siervos")
   requiereSeguimiento         Boolean                      @default(true) @map("requiere_seguimiento")
   colorAcento                 String                       @default("#005A70") @map("color_acento") @db.VarChar(16)
   logoUrl                     String?                      @map("logo_url") @db.Text
@@ -378,26 +388,63 @@ model SeguimientoOperativo {
   @@map("seguimientos_operativos")
 }
 
+/// Procesos Pastorales Confidenciales (RN-06): agrupan notas de 1 o más participantes.
+model ProcesoPastoralRecord {
+  id                String                  @id @default(uuid())
+  iglesiaId         String                  @default("iglesia-rio-de-vida-rio-ii") @map("iglesia_id") @db.VarChar(80)
+  autorUsuarioId    String                  @map("autor_usuario_id") @db.VarChar(64)
+  titulo            String                  @db.VarChar(180)
+  estado            EstadoProcesoPastoralDb @default(EN_CURSO)
+  conclusionCifrada String?                 @map("conclusion_cifrada") @db.Text
+  fechaConclusion   DateTime?               @map("fecha_conclusion")
+  creadoEn          DateTime                @default(now()) @map("creado_en")
+  actualizadoEn     DateTime                @updatedAt @map("actualizado_en")
+
+  participantes     ProcesoPastoralParticipanteRecord[]
+  notas             NotaPastoralConfidencial[]
+
+  @@index([iglesiaId, autorUsuarioId, estado])
+  @@map("procesos_pastorales")
+}
+
+model ProcesoPastoralParticipanteRecord {
+  id        String @id @default(uuid())
+  procesoId String @map("proceso_id")
+  personaId String @map("persona_id")
+
+  proceso ProcesoPastoralRecord @relation(fields: [procesoId], references: [id], onDelete: Cascade)
+  persona PersonaRecord         @relation(fields: [personaId], references: [id], onDelete: Restrict)
+
+  @@unique([procesoId, personaId])
+  @@index([personaId])
+  @@map("procesos_pastorales_participantes")
+}
+
 /// Bóveda de notas pastorales confidenciales cifradas (RN-06).
 model NotaPastoralConfidencial {
   id               String                        @id @default(uuid())
   personaId        String                        @map("persona_id")
   autorUsuarioId   String                        @map("autor_usuario_id")
+  procesoId        String?                       @map("proceso_id")
   categoria        CategoriaNotaConfidencialDb   @default(ACOMPANAMIENTO)
   contenidoCifrado String                        @map("contenido_cifrado") @db.Text
   archivada        Boolean                       @default(false)
   fechaArchivado   DateTime?                     @map("fecha_archivado")
+  eliminada        Boolean                       @default(false)
+  fechaEliminacion DateTime?                     @map("fecha_eliminacion")
   fechaCreacion    DateTime                      @default(now()) @map("fecha_creacion")
   actualizadoEn    DateTime                      @updatedAt @map("actualizado_en")
 
   persona            PersonaRecord                 @relation(fields: [personaId], references: [id], onDelete: Restrict)
   autor              UsuarioRecord                 @relation("NotaConfidencialAutor", fields: [autorUsuarioId], references: [id], onDelete: Restrict)
+  proceso            ProcesoPastoralRecord?        @relation(fields: [procesoId], references: [id], onDelete: SetNull)
   accesosCompartidos AccesoCompartidoNota[]
   auditorias         AuditoriaAccesoConfidencial[]
 
   @@index([personaId])
   @@index([autorUsuarioId])
   @@index([autorUsuarioId, archivada])
+  @@index([procesoId])
   @@map("notas_pastorales_confidenciales")
 }
 

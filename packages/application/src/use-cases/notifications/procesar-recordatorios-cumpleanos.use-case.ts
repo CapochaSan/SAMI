@@ -1,5 +1,9 @@
 import { ProcesarRecordatoriosCumpleanosOutput } from "@sami/contracts";
-import { RolSistema, esEstadoActivo } from "@sami/domain";
+import {
+  RolSistema,
+  esEstadoActivo,
+  obtenerFechaHoyArgentina
+} from "@sami/domain";
 import {
   CumpleaneroNotificacion,
   INotificationStrategy
@@ -38,9 +42,7 @@ export class ProcesarRecordatoriosCumpleanosUseCase
     entrada: ProcesarRecordatoriosCumpleanosInput = {}
   ): Promise<ProcesarRecordatoriosCumpleanosOutput> {
     const fechaRef = entrada.fechaReferencia ?? new Date();
-    const anio = fechaRef.getUTCFullYear();
-    const mes = fechaRef.getUTCMonth();
-    const dia = fechaRef.getUTCDate();
+    const { anio, mesIndice: mes, dia } = obtenerFechaHoyArgentina(fechaRef);
 
     const { cumpleanerosDelDia, destinatarios } =
       await this.unitOfWork.runInTransaction(async (repos) => {

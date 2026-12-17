@@ -17,6 +17,8 @@ import {
   ConsultarNotasConfidencialesPersonaUseCase,
   CrearNotaPastoralConfidencialUseCase,
   DesasignarDeMinisterioUseCase,
+  EditarNotaPastoralConfidencialUseCase,
+  EliminarNotaPastoralConfidencialUseCase,
   EliminarPersonaPorErrorUseCase,
   ExportarReporteUseCase,
   GestionarGrupoFamiliarUseCase,
@@ -63,6 +65,7 @@ import {
 import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { SuscripcionesSeguimientoService } from "../infrastructure/auth/suscripciones-seguimiento.service";
 import { AgendaService } from "../infrastructure/agenda/agenda.service";
+import { ProcesosPastoralesService } from "../infrastructure/consejeria/procesos-pastorales.service";
 import { CelulaAsistenciaRecordatorioService } from "../infrastructure/notifications/celula-asistencia-recordatorio.service";
 import { CumpleanosDailyCron } from "../infrastructure/notifications/cumpleanos-daily.cron";
 import { SmtpEmailNotificationStrategy } from "../infrastructure/notifications/smtp-email-notification.strategy";
@@ -134,6 +137,7 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
     CumpleanosDailyCron,
     CelulaAsistenciaRecordatorioService,
     AgendaService,
+    ProcesosPastoralesService,
     PermisosMinisterioService,
     SuscripcionesSeguimientoService,
     {
@@ -397,6 +401,18 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
       provide: ArchivarNotasConfidencialesUseCase,
       useFactory: (uow: IUnitOfWork) =>
         new ArchivarNotasConfidencialesUseCase(uow),
+      inject: [UNIT_OF_WORK]
+    },
+    {
+      provide: EditarNotaPastoralConfidencialUseCase,
+      useFactory: (uow: IUnitOfWork, cipher: ICipherService) =>
+        new EditarNotaPastoralConfidencialUseCase(uow, cipher),
+      inject: [UNIT_OF_WORK, CIPHER_SERVICE]
+    },
+    {
+      provide: EliminarNotaPastoralConfidencialUseCase,
+      useFactory: (uow: IUnitOfWork) =>
+        new EliminarNotaPastoralConfidencialUseCase(uow),
       inject: [UNIT_OF_WORK]
     }
   ]

@@ -69,6 +69,7 @@ function serializarMinisterio(
     descripcion: ministerio.descripcion,
     activo: ministerio.activo,
     esSensible: ministerio.esSensible,
+    soloSiervos: ministerio.soloSiervos,
     requiereSeguimiento:
       extras?.requiereSeguimiento ?? ministerio.requiereSeguimiento,
     nivelAccesoUsuario: extras?.nivelAccesoUsuario ?? "GESTION",
@@ -212,7 +213,8 @@ export class MinisteriosController {
     const ministerio = MinisterioFactory.crear({
       nombre: datos.nombre,
       descripcion: datos.descripcion,
-      esSensible: datos.esSensible
+      esSensible: datos.esSensible,
+      soloSiervos: datos.soloSiervos
     });
     ministerio.actualizarInformacion({
       colorAcento: datos.colorAcento,

@@ -2,12 +2,14 @@ import {
   AceptarConfidencialidadDto,
   ArchivarNotasLoteDto,
   CompartirLoteNotasConfidencialesDto,
+  EditarNotaConfidencialDto,
   ReglaComparticionResumenDto,
   RevocarReglaComparticionDto
 } from "@sami/contracts";
 import {
   AccesoConfidencialDenegadoError,
   AuditoriaAccesoConfidencial,
+  CategoriaNotaConfidencial,
   ComparticionInvalidaError,
   DomainError,
   NotaPastoralConfidencial,
@@ -17,8 +19,10 @@ import {
   TipoEventoAuditoriaConfidencial,
   UsuarioInactivoError
 } from "@sami/domain";
+import { ICipherService } from "../../ports/cipher-service.port";
 import { IUnitOfWork } from "../../ports/unit-of-work.port";
 import { UseCase } from "../../use-case.interface";
+import { empaquetarContenidoConfidencial } from "./payload-nota-confidencial";
 
 const ROLES_DESTINATARIOS_CONSEJERIA: readonly RolSistema[] = [
   RolSistema.ADMIN_PASTOR,
@@ -488,6 +492,151 @@ export class ArchivarNotasConfidencialesUseCase
         mensaje: entrada.datos.archivar
           ? `Se archivaron ${procesadas} nota(s) confidencial(es).`
           : `Se devolvieron ${procesadas} nota(s) a Notas Activas.`
+      };
+    });
+  }
+}
+
+export interface EditarNotaPastoralInput {
+  notaId: string;
+  actorUsuarioId: string;
+  datos: EditarNotaConfidencialDto;
+}
+
+export interface EditarNotaPastoralOutput {
+  notaId: string;
+  mensaje: string;
+}
+
+/**
+ * Permite al autor editar contenido, título resumen, categoría o proceso de una nota propia (RN-06).
+ */
+export class EditarNotaPastoralConfidencialUseCase
+  implements UseCase<EditarNotaPastoralInput, EditarNotaPastoralOutput>
+{
+  constructor(
+    private readonly unitOfWork: IUnitOfWork,
+    private readonly cipherService: ICipherService
+  ) {}
+
+  public async ejecutar(
+    entrada: EditarNotaPastoralInput
+  ): Promise<EditarNotaPastoralOutput> {
+    return this.unitOfWork.runInTransaction(async (repos) => {
+      const actor = await repos.usuarioRepository.buscarPorId(
+        entrada.actorUsuarioId
+      );
+      if (!actor) {
+        throw new AccesoConfidencialDenegadoError(
+          "No se encontró el usuario responsable."
+        );
+      }
+      if (!actor.activo) {
+        throw new UsuarioInactivoError();
+      }
+
+      const nota = await repos.notasPastorales.buscarPorId(entrada.notaId);
+      if (!nota) {
+        throw new DomainError(
+          "NOTA_NO_ENCONTRADA",
+          "No se encontró la nota confidencial solicitada."
+        );
+      }
+
+      const textoPlano = empaquetarContenidoConfidencial(
+        entrada.datos.contenido.trim(),
+        entrada.datos.tituloResumen ?? undefined
+      );
+      const contenidoCifrado = await this.cipherService.encrypt(textoPlano);
+
+      nota.editarContenido(actor.id, {
+        contenidoCifrado,
+        categoria: entrada.datos.categoria as
+          | CategoriaNotaConfidencial
+          | undefined,
+        procesoId: entrada.datos.procesoId
+      });
+
+      await repos.notasPastorales.guardar(nota);
+      await repos.notasPastorales.registrarAuditoria(
+        new AuditoriaAccesoConfidencial({
+          notaId: nota.id,
+          personaId: nota.personaId,
+          actorUsuarioId: actor.id,
+          destinatarioUsuarioId: null,
+          tipoEvento: TipoEventoAuditoriaConfidencial.NOTA_EDITADA,
+          fecha: new Date(),
+          motivoOperacion: null
+        })
+      );
+
+      return {
+        notaId: nota.id,
+        mensaje: "Nota confidencial actualizada correctamente."
+      };
+    });
+  }
+}
+
+export interface EliminarNotaPastoralInput {
+  notaId: string;
+  actorUsuarioId: string;
+}
+
+export interface EliminarNotaPastoralOutput {
+  notaId: string;
+  mensaje: string;
+}
+
+/**
+ * Eliminación lógica confirmada de una nota confidencial propia (solo su autor).
+ */
+export class EliminarNotaPastoralConfidencialUseCase
+  implements UseCase<EliminarNotaPastoralInput, EliminarNotaPastoralOutput>
+{
+  constructor(private readonly unitOfWork: IUnitOfWork) {}
+
+  public async ejecutar(
+    entrada: EliminarNotaPastoralInput
+  ): Promise<EliminarNotaPastoralOutput> {
+    return this.unitOfWork.runInTransaction(async (repos) => {
+      const actor = await repos.usuarioRepository.buscarPorId(
+        entrada.actorUsuarioId
+      );
+      if (!actor) {
+        throw new AccesoConfidencialDenegadoError(
+          "No se encontró el usuario responsable."
+        );
+      }
+      if (!actor.activo) {
+        throw new UsuarioInactivoError();
+      }
+
+      const nota = await repos.notasPastorales.buscarPorId(entrada.notaId);
+      if (!nota) {
+        throw new DomainError(
+          "NOTA_NO_ENCONTRADA",
+          "No se encontró la nota confidencial solicitada."
+        );
+      }
+
+      nota.eliminarLogicamente(actor.id);
+      await repos.notasPastorales.guardar(nota);
+      await repos.notasPastorales.registrarAuditoria(
+        new AuditoriaAccesoConfidencial({
+          notaId: nota.id,
+          personaId: nota.personaId,
+          actorUsuarioId: actor.id,
+          destinatarioUsuarioId: null,
+          tipoEvento: TipoEventoAuditoriaConfidencial.NOTA_ELIMINADA,
+          fecha: new Date(),
+          motivoOperacion: null
+        })
+      );
+
+      return {
+        notaId: nota.id,
+        mensaje: "Nota confidencial eliminada."
       };
     });
   }

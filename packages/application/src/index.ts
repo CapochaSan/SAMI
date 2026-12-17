@@ -111,6 +111,8 @@ export {
   AceptarConfidencialidadCompartidaUseCase,
   ArchivarNotasConfidencialesUseCase,
   CompartirLoteNotasConfidencialesUseCase,
+  EditarNotaPastoralConfidencialUseCase,
+  EliminarNotaPastoralConfidencialUseCase,
   RevocarReglaComparticionUseCase
 } from "./use-cases/confidencialidad/gestion-avanzada-consejeria.use-cases";
 export type {
@@ -120,6 +122,10 @@ export type {
   ArchivarNotasConfidencialesOutput,
   CompartirLoteNotasConfidencialesInput,
   CompartirLoteNotasConfidencialesOutput,
+  EditarNotaPastoralInput,
+  EditarNotaPastoralOutput,
+  EliminarNotaPastoralInput,
+  EliminarNotaPastoralOutput,
   RevocarReglaComparticionInput,
   RevocarReglaComparticionOutput
 } from "./use-cases/confidencialidad/gestion-avanzada-consejeria.use-cases";

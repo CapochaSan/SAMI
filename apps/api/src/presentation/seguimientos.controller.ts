@@ -189,6 +189,41 @@ export class SeguimientosController {
     };
   }
 
+  @Post("suscripciones/lote")
+  @HttpCode(HttpStatus.OK)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({
+    summary: "Suscribir o desuscribir en lote personas a mi seguimiento pastoral"
+  })
+  public async actualizarSuscripcionesLote(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: { personaIds?: string[]; accion?: "SUSCRIBIR" | "DESUSCRIBIR" }
+  ): Promise<{ totalAfectadas: number; mensaje: string }> {
+    const personaIds = Array.isArray(body?.personaIds)
+      ? body.personaIds.filter((x): x is string => typeof x === "string")
+      : [];
+    const accion =
+      body?.accion === "DESUSCRIBIR" ? "DESUSCRIBIR" : "SUSCRIBIR";
+    if (personaIds.length === 0) {
+      throw new BadRequestException(
+        "Seleccioná al menos una persona para actualizar tu seguimiento."
+      );
+    }
+    const totalAfectadas = await this.suscripcionesService.actualizarLote(
+      usuario.iglesiaId ?? "iglesia-rio-de-vida-rio-ii",
+      usuario.userId,
+      personaIds,
+      accion
+    );
+    return {
+      totalAfectadas,
+      mensaje:
+        accion === "SUSCRIBIR"
+          ? `Se sumaron ${totalAfectadas} persona(s) a tu seguimiento.`
+          : `Se quitaron ${totalAfectadas} persona(s) de tu seguimiento.`
+    };
+  }
+
   @Post("contacto")
   @HttpCode(HttpStatus.CREATED)
   @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)

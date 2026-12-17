@@ -48,8 +48,11 @@ export class NotaPastoralMapper {
       autorUsuarioId: registro.autorUsuarioId,
       contenidoCifrado: registro.contenidoCifrado,
       categoria: registro.categoria as CategoriaNotaConfidencial,
+      procesoId: registro.procesoId,
       archivada: registro.archivada,
       fechaArchivado: registro.fechaArchivado,
+      eliminada: registro.eliminada,
+      fechaEliminacion: registro.fechaEliminacion,
       fechaCreacion: registro.fechaCreacion,
       accesosCompartidos: accesos
     });
@@ -61,9 +64,12 @@ export class NotaPastoralMapper {
       personaId: nota.personaId,
       autorUsuarioId: nota.autorUsuarioId,
       categoria: nota.categoria as CategoriaNotaConfidencialDb,
+      procesoId: nota.procesoId,
       contenidoCifrado: nota.contenidoCifrado,
       archivada: nota.archivada,
       fechaArchivado: nota.fechaArchivado,
+      eliminada: nota.eliminada,
+      fechaEliminacion: nota.fechaEliminacion,
       fechaCreacion: nota.fechaCreacion
     };
   }

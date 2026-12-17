@@ -8,7 +8,8 @@ import {
   EstadoPersona,
   NOMBRES_ESTADO_PERSONA,
   RolEnMinisterio,
-  esEstadoActivo
+  esEstadoActivo,
+  obtenerFechaHoyArgentina
 } from "@sami/domain";
 import {
   ArchivoExportadoReporte,
@@ -53,10 +54,8 @@ function formatearFechaCorta(fecha: Date | null): string {
 }
 
 function fechaIsoArchivo(fecha: Date): string {
-  const y = fecha.getUTCFullYear();
-  const m = String(fecha.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(fecha.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  const { anio, mes, dia } = obtenerFechaHoyArgentina(fecha);
+  return `${anio}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
 }
 
 export class ExportarReporteUseCase
@@ -278,7 +277,8 @@ export class ExportarReporteUseCase
         }
 
         // tipo === "cumpleanos"
-        const mesActual = ahora.getUTCMonth();
+        const hoyAr = obtenerFechaHoyArgentina(ahora);
+        const mesActual = hoyAr.mesIndice;
         const mesNombre = MESES_ES[mesActual] ?? "Mes actual";
 
         const cumpleaneros = personas
@@ -310,7 +310,7 @@ export class ExportarReporteUseCase
             const nac = p.fechaNacimiento!;
             const edadQueCumple = Math.max(
               0,
-              ahora.getUTCFullYear() - nac.getUTCFullYear()
+              hoyAr.anio - nac.getUTCFullYear()
             );
             return [
               `${String(nac.getUTCDate()).padStart(2, "0")} de ${mesNombre}`,

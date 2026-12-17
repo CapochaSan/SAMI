@@ -8,6 +8,7 @@ import {
   IMinisterioRepository,
   IPersonaRepository,
   normalizarRolEnMinisterio,
+  obtenerFechaHoyArgentina,
   RolEnMinisterio
 } from "@sami/domain";
 import { UseCase } from "../../use-case.interface";
@@ -44,9 +45,11 @@ export class ObtenerDetalleMinisterioUseCase
     }
 
     const ahora = entrada.fechaReferencia ?? new Date();
-    const mesActual = ahora.getUTCMonth();
-    const diaActual = ahora.getUTCDate();
-    const anioActual = ahora.getUTCFullYear();
+    const {
+      mesIndice: mesActual,
+      dia: diaActual,
+      anio: anioActual
+    } = obtenerFechaHoyArgentina(ahora);
 
     const asignacionesActivas = ministerio.integrantes.filter((i) => i.activa);
 
@@ -127,6 +130,7 @@ export class ObtenerDetalleMinisterioUseCase
       descripcion: ministerio.descripcion,
       activo: ministerio.activo,
       esSensible: ministerio.esSensible,
+      soloSiervos: ministerio.soloSiervos,
       requiereSeguimiento: ministerio.requiereSeguimiento,
       colorAcento: ministerio.colorAcento,
       logoUrl: ministerio.logoUrl,

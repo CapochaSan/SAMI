@@ -22,11 +22,18 @@ export type CategoriaNotaConfidencialDto = z.infer<
 export const TipoAlcanceComparticionSchema = z.enum([
   "INDIVIDUAL",
   "PERSONA",
-  "LOTE_FILTRO"
+  "LOTE_FILTRO",
+  "PROCESO"
 ]);
 
 export type TipoAlcanceComparticionDto = z.infer<
   typeof TipoAlcanceComparticionSchema
+>;
+
+export const EstadoProcesoPastoralSchema = z.enum(["EN_CURSO", "CONCLUIDO"]);
+
+export type EstadoProcesoPastoralDto = z.infer<
+  typeof EstadoProcesoPastoralSchema
 >;
 
 export const CrearNotaConfidencialSchema = z.object({
@@ -62,6 +69,7 @@ export const CrearNotaConfidencialSchema = z.object({
   categoria: CategoriaNotaConfidencialSchema.optional().default(
     "ACOMPANAMIENTO"
   ),
+  procesoId: z.string().trim().optional().nullable(),
   fechaCreacion: z.coerce.date().optional()
 });
 
@@ -249,7 +257,10 @@ export const NotaConfidencialVisibleSchema = z.object({
   accesosActivos: z.array(AccesoActivoNotaDtoSchema).optional(),
   requiereAceptacionConfidencialidad: z.boolean().optional(),
   reglaComparticionId: z.string().nullable().optional(),
-  accesoIdDestinatario: z.string().nullable().optional()
+  accesoIdDestinatario: z.string().nullable().optional(),
+  procesoId: z.string().nullable().optional(),
+  procesoTitulo: z.string().nullable().optional(),
+  procesoEstado: EstadoProcesoPastoralSchema.nullable().optional()
 });
 
 export type NotaConfidencialVisibleDto = z.infer<
@@ -413,7 +424,9 @@ export const AuditoriaConfidencialItemSchema = z.object({
     "LECTURA_CONSULTADA",
     "NOTA_ARCHIVADA",
     "NOTA_DESARCHIVADA",
-    "CONFIDENCIALIDAD_ACEPTADA"
+    "CONFIDENCIALIDAD_ACEPTADA",
+    "NOTA_EDITADA",
+    "NOTA_ELIMINADA"
   ]),
   actorUsuarioId: z.string(),
   actorEmail: z.string(),
@@ -425,4 +438,93 @@ export const AuditoriaConfidencialItemSchema = z.object({
 
 export type AuditoriaConfidencialItemDto = z.infer<
   typeof AuditoriaConfidencialItemSchema
+>;
+
+export const EditarNotaConfidencialSchema = z.object({
+  tituloResumen: z
+    .union([z.string().trim().max(120), z.literal(""), z.null()])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  contenido: z
+    .string({
+      required_error: "Por favor, escribí el contenido de la nota pastoral."
+    })
+    .trim()
+    .min(5, "El contenido de la nota debe tener al menos 5 caracteres.")
+    .max(5000, "El contenido de la nota no puede superar los 5000 caracteres."),
+  categoria: CategoriaNotaConfidencialSchema.optional(),
+  procesoId: z.string().trim().optional().nullable()
+});
+
+export type EditarNotaConfidencialDto = z.infer<
+  typeof EditarNotaConfidencialSchema
+>;
+
+export const CrearProcesoPastoralSchema = z.object({
+  titulo: z
+    .string({ required_error: "Ingresá un título para el proceso pastoral." })
+    .trim()
+    .min(2, "El título debe tener al menos 2 caracteres.")
+    .max(180, "El título no puede superar los 180 caracteres."),
+  participantesIds: z
+    .array(z.string().trim().min(1))
+    .min(1, "Seleccioná al menos una persona participante.")
+    .max(30)
+});
+
+export type CrearProcesoPastoralDto = z.infer<
+  typeof CrearProcesoPastoralSchema
+>;
+
+export const ActualizarProcesoPastoralSchema = z.object({
+  titulo: z
+    .string()
+    .trim()
+    .min(2, "El título debe tener al menos 2 caracteres.")
+    .max(180, "El título no puede superar los 180 caracteres.")
+    .optional(),
+  participantesIds: z
+    .array(z.string().trim().min(1))
+    .min(1, "El proceso debe tener al menos una persona participante.")
+    .max(30)
+    .optional()
+});
+
+export type ActualizarProcesoPastoralDto = z.infer<
+  typeof ActualizarProcesoPastoralSchema
+>;
+
+export const ConcluirProcesoPastoralSchema = z.object({
+  conclusion: z
+    .union([z.string().trim().max(3000), z.literal(""), z.null()])
+    .optional()
+    .transform((v) => (v === "" ? null : v))
+});
+
+export type ConcluirProcesoPastoralDto = z.infer<
+  typeof ConcluirProcesoPastoralSchema
+>;
+
+export const ProcesoPastoralResumenSchema = z.object({
+  id: z.string(),
+  titulo: z.string(),
+  estado: EstadoProcesoPastoralSchema,
+  conclusion: z.string().nullable(),
+  fechaConclusion: z.string().nullable(),
+  autorUsuarioId: z.string(),
+  autorNombre: z.string().optional(),
+  esAutor: z.boolean(),
+  participantes: z.array(
+    z.object({
+      personaId: z.string(),
+      nombreCompleto: z.string()
+    })
+  ),
+  totalNotas: z.number().int().nonnegative(),
+  creadoEn: z.string(),
+  actualizadoEn: z.string()
+});
+
+export type ProcesoPastoralResumenDto = z.infer<
+  typeof ProcesoPastoralResumenSchema
 >;

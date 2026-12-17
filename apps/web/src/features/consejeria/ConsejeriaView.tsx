@@ -4,6 +4,7 @@ import {
   Archive,
   ArchiveRestore,
   CheckCircle2,
+  FolderKanban,
   KeyRound,
   Lock,
   Plus,
@@ -11,19 +12,23 @@ import {
   Share2,
   ShieldCheck,
   SlidersHorizontal,
+  UserCheck,
   X
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  CelulaResumenDto,
   MinisterioWebItemDto,
   NotaConfidencialVisibleDto,
   PersonaListaItemDto,
+  ProcesoPastoralResumenDto,
   ReglaComparticionResumenDto,
   RolSistema,
   UsuarioActivoItemDto
 } from "../../shared/contracts";
+import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { SubSectionTabItem, SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
 import { CompartirConsejeriaModal } from "./CompartirConsejeriaModal";
@@ -35,8 +40,10 @@ import {
   FiltrosConsejeriaState,
   notaCumpleFiltrosConsejeria
 } from "./FiltrosConsejeriaPanel";
+import { GestionarSeguimientoModal } from "./GestionarSeguimientoModal";
 import { NotaConfidencialCard } from "./NotaConfidencialCard";
 import { NuevaNotaConfidencialModal } from "./NuevaNotaConfidencialModal";
+import { ProcesoPastoralModal } from "./ProcesoPastoralModal";
 
 type TabConsejeria = "activas" | "compartidas" | "archivo";
 type FiltroOrigenNotas = "TODAS" | "MIS_NOTAS" | "COMPARTIDAS_CONMIGO";
@@ -73,9 +80,23 @@ export function ConsejeriaView() {
 
   const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
+  const [celulas, setCelulas] = useState<CelulaResumenDto[]>([]);
+  const [procesos, setProcesos] = useState<ProcesoPastoralResumenDto[]>([]);
+  const [suscriptasIds, setSuscriptasIds] = useState<Set<string>>(new Set());
   const [usuariosActivos, setUsuariosActivos] = useState<
     UsuarioActivoItemDto[]
   >([]);
+
+  const [pageActivas, setPageActivas] = useState(1);
+  const [pageSizeActivas, setPageSizeActivas] = useState(10);
+  const [pageArchivo, setPageArchivo] = useState(1);
+  const [pageSizeArchivo, setPageSizeArchivo] = useState(10);
+  const [modalSeguimientoAbierto, setModalSeguimientoAbierto] = useState(false);
+  const [procesoModalState, setProcesoModalState] = useState<{
+    abierto: boolean;
+    modo: "crear" | "concluir" | "compartir";
+    proceso?: ProcesoPastoralResumenDto | null;
+  }>({ abierto: false, modo: "crear", proceso: null });
 
   const [tabActiva, setTabActiva] = useState<TabConsejeria>("activas");
   const [origenActivas, setOrigenActivas] = useState<FiltroOrigenNotas>("TODAS");
@@ -106,13 +127,23 @@ export function ConsejeriaView() {
     setCargando(true);
     setError(null);
     try {
-      const [resNotas, resPersonas, resMinisterios, resUsuarios] =
-        await Promise.all([
-          samiWebApi.listarMisNotasConfidenciales(),
-          samiWebApi.listarPersonas(),
-          samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] })),
-          samiWebApi.listarUsuariosActivos()
-        ]);
+      const [
+        resNotas,
+        resPersonas,
+        resMinisterios,
+        resUsuarios,
+        resCelulas,
+        resProcesos,
+        resSuscripciones
+      ] = await Promise.all([
+        samiWebApi.listarMisNotasConfidenciales(),
+        samiWebApi.listarPersonas(),
+        samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] })),
+        samiWebApi.listarUsuariosActivos(),
+        samiWebApi.listarCelulas().catch(() => ({ total: 0, items: [] })),
+        samiWebApi.listarProcesosPastorales().catch(() => []),
+        samiWebApi.listarMisSuscripcionesSeguimiento().catch(() => ({ personaIds: [] }))
+      ]);
       setMisNotas(resNotas.misNotas);
       setCompartidasConmigo(resNotas.compartidasConmigo);
       setArchivadas(resNotas.archivadas ?? []);
@@ -120,6 +151,9 @@ export function ConsejeriaView() {
       setReglasRecibidas(resNotas.reglasRecibidas ?? []);
       setPersonas(resPersonas.items);
       setMinisterios(resMinisterios.items);
+      setCelulas(resCelulas.items);
+      setProcesos(resProcesos);
+      setSuscriptasIds(new Set(resSuscripciones.personaIds ?? []));
       setUsuariosActivos(resUsuarios);
     } catch (err) {
       setError(
@@ -142,8 +176,14 @@ export function ConsejeriaView() {
       setArchivadas([]);
       setReglasOtorgadas([]);
       setReglasRecibidas([]);
+      setProcesos([]);
     };
   }, [cargarBoveda]);
+
+  const personasMapa = useMemo(
+    () => new Map(personas.map((p) => [p.id, p])),
+    [personas]
+  );
 
   const filtrosCount = contarFiltrosConsejeriaActivos(filtros);
 
@@ -158,23 +198,42 @@ export function ConsejeriaView() {
     }
 
     return base
-      .filter((n) => notaCumpleFiltrosConsejeria(n, filtros, busqueda))
+      .filter((n) =>
+        notaCumpleFiltrosConsejeria(n, filtros, busqueda, personasMapa)
+      )
       .sort(
         (a, b) =>
           new Date(b.fechaCreacion).getTime() -
           new Date(a.fechaCreacion).getTime()
       );
-  }, [misNotas, compartidasConmigo, origenActivas, filtros, busqueda]);
+  }, [misNotas, compartidasConmigo, origenActivas, filtros, busqueda, personasMapa]);
 
   const notasArchivadasFiltradas = useMemo(() => {
     return archivadas
-      .filter((n) => notaCumpleFiltrosConsejeria(n, filtros, busqueda))
+      .filter((n) =>
+        notaCumpleFiltrosConsejeria(n, filtros, busqueda, personasMapa)
+      )
       .sort(
         (a, b) =>
           new Date(b.fechaCreacion).getTime() -
           new Date(a.fechaCreacion).getTime()
       );
-  }, [archivadas, filtros, busqueda]);
+  }, [archivadas, filtros, busqueda, personasMapa]);
+
+  const notasActivasPaginadas = useMemo(() => {
+    const start = (pageActivas - 1) * pageSizeActivas;
+    return notasActivasFiltradas.slice(start, start + pageSizeActivas);
+  }, [notasActivasFiltradas, pageActivas, pageSizeActivas]);
+
+  const notasArchivadasPaginadas = useMemo(() => {
+    const start = (pageArchivo - 1) * pageSizeArchivo;
+    return notasArchivadasFiltradas.slice(start, start + pageSizeArchivo);
+  }, [notasArchivadasFiltradas, pageArchivo, pageSizeArchivo]);
+
+  useEffect(() => {
+    setPageActivas(1);
+    setPageArchivo(1);
+  }, [filtros, busqueda, origenActivas]);
 
   const notasPropiasActivasFiltradas = useMemo(
     () => notasActivasFiltradas.filter((n) => n.esAutor),
@@ -308,14 +367,34 @@ export function ConsejeriaView() {
         </div>
 
         {puedeCrear ? (
-          <button
-            type="button"
-            onClick={() => setModalNuevaAbierto(true)}
-            className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657]"
-          >
-            <Plus aria-hidden="true" className="h-4 w-4" />
-            <span>Nueva nota</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setModalSeguimientoAbierto(true)}
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+            >
+              <UserCheck aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+              <span>Gestionar seguimiento ({suscriptasIds.size})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setProcesoModalState({ abierto: true, modo: "crear", proceso: null })
+              }
+              className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-[#005A70] bg-white px-4 text-sm font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/60 dark:border-[#67C6D4] dark:bg-transparent dark:text-[#67C6D4]"
+            >
+              <FolderKanban aria-hidden="true" className="h-4 w-4" />
+              <span>Nuevo proceso</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalNuevaAbierto(true)}
+              className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657]"
+            >
+              <Plus aria-hidden="true" className="h-4 w-4" />
+              <span>Nueva nota</span>
+            </button>
+          </div>
         ) : null}
       </header>
 
@@ -477,11 +556,94 @@ export function ConsejeriaView() {
             filtros={filtros}
             personas={personas}
             ministerios={ministerios}
+            celulas={celulas}
+            suscriptasIds={suscriptasIds}
             totalResultados={totalTabActual}
             onChange={setFiltros}
             onLimpiar={() => setFiltros(FILTROS_CONSEJERIA_VACIOS)}
             onCerrarMobile={() => setFiltrosAbiertosMobile(false)}
           />
+
+          {tabActiva === "activas" && procesos.length > 0 ? (
+            <section className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Procesos Pastorales ({procesos.length})
+                </p>
+                {filtros.procesoId ? (
+                  <button
+                    type="button"
+                    onClick={() => setFiltros({ ...filtros, procesoId: "" })}
+                    className="text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                  >
+                    Ver todos los procesos
+                  </button>
+                ) : null}
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {procesos.map((proc) => {
+                  const activo = filtros.procesoId === proc.id;
+                  return (
+                    <div
+                      key={proc.id}
+                      className={`inline-flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm ${
+                        activo
+                          ? "border-[#005A70] bg-[#E6F2F4]/80 dark:border-[#67C6D4] dark:bg-[#005A70]/25"
+                          : "border-[#E6E3DC] bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#242725]"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFiltros({
+                            ...filtros,
+                            procesoId: activo ? "" : proc.id
+                          })
+                        }
+                        className="text-left font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                      >
+                        {proc.titulo}{" "}
+                        <span className="text-xs font-normal text-[#6E6B63] dark:text-[#9E9B93]">
+                          ({proc.participantes.map((x) => x.nombreCompleto).join(", ")} · {proc.totalNotas} nota/s ·{" "}
+                          {proc.estado === "CONCLUIDO" ? "Concluido" : "En curso"})
+                        </span>
+                      </button>
+                      {proc.esAutor && proc.estado === "EN_CURSO" ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProcesoModalState({
+                                abierto: true,
+                                modo: "concluir",
+                                proceso: proc
+                              })
+                            }
+                            className="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:bg-[#1C1E1D] dark:text-[#67C6D4]"
+                          >
+                            Concluir proceso
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProcesoModalState({
+                                abierto: true,
+                                modo: "compartir",
+                                proceso: proc
+                              })
+                            }
+                            className="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                          >
+                            Compartir
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
         </div>
       ) : null}
 
@@ -560,12 +722,14 @@ export function ConsejeriaView() {
           </div>
         ) : (
           <div className="space-y-4">
-            {notasActivasFiltradas.map((nota) => (
+            {notasActivasPaginadas.map((nota) => (
               <NotaConfidencialCard
                 key={nota.notaId}
                 nota={nota}
                 usuariosActivos={usuariosActivos}
+                procesos={procesos}
                 mostrarNombrePersona
+                compacta
                 seleccionable={nota.esAutor}
                 seleccionada={seleccionadasIds.includes(nota.notaId)}
                 onToggleSeleccion={toggleSeleccionNota}
@@ -587,6 +751,18 @@ export function ConsejeriaView() {
                 }}
               />
             ))}
+            <PaginationBar
+              page={pageActivas}
+              pageSize={pageSizeActivas}
+              totalItems={notasActivasFiltradas.length}
+              pageSizeOptions={[10, 20]}
+              itemLabel="notas"
+              onPageChange={setPageActivas}
+              onPageSizeChange={(size) => {
+                setPageSizeActivas(size);
+                setPageActivas(1);
+              }}
+            />
           </div>
         )
       ) : tabActiva === "compartidas" ? (
@@ -776,18 +952,32 @@ export function ConsejeriaView() {
             </div>
           ) : (
             <div className="space-y-4">
-              {notasArchivadasFiltradas.map((nota) => (
+              {notasArchivadasPaginadas.map((nota) => (
                 <NotaConfidencialCard
                   key={nota.notaId}
                   nota={nota}
                   usuariosActivos={usuariosActivos}
+                  procesos={procesos}
                   mostrarNombrePersona
+                  compacta
                   onActualizada={(msg) => {
                     setConfirmacion(msg);
                     void cargarBoveda();
                   }}
                 />
               ))}
+              <PaginationBar
+                page={pageArchivo}
+                pageSize={pageSizeArchivo}
+                totalItems={notasArchivadasFiltradas.length}
+                pageSizeOptions={[10, 20]}
+                itemLabel="notas"
+                onPageChange={setPageArchivo}
+                onPageSizeChange={(size) => {
+                  setPageSizeArchivo(size);
+                  setPageArchivo(1);
+                }}
+              />
             </div>
           )}
         </div>
@@ -796,11 +986,47 @@ export function ConsejeriaView() {
       <NuevaNotaConfidencialModal
         abierto={modalNuevaAbierto}
         personas={personas}
+        procesos={procesos}
+        suscriptasIds={suscriptasIds}
         onCerrar={() => setModalNuevaAbierto(false)}
+        onSolicitarNuevoProceso={() =>
+          setProcesoModalState({ abierto: true, modo: "crear", proceso: null })
+        }
         onCreada={(msg) => {
           setModalNuevaAbierto(false);
           setConfirmacion(msg);
           setTabActiva("activas");
+          void cargarBoveda();
+        }}
+      />
+
+      <GestionarSeguimientoModal
+        abierto={modalSeguimientoAbierto}
+        personas={personas}
+        ministerios={ministerios}
+        celulas={celulas}
+        suscriptasIds={suscriptasIds}
+        onCerrar={() => setModalSeguimientoAbierto(false)}
+        onActualizado={(msg) => {
+          setModalSeguimientoAbierto(false);
+          setConfirmacion(msg);
+          void cargarBoveda();
+        }}
+      />
+
+      <ProcesoPastoralModal
+        abierto={procesoModalState.abierto}
+        modo={procesoModalState.modo}
+        proceso={procesoModalState.proceso}
+        personas={personas}
+        usuariosActivos={usuariosActivos}
+        usuarioActualId={usuario?.id}
+        onCerrar={() =>
+          setProcesoModalState({ abierto: false, modo: "crear", proceso: null })
+        }
+        onGuardado={(msg) => {
+          setProcesoModalState({ abierto: false, modo: "crear", proceso: null });
+          setConfirmacion(msg);
           void cargarBoveda();
         }}
       />

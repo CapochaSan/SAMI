@@ -261,7 +261,8 @@ export class ListarNotasConfidencialesUsuarioUseCase
           ...(accesosActivos ? { accesosActivos } : {}),
           requiereAceptacionConfidencialidad: requiereAceptacion,
           reglaComparticionId: accesoActivoMio?.reglaComparticionId ?? null,
-          accesoIdDestinatario: accesoActivoMio?.id ?? null
+          accesoIdDestinatario: accesoActivoMio?.id ?? null,
+          procesoId: nota.procesoId ?? null
         };
 
         if (esAutor) {

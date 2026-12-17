@@ -227,6 +227,7 @@ export function DetalleMinisterioView({
   const [editNombre, setEditNombre] = useState("");
   const [editDescripcion, setEditDescripcion] = useState("");
   const [editRequiereSeguimiento, setEditRequiereSeguimiento] = useState(true);
+  const [editSoloSiervos, setEditSoloSiervos] = useState(false);
   const [editColorAcento, setEditColorAcento] = useState("#005A70");
   const [editLogoUrl, setEditLogoUrl] = useState("");
   const [procesandoLogo, setProcesandoLogo] = useState(false);
@@ -291,6 +292,7 @@ export function DetalleMinisterioView({
         setEditNombre(det.nombre);
         setEditDescripcion(det.descripcion);
         setEditRequiereSeguimiento(det.requiereSeguimiento ?? true);
+        setEditSoloSiervos(Boolean(det.soloSiervos));
         setEditColorAcento(det.colorAcento || "#005A70");
         setEditLogoUrl(det.logoUrl ?? "");
       } catch (err) {
@@ -536,6 +538,7 @@ export function DetalleMinisterioView({
       nombre: editNombre,
       descripcion: editDescripcion,
       esSensible: true,
+      soloSiervos: editSoloSiervos,
       requiereSeguimiento: editRequiereSeguimiento,
       colorAcento: editColorAcento,
       logoUrl: editLogoUrl.trim() ? editLogoUrl.trim() : null
@@ -862,21 +865,23 @@ export function DetalleMinisterioView({
               </div>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setTabActiva("ASISTENTE_MINISTERIO");
-                setSubSeccion("integrantes");
-              }}
-              className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                Asistentes
-              </p>
-              <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                {detalle.kpis.totalAsistentes}
-              </p>
-            </button>
+            {!detalle.soloSiervos ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTabActiva("ASISTENTE_MINISTERIO");
+                  setSubSeccion("integrantes");
+                }}
+                className="rounded-2xl border border-[#E6E3DC] bg-white p-4 text-left shadow-saac transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                  Asistentes
+                </p>
+                <p className="mt-2 text-3xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                  {detalle.kpis.totalAsistentes}
+                </p>
+              </button>
+            ) : null}
 
             <button
               type="button"
@@ -1220,49 +1225,51 @@ export function DetalleMinisterioView({
               </div>
             ) : null}
 
-            {/* Selector de categoría dentro del ministerio: Todos · Siervos · Asistentes */}
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {(
-                [
-                  {
-                    id: "TODOS",
-                    label: `Todos (${totalIntegrantes})`,
-                    Icon: null
-                  },
-                  {
-                    id: "SIERVOS",
-                    label: `Siervos (${siervosUnificados.length})`,
-                    Icon: Users
-                  },
-                  {
-                    id: "ASISTENTE_MINISTERIO",
-                    label: `Asistentes (${detalle.asistentes.length})`,
-                    Icon: UserCheck
-                  }
-                ] as const
-              ).map((t) => {
-                const activo = tabActiva === t.id;
-                const IconComp = t.Icon;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTabActiva(t.id)}
-                    style={activo ? { backgroundColor: acento } : undefined}
-                    className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition sm:text-sm ${
-                      activo
-                        ? "text-white"
-                        : "bg-[#F5F3EE] text-[#57534E] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#C8C4BC]"
-                    }`}
-                  >
-                    {IconComp ? (
-                      <IconComp className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : null}
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {/* Selector de categoría dentro del ministerio (oculto si es solo siervos) */}
+            {!detalle.soloSiervos ? (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {(
+                  [
+                    {
+                      id: "TODOS",
+                      label: `Todos (${totalIntegrantes})`,
+                      Icon: null
+                    },
+                    {
+                      id: "SIERVOS",
+                      label: `Siervos (${siervosUnificados.length})`,
+                      Icon: Users
+                    },
+                    {
+                      id: "ASISTENTE_MINISTERIO",
+                      label: `Asistentes (${detalle.asistentes.length})`,
+                      Icon: UserCheck
+                    }
+                  ] as const
+                ).map((t) => {
+                  const activo = tabActiva === t.id;
+                  const IconComp = t.Icon;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setTabActiva(t.id)}
+                      style={activo ? { backgroundColor: acento } : undefined}
+                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition sm:text-sm ${
+                        activo
+                          ? "text-white"
+                          : "bg-[#F5F3EE] text-[#57534E] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                      }`}
+                    >
+                      {IconComp ? (
+                        <IconComp className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : null}
+                      <span>{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
@@ -1714,6 +1721,7 @@ export function DetalleMinisterioView({
         ministerioId={detalle.id}
         ministerioNombre={detalle.nombre}
         esSensible={true}
+        soloSiervos={Boolean(detalle.soloSiervos)}
         esAdmin={esAdmin}
         personas={todasPersonas}
         idsYaActivos={idsYaActivos}
@@ -2104,6 +2112,23 @@ export function DetalleMinisterioView({
               <strong>Habilitar seguimiento pastoral de participantes</strong>{" "}
               (desmarcalo en áreas técnicas o de servicio como Música o
               Multimedia).
+            </span>
+          </label>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+            <input
+              type="checkbox"
+              checked={editSoloSiervos}
+              onChange={(e) => setEditSoloSiervos(e.target.checked)}
+              className="mt-1 h-5 w-5 accent-[#005A70]"
+            />
+            <span className="text-sm text-[#1C1B18] dark:text-[#F3F2EE]">
+              <strong className="block font-semibold">
+                Ministerio de servicio exclusivo (solo siervos)
+              </strong>
+              <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                Para áreas técnicas o de apoyo como Música, Sonido o Recepción.
+              </span>
             </span>
           </label>
 

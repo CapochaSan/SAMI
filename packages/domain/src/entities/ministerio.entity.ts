@@ -70,6 +70,7 @@ export interface MinisterioProps {
   descripcion?: string;
   activo?: boolean;
   esSensible?: boolean;
+  soloSiervos?: boolean;
   requiereSeguimiento?: boolean;
   colorAcento?: string | null;
   logoUrl?: string | null;
@@ -92,6 +93,7 @@ export class Ministerio {
   private _descripcion: string;
   private _activo: boolean;
   private _esSensible: boolean;
+  private _soloSiervos: boolean;
   private _requiereSeguimiento: boolean;
   private _colorAcento: string;
   private _logoUrl: string | null;
@@ -114,6 +116,7 @@ export class Ministerio {
     this._descripcion = props.descripcion?.trim() ?? "";
     this._activo = props.activo ?? true;
     this._esSensible = props.esSensible ?? false;
+    this._soloSiervos = props.soloSiervos ?? false;
     this._requiereSeguimiento = props.requiereSeguimiento ?? true;
     this._colorAcento = props.colorAcento?.trim() || "#005A70";
     this._logoUrl = props.logoUrl?.trim() || null;
@@ -150,6 +153,10 @@ export class Ministerio {
 
   public get esSensible(): boolean {
     return this._esSensible;
+  }
+
+  public get soloSiervos(): boolean {
+    return this._soloSiervos;
   }
 
   public get requiereSeguimiento(): boolean {
@@ -291,6 +298,7 @@ export class Ministerio {
     nombre?: string;
     descripcion?: string;
     esSensible?: boolean;
+    soloSiervos?: boolean;
     requiereSeguimiento?: boolean;
     colorAcento?: string | null;
     logoUrl?: string | null;
@@ -312,6 +320,23 @@ export class Ministerio {
 
     if (datos.esSensible !== undefined) {
       this._esSensible = datos.esSensible;
+    }
+
+    if (datos.soloSiervos !== undefined) {
+      if (datos.soloSiervos && !this._soloSiervos) {
+        const asistentesActivos = this._integrantes.filter(
+          (a) =>
+            a.activa && a.rolEnMinisterio === RolEnMinisterio.ASISTENTE_MINISTERIO
+        ).length;
+        if (asistentesActivos > 0) {
+          throw new BusinessRuleViolationError(
+            "RN-03",
+            "TITULAR_MINISTERIO_NO_ELEGIBLE",
+            `No podés activar "Solo siervos" en "${this._nombre}" porque actualmente tiene ${asistentesActivos} asistente(s) activo(s). Quitalos o reasignalos como Siervo primero.`
+          );
+        }
+      }
+      this._soloSiervos = datos.soloSiervos;
     }
 
     if (datos.requiereSeguimiento !== undefined) {
@@ -367,6 +392,13 @@ export class Ministerio {
 
     // Nivel 3: ASISTENTE_MINISTERIO (no exige bautismo, admite cualquier estado activo)
     if (rolNormalizado === RolEnMinisterio.ASISTENTE_MINISTERIO) {
+      if (this._soloSiervos) {
+        throw new BusinessRuleViolationError(
+          "RN-03",
+          "TITULAR_MINISTERIO_NO_ELEGIBLE",
+          `El ministerio "${this._nombre}" es de servicio exclusivo (solo siervos) y no admite asignaciones con rol Asistente.`
+        );
+      }
       const asignacion: AsignacionMinisterio = {
         personaId: persona.id,
         ministerioId: this.id,

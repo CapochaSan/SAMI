@@ -5,6 +5,7 @@ import {
   ActualizarNotaReunionDto,
   ActualizarPermisosUsuarioDto,
   ActualizarPersonaDto,
+  ActualizarProcesoPastoralDto,
   ActualizarReunionAgendaDto,
   AsignacionMasivaMinisterioOutput,
   AsignacionTareaMinisterioDto,
@@ -21,13 +22,16 @@ import {
   CelulaResumenDto,
   CompartirLoteNotasConfidencialesDto,
   CompartirNotaPastoralOutput,
+  ConcluirProcesoPastoralDto,
   ConsultarNotasConfidencialesPersonaOutput,
   CrearCronogramaDto,
   CrearNotaConfidencialOutput,
   CrearNotaReunionDto,
+  CrearProcesoPastoralDto,
   CrearReunionAgendaDto,
   DashboardResumenWebDto,
   DetalleMinisterioWebDto,
+  EditarNotaConfidencialDto,
   EncuentroCelulaDetalleDto,
   EncuentroCelulaResumenDto,
   EstadoAsignacionTareaDto,
@@ -709,6 +713,17 @@ export const samiWebApi = {
     });
   },
 
+  actualizarSuscripcionesSeguimientoLote(
+    personaIds: string[],
+    accion: "SUSCRIBIR" | "DESUSCRIBIR"
+  ): Promise<{ totalAfectadas: number; mensaje: string }> {
+    return webApiRequest("/seguimientos/suscripciones/lote", {
+      method: "POST",
+      body: { personaIds, accion },
+      requireAuth: true
+    });
+  },
+
   registrarVisitante(payload: {
     nombre: string;
     apellido: string;
@@ -973,12 +988,91 @@ export const samiWebApi = {
     categoria: CategoriaNotaConfidencialDto;
     tituloResumen?: string;
     contenido: string;
+    procesoId?: string | null;
   }): Promise<CrearNotaConfidencialOutput> {
     return webApiRequest<CrearNotaConfidencialOutput>("/notas-confidenciales", {
       method: "POST",
       body: payload,
       requireAuth: true
     });
+  },
+
+  editarNotaConfidencial(
+    notaId: string,
+    payload: EditarNotaConfidencialDto
+  ): Promise<{ notaId: string; mensaje: string }> {
+    return webApiRequest(`/notas-confidenciales/${notaId}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarNotaConfidencial(
+    notaId: string
+  ): Promise<{ notaId: string; mensaje: string }> {
+    return webApiRequest(`/notas-confidenciales/${notaId}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  listarProcesosPastorales(): Promise<
+    import("../contracts").ProcesoPastoralResumenDto[]
+  > {
+    return webApiRequest("/notas-confidenciales/procesos", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearProcesoPastoral(
+    payload: CrearProcesoPastoralDto
+  ): Promise<import("../contracts").ProcesoPastoralResumenDto> {
+    return webApiRequest("/notas-confidenciales/procesos", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarProcesoPastoral(
+    procesoId: string,
+    payload: ActualizarProcesoPastoralDto
+  ): Promise<{ id: string; mensaje: string }> {
+    return webApiRequest(`/notas-confidenciales/procesos/${procesoId}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  concluirProcesoPastoral(
+    procesoId: string,
+    payload: ConcluirProcesoPastoralDto
+  ): Promise<{ id: string; estado: "CONCLUIDO"; mensaje: string }> {
+    return webApiRequest(
+      `/notas-confidenciales/procesos/${procesoId}/concluir`,
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  compartirProcesoPastoral(
+    procesoId: string,
+    payload: { destinatarioUsuarioId: string; motivo: string }
+  ): Promise<{ reglaId: string; notasCompartidasCount: number; mensaje: string }> {
+    return webApiRequest(
+      `/notas-confidenciales/procesos/${procesoId}/compartir`,
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
   },
 
   compartirNotaConfidencial(

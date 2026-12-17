@@ -178,6 +178,15 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
   - Agrupar notas bajo un proceso con `titulo`, `estado` (`EN_CURSO` | `CONCLUIDO`), `conclusion` opcional y **1 o más `participantes`** (resuelve matrimonios, noviazgos, restauración entre hermanos o familias) sin mezclar etapas históricas distintas de una misma persona.
   - Habilitar **edición y eliminación** de notas propias (con confirmación), tarjetas compactas (extracto de 2 líneas + expandir) y coherencia de compartición/revocación RN-06 a nivel de proceso o nota.
 - [ ] **Ministerios de Servicio Exclusivo (`soloSiervos: boolean`):** Interruptor en creación/configuración de ministerio para áreas técnicas o de apoyo (Música, Multimedia y Sonido, Recepción) que oculta la gestión de `Asistentes` y restringe las asignaciones exclusivamente a `Siervo` / `Encargado`.
+- [ ] **Deuda Técnica — Estandarización de Zona Horaria Argentina (`America/Argentina/Cordoba` / UTC-3):**
+  - **Problema detectado:** En distintos módulos se usa `getUTCDate()` / `getUTCFullYear()` / `toISOString()` sobre la **fecha actual o de referencia** (`ahora`, `fechaRef`, `fechaReferencia`), lo que provoca que a partir de las **21:00 hs de Argentina (UTC-3)** el sistema considere que ya es el día siguiente en UTC (ej. cumpleaños del 17/12 marcados como *"Hoy"* el 16/12 a las 21:36 hs).
+  - **Solución técnica:**
+    - Centralizar un único helper en `packages/domain` (o utilidad compartida) usando `Intl.DateTimeFormat` fijado a `timeZone: "America/Argentina/Cordoba"` para obtener `{ anio, mes, dia }` de la fecha actual.
+    - Reemplazar únicamente los usos de `getUTC*` aplicados a **"hoy" / `fechaReferencia`** en `obtener-resumen-dashboard`, `obtener-detalle-ministerio`, `procesar-recordatorios-cumpleanos`, `exportar-reporte`, `rango-etario.vo.ts`, `agenda.service.ts` y `seed.ts`.
+    - **Regla de no regresión:** Mantener intacto el parseo UTC (`getUTC*`) al leer fechas calendario sin hora desde PostgreSQL o Excel (`fechaNacimiento`, `excel-mapper.ts`), evitando desfases al día anterior.
+    - Configurar `TZ=America/Argentina/Cordoba` en el entorno de `apps/api` (local y Render) como respaldo para cron jobs (`@Cron`) y logs.
+
+
 
 ### Bloque 7C: Privacidad Operativa de Células, Reuniones Internas y UX de Encuentros (`v1.3.0`) — **PENDIENTE (Prioridad Alta)**
 - [ ] **Matriz de alcance sobre Células según rol ministerial:**

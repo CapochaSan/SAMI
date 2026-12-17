@@ -23,8 +23,11 @@ export interface NotaPastoralConfidencialProps {
   autorUsuarioId: string;
   contenidoCifrado: string;
   categoria?: CategoriaNotaConfidencial;
+  procesoId?: string | null;
   archivada?: boolean;
   fechaArchivado?: Date | null;
+  eliminada?: boolean;
+  fechaEliminacion?: Date | null;
   fechaCreacion?: Date;
   accesosCompartidos?: AccesoCompartido[];
 }
@@ -39,10 +42,13 @@ export class NotaPastoralConfidencial {
   public readonly id: string;
   public readonly personaId: string;
   public readonly autorUsuarioId: string;
-  public readonly contenidoCifrado: string;
-  public readonly categoria: CategoriaNotaConfidencial;
+  private _contenidoCifrado: string;
+  private _categoria: CategoriaNotaConfidencial;
+  private _procesoId: string | null;
   private _archivada: boolean;
   private _fechaArchivado: Date | null;
+  private _eliminada: boolean;
+  private _fechaEliminacion: Date | null;
   public readonly fechaCreacion: Date;
   private readonly _accesosCompartidos: AccesoCompartido[];
 
@@ -82,13 +88,19 @@ export class NotaPastoralConfidencial {
     this.id = props.id?.trim() || generarIdDominio();
     this.personaId = props.personaId.trim();
     this.autorUsuarioId = props.autorUsuarioId.trim();
-    this.contenidoCifrado = props.contenidoCifrado;
-    this.categoria =
+    this._contenidoCifrado = props.contenidoCifrado;
+    this._categoria =
       props.categoria ?? CategoriaNotaConfidencial.ACOMPANAMIENTO;
+    this._procesoId = props.procesoId?.trim() || null;
     this._archivada = props.archivada ?? false;
     this._fechaArchivado =
       props.fechaArchivado instanceof Date
         ? new Date(props.fechaArchivado.getTime())
+        : null;
+    this._eliminada = props.eliminada ?? false;
+    this._fechaEliminacion =
+      props.fechaEliminacion instanceof Date
+        ? new Date(props.fechaEliminacion.getTime())
         : null;
     this.fechaCreacion = new Date(fechaCreacion.getTime());
     this._accesosCompartidos = props.accesosCompartidos
@@ -256,5 +268,77 @@ export class NotaPastoralConfidencial {
 
     accesoActivo.revocar(fecha, motivo);
     return accesoActivo;
+  }
+
+  public get contenidoCifrado(): string {
+    return this._contenidoCifrado;
+  }
+
+  public get categoria(): CategoriaNotaConfidencial {
+    return this._categoria;
+  }
+
+  public get procesoId(): string | null {
+    return this._procesoId;
+  }
+
+  public get eliminada(): boolean {
+    return this._eliminada;
+  }
+
+  public get fechaEliminacion(): Date | null {
+    return this._fechaEliminacion
+      ? new Date(this._fechaEliminacion.getTime())
+      : null;
+  }
+
+  /** Edita contenido cifrado, categoría o proceso (solo el autor). */
+  public editarContenido(
+    actorId: string,
+    datos: {
+      contenidoCifrado: string;
+      categoria?: CategoriaNotaConfidencial;
+      procesoId?: string | null;
+    }
+  ): void {
+    if (actorId.trim() !== this.autorUsuarioId) {
+      throw new AccesoConfidencialDenegadoError(
+        "Solo el pastor o anciano que creó esta nota puede editarla."
+      );
+    }
+    if (this._eliminada) {
+      throw new DomainError(
+        "NOTA_CONFIDENCIAL_INVALIDA",
+        "No podés editar una nota que fue eliminada."
+      );
+    }
+    if (!datos.contenidoCifrado || datos.contenidoCifrado.trim().length === 0) {
+      throw new DomainError(
+        "NOTA_CONFIDENCIAL_INVALIDA",
+        "El contenido cifrado de la nota no puede estar vacío."
+      );
+    }
+    this._contenidoCifrado = datos.contenidoCifrado;
+    if (datos.categoria !== undefined) {
+      this._categoria = datos.categoria;
+    }
+    if (datos.procesoId !== undefined) {
+      this._procesoId = datos.procesoId?.trim() || null;
+    }
+  }
+
+  /** Eliminación lógica de una nota propia (solo el autor). */
+  public eliminarLogicamente(
+    actorId: string,
+    fecha: Date = new Date()
+  ): void {
+    if (actorId.trim() !== this.autorUsuarioId) {
+      throw new AccesoConfidencialDenegadoError(
+        "Solo el pastor o anciano que creó esta nota puede eliminarla."
+      );
+    }
+    if (this._eliminada) return;
+    this._eliminada = true;
+    this._fechaEliminacion = new Date(fecha.getTime());
   }
 }

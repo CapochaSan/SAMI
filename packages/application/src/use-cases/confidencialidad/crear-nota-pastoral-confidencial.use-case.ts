@@ -91,6 +91,7 @@ export class CrearNotaPastoralConfidencialUseCase
         autorUsuarioId: autor.id,
         contenidoCifrado,
         categoria,
+        procesoId: entrada.procesoId ?? null,
         fechaCreacion
       });
 

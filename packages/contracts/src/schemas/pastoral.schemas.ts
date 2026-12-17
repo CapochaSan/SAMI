@@ -359,6 +359,7 @@ export interface DetalleMinisterioOutput {
   descripcion: string;
   activo: boolean;
   esSensible: boolean;
+  soloSiervos?: boolean;
   requiereSeguimiento: boolean;
   colorAcento: string;
   logoUrl: string | null;

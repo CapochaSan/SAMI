@@ -5,33 +5,41 @@ import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   CategoriaNotaConfidencialDto,
-  PersonaListaItemDto
+  PersonaListaItemDto,
+  ProcesoPastoralResumenDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
-import {
-  CATEGORIAS_CONSEJERIA,
-  normalizarTextoConsejeria
-} from "./categoria-consejeria";
+import { SearchableCombobox } from "../../shared/ui/SearchableCombobox";
+import { CATEGORIAS_CONSEJERIA } from "./categoria-consejeria";
 
 export interface NuevaNotaConfidencialModalProps {
   abierto: boolean;
   personas: PersonaListaItemDto[];
+  procesos?: ProcesoPastoralResumenDto[];
+  suscriptasIds?: Set<string>;
   personaFijaId?: string;
   personaFijaNombre?: string;
   onCerrar: () => void;
+  onSolicitarNuevoProceso?: () => void;
   onCreada: (mensaje: string) => void;
 }
 
 export function NuevaNotaConfidencialModal({
   abierto,
   personas,
+  procesos = [],
+  suscriptasIds,
   personaFijaId,
   personaFijaNombre,
   onCerrar,
+  onSolicitarNuevoProceso,
   onCreada
 }: NuevaNotaConfidencialModalProps) {
   const [personaId, setPersonaId] = useState(personaFijaId ?? "");
-  const [busquedaPersona, setBusquedaPersona] = useState("");
+  const [procesoId, setProcesoId] = useState("");
+  const [incluirTodaCongregacion, setIncluirTodaCongregacion] = useState(
+    !suscriptasIds || suscriptasIds.size === 0
+  );
   const [categoria, setCategoria] =
     useState<CategoriaNotaConfidencialDto>("ACOMPANAMIENTO");
   const [tituloResumen, setTituloResumen] = useState("");
@@ -39,14 +47,29 @@ export function NuevaNotaConfidencialModal({
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
-  const personasFiltradas = useMemo(() => {
-    const q = normalizarTextoConsejeria(busquedaPersona.trim());
-    return personas
-      .filter((p) =>
-        q ? normalizarTextoConsejeria(p.nombreCompleto).includes(q) : true
-      )
-      .slice(0, 100);
-  }, [personas, busquedaPersona]);
+  const personasOpciones = useMemo(() => {
+    const base =
+      !incluirTodaCongregacion && suscriptasIds && suscriptasIds.size > 0
+        ? personas.filter((p) => suscriptasIds.has(p.id))
+        : personas;
+    return base.map((p) => ({
+      value: p.id,
+      label: p.nombreCompleto,
+      hint: suscriptasIds?.has(p.id) ? "En tu seguimiento" : undefined
+    }));
+  }, [personas, suscriptasIds, incluirTodaCongregacion]);
+
+  const procesosOpciones = useMemo(
+    () =>
+      procesos
+        .filter((p) => p.esAutor && p.estado === "EN_CURSO")
+        .map((p) => ({
+          value: p.id,
+          label: p.titulo,
+          hint: p.participantes.map((x) => x.nombreCompleto).join(", ")
+        })),
+    [procesos]
+  );
 
   if (!abierto) return null;
 
@@ -73,6 +96,7 @@ export function NuevaNotaConfidencialModal({
       const res = await samiWebApi.crearNotaConfidencial({
         personaId: personaIdEfectivo,
         categoria,
+        procesoId: procesoId || null,
         ...(tituloResumen.trim().length > 0
           ? { tituloResumen: tituloResumen.trim() }
           : {}),
@@ -81,6 +105,7 @@ export function NuevaNotaConfidencialModal({
 
       setTituloResumen("");
       setContenido("");
+      setProcesoId("");
       if (!personaFijaId) setPersonaId("");
       onCreada(res.mensaje);
     } catch (err) {
@@ -100,6 +125,7 @@ export function NuevaNotaConfidencialModal({
       title="Nueva Nota Confidencial"
       subtitle="Esta nota se cifra con AES-256-GCM antes de guardarse. Solo vos y quienes autorices explícitamente podrán leerla."
       onClose={onCerrar}
+      closeOnBackdropClick={false}
     >
       {error ? (
         <div
@@ -116,35 +142,54 @@ export function NuevaNotaConfidencialModal({
             Persona: {personaFijaNombre ?? personaFijaId}
           </div>
         ) : (
-          <div>
-            <label
-              htmlFor="nota-persona"
-              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-            >
-              Persona *
-            </label>
-            <input
-              type="text"
-              value={busquedaPersona}
-              onChange={(e) => setBusquedaPersona(e.target.value)}
-              placeholder="Buscar persona por nombre o apellido..."
-              className="mb-2 min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            />
-            <select
+          <div className="space-y-1.5">
+            <SearchableCombobox
               id="nota-persona"
+              label="Persona *"
               value={personaId}
-              onChange={(e) => setPersonaId(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
-            >
-              <option value="">-- Seleccioná una persona --</option>
-              {personasFiltradas.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nombreCompleto}
-                </option>
-              ))}
-            </select>
+              onChange={setPersonaId}
+              placeholder="Escribí nombre o apellido..."
+              options={personasOpciones}
+            />
+            {suscriptasIds && suscriptasIds.size > 0 ? (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#57534E] dark:text-[#C8C4BC]">
+                <input
+                  type="checkbox"
+                  checked={incluirTodaCongregacion}
+                  onChange={(e) => setIncluirTodaCongregacion(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#005A70]"
+                />
+                <span>Incluir toda la congregación</span>
+              </label>
+            ) : null}
           </div>
         )}
+
+        {procesos.length > 0 || onSolicitarNuevoProceso ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Proceso Pastoral (opcional)
+              </span>
+              {onSolicitarNuevoProceso ? (
+                <button
+                  type="button"
+                  onClick={onSolicitarNuevoProceso}
+                  className="text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                >
+                  + Nuevo proceso
+                </button>
+              ) : null}
+            </div>
+            <SearchableCombobox
+              id="nota-proceso"
+              value={procesoId}
+              onChange={setProcesoId}
+              placeholder="Asociar a un proceso en curso (opcional)..."
+              options={procesosOpciones}
+            />
+          </div>
+        ) : null}
 
         <div>
           <label
@@ -179,9 +224,10 @@ export function NuevaNotaConfidencialModal({
           <input
             id="nota-titulo"
             type="text"
+            maxLength={120}
             value={tituloResumen}
             onChange={(e) => setTituloResumen(e.target.value)}
-            placeholder="Ej. Encuentro de consejería #1"
+            placeholder="Ej. Entrevista de acompañamiento semanal"
             className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
           />
         </div>
@@ -196,19 +242,19 @@ export function NuevaNotaConfidencialModal({
           <textarea
             id="nota-contenido"
             rows={5}
+            required
             value={contenido}
             onChange={(e) => setContenido(e.target.value)}
-            placeholder="Escribí aquí las notas del acompañamiento pastoral..."
-            className="w-full rounded-xl border border-transparent bg-[#F2EFE9] p-3.5 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+            placeholder="Escribí aquí el detalle pastoral reservado..."
+            className="w-full rounded-xl border border-transparent bg-[#F2EFE9] p-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
           />
         </div>
 
-        <div className="flex flex-col-reverse gap-2.5 pt-2 sm:flex-row sm:justify-end">
+        <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={onCerrar}
-            disabled={guardando}
-            className="min-h-[48px] rounded-xl bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            className="min-h-[48px] rounded-xl bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
           >
             Cancelar
           </button>

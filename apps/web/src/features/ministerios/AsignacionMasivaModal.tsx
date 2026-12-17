@@ -51,6 +51,7 @@ export interface AsignacionMasivaModalProps {
   ministerioId: string;
   ministerioNombre: string;
   esSensible?: boolean;
+  soloSiervos?: boolean;
   esAdmin: boolean;
   personas: PersonaListaItemDto[];
   idsYaActivos: Set<string>;
@@ -62,6 +63,7 @@ export function AsignacionMasivaModal({
   abierto,
   ministerioId,
   ministerioNombre,
+  soloSiervos = false,
   personas,
   idsYaActivos,
   onCerrar,
@@ -75,8 +77,13 @@ export function AsignacionMasivaModal({
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
 
   const [tipoRol, setTipoRol] = useState<"SIERVO" | "ASISTENTE">(
-    "ASISTENTE"
+    soloSiervos ? "SIERVO" : "ASISTENTE"
   );
+  useEffect(() => {
+    if (abierto && soloSiervos && tipoRol === "ASISTENTE") {
+      setTipoRol("SIERVO");
+    }
+  }, [abierto, soloSiervos, tipoRol]);
   const [marcarEncargado, setMarcarEncargado] = useState(false);
   const rol: RolEnMinisterioDto =
     tipoRol === "ASISTENTE"
@@ -197,7 +204,7 @@ export function AsignacionMasivaModal({
           <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
             Rol a asignar *
           </p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={soloSiervos ? "grid grid-cols-1 gap-2" : "grid grid-cols-2 gap-2"}>
             <button
               type="button"
               onClick={() => setTipoRol("SIERVO")}
@@ -209,20 +216,22 @@ export function AsignacionMasivaModal({
             >
               Siervo (Bautizado)
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTipoRol("ASISTENTE");
-                setMarcarEncargado(false);
-              }}
-              className={`min-h-[46px] rounded-xl border px-3 text-sm font-semibold transition ${
-                tipoRol === "ASISTENTE"
-                  ? "border-[#005A70] bg-[#005A70] text-white"
-                  : "border-[#E6E3DC] bg-[#F2EFE9] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              }`}
-            >
-              Asistente (Abierto)
-            </button>
+            {!soloSiervos ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTipoRol("ASISTENTE");
+                  setMarcarEncargado(false);
+                }}
+                className={`min-h-[46px] rounded-xl border px-3 text-sm font-semibold transition ${
+                  tipoRol === "ASISTENTE"
+                    ? "border-[#005A70] bg-[#005A70] text-white"
+                    : "border-[#E6E3DC] bg-[#F2EFE9] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                }`}
+              >
+                Asistente (Abierto)
+              </button>
+            ) : null}
           </div>
 
           {tipoRol === "SIERVO" ? (

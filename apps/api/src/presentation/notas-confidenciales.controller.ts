@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
   HttpStatus,
   Inject,
+  Optional,
   Param,
   Patch,
   Post,
@@ -27,21 +29,27 @@ import {
   ConsultarAuditoriaNotaConfidencialUseCase,
   ConsultarNotasConfidencialesPersonaUseCase,
   CrearNotaPastoralConfidencialUseCase,
+  EditarNotaPastoralConfidencialUseCase,
+  EliminarNotaPastoralConfidencialUseCase,
   ListarNotasConfidencialesUsuarioUseCase,
   RevocarAccesoNotaPastoralUseCase,
   RevocarReglaComparticionUseCase
 } from "@sami/application";
 import {
   AceptarConfidencialidadSchema,
+  ActualizarProcesoPastoralSchema,
   ArchivarNotasLoteSchema,
   AuditoriaConfidencialItemDto,
   CompartirLoteNotasConfidencialesSchema,
   CompartirNotaPastoralOutput,
   CompartirNotaPastoralSchema,
+  ConcluirProcesoPastoralSchema,
   ConsultarNotasConfidencialesPersonaOutput,
   ConsultarNotasConfidencialesPersonaSchema,
   CrearNotaConfidencialOutput,
   CrearNotaConfidencialSchema,
+  CrearProcesoPastoralSchema,
+  EditarNotaConfidencialSchema,
   FiltrosConsejeriaQuerySchema,
   ListarNotasConfidencialesUsuarioOutput,
   RevocarAccesoNotaPastoralOutput,
@@ -52,6 +60,7 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { ProcesosPastoralesService } from "../infrastructure/consejeria/procesos-pastorales.service";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
 import {
   CompartirNotaSwaggerDto,
@@ -84,8 +93,94 @@ export class NotasConfidencialesController {
     @Inject(AceptarConfidencialidadCompartidaUseCase)
     private readonly aceptarConfidencialidadUseCase: AceptarConfidencialidadCompartidaUseCase,
     @Inject(ArchivarNotasConfidencialesUseCase)
-    private readonly archivarNotasUseCase: ArchivarNotasConfidencialesUseCase
+    private readonly archivarNotasUseCase: ArchivarNotasConfidencialesUseCase,
+    @Optional()
+    @Inject(EditarNotaPastoralConfidencialUseCase)
+    private readonly editarNotaUseCase?: EditarNotaPastoralConfidencialUseCase,
+    @Optional()
+    @Inject(EliminarNotaPastoralConfidencialUseCase)
+    private readonly eliminarNotaUseCase?: EliminarNotaPastoralConfidencialUseCase,
+    @Optional()
+    @Inject(ProcesosPastoralesService)
+    private readonly procesosService?: ProcesosPastoralesService
   ) {}
+
+  @Get("procesos")
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({ summary: "Listar procesos pastorales confidenciales visibles (RN-06)" })
+  public async listarProcesos(@CurrentUser() usuario: AuthenticatedUser) {
+    if (!this.procesosService) return [];
+    return this.procesosService.listarParaUsuario(
+      usuario.userId,
+      usuario.iglesiaId ?? "iglesia-rio-de-vida-rio-ii"
+    );
+  }
+
+  @Post("procesos")
+  @HttpCode(HttpStatus.CREATED)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({ summary: "Crear proceso pastoral confidencial con 1 o más participantes" })
+  public async crearProceso(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(CrearProcesoPastoralSchema, body);
+    return this.procesosService!.crear(
+      usuario.userId,
+      usuario.iglesiaId ?? "iglesia-rio-de-vida-rio-ii",
+      datos
+    );
+  }
+
+  @Patch("procesos/:procesoId")
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({ summary: "Actualizar título o participantes de un proceso pastoral" })
+  public async actualizarProceso(
+    @Param("procesoId") procesoId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(ActualizarProcesoPastoralSchema, body);
+    return this.procesosService!.actualizar(procesoId, usuario.userId, datos);
+  }
+
+  @Post("procesos/:procesoId/concluir")
+  @HttpCode(HttpStatus.OK)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({ summary: "Marcar un proceso pastoral como concluido (con conclusión cifrada opcional)" })
+  public async concluirProceso(
+    @Param("procesoId") procesoId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(ConcluirProcesoPastoralSchema, body);
+    return this.procesosService!.concluir(procesoId, usuario.userId, datos);
+  }
+
+  @Post("procesos/:procesoId/compartir")
+  @HttpCode(HttpStatus.CREATED)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({ summary: "Compartir todas las notas de un proceso pastoral en solo lectura" })
+  public async compartirProceso(
+    @Param("procesoId") procesoId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: { destinatarioUsuarioId?: string; motivo?: string }
+  ) {
+    return this.procesosService!.compartirProceso(procesoId, usuario.userId, {
+      destinatarioUsuarioId: String(body?.destinatarioUsuarioId ?? ""),
+      motivo: String(body?.motivo ?? "")
+    });
+  }
 
   @Get("mias")
   @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
@@ -319,5 +414,39 @@ export class NotasConfidencialesController {
       actorUsuarioId: usuario.userId
     });
     return this.revocarAccesoUseCase.ejecutar(datos);
+  }
+
+  @Patch(":id")
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({ summary: "Editar una nota confidencial propia (solo autor)" })
+  public async editar(
+    @Param("id") notaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
+    const datos = validarConZod(EditarNotaConfidencialSchema, body);
+    return this.editarNotaUseCase!.ejecutar({
+      notaId,
+      actorUsuarioId: usuario.userId,
+      datos
+    });
+  }
+
+  @Delete(":id")
+  @HttpCode(HttpStatus.OK)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({ summary: "Eliminar lógicamente una nota confidencial propia (solo autor)" })
+  public async eliminar(
+    @Param("id") notaId: string,
+    @CurrentUser() usuario: AuthenticatedUser
+  ) {
+    return this.eliminarNotaUseCase!.ejecutar({
+      notaId,
+      actorUsuarioId: usuario.userId
+    });
   }
 }

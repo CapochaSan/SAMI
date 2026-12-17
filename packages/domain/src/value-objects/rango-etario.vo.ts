@@ -1,4 +1,5 @@
 import { InvalidValueObjectError } from "../errors/domain-errors";
+import { obtenerFechaHoyArgentina } from "../shared/fecha-argentina";
 
 export const CategoriaEtaria = {
   NINO: "NINO",
@@ -80,8 +81,15 @@ export class RangoEtario {
 
   public static desdeFechaNacimiento(
     fechaNacimiento: Date,
-    fechaReferencia: Date = new Date()
+    fechaReferencia?: Date
   ): RangoEtario {
+    const fechaRefEfectiva =
+      fechaReferencia ??
+      (() => {
+        const hoyAr = obtenerFechaHoyArgentina();
+        return new Date(Date.UTC(hoyAr.anio, hoyAr.mesIndice, hoyAr.dia));
+      })();
+
     if (!esFechaValida(fechaNacimiento)) {
       throw new InvalidValueObjectError(
         "RANGO_ETARIO_INVALIDO",
@@ -89,21 +97,21 @@ export class RangoEtario {
       );
     }
 
-    if (!esFechaValida(fechaReferencia)) {
+    if (!esFechaValida(fechaRefEfectiva)) {
       throw new InvalidValueObjectError(
         "RANGO_ETARIO_INVALIDO",
         "La fecha de referencia para calcular la edad no es válida."
       );
     }
 
-    if (compararSoloFechaUtc(fechaNacimiento, fechaReferencia) > 0) {
+    if (compararSoloFechaUtc(fechaNacimiento, fechaRefEfectiva) > 0) {
       throw new InvalidValueObjectError(
         "RANGO_ETARIO_INVALIDO",
         "La fecha de nacimiento no puede ser posterior a la fecha actual."
       );
     }
 
-    const edad = calcularEdadUtc(fechaNacimiento, fechaReferencia);
+    const edad = calcularEdadUtc(fechaNacimiento, fechaRefEfectiva);
 
     if (edad > EDAD_MAXIMA_PERMITIDA) {
       throw new InvalidValueObjectError(

@@ -99,6 +99,12 @@ import {
   KpiCardPdfDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
+  ActualizarProcesoPastoralDto,
+  ConcluirProcesoPastoralDto,
+  CrearProcesoPastoralDto,
+  EditarNotaConfidencialDto,
+  EstadoProcesoPastoralDto,
+  ProcesoPastoralResumenDto,
   LoginRequestDto,
   LoginRequestSchema,
   NivelAccesoMinisterioDto,
@@ -256,6 +262,12 @@ export type {
   InvitacionResumenDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
+  ActualizarProcesoPastoralDto,
+  ConcluirProcesoPastoralDto,
+  CrearProcesoPastoralDto,
+  EditarNotaConfidencialDto,
+  EstadoProcesoPastoralDto,
+  ProcesoPastoralResumenDto,
   LoginRequestDto,
   NivelAccesoMinisterioDto,
   NotaConfidencialVisibleDto,
@@ -407,6 +419,7 @@ export interface MinisterioWebItemDto {
   descripcion: string;
   activo: boolean;
   esSensible: boolean;
+  soloSiervos?: boolean;
   requiereSeguimiento?: boolean;
   nivelAccesoUsuario?: NivelAccesoMinisterioDto;
   colorAcento?: string;

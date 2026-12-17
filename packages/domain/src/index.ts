@@ -137,6 +137,11 @@ export {
   TipoAlcanceComparticion
 } from "./entities/regla-comparticion-consejeria.entity";
 export type { ReglaComparticionConsejeriaProps } from "./entities/regla-comparticion-consejeria.entity";
+export {
+  EstadoProcesoPastoral,
+  ProcesoPastoral
+} from "./entities/proceso-pastoral.entity";
+export type { ProcesoPastoralProps } from "./entities/proceso-pastoral.entity";
 
 // Factories (Patrón Factory)
 export { PersonaFactory } from "./factories/persona.factory";
@@ -168,6 +173,9 @@ export type {
   IIglesiaRepository,
   IInvitacionIglesiaRepository
 } from "./ports/onboarding.repositories";
+
+export { obtenerFechaHoyArgentina } from "./shared/fecha-argentina";
+export type { FechaCalendarioArgentina } from "./shared/fecha-argentina";
 
 // Shared utilities
 export { generarIdDominio } from "./shared/id-generator";

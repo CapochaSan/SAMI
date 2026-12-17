@@ -23,9 +23,12 @@ export class PrismaNotaPastoralRepository implements INotaPastoralRepository {
       create: notaData,
       update: {
         categoria: notaData.categoria,
+        procesoId: notaData.procesoId,
         contenidoCifrado: notaData.contenidoCifrado,
         archivada: notaData.archivada,
-        fechaArchivado: notaData.fechaArchivado
+        fechaArchivado: notaData.fechaArchivado,
+        eliminada: notaData.eliminada,
+        fechaEliminacion: notaData.fechaEliminacion
       }
     });
 
@@ -54,14 +57,16 @@ export class PrismaNotaPastoralRepository implements INotaPastoralRepository {
       where: { id },
       include: { accesosCompartidos: true }
     });
-    return registro ? NotaPastoralMapper.aDominio(registro) : null;
+    return registro && !registro.eliminada
+      ? NotaPastoralMapper.aDominio(registro)
+      : null;
   }
 
   public async listarPorPersona(
     personaId: string
   ): Promise<NotaPastoralConfidencial[]> {
     const registros = await this.prisma.notaPastoralConfidencial.findMany({
-      where: { personaId },
+      where: { personaId, eliminada: false },
       include: { accesosCompartidos: true },
       orderBy: { fechaCreacion: "desc" }
     });
@@ -79,6 +84,7 @@ export class PrismaNotaPastoralRepository implements INotaPastoralRepository {
     const registros = await this.prisma.notaPastoralConfidencial.findMany({
       where: {
         personaId,
+        eliminada: false,
         OR: [
           { autorUsuarioId: solicitanteId },
           {
@@ -103,6 +109,7 @@ export class PrismaNotaPastoralRepository implements INotaPastoralRepository {
   ): Promise<NotaPastoralConfidencial[]> {
     const registros = await this.prisma.notaPastoralConfidencial.findMany({
       where: {
+        eliminada: false,
         OR: [
           { autorUsuarioId: solicitanteId },
           {
@@ -127,7 +134,7 @@ export class PrismaNotaPastoralRepository implements INotaPastoralRepository {
   ): Promise<NotaPastoralConfidencial[]> {
     if (ids.length === 0) return [];
     const registros = await this.prisma.notaPastoralConfidencial.findMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, eliminada: false },
       include: { accesosCompartidos: true }
     });
     return registros.map((r) => NotaPastoralMapper.aDominio(r));

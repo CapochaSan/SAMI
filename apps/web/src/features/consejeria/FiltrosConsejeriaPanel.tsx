@@ -1,15 +1,17 @@
 "use client";
 
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   CategoriaNotaConfidencialDto,
+  CelulaResumenDto,
   MinisterioWebItemDto,
   NotaConfidencialVisibleDto,
   PersonaListaItemDto,
   SexoDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { SearchableCombobox } from "../../shared/ui/SearchableCombobox";
 import {
   CATEGORIAS_CONSEJERIA,
   normalizarTextoConsejeria
@@ -18,6 +20,8 @@ import {
 export interface FiltrosConsejeriaState {
   personaId: string;
   ministerioId: string;
+  celulaId: string;
+  procesoId: string;
   edadMin: string;
   edadMax: string;
   sexo: SexoDto | "";
@@ -29,6 +33,8 @@ export interface FiltrosConsejeriaState {
 export const FILTROS_CONSEJERIA_VACIOS: FiltrosConsejeriaState = {
   personaId: "",
   ministerioId: "",
+  celulaId: "",
+  procesoId: "",
   edadMin: "",
   edadMax: "",
   sexo: "",
@@ -43,6 +49,8 @@ export function contarFiltrosConsejeriaActivos(
   let count = 0;
   if (f.personaId) count += 1;
   if (f.ministerioId) count += 1;
+  if (f.celulaId) count += 1;
+  if (f.procesoId) count += 1;
   if (f.edadMin.trim() !== "" || f.edadMax.trim() !== "") count += 1;
   if (f.sexo) count += 1;
   if (f.fechaDesde || f.fechaHasta) count += 1;
@@ -53,14 +61,23 @@ export function contarFiltrosConsejeriaActivos(
 export function notaCumpleFiltrosConsejeria(
   nota: NotaConfidencialVisibleDto,
   f: FiltrosConsejeriaState,
-  busquedaTexto = ""
+  busquedaTexto = "",
+  personasMapa?: Map<string, PersonaListaItemDto>
 ): boolean {
   if (f.personaId && nota.personaId !== f.personaId) return false;
   if (f.categoria && nota.categoria !== f.categoria) return false;
+  if (f.procesoId && (nota.procesoId ?? "") !== f.procesoId) return false;
 
   if (f.ministerioId) {
     const mins = nota.personaMinisterios ?? [];
     if (!mins.some((m) => m.ministerioId === f.ministerioId)) return false;
+  }
+
+  if (f.celulaId && personasMapa) {
+    const p = personasMapa.get(nota.personaId);
+    if (!(p?.celulas ?? []).some((c) => c.celulaId === f.celulaId)) {
+      return false;
+    }
   }
 
   if (f.sexo && nota.personaSexo !== f.sexo) return false;
@@ -122,6 +139,8 @@ interface ContenidoFiltrosProps {
   filtros: FiltrosConsejeriaState;
   personas: PersonaListaItemDto[];
   ministerios: MinisterioWebItemDto[];
+  celulas: CelulaResumenDto[];
+  suscriptasIds?: Set<string>;
   onChange: (next: FiltrosConsejeriaState) => void;
 }
 
@@ -129,108 +148,74 @@ function ContenidoFiltrosConsejeria({
   filtros,
   personas,
   ministerios,
+  celulas,
+  suscriptasIds,
   onChange
 }: ContenidoFiltrosProps) {
-  const [busquedaPersona, setBusquedaPersona] = useState("");
-  const [busquedaMinisterio, setBusquedaMinisterio] = useState("");
+  const [incluirTodaCongregacion, setIncluirTodaCongregacion] = useState(
+    !suscriptasIds || suscriptasIds.size === 0
+  );
 
-  const personasFiltradas = useMemo(() => {
-    const q = normalizarTextoConsejeria(busquedaPersona.trim());
-    return personas
-      .filter((p) =>
-        q ? normalizarTextoConsejeria(p.nombreCompleto).includes(q) : true
-      )
-      .slice(0, 80);
-  }, [personas, busquedaPersona]);
-
-  const ministeriosFiltrados = useMemo(() => {
-    const q = normalizarTextoConsejeria(busquedaMinisterio.trim());
-    return ministerios.filter((m) =>
-      q ? normalizarTextoConsejeria(m.nombre).includes(q) : true
-    );
-  }, [ministerios, busquedaMinisterio]);
+  const personasOpciones = useMemo(() => {
+    const base =
+      !incluirTodaCongregacion && suscriptasIds && suscriptasIds.size > 0
+        ? personas.filter((p) => suscriptasIds.has(p.id))
+        : personas;
+    return base.map((p) => ({
+      value: p.id,
+      label: p.nombreCompleto,
+      hint: suscriptasIds?.has(p.id) ? "En tu seguimiento" : undefined
+    }));
+  }, [personas, suscriptasIds, incluirTodaCongregacion]);
 
   const hoyIso = new Date().toISOString().slice(0, 10);
   const inicioAnio = `${new Date().getUTCFullYear()}-01-01`;
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {/* 1. Persona (buscable) */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {/* 1. Persona (Combobox unificado) */}
         <div className="space-y-1.5">
-          <label
-            htmlFor="cons-filtro-persona"
-            className="block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-          >
-            1. Persona
-          </label>
-          <div className="relative">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
-            />
-            <input
-              type="text"
-              value={busquedaPersona}
-              onChange={(e) => setBusquedaPersona(e.target.value)}
-              placeholder="Filtrar nombre o apellido..."
-              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] pl-9 pr-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            />
-          </div>
-          <select
+          <SearchableCombobox
             id="cons-filtro-persona"
+            label="1. Persona"
             value={filtros.personaId}
-            onChange={(e) =>
-              onChange({ ...filtros, personaId: e.target.value })
-            }
-            className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-          >
-            <option value="">Todas las personas</option>
-            {personasFiltradas.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nombreCompleto}
-              </option>
-            ))}
-          </select>
+            onChange={(personaId) => onChange({ ...filtros, personaId })}
+            placeholder="Escribí nombre o apellido..."
+            options={personasOpciones}
+          />
+          {suscriptasIds && suscriptasIds.size > 0 ? (
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-[#57534E] dark:text-[#C8C4BC]">
+              <input
+                type="checkbox"
+                checked={incluirTodaCongregacion}
+                onChange={(e) => setIncluirTodaCongregacion(e.target.checked)}
+                className="h-3.5 w-3.5 accent-[#005A70]"
+              />
+              <span>Incluir toda la congregación</span>
+            </label>
+          ) : null}
         </div>
 
-        {/* 2. Ministerio (buscable) */}
-        <div className="space-y-1.5">
-          <label
-            htmlFor="cons-filtro-ministerio"
-            className="block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-          >
-            2. Ministerio vinculado
-          </label>
-          <div className="relative">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
-            />
-            <input
-              type="text"
-              value={busquedaMinisterio}
-              onChange={(e) => setBusquedaMinisterio(e.target.value)}
-              placeholder="Filtrar ministerio..."
-              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] pl-9 pr-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            />
-          </div>
-          <select
-            id="cons-filtro-ministerio"
-            value={filtros.ministerioId}
-            onChange={(e) =>
-              onChange({ ...filtros, ministerioId: e.target.value })
-            }
-            className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-          >
-            <option value="">Todos los ministerios</option>
-            {ministeriosFiltrados.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* 2. Ministerio (Combobox unificado) */}
+        <SearchableCombobox
+          id="cons-filtro-ministerio"
+          label="2. Ministerio vinculado"
+          value={filtros.ministerioId}
+          onChange={(ministerioId) => onChange({ ...filtros, ministerioId })}
+          placeholder="Buscar ministerio..."
+          options={ministerios.map((m) => ({ value: m.id, label: m.nombre }))}
+        />
+
+        {/* Célula (Combobox unificado) */}
+        <SearchableCombobox
+          id="cons-filtro-celula"
+          label="Célula vinculada"
+          value={filtros.celulaId}
+          onChange={(celulaId) => onChange({ ...filtros, celulaId })}
+          placeholder="Buscar célula..."
+          options={celulas.map((c) => ({ value: c.id, label: c.nombre }))}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -434,6 +419,8 @@ export interface FiltrosConsejeriaPanelProps {
   filtros: FiltrosConsejeriaState;
   personas: PersonaListaItemDto[];
   ministerios: MinisterioWebItemDto[];
+  celulas?: CelulaResumenDto[];
+  suscriptasIds?: Set<string>;
   totalResultados: number;
   onChange: (next: FiltrosConsejeriaState) => void;
   onLimpiar: () => void;
@@ -446,6 +433,8 @@ export function FiltrosConsejeriaPanel({
   filtros,
   personas,
   ministerios,
+  celulas = [],
+  suscriptasIds,
   totalResultados,
   onChange,
   onLimpiar,
@@ -489,6 +478,8 @@ export function FiltrosConsejeriaPanel({
             filtros={filtros}
             personas={personas}
             ministerios={ministerios}
+            celulas={celulas}
+            suscriptasIds={suscriptasIds}
             onChange={onChange}
           />
         </section>
@@ -506,6 +497,8 @@ export function FiltrosConsejeriaPanel({
             filtros={filtros}
             personas={personas}
             ministerios={ministerios}
+            celulas={celulas}
+            suscriptasIds={suscriptasIds}
             onChange={onChange}
           />
 

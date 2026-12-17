@@ -116,6 +116,7 @@ export function MinisteriosView() {
   const [nuevaDescripcion, setNuevaDescripcion] = useState("");
   const [nuevoRequiereSeguimiento, setNuevoRequiereSeguimiento] =
     useState(true);
+  const [nuevoSoloSiervos, setNuevoSoloSiervos] = useState(false);
   const [errorCrear, setErrorCrear] = useState<string | null>(null);
   const [guardandoCrear, setGuardandoCrear] = useState(false);
 
@@ -423,6 +424,7 @@ export function MinisteriosView() {
       nombre: nuevoNombre,
       descripcion: nuevaDescripcion,
       esSensible: true,
+      soloSiervos: nuevoSoloSiervos,
       requiereSeguimiento: nuevoRequiereSeguimiento
     });
 
@@ -441,6 +443,7 @@ export function MinisteriosView() {
       setNuevoNombre("");
       setNuevaDescripcion("");
       setNuevoRequiereSeguimiento(true);
+      setNuevoSoloSiervos(false);
       setConfirmacion(
         `¡Ministerio creado! "${creado.nombre}" ya está listo en el tablero.`
       );
@@ -1110,6 +1113,23 @@ export function MinisteriosView() {
             </span>
           </label>
 
+          <label className="flex min-h-[56px] cursor-pointer items-start gap-3 rounded-xl border border-[#E7E5E0] bg-[#F9F7F3] p-4 dark:border-[#2E3331] dark:bg-[#141615]">
+            <input
+              type="checkbox"
+              checked={nuevoSoloSiervos}
+              onChange={(e) => setNuevoSoloSiervos(e.target.checked)}
+              className="mt-1 h-5 w-5 accent-brand-petrol"
+            />
+            <span className="text-base text-[#18181B] dark:text-[#F4F4F5]">
+              <strong className="block font-semibold">
+                Ministerio de servicio exclusivo (solo siervos)
+              </strong>
+              <span className="text-sm text-[#57534E] dark:text-stone-300">
+                Para áreas técnicas o de apoyo como Música, Sonido o Recepción.
+              </span>
+            </span>
+          </label>
+
           <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
             <button
               type="button"
@@ -1323,6 +1343,7 @@ export function MinisteriosView() {
             ministerioId={minMasivo.id}
             ministerioNombre={minMasivo.nombre}
             esSensible={minMasivo.esSensible}
+            soloSiervos={Boolean(minMasivo.soloSiervos)}
             esAdmin={esAdmin}
             personas={personas}
             idsYaActivos={

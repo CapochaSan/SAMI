@@ -8,6 +8,7 @@ import {
   TipoSeguimientoDb
 } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
+import { obtenerFechaHoyArgentina } from "@sami/domain";
 
 const prisma = new PrismaClient();
 const BCRYPT_SALT_ROUNDS = 10;
@@ -131,8 +132,9 @@ async function main(): Promise<void> {
 
   // 5. Tres visitantes de ejemplo (idempotentes por telefonoNormalizado)
   const hoy = new Date();
-  const mesActual = String(hoy.getUTCMonth() + 1).padStart(2, "0");
-  const diaHoy = String(hoy.getUTCDate()).padStart(2, "0");
+  const hoyAr = obtenerFechaHoyArgentina(hoy);
+  const mesActual = String(hoyAr.mes).padStart(2, "0");
+  const diaHoy = String(hoyAr.dia).padStart(2, "0");
 
   const visitantesEjemplo = [
     {

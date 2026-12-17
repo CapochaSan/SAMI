@@ -8,7 +8,8 @@ import { generarIdDominio } from "../shared/id-generator";
 export const TipoAlcanceComparticion = {
   INDIVIDUAL: "INDIVIDUAL",
   PERSONA: "PERSONA",
-  LOTE_FILTRO: "LOTE_FILTRO"
+  LOTE_FILTRO: "LOTE_FILTRO",
+  PROCESO: "PROCESO"
 } as const;
 
 export type TipoAlcanceComparticion =

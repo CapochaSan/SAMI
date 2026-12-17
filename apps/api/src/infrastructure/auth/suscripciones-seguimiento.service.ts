@@ -109,4 +109,28 @@ export class SuscripcionesSeguimientoService {
         AND persona_id = ${personaId}
     `);
   }
+
+  public async actualizarLote(
+    iglesiaId: string,
+    usuarioId: string,
+    personaIds: string[],
+    accion: "SUSCRIBIR" | "DESUSCRIBIR"
+  ): Promise<number> {
+    const limpios = [...new Set(personaIds.map((id) => id.trim()).filter(Boolean))];
+    if (!this.soportaRaw() || limpios.length === 0) return 0;
+
+    if (accion === "DESUSCRIBIR") {
+      await this.prisma.$executeRaw(Prisma.sql`
+        DELETE FROM public.suscripciones_seguimiento
+        WHERE usuario_id = ${usuarioId}
+          AND persona_id IN (${Prisma.join(limpios)})
+      `);
+      return limpios.length;
+    }
+
+    for (const personaId of limpios) {
+      await this.suscribirse(iglesiaId, usuarioId, personaId);
+    }
+    return limpios.length;
+  }
 }
