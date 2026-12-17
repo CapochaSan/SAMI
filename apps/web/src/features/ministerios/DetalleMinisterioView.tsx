@@ -580,7 +580,36 @@ export function DetalleMinisterioView({
 
     setGuardandoEdit(true);
     try {
-      await samiWebApi.actualizarMinisterio(ministerioId, validacion.data);
+      const actualizado = await samiWebApi.actualizarMinisterio(
+        ministerioId,
+        validacion.data
+      );
+      setDetalle((prev) =>
+        prev
+          ? {
+              ...prev,
+              nombre: actualizado.nombre,
+              descripcion: actualizado.descripcion,
+              soloSiervos: actualizado.soloSiervos ?? prev.soloSiervos,
+              admiteSubgrupos:
+                actualizado.admiteSubgrupos ??
+                validacion.data.admiteSubgrupos ??
+                prev.admiteSubgrupos,
+              requiereSeguimiento:
+                actualizado.requiereSeguimiento ?? prev.requiereSeguimiento,
+              colorAcento: actualizado.colorAcento ?? prev.colorAcento,
+              logoUrl:
+                actualizado.logoUrl !== undefined
+                  ? actualizado.logoUrl
+                  : prev.logoUrl
+            }
+          : prev
+      );
+      setEditAdmiteSubgrupos(
+        Boolean(
+          actualizado.admiteSubgrupos ?? validacion.data.admiteSubgrupos ?? false
+        )
+      );
       setModalEditarAbierto(false);
       setConfirmacion("Información del ministerio actualizada correctamente.");
       await cargar(true);
