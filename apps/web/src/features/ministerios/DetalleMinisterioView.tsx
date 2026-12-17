@@ -312,8 +312,10 @@ export function DetalleMinisterioView({
         setTodasPersonas(per.items);
         setOtrosMinisterios(mins.items);
         setCelulasMinisterio(cels.items);
-        setSubgruposMinisterio(subs);
-        setEspaciosComunes(espacios.filter((e) => e.activo));
+        setSubgruposMinisterio(Array.isArray(subs) ? subs : []);
+        setEspaciosComunes(
+          Array.isArray(espacios) ? espacios.filter((e) => e.activo) : []
+        );
         setEditNombre(det.nombre);
         setEditDescripcion(det.descripcion);
         setEditRequiereSeguimiento(det.requiereSeguimiento ?? true);
@@ -1831,7 +1833,7 @@ export function DetalleMinisterioView({
             ) : null}
           </div>
 
-          {subgruposMinisterio.length === 0 ? (
+          {(Array.isArray(subgruposMinisterio) ? subgruposMinisterio : []).length === 0 ? (
             <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
               <GraduationCap
                 className="mx-auto h-8 w-8 text-[#6E6B63] dark:text-[#9E9B93]"
@@ -1846,7 +1848,7 @@ export function DetalleMinisterioView({
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {subgruposMinisterio.map((sg) => {
+              {(Array.isArray(subgruposMinisterio) ? subgruposMinisterio : []).map((sg) => {
                 const rangoEdad =
                   sg.edadMinima !== null && sg.edadMaxima !== null
                     ? `${sg.edadMinima}–${sg.edadMaxima} años`
@@ -2519,7 +2521,7 @@ export function DetalleMinisterioView({
               className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
               <option value="">Sin aula asignada</option>
-              {espaciosComunes.map((ec) => (
+              {(Array.isArray(espaciosComunes) ? espaciosComunes : []).map((ec) => (
                 <option key={ec.id} value={ec.id}>
                   {ec.nombre}
                   {ec.capacidad ? ` (cap. ${ec.capacidad})` : ""}

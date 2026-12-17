@@ -810,13 +810,28 @@ export const samiWebApi = {
   },
 
   // --- Subgrupos / Escuela Bíblica (Bloque 8A/8B) ---
-  listarSubgruposMinisterio(
+  async listarSubgruposMinisterio(
     ministerioId: string
   ): Promise<import("../contracts").SubgrupoResumenDto[]> {
-    return webApiRequest(`/ministerios/${ministerioId}/subgrupos`, {
+    const raw = await webApiRequest<
+      | import("../contracts").SubgrupoResumenDto[]
+      | {
+          items?: import("../contracts").SubgrupoResumenDto[];
+          data?: import("../contracts").SubgrupoResumenDto[];
+          subgrupos?: import("../contracts").SubgrupoResumenDto[];
+        }
+    >(`/ministerios/${ministerioId}/subgrupos`, {
       method: "GET",
       requireAuth: true
     });
+    if (Array.isArray(raw)) return raw;
+    return Array.isArray(raw?.items)
+      ? raw.items
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : Array.isArray(raw?.subgrupos)
+          ? raw.subgrupos
+          : [];
   },
 
   crearSubgrupoMinisterio(
@@ -891,17 +906,26 @@ export const samiWebApi = {
     );
   },
 
-  listarEncuentrosSubgrupo(
+  async listarEncuentrosSubgrupo(
     ministerioId: string,
     subgrupoId: string
   ): Promise<import("../contracts").EncuentroSubgrupoDto[]> {
-    return webApiRequest(
-      `/ministerios/${ministerioId}/subgrupos/${subgrupoId}/encuentros`,
-      {
-        method: "GET",
-        requireAuth: true
-      }
-    );
+    const raw = await webApiRequest<
+      | import("../contracts").EncuentroSubgrupoDto[]
+      | {
+          items?: import("../contracts").EncuentroSubgrupoDto[];
+          data?: import("../contracts").EncuentroSubgrupoDto[];
+        }
+    >(`/ministerios/${ministerioId}/subgrupos/${subgrupoId}/encuentros`, {
+      method: "GET",
+      requireAuth: true
+    });
+    if (Array.isArray(raw)) return raw;
+    return Array.isArray(raw?.items)
+      ? raw.items
+      : Array.isArray(raw?.data)
+        ? raw.data
+        : [];
   },
 
   crearEncuentroSubgrupo(

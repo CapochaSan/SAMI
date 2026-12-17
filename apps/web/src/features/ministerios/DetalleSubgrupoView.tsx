@@ -160,9 +160,11 @@ export function DetalleSubgrupoView({
           samiWebApi.listarEspaciosComunes().catch(() => [])
         ]);
         setSubgrupo(det);
-        setEncuentros(encs);
-        setTodasPersonas(pers.items);
-        setEspaciosComunes(esps.filter((e) => e.activo));
+        setEncuentros(Array.isArray(encs) ? encs : []);
+        setTodasPersonas(Array.isArray(pers?.items) ? pers.items : []);
+        setEspaciosComunes(
+          Array.isArray(esps) ? esps.filter((e) => e.activo) : []
+        );
         setEditNombre(det.nombre);
         setEditDescripcion(det.descripcion);
         setEditEdadMin(det.edadMinima !== null ? String(det.edadMinima) : "");
