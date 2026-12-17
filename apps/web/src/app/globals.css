@@ -357,10 +357,32 @@ html.dark .sami-skeleton-block::after {
   .sami-animate-confetti,
   .sami-animate-sheet,
   .sami-route-enter,
-  .sami-skeleton-block::after {
+  .sami-skeleton-block::after,
+  ::view-transition-new(root),
+  ::view-transition-old(root) {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Dark Mode Wipe circular con View Transitions API */
+@keyframes sami-theme-wipe {
+  from {
+    clip-path: circle(0px at var(--theme-wipe-x, 50%) var(--theme-wipe-y, 50%));
+  }
+  to {
+    clip-path: circle(150vmax at var(--theme-wipe-x, 50%) var(--theme-wipe-y, 50%));
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: sami-theme-wipe 450ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 /* Impresión / Exportación PDF visual exacta estilo SAAC */

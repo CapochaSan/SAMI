@@ -401,11 +401,11 @@ export interface ThemeContextValue {
   customTheme: CustomThemeConfig;
   loginLogoId: BrandLogoOptionId;
   sidebarLogoId: BrandLogoOptionId;
-  setTheme: (next: AppTheme) => void;
+  setTheme: (next: AppTheme, origin?: { x: number; y: number } | unknown) => void;
   setCustomTheme: (next: CustomThemeConfig) => void;
   setLoginLogoId: (next: BrandLogoOptionId) => void;
   setSidebarLogoId: (next: BrandLogoOptionId) => void;
-  toggleTheme: () => void;
+  toggleTheme: (origin?: { clientX?: number; clientY?: number } | unknown) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -506,19 +506,66 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [userId]
   );
 
-  const setTheme = useCallback(
-    (next: AppTheme) => {
-      setThemeState(next);
-      aplicarTemaEnDom(next, customTheme);
-      persistirPrefsUsuario({
-        theme: next,
-        ...(!esTemaOscuro(next, customTheme) ? { lastLightTheme: next } : {})
-      });
-      if (typeof window !== "undefined" && !esTemaOscuro(next, customTheme)) {
-        window.localStorage.setItem(LAST_LIGHT_THEME_KEY, next);
+  const ejecutarConWipeCircular = useCallback(
+    (origin: unknown, fn: () => void) => {
+      if (typeof document === "undefined" || typeof window === "undefined") {
+        fn();
+        return;
       }
+      const doc = document as Document & {
+        startViewTransition?: (cb: () => void) => void;
+      };
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+      if (typeof doc.startViewTransition !== "function" || reduceMotion) {
+        fn();
+        return;
+      }
+      let x = window.innerWidth / 2;
+      let y = window.innerHeight / 2;
+      if (typeof origin === "object" && origin !== null) {
+        const o = origin as {
+          clientX?: number;
+          clientY?: number;
+          x?: number;
+          y?: number;
+        };
+        if (typeof o.clientX === "number" && typeof o.clientY === "number") {
+          x = o.clientX;
+          y = o.clientY;
+        } else if (typeof o.x === "number" && typeof o.y === "number") {
+          x = o.x;
+          y = o.y;
+        }
+      }
+      document.documentElement.style.setProperty("--theme-wipe-x", `${x}px`);
+      document.documentElement.style.setProperty("--theme-wipe-y", `${y}px`);
+      doc.startViewTransition(() => {
+        fn();
+      });
     },
-    [customTheme, persistirPrefsUsuario]
+    []
+  );
+
+  const setTheme = useCallback(
+    (next: AppTheme, origin?: unknown) => {
+      ejecutarConWipeCircular(origin, () => {
+        setThemeState(next);
+        aplicarTemaEnDom(next, customTheme);
+        persistirPrefsUsuario({
+          theme: next,
+          ...(!esTemaOscuro(next, customTheme) ? { lastLightTheme: next } : {})
+        });
+        if (
+          typeof window !== "undefined" &&
+          !esTemaOscuro(next, customTheme)
+        ) {
+          window.localStorage.setItem(LAST_LIGHT_THEME_KEY, next);
+        }
+      });
+    },
+    [customTheme, ejecutarConWipeCircular, persistirPrefsUsuario]
   );
 
   const setCustomTheme = useCallback(
@@ -549,29 +596,35 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [persistirPrefsUsuario]
   );
 
-  const toggleTheme = useCallback(() => {
-    if (esTemaOscuro(theme, customTheme)) {
-      let ultimoClaro: AppTheme = "clasico";
-      if (typeof window !== "undefined" && userId) {
-        try {
-          const raw = window.localStorage.getItem(
-            `${USER_PREFS_PREFIX}${userId}`
-          );
-          if (raw) {
-            const p = JSON.parse(raw) as StoredUserVisualPrefs;
-            if (p.lastLightTheme && !esTemaOscuro(p.lastLightTheme, customTheme)) {
-              ultimoClaro = p.lastLightTheme;
+  const toggleTheme = useCallback(
+    (origin?: unknown) => {
+      if (esTemaOscuro(theme, customTheme)) {
+        let ultimoClaro: AppTheme = "clasico";
+        if (typeof window !== "undefined" && userId) {
+          try {
+            const raw = window.localStorage.getItem(
+              `${USER_PREFS_PREFIX}${userId}`
+            );
+            if (raw) {
+              const p = JSON.parse(raw) as StoredUserVisualPrefs;
+              if (
+                p.lastLightTheme &&
+                !esTemaOscuro(p.lastLightTheme, customTheme)
+              ) {
+                ultimoClaro = p.lastLightTheme;
+              }
             }
+          } catch {
+            ultimoClaro = "clasico";
           }
-        } catch {
-          ultimoClaro = "clasico";
         }
+        setTheme(ultimoClaro, origin);
+      } else {
+        setTheme("oscuro", origin);
       }
-      setTheme(ultimoClaro);
-    } else {
-      setTheme("oscuro");
-    }
-  }, [theme, customTheme, userId, setTheme]);
+    },
+    [theme, customTheme, userId, setTheme]
+  );
 
   const value = useMemo<ThemeContextValue>(
     () => ({

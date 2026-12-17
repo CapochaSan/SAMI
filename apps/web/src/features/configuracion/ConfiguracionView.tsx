@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Image as ImageIcon,
   Laptop,
+  LayoutGrid,
   Lock,
   LogOut,
   Moon,
@@ -31,6 +32,7 @@ import {
 } from "../../shared/theme/ThemeProvider";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { useAuth } from "../auth/AuthContext";
+import { WidgetsInicioGallery } from "./WidgetsInicioGallery";
 
 const COLORES_PERSONALIZADOS_SUGERIDOS = [
   { hex: "#005A70", label: "Petróleo" },
@@ -149,6 +151,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 
 type SeccionConfigId =
   | "apariencia"
+  | "inicio"
   | "logos"
   | "pwa"
   | "notificaciones"
@@ -173,11 +176,20 @@ export function ConfiguracionView() {
   // Patrón iOS Settings: todas las secciones arrancan cerradas en móvil o con vista resumida clara
   const [abiertas, setAbiertas] = useState<Record<SeccionConfigId, boolean>>({
     apariencia: false,
+    inicio: false,
     logos: false,
     pwa: false,
     notificaciones: false,
     cuenta: false
   });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === "inicio") {
+      setAbiertas((prev) => ({ ...prev, inicio: true }));
+    }
+  }, []);
   const [pushActivo, setPushActivo] = useState(false);
   const [pushCargando, setPushCargando] = useState(false);
   const [pushMensaje, setPushMensaje] = useState<string | null>(null);
@@ -377,7 +389,7 @@ export function ConfiguracionView() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setTheme(item.id)}
+                  onClick={(e) => setTheme(item.id, e)}
                   aria-pressed={activo}
                   className={`flex min-w-0 flex-col rounded-2xl border p-3.5 text-left transition ${
                     activo
@@ -567,6 +579,20 @@ export function ConfiguracionView() {
             </div>
           ) : null}
         </ConfigAccordionSection>
+
+        {/* 1B. Personalizar Inicio (Galería de Widgets) */}
+        {usuario ? (
+          <ConfigAccordionSection
+            id="inicio"
+            icon={<LayoutGrid className="h-5 w-5" />}
+            title="Personalizar Inicio"
+            summary="Galería visual de tarjetas, orden, modo compacto y ministerios fijados"
+            open={abiertas.inicio}
+            onToggle={() => toggleSeccion("inicio")}
+          >
+            <WidgetsInicioGallery />
+          </ConfigAccordionSection>
+        ) : null}
 
         {/* 2. Identidad Visual y Logos (Unificado en 1 sola grilla compacta de 3 columnas) */}
         <ConfigAccordionSection

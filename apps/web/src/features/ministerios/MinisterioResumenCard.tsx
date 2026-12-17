@@ -7,6 +7,7 @@ import {
   UserPlus
 } from "lucide-react";
 import Link from "next/link";
+import { OdometerNumber } from "../../components/ui/OdometerNumber";
 import {
   MinisterioWebItemDto,
   PersonaListaItemDto
@@ -135,7 +136,7 @@ export function MinisterioResumenCard({
                 Siervos
               </p>
               <p className="mt-0.5 text-[18px] font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                {siervos.length}
+                <OdometerNumber value={siervos.length} />
               </p>
               <p className="text-[11px] font-medium tabular-nums text-[#005A70] dark:text-[#67C6D4]">
                 {encargados.length}{" "}
@@ -147,7 +148,7 @@ export function MinisterioResumenCard({
                 Asistentes
               </p>
               <p className="mt-0.5 text-[18px] font-bold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
-                {asistentes.length}
+                <OdometerNumber value={asistentes.length} />
               </p>
               <p className="text-[11px] font-medium text-[#78746C] dark:text-[#9E9B93]">
                 Participantes

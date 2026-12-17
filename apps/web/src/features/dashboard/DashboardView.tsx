@@ -37,6 +37,7 @@ import {
   RolSistema,
   WidgetDashboardIdDto
 } from "../../shared/contracts";
+import { OdometerNumber } from "../../components/ui/OdometerNumber";
 import { BentoCard } from "../../shared/ui/BentoCard";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { UndoSnackbar } from "../../shared/ui/UndoSnackbar";
@@ -81,30 +82,6 @@ const DEFAULT_WIDGETS_DASHBOARD: Array<{
   { id: "EQUIPOS_CON_VACANTES", visible: false, compacto: true },
   { id: "RECORDATORIOS_ACTAS_PENDIENTES", visible: false, compacto: true }
 ];
-
-const ETIQUETA_WIDGET_DASHBOARD: Record<WidgetDashboardIdDto, string> = {
-  EMBUDO: "Recorrido Congregacional",
-  SEGUIMIENTOS: "Mis Seguimientos",
-  CUMPLEANOS: "Cumpleaños del Mes",
-  MINISTERIOS_FIJADOS: "Ministerios Fijados",
-  PROXIMA_AGENDA: "Próxima Agenda",
-  MIS_TAREAS: "Mis Tareas Pendientes",
-  ACCESOS_RAPIDOS: "Accesos Rápidos",
-  ASISTENCIA_CELULAS: "Asistencia de Células",
-  ESCUELA_BIBLICA: "Escuela Bíblica / Clases",
-  ALERTAS_RECESOS: "Alertas de Recesos",
-  SIN_SERVICIO: "Miembros Sin Servicio",
-  NUEVOS_VISITANTES_SEMANA: "Nuevos Visitantes (7 días)",
-  BAUTISMOS_RECIENTES: "Bautismos Recientes (90 días)",
-  PROXIMOS_CUMPLEANOS_MINISTERIO: "Cumpleaños de Mis Ministerios",
-  CELULAS_SIN_ENCARGADO: "Células Sin Encargado",
-  ESPACIOS_RESERVADOS_HOY: "Espacios Reservados Hoy",
-  DISCIPULADO_EN_CURSO: "Discipulado en Curso",
-  MIS_CLASES_ESCUELA_BIBLICA: "Mis Clases (Escuela Bíblica)",
-  RESUMEN_FAMILIAS: "Resumen de Familias",
-  EQUIPOS_CON_VACANTES: "Equipos con Vacantes",
-  RECORDATORIOS_ACTAS_PENDIENTES: "Actas Pendientes (Agenda)"
-};
 
 function normalizarConfigDashboard(
   raw?: ConfiguracionDashboardDto | null
@@ -213,16 +190,7 @@ export function DashboardView() {
   const [proximosEventos, setProximosEventos] = useState<
     OcurrenciaCalendarioDto[]
   >([]);
-  const [modalPersonalizar, setModalPersonalizar] = useState(false);
-  const [draftWidgets, setDraftWidgets] = useState<
-    Array<{ id: WidgetDashboardIdDto; visible: boolean; compacto?: boolean }>
-  >(DEFAULT_WIDGETS_DASHBOARD);
   const [completandoTareaId, setCompletandoTareaId] = useState<string | null>(
-    null
-  );
-  const [draftFijadosIds, setDraftFijadosIds] = useState<string[]>([]);
-  const [guardandoPersonalizar, setGuardandoPersonalizar] = useState(false);
-  const [errorPersonalizar, setErrorPersonalizar] = useState<string | null>(
     null
   );
 
@@ -532,41 +500,6 @@ export function DashboardView() {
     }
   }
 
-  const abrirPersonalizarInicio = () => {
-    setErrorPersonalizar(null);
-    setDraftWidgets(configDashboard.widgets);
-    setDraftFijadosIds(configDashboard.ministeriosFijadosIds);
-    setModalPersonalizar(true);
-  };
-
-  const manejarGuardarPersonalizar = async (e: FormEvent) => {
-    e.preventDefault();
-    setErrorPersonalizar(null);
-    setGuardandoPersonalizar(true);
-    const payload: ConfiguracionDashboardDto = {
-      widgets: draftWidgets,
-      ministeriosFijadosIds: draftFijadosIds
-    };
-    try {
-      const res = await samiWebApi.guardarConfiguracionDashboard(payload);
-      const normalizada = normalizarConfigDashboard(res.configuracionDashboard);
-      setConfigDashboard(normalizada);
-      setResumen((prev) =>
-        prev ? { ...prev, configuracionDashboard: normalizada } : prev
-      );
-      setModalPersonalizar(false);
-      void cargarTablero();
-    } catch (err) {
-      setErrorPersonalizar(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos guardar tu configuración de Inicio."
-      );
-    } finally {
-      setGuardandoPersonalizar(false);
-    }
-  };
-
   const ministeriosMostrados =
     configDashboard.ministeriosFijadosIds.length > 0
       ? ministerios.filter((m) =>
@@ -590,15 +523,14 @@ export function DashboardView() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={abrirPersonalizarInicio}
+          <Link
+            href="/configuracion?tab=inicio"
             aria-label="Personalizar Inicio"
             className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] sm:min-h-[42px] sm:px-3.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
           >
             <SlidersHorizontal className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
             <span className="hidden sm:inline">Personalizar Inicio</span>
-          </button>
+          </Link>
 
           <Link
             href={esVistaGlobal ? "/personas" : "/ministerios"}
@@ -645,7 +577,7 @@ export function DashboardView() {
                 </p>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                   <p className="text-[32px] font-bold leading-none tracking-tight text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
-                    {totalActivos}
+                    <OdometerNumber value={totalActivos} />
                   </p>
                   <p className="text-[15px] font-medium text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
                     <span>activas</span>
@@ -692,7 +624,7 @@ export function DashboardView() {
                       {kpi.titulo}
                     </p>
                     <p className="mt-0.5 text-[19px] font-bold leading-tight text-[#1C1B18] tabular-nums sm:mt-1.5 sm:text-[22px] dark:text-[#F3F2EE]">
-                      {cantidad}
+                      <OdometerNumber value={cantidad} />
                     </p>
                   </Link>
                 );
@@ -2003,192 +1935,6 @@ export function DashboardView() {
         onUndo={deshacerContactoPendiente}
         onDismiss={() => void confirmarEnvioContactoPendiente()}
       />
-
-      {/* BottomSheet: Personalizar Inicio */}
-      <BottomSheet
-        open={modalPersonalizar}
-        title="Personalizar Inicio"
-        subtitle="Elegí qué tarjetas mostrar, su orden y tus ministerios fijados."
-        onClose={() => setModalPersonalizar(false)}
-      >
-        <form
-          onSubmit={(e) => void manejarGuardarPersonalizar(e)}
-          className="space-y-5"
-        >
-          {errorPersonalizar ? (
-            <p className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]">
-              {errorPersonalizar}
-            </p>
-          ) : null}
-
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]">
-              Tarjetas visibles y orden
-            </p>
-            <ul className="divide-y divide-[#EFECE6] rounded-xl border border-[#E6E3DC] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
-              {draftWidgets
-                .filter((w) => widgetAutorizado(w.id))
-                .map((w, idx, arr) => (
-                  <li
-                    key={w.id}
-                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
-                  >
-                    <label className="flex cursor-pointer items-center gap-2.5">
-                      <input
-                        type="checkbox"
-                        checked={w.visible}
-                        onChange={(e) => {
-                          const nextVal = e.target.checked;
-                          setDraftWidgets((prev) =>
-                            prev.map((item) =>
-                              item.id === w.id
-                                ? { ...item, visible: nextVal }
-                                : item
-                            )
-                          );
-                        }}
-                        className="h-4 w-4 accent-[#005A70]"
-                      />
-                      <span className="font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {ETIQUETA_WIDGET_DASHBOARD[w.id]}
-                      </span>
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nextCompact = !(w.compacto ?? true);
-                          setDraftWidgets((prev) =>
-                            prev.map((item) =>
-                              item.id === w.id
-                                ? { ...item, compacto: nextCompact }
-                                : item
-                            )
-                          );
-                        }}
-                        title="Modo compacto en móvil"
-                        className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
-                          w.compacto ?? true
-                            ? "border-[#005A70]/40 bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4]/40 dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-                            : "border-[#E6E3DC] bg-white text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]"
-                        }`}
-                      >
-                        Compacto
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => {
-                          const prevItem = arr[idx - 1];
-                          if (!prevItem) return;
-                          setDraftWidgets((prev) => {
-                            const next = [...prev];
-                            const a = next.findIndex((x) => x.id === w.id);
-                            const b = next.findIndex(
-                              (x) => x.id === prevItem.id
-                            );
-                            if (a >= 0 && b >= 0) {
-                              const tmp = next[a]!;
-                              next[a] = next[b]!;
-                              next[b] = tmp;
-                            }
-                            return next;
-                          });
-                        }}
-                        aria-label={`Subir ${ETIQUETA_WIDGET_DASHBOARD[w.id]}`}
-                        className="rounded-lg border border-[#E6E3DC] px-2 py-1 text-xs font-bold disabled:opacity-30 dark:border-[#2B2E2C]"
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === arr.length - 1}
-                        onClick={() => {
-                          const nextItem = arr[idx + 1];
-                          if (!nextItem) return;
-                          setDraftWidgets((prev) => {
-                            const next = [...prev];
-                            const a = next.findIndex((x) => x.id === w.id);
-                            const b = next.findIndex(
-                              (x) => x.id === nextItem.id
-                            );
-                            if (a >= 0 && b >= 0) {
-                              const tmp = next[a]!;
-                              next[a] = next[b]!;
-                              next[b] = tmp;
-                            }
-                            return next;
-                          });
-                        }}
-                        aria-label={`Bajar ${ETIQUETA_WIDGET_DASHBOARD[w.id]}`}
-                        className="rounded-lg border border-[#E6E3DC] px-2 py-1 text-xs font-bold disabled:opacity-30 dark:border-[#2B2E2C]"
-                      >
-                        ↓
-                      </button>
-                    </div>
-                  </li>
-                ))}
-            </ul>
-          </div>
-
-          {ministerios.length > 0 ? (
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#6E6B63] dark:text-[#9E9B93]">
-                Ministerios fijados ({draftFijadosIds.length})
-              </p>
-              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                Si no fijás ninguno, se muestran los primeros ministerios visibles.
-              </p>
-              <div className="max-h-44 space-y-1 overflow-y-auto rounded-xl border border-[#E6E3DC] p-2 dark:border-[#2B2E2C]">
-                {ministerios.map((m) => {
-                  const marcado = draftFijadosIds.includes(m.id);
-                  return (
-                    <label
-                      key={m.id}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm hover:bg-[#F7F5F0] dark:hover:bg-[#242725]"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={marcado}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setDraftFijadosIds((prev) => [...prev, m.id]);
-                          } else {
-                            setDraftFijadosIds((prev) =>
-                              prev.filter((id) => id !== m.id)
-                            );
-                          }
-                        }}
-                        className="h-4 w-4 accent-[#005A70]"
-                      />
-                      <span className="truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {m.nombre}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          <div className="sticky bottom-0 flex justify-end gap-2 border-t border-[#EFECE6] bg-white pt-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-            <button
-              type="button"
-              onClick={() => setModalPersonalizar(false)}
-              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={guardandoPersonalizar}
-              className="min-h-[44px] rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
-            >
-              {guardandoPersonalizar ? "Guardando..." : "Guardar preferencias"}
-            </button>
-          </div>
-        </form>
-      </BottomSheet>
     </div>
   );
 }

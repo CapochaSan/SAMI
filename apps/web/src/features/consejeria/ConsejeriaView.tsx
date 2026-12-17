@@ -30,6 +30,7 @@ import {
   RolSistema,
   UsuarioActivoItemDto
 } from "../../shared/contracts";
+import { OdometerNumber } from "../../components/ui/OdometerNumber";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { SubSectionTabItem, SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
@@ -728,7 +729,7 @@ export function ConsejeriaView() {
                 Procesos en curso
               </p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
-                {procesosEnCurso.length}
+                <OdometerNumber value={procesosEnCurso.length} />
               </p>
               <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                 {procesos.length} en total
@@ -744,7 +745,7 @@ export function ConsejeriaView() {
                 Personas en seguimiento
               </p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                {suscriptasIds.size}
+                <OdometerNumber value={suscriptasIds.size} />
               </p>
               <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                 Acompañamiento prioritario
@@ -760,7 +761,7 @@ export function ConsejeriaView() {
                 Notas activas
               </p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                {misNotas.length + compartidasConmigo.length}
+                <OdometerNumber value={misNotas.length + compartidasConmigo.length} />
               </p>
               <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                 {misNotas.length} propias · {compartidasConmigo.length} compartidas
@@ -776,7 +777,7 @@ export function ConsejeriaView() {
                 Accesos activos compartidos
               </p>
               <p className="mt-1.5 text-2xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
-                {reglasOtorgadasActivas.length}
+                <OdometerNumber value={reglasOtorgadasActivas.length} />
               </p>
               <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                 {reglasRecibidas.length} recibidos
