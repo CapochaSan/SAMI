@@ -121,6 +121,13 @@ export function DetalleSubgrupoView({
   const [modalSumar, setModalSumar] = useState(false);
   const [sumarRol, setSumarRol] = useState<RolEnSubgrupoDto>("ALUMNO");
   const [busquedaPersona, setBusquedaPersona] = useState("");
+  const [soloDelMinisterio, setSoloDelMinisterio] = useState(true);
+  const [agregarAlMinisterioPadre, setAgregarAlMinisterioPadre] =
+    useState(true);
+  const [integrantesMinisterioIds, setIntegrantesMinisterioIds] = useState<
+    Set<string>
+  >(new Set());
+  const [nombreMinisterioPadre, setNombreMinisterioPadre] = useState("");
   const [filtrarPorEdad, setFiltrarPorEdad] = useState(true);
   const [seleccionadosIds, setSeleccionadosIds] = useState<string[]>([]);
   const [guardandoSumar, setGuardandoSumar] = useState(false);
@@ -153,11 +160,12 @@ export function DetalleSubgrupoView({
       if (!silencioso) setCargando(true);
       setError(null);
       try {
-        const [det, encs, pers, esps] = await Promise.all([
+        const [det, encs, pers, esps, detMin] = await Promise.all([
           samiWebApi.obtenerSubgrupoMinisterio(ministerioId, subgrupoId),
           samiWebApi.listarEncuentrosSubgrupo(ministerioId, subgrupoId),
           samiWebApi.listarPersonas().catch(() => ({ total: 0, items: [] })),
-          samiWebApi.listarEspaciosComunes().catch(() => [])
+          samiWebApi.listarEspaciosComunes().catch(() => []),
+          samiWebApi.obtenerDetalleMinisterio(ministerioId).catch(() => null)
         ]);
         setSubgrupo(det);
         setEncuentros(Array.isArray(encs) ? encs : []);
@@ -165,6 +173,16 @@ export function DetalleSubgrupoView({
         setEspaciosComunes(
           Array.isArray(esps) ? esps.filter((e) => e.activo) : []
         );
+        if (detMin) {
+          setNombreMinisterioPadre(detMin.nombre);
+          setIntegrantesMinisterioIds(
+            new Set([
+              ...detMin.titulares.map((i) => i.personaId),
+              ...detMin.servidores.map((i) => i.personaId),
+              ...detMin.asistentes.map((i) => i.personaId)
+            ])
+          );
+        }
         setEditNombre(det.nombre);
         setEditDescripcion(det.descripcion);
         setEditEdadMin(det.edadMinima !== null ? String(det.edadMinima) : "");
@@ -214,6 +232,9 @@ export function DetalleSubgrupoView({
     return todasPersonas
       .filter((p) => !idsYaEnRol.has(p.id))
       .filter((p) => {
+        if (soloDelMinisterio && !integrantesMinisterioIds.has(p.id)) {
+          return false;
+        }
         if (q && !normalizarTexto(p.nombreCompleto).includes(q)) return false;
         if (filtrarPorEdad && sumarRol === "ALUMNO" && tieneRangoEdad && subgrupo) {
           const edad = calcularEdadCordoba(p.fechaNacimiento);
@@ -229,12 +250,20 @@ export function DetalleSubgrupoView({
   }, [
     todasPersonas,
     idsYaEnRol,
+    soloDelMinisterio,
+    integrantesMinisterioIds,
     busquedaPersona,
     filtrarPorEdad,
     sumarRol,
     tieneRangoEdad,
     subgrupo
   ]);
+
+  const externosSeleccionadosIds = useMemo(
+    () =>
+      seleccionadosIds.filter((id) => !integrantesMinisterioIds.has(id)),
+    [seleccionadosIds, integrantesMinisterioIds]
+  );
 
   const totalPaginas = Math.max(
     1,
@@ -320,6 +349,15 @@ export function DetalleSubgrupoView({
     setErrorSumar(null);
     setGuardandoSumar(true);
     try {
+      if (agregarAlMinisterioPadre && externosSeleccionadosIds.length > 0) {
+        await samiWebApi.asignarMasivoAMinisterio(ministerioId, {
+          personaIds: externosSeleccionadosIds,
+          rolEnMinisterio:
+            sumarRol === "ALUMNO"
+              ? "ASISTENTE_MINISTERIO"
+              : "SERVIDOR_COLABORADOR"
+        });
+      }
       await samiWebApi.asignarIntegrantesSubgrupo(ministerioId, subgrupoId, {
         asignaciones: seleccionadosIds.map((id) => ({
           personaId: id,
@@ -646,6 +684,8 @@ export function DetalleSubgrupoView({
                   setErrorSumar(null);
                   setSeleccionadosIds([]);
                   setBusquedaPersona("");
+                  setSoloDelMinisterio(true);
+                  setAgregarAlMinisterioPadre(true);
                   setFiltrarPorEdad(tieneRangoEdad);
                   setModalSumar(true);
                 }}
@@ -1125,6 +1165,22 @@ export function DetalleSubgrupoView({
             </div>
           </div>
 
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] px-3.5 py-2.5 text-xs font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]">
+            <input
+              type="checkbox"
+              checked={soloDelMinisterio}
+              onChange={(e) => setSoloDelMinisterio(e.target.checked)}
+              className="h-4 w-4 accent-[#005A70]"
+            />
+            <span>
+              Solo integrantes de{" "}
+              <strong>{nombreMinisterioPadre || "este ministerio"}</strong>
+              {!soloDelMinisterio
+                ? " (buscando en toda la congregación)"
+                : ""}
+            </span>
+          </label>
+
           {tieneRangoEdad && sumarRol === "ALUMNO" ? (
             <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] px-3.5 py-2.5 text-xs font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]">
               <input
@@ -1148,12 +1204,13 @@ export function DetalleSubgrupoView({
               candidatosFiltrados.map((p) => {
                 const marcado = seleccionadosIds.includes(p.id);
                 const edad = calcularEdadCordoba(p.fechaNacimiento);
+                const esExterno = !integrantesMinisterioIds.has(p.id);
                 return (
                   <label
                     key={p.id}
                     className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-[#F7F5F0] dark:hover:bg-[#242725]"
                   >
-                    <span className="flex items-center gap-2.5">
+                    <span className="flex min-w-0 items-center gap-2.5">
                       <input
                         type="checkbox"
                         checked={marcado}
@@ -1166,20 +1223,48 @@ export function DetalleSubgrupoView({
                             );
                           }
                         }}
-                        className="h-4 w-4 accent-[#005A70]"
+                        className="h-4 w-4 shrink-0 accent-[#005A70]"
                       />
-                      <span className="font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                      <span className="truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
                         {p.nombreCompleto}
                       </span>
+                      {esExterno ? (
+                        <span className="shrink-0 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-semibold text-[#B45309] dark:bg-[#3B2A10] dark:text-[#FCD34D]">
+                          Fuera del ministerio
+                        </span>
+                      ) : null}
                     </span>
                     {edad !== null ? (
-                      <span className="text-xs text-[#6E6B63]">{edad} años</span>
+                      <span className="shrink-0 text-xs text-[#6E6B63]">
+                        {edad} años
+                      </span>
                     ) : null}
                   </label>
                 );
               })
             )}
           </div>
+
+          {externosSeleccionadosIds.length > 0 ? (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#F3D8A3] bg-[#FFFBEB] px-3.5 py-2.5 text-xs font-medium text-[#92400E] dark:border-[#5C4114] dark:bg-[#2B200B] dark:text-[#FCD34D]">
+              <input
+                type="checkbox"
+                checked={agregarAlMinisterioPadre}
+                onChange={(e) => setAgregarAlMinisterioPadre(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#005A70]"
+              />
+              <span>
+                <strong>También agregar al ministerio padre</strong> (
+                {externosSeleccionadosIds.length} persona
+                {externosSeleccionadosIds.length === 1 ? "" : "s"} externa
+                {externosSeleccionadosIds.length === 1 ? "" : "s"}) como{" "}
+                <strong>
+                  {sumarRol === "ALUMNO" ? "Asistente" : "Siervo / Colaborador"}
+                </strong>
+                .
+              </span>
+            </label>
+          ) : null}
 
           <div className="sticky bottom-0 flex justify-end gap-2 bg-white pt-2 dark:bg-[#1C1E1D]">
             <button

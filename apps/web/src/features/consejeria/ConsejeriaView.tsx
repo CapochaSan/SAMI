@@ -440,8 +440,8 @@ export function ConsejeriaView() {
       : notasActivasFiltradas.length;
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+    <div className="min-w-0 space-y-4 overflow-x-hidden pb-28 pt-2 sm:space-y-5 sm:pb-8 sm:pt-0">
+      <header className="flex scroll-mt-20 flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -784,20 +784,20 @@ export function ConsejeriaView() {
             </button>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-3">
+          <div className="grid min-w-0 gap-5 lg:grid-cols-3">
             {/* Procesos en curso recientes */}
-            <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac lg:col-span-2 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+            <section className="min-w-0 overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac sm:p-5 lg:col-span-2 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="min-w-0 truncate text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                   Procesos en curso recientes
                 </h2>
                 <button
                   type="button"
                   onClick={() => setTabActiva("procesos")}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                  className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
                 >
                   <span>Ver todos</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 </button>
               </div>
 
@@ -833,7 +833,7 @@ export function ConsejeriaView() {
             </section>
 
             {/* Accesos rápidos */}
-            <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <section className="min-w-0 overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
               <h2 className="mb-3 text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                 Accesos rápidos
               </h2>
@@ -846,13 +846,13 @@ export function ConsejeriaView() {
                       setNotaInicialProcesoId(undefined);
                       setModalNuevaAbierto(true);
                     }}
-                    className="flex min-h-[46px] w-full items-center justify-between rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+                    className="flex min-h-[46px] w-full min-w-0 items-center justify-between gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
                   >
-                    <span className="flex items-center gap-2">
-                      <Plus className="h-4 w-4" aria-hidden="true" />
-                      <span>Nueva nota</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">Nueva nota</span>
                     </span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </button>
 
                   <button
@@ -864,25 +864,25 @@ export function ConsejeriaView() {
                         proceso: null
                       })
                     }
-                    className="flex min-h-[46px] w-full items-center justify-between rounded-xl border border-[#005A70] bg-white px-4 text-sm font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/50 dark:border-[#67C6D4] dark:bg-transparent dark:text-[#67C6D4]"
+                    className="flex min-h-[46px] w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-[#005A70] bg-white px-4 text-sm font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/50 dark:border-[#67C6D4] dark:bg-transparent dark:text-[#67C6D4]"
                   >
-                    <span className="flex items-center gap-2">
-                      <FolderKanban className="h-4 w-4" aria-hidden="true" />
-                      <span>Nuevo proceso</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <FolderKanban className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">Nuevo proceso</span>
                     </span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setModalSeguimientoAbierto(true)}
-                    className="flex min-h-[46px] w-full items-center justify-between rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    className="flex min-h-[46px] w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                   >
-                    <span className="flex items-center gap-2">
-                      <UserCheck className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-                      <span>Gestionar seguimiento</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <UserCheck className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                      <span className="truncate">Gestionar seguimiento</span>
                     </span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </button>
                 </div>
               ) : (
