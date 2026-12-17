@@ -1,11 +1,20 @@
 "use client";
 
-import { Archive, CheckCircle2, Lock, ShieldCheck } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import {
+  Archive,
+  ArrowRight,
+  CheckCircle2,
+  FolderKanban,
+  Lock,
+  ShieldCheck
+} from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   NotaConfidencialVisibleDto,
+  ProcesoPastoralResumenDto,
   UsuarioActivoItemDto
 } from "../../shared/contracts";
 import { useAuth } from "../auth/AuthContext";
@@ -31,6 +40,7 @@ export function NotasConfidencialesPersonaPanel({
   const [notasArchivadas, setNotasArchivadas] = useState<
     NotaConfidencialVisibleDto[]
   >([]);
+  const [procesos, setProcesos] = useState<ProcesoPastoralResumenDto[]>([]);
   const [archivadasCount, setArchivadasCount] = useState(0);
   const [mostrandoArchivadas, setMostrandoArchivadas] = useState(false);
 
@@ -54,14 +64,16 @@ export function NotasConfidencialesPersonaPanel({
     setCargando(true);
     setError(null);
     try {
-      const [resNotas, resUsuarios] = await Promise.all([
+      const [resNotas, resUsuarios, resProcesos] = await Promise.all([
         samiWebApi.consultarNotasConfidencialesPersona(personaId),
-        samiWebApi.listarUsuariosActivos()
+        samiWebApi.listarUsuariosActivos(),
+        samiWebApi.listarProcesosPastorales().catch(() => [])
       ]);
       setNotas(resNotas.notas);
       setArchivadasCount(resNotas.archivadasCount ?? 0);
       setNotasArchivadas(resNotas.notasArchivadas ?? []);
       setUsuariosActivos(resUsuarios);
+      setProcesos(resProcesos);
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -78,8 +90,17 @@ export function NotasConfidencialesPersonaPanel({
     return () => {
       setNotas([]);
       setNotasArchivadas([]);
+      setProcesos([]);
     };
   }, [cargar]);
+
+  const procesosPersona = useMemo(
+    () =>
+      procesos.filter((p) =>
+        p.participantes.some((x) => x.personaId === personaId)
+      ),
+    [procesos, personaId]
+  );
 
   return (
     <div className="space-y-4">
@@ -130,37 +151,105 @@ export function NotasConfidencialesPersonaPanel({
         <div className="rounded-2xl border border-[#E6E3DC] bg-white p-6 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
           Consultando bóveda confidencial...
         </div>
-      ) : notas.length === 0 ? (
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-            No hay notas confidenciales activas disponibles para tu usuario sobre{" "}
-            {personaNombre}.
-          </p>
-        </div>
       ) : (
-        <div className="space-y-4">
-          {notas.map((nota) => (
-            <NotaConfidencialCard
-              key={nota.notaId}
-              nota={nota}
-              usuariosActivos={usuariosActivos}
-              mostrarNombrePersona={false}
-              onSolicitarCompartirIndividual={(n) => setNotasParaCompartir([n])}
-              onSolicitarAceptarConfidencialidad={(n) =>
-                setCompromisoPendiente({
-                  reglaComparticionId: n.reglaComparticionId,
-                  accesoId: n.accesoIdDestinatario,
-                  etiqueta: n.autorEmail
-                    ? `Compartida por ${n.autorEmail}`
-                    : undefined
-                })
-              }
-              onActualizada={(msg) => {
-                setConfirmacion(msg);
-                void cargar();
-              }}
-            />
-          ))}
+        <div className="space-y-6">
+          {/* Bloque 1: Procesos Pastorales de esta persona */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                <FolderKanban
+                  className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                  aria-hidden="true"
+                />
+                <span>Procesos Pastorales ({procesosPersona.length})</span>
+              </h3>
+            </div>
+
+            {procesosPersona.length === 0 ? (
+              <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                {personaNombre} no participa en procesos pastorales visibles en
+                este momento.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {procesosPersona.map((proc) => (
+                  <Link
+                    key={proc.id}
+                    href={`/consejeria/procesos/${proc.id}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/80 px-4 py-3 transition hover:border-[#005A70]/40 hover:bg-[#E6F2F4]/40 dark:border-[#2B2E2C] dark:bg-[#242725]/70 dark:hover:bg-[#005A70]/20"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {proc.titulo}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            proc.estado === "CONCLUIDO"
+                              ? "bg-[#EFECE6] text-[#6E6B63] dark:bg-[#1C1E1D] dark:text-[#9E9B93]"
+                              : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                          }`}
+                        >
+                          {proc.estado === "CONCLUIDO" ? "Concluido" : "En curso"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                        {proc.participantes.map((x) => x.nombreCompleto).join(", ")} ·{" "}
+                        {proc.totalNotas} nota(s)
+                      </p>
+                    </div>
+                    <ArrowRight
+                      className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Bloque 2: Notas de Consejería (individuales + de procesos) */}
+          <section className="space-y-3">
+            <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              Notas de Consejería ({notas.length})
+            </h3>
+            {notas.length === 0 ? (
+              <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  No hay notas confidenciales activas disponibles para tu
+                  usuario sobre {personaNombre}.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {notas.map((nota) => (
+                  <NotaConfidencialCard
+                    key={nota.notaId}
+                    nota={nota}
+                    usuariosActivos={usuariosActivos}
+                    procesos={procesos}
+                    mostrarNombrePersona={Boolean(nota.procesoId)}
+                    onSolicitarCompartirIndividual={(n) =>
+                      setNotasParaCompartir([n])
+                    }
+                    onSolicitarAceptarConfidencialidad={(n) =>
+                      setCompromisoPendiente({
+                        reglaComparticionId: n.reglaComparticionId,
+                        accesoId: n.accesoIdDestinatario,
+                        etiqueta: n.autorEmail
+                          ? `Compartida por ${n.autorEmail}`
+                          : undefined
+                      })
+                    }
+                    onActualizada={(msg) => {
+                      setConfirmacion(msg);
+                      void cargar();
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       )}
 
@@ -202,6 +291,7 @@ export function NotasConfidencialesPersonaPanel({
       <NuevaNotaConfidencialModal
         abierto={modalAbierto}
         personas={[]}
+        procesos={procesos}
         personaFijaId={personaId}
         personaFijaNombre={personaNombre}
         onCerrar={() => setModalAbierto(false)}

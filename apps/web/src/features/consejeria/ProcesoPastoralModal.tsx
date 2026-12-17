@@ -20,7 +20,7 @@ import { normalizarTextoConsejeria } from "./categoria-consejeria";
 
 export interface ProcesoPastoralModalProps {
   abierto: boolean;
-  modo: "crear" | "concluir" | "compartir";
+  modo: "crear" | "editar" | "concluir" | "compartir";
   proceso?: ProcesoPastoralResumenDto | null;
   personas: PersonaListaItemDto[];
   ministerios?: MinisterioWebItemDto[];
@@ -49,6 +49,8 @@ export function ProcesoPastoralModal({
   const [filtroMinisterioId, setFiltroMinisterioId] = useState("");
   const [filtroCelulaId, setFiltroCelulaId] = useState("");
   const [filtroEstado, setFiltroEstado] = useState<"" | EstadoPersonaDto>("");
+  const [fechaInicio, setFechaInicio] = useState("");
+  const [fechaFin, setFechaFin] = useState("");
   const [conclusion, setConclusion] = useState("");
   const [destinatarioId, setDestinatarioId] = useState("");
   const [motivoCompartir, setMotivoCompartir] = useState("");
@@ -65,6 +67,10 @@ export function ProcesoPastoralModal({
       setFiltroMinisterioId("");
       setFiltroCelulaId("");
       setFiltroEstado("");
+      setFechaInicio(
+        proceso?.fechaInicio ? proceso.fechaInicio.slice(0, 16) : ""
+      );
+      setFechaFin(proceso?.fechaFin ? proceso.fechaFin.slice(0, 16) : "");
       setConclusion("");
       setDestinatarioId("");
       setMotivoCompartir("");
@@ -128,9 +134,29 @@ export function ProcesoPastoralModal({
         }
         const creado = await samiWebApi.crearProcesoPastoral({
           titulo: titulo.trim(),
-          participantesIds
+          participantesIds,
+          fechaInicio: fechaInicio ? new Date(fechaInicio).toISOString() : null,
+          fechaFin: fechaFin ? new Date(fechaFin).toISOString() : null
         });
         onGuardado(`Proceso "${creado.titulo}" creado.`, creado);
+        return;
+      }
+
+      if (modo === "editar" && proceso) {
+        if (titulo.trim().length < 2 || participantesIds.length === 0) {
+          setError(
+            "Indicá un título y mantené al menos una persona participante."
+          );
+          setGuardando(false);
+          return;
+        }
+        const res = await samiWebApi.actualizarProcesoPastoral(proceso.id, {
+          titulo: titulo.trim(),
+          participantesIds,
+          fechaInicio: fechaInicio ? new Date(fechaInicio).toISOString() : null,
+          fechaFin: fechaFin ? new Date(fechaFin).toISOString() : null
+        });
+        onGuardado(res.mensaje);
         return;
       }
 
@@ -170,9 +196,11 @@ export function ProcesoPastoralModal({
   const tituloModal =
     modo === "crear"
       ? "Nuevo Proceso Pastoral"
-      : modo === "concluir"
-        ? `Concluir Proceso · ${proceso?.titulo ?? ""}`
-        : `Compartir Proceso · ${proceso?.titulo ?? ""}`;
+      : modo === "editar"
+        ? `Editar Proceso · ${proceso?.titulo ?? ""}`
+        : modo === "concluir"
+          ? `Concluir Proceso · ${proceso?.titulo ?? ""}`
+          : `Compartir Proceso · ${proceso?.titulo ?? ""}`;
 
   return (
     <BottomSheet
@@ -181,7 +209,7 @@ export function ProcesoPastoralModal({
       subtitle="Agrupación confidencial RN-06 (individual, noviazgo, matrimonio o hermanos)."
       onClose={onCerrar}
       closeOnBackdropClick={false}
-      wide={modo === "crear"}
+      wide={modo === "crear" || modo === "editar"}
     >
       <form onSubmit={(e) => void manejarSubmit(e)} className="space-y-4">
         {error ? (
@@ -193,7 +221,7 @@ export function ProcesoPastoralModal({
           </div>
         ) : null}
 
-        {modo === "crear" ? (
+        {(modo === "crear" || modo === "editar") ? (
           <>
             <div>
               <label
@@ -357,6 +385,39 @@ export function ProcesoPastoralModal({
                 </div>
               </div>
             </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="proceso-fecha-inicio"
+                  className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Fecha y hora de inicio (opcional)
+                </label>
+                <input
+                  id="proceso-fecha-inicio"
+                  type="datetime-local"
+                  value={fechaInicio}
+                  onChange={(e) => setFechaInicio(e.target.value)}
+                  className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-[#F2EFE9] px-3 text-sm tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="proceso-fecha-fin"
+                  className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Fecha y hora de fin (opcional)
+                </label>
+                <input
+                  id="proceso-fecha-fin"
+                  type="datetime-local"
+                  value={fechaFin}
+                  onChange={(e) => setFechaFin(e.target.value)}
+                  className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-[#F2EFE9] px-3 text-sm tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+              </div>
+            </div>
           </>
         ) : null}
 
@@ -437,9 +498,11 @@ export function ProcesoPastoralModal({
                 ? "Guardando..."
                 : modo === "crear"
                   ? "Crear proceso"
-                  : modo === "concluir"
-                    ? "Concluir proceso"
-                    : "Compartir proceso"}
+                  : modo === "editar"
+                    ? "Guardar cambios"
+                    : modo === "concluir"
+                      ? "Concluir proceso"
+                      : "Compartir proceso"}
             </span>
           </button>
         </div>

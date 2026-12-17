@@ -984,7 +984,7 @@ export const samiWebApi = {
   },
 
   crearNotaConfidencial(payload: {
-    personaId: string;
+    personaId?: string;
     categoria: CategoriaNotaConfidencialDto;
     tituloResumen?: string;
     contenido: string;
@@ -1026,6 +1026,15 @@ export const samiWebApi = {
     });
   },
 
+  obtenerProcesoPastoral(
+    procesoId: string
+  ): Promise<import("../contracts").ProcesoPastoralResumenDto> {
+    return webApiRequest(`/notas-confidenciales/procesos/${procesoId}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
   crearProcesoPastoral(
     payload: CrearProcesoPastoralDto
   ): Promise<import("../contracts").ProcesoPastoralResumenDto> {
@@ -1056,6 +1065,18 @@ export const samiWebApi = {
       {
         method: "POST",
         body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  reabrirProcesoPastoral(
+    procesoId: string
+  ): Promise<{ id: string; estado: "EN_CURSO"; mensaje: string }> {
+    return webApiRequest(
+      `/notas-confidenciales/procesos/${procesoId}/reabrir`,
+      {
+        method: "POST",
         requireAuth: true
       }
     );

@@ -102,17 +102,32 @@ export function ConsejeriaView() {
   const [modalSeguimientoAbierto, setModalSeguimientoAbierto] = useState(false);
   const [procesoModalState, setProcesoModalState] = useState<{
     abierto: boolean;
-    modo: "crear" | "concluir" | "compartir";
+    modo: "crear" | "editar" | "concluir" | "compartir";
     proceso?: ProcesoPastoralResumenDto | null;
   }>({ abierto: false, modo: "crear", proceso: null });
 
   const [tabActiva, setTabActiva] = useState<TabConsejeria>("inicio");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get("tab");
+    if (
+      t === "inicio" ||
+      t === "seguimiento" ||
+      t === "procesos" ||
+      t === "compartidas" ||
+      t === "activas" ||
+      t === "archivo"
+    ) {
+      setTabActiva(t);
+    }
+  }, []);
   const [busquedaSeguimiento, setBusquedaSeguimiento] = useState("");
   const [busquedaProcesos, setBusquedaProcesos] = useState("");
   const [filtroEstadoProceso, setFiltroEstadoProceso] = useState<
     "TODOS" | "EN_CURSO" | "CONCLUIDO"
   >("TODOS");
-  const [procesoSeleccionadoId, setProcesoSeleccionadoId] = useState<string>("");
   const [notaInicialPersonaId, setNotaInicialPersonaId] = useState<
     string | undefined
   >(undefined);
@@ -219,26 +234,26 @@ export function ConsejeriaView() {
 
     return base
       .filter((n) =>
-        notaCumpleFiltrosConsejeria(n, filtros, busqueda, personasMapa)
+        notaCumpleFiltrosConsejeria(n, filtros, busqueda, personasMapa, procesos)
       )
       .sort(
         (a, b) =>
           new Date(b.fechaCreacion).getTime() -
           new Date(a.fechaCreacion).getTime()
       );
-  }, [misNotas, compartidasConmigo, origenActivas, filtros, busqueda, personasMapa]);
+  }, [misNotas, compartidasConmigo, origenActivas, filtros, busqueda, personasMapa, procesos]);
 
   const notasArchivadasFiltradas = useMemo(() => {
     return archivadas
       .filter((n) =>
-        notaCumpleFiltrosConsejeria(n, filtros, busqueda, personasMapa)
+        notaCumpleFiltrosConsejeria(n, filtros, busqueda, personasMapa, procesos)
       )
       .sort(
         (a, b) =>
           new Date(b.fechaCreacion).getTime() -
           new Date(a.fechaCreacion).getTime()
       );
-  }, [archivadas, filtros, busqueda, personasMapa]);
+  }, [archivadas, filtros, busqueda, personasMapa, procesos]);
 
   const notasActivasPaginadas = useMemo(() => {
     const start = (pageActivas - 1) * pageSizeActivas;
@@ -636,87 +651,6 @@ export function ConsejeriaView() {
             onLimpiar={() => setFiltros(FILTROS_CONSEJERIA_VACIOS)}
             onCerrarMobile={() => setFiltrosAbiertosMobile(false)}
           />
-
-          {tabActiva === "activas" && procesos.length > 0 ? (
-            <section className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                  Procesos Pastorales ({procesos.length})
-                </p>
-                {filtros.procesoId ? (
-                  <button
-                    type="button"
-                    onClick={() => setFiltros({ ...filtros, procesoId: "" })}
-                    className="text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
-                  >
-                    Ver todos los procesos
-                  </button>
-                ) : null}
-              </div>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                {procesos.map((proc) => {
-                  const activo = filtros.procesoId === proc.id;
-                  return (
-                    <div
-                      key={proc.id}
-                      className={`inline-flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm ${
-                        activo
-                          ? "border-[#005A70] bg-[#E6F2F4]/80 dark:border-[#67C6D4] dark:bg-[#005A70]/25"
-                          : "border-[#E6E3DC] bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#242725]"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFiltros({
-                            ...filtros,
-                            procesoId: activo ? "" : proc.id
-                          })
-                        }
-                        className="text-left font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-                      >
-                        {proc.titulo}{" "}
-                        <span className="text-xs font-normal text-[#6E6B63] dark:text-[#9E9B93]">
-                          ({proc.participantes.map((x) => x.nombreCompleto).join(", ")} · {proc.totalNotas} nota/s ·{" "}
-                          {proc.estado === "CONCLUIDO" ? "Concluido" : "En curso"})
-                        </span>
-                      </button>
-                      {proc.esAutor && proc.estado === "EN_CURSO" ? (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setProcesoModalState({
-                                abierto: true,
-                                modo: "concluir",
-                                proceso: proc
-                              })
-                            }
-                            className="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:bg-[#1C1E1D] dark:text-[#67C6D4]"
-                          >
-                            Concluir proceso
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setProcesoModalState({
-                                abierto: true,
-                                modo: "compartir",
-                                proceso: proc
-                              })
-                            }
-                            className="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                          >
-                            Compartir
-                          </button>
-                        </>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ) : null}
         </div>
       ) : null}
 
@@ -874,13 +808,9 @@ export function ConsejeriaView() {
               ) : (
                 <div className="space-y-2.5">
                   {procesosEnCurso.slice(0, 5).map((proc) => (
-                    <button
+                    <Link
                       key={proc.id}
-                      type="button"
-                      onClick={() => {
-                        setProcesoSeleccionadoId(proc.id);
-                        setTabActiva("procesos");
-                      }}
+                      href={`/consejeria/procesos/${proc.id}`}
                       className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 px-4 py-3 text-left transition hover:border-[#005A70]/40 hover:bg-[#E6F2F4]/40 dark:border-[#2B2E2C] dark:bg-[#242725]/70 dark:hover:bg-[#005A70]/20"
                     >
                       <div className="min-w-0 flex-1">
@@ -896,7 +826,7 @@ export function ConsejeriaView() {
                         className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
                         aria-hidden="true"
                       />
-                    </button>
+                    </Link>
                   ))}
                 </div>
               )}
@@ -1127,143 +1057,49 @@ export function ConsejeriaView() {
             </div>
           ) : (
             <div className="space-y-3">
-              {procesosFiltrados.map((proc) => {
-                const abierto = procesoSeleccionadoId === proc.id;
-                const notasDelProceso = todasNotasActivas
-                  .filter((n) => n.procesoId === proc.id)
-                  .sort(
-                    (a, b) =>
-                      new Date(b.fechaCreacion).getTime() -
-                      new Date(a.fechaCreacion).getTime()
-                  );
-                return (
-                  <div
-                    key={proc.id}
-                    className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+              {procesosFiltrados.map((proc) => (
+                <div
+                  key={proc.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac transition hover:border-[#005A70]/40 sm:flex-row sm:items-center sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                >
+                  <Link
+                    href={`/consejeria/procesos/${proc.id}`}
+                    className="min-w-0 flex-1 text-left"
                   >
-                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setProcesoSeleccionadoId(abierto ? "" : proc.id)
-                        }
-                        className="min-w-0 flex-1 text-left"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {proc.titulo}
+                      </h3>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          proc.estado === "CONCLUIDO"
+                            ? "bg-[#EFECE6] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]"
+                            : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                        }`}
                       >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                            {proc.titulo}
-                          </h3>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                              proc.estado === "CONCLUIDO"
-                                ? "bg-[#EFECE6] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]"
-                                : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
-                            }`}
-                          >
-                            {proc.estado === "CONCLUIDO" ? "Concluido" : "En curso"}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                          {proc.participantes.map((x) => x.nombreCompleto).join(", ")} ·{" "}
-                          {proc.totalNotas} nota(s)
-                        </p>
-                      </button>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setProcesoSeleccionadoId(abierto ? "" : proc.id)
-                          }
-                          className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                        >
-                          {abierto ? "Ocultar notas" : `Ver notas (${notasDelProceso.length})`}
-                        </button>
-                        {proc.esAutor && proc.estado === "EN_CURSO" ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setNotaInicialPersonaId(
-                                  proc.participantes[0]?.personaId
-                                );
-                                setNotaInicialProcesoId(proc.id);
-                                setModalNuevaAbierto(true);
-                              }}
-                              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657]"
-                            >
-                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Nota</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setProcesoModalState({
-                                  abierto: true,
-                                  modo: "compartir",
-                                  proceso: proc
-                                })
-                              }
-                              className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                            >
-                              Compartir
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setProcesoModalState({
-                                  abierto: true,
-                                  modo: "concluir",
-                                  proceso: proc
-                                })
-                              }
-                              className="min-h-[38px] rounded-xl border border-[#005A70] bg-white px-3 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4]/50 dark:border-[#67C6D4] dark:bg-transparent dark:text-[#67C6D4]"
-                            >
-                              Concluir
-                            </button>
-                          </>
-                        ) : null}
-                      </div>
+                        {proc.estado === "CONCLUIDO" ? "Concluido" : "En curso"}
+                      </span>
                     </div>
+                    <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      {proc.participantes.map((x) => x.nombreCompleto).join(", ")} ·{" "}
+                      {proc.totalNotas} nota(s)
+                      {proc.fechaInicio
+                        ? ` · Inicio: ${formatearFechaCorta(proc.fechaInicio)}`
+                        : ""}
+                    </p>
+                  </Link>
 
-                    {abierto ? (
-                      <div className="mt-4 space-y-3 border-t border-[#EFECE6] pt-4 dark:border-[#2B2E2C]">
-                        {notasDelProceso.length === 0 ? (
-                          <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                            Este proceso todavía no tiene notas activas asociadas.
-                          </p>
-                        ) : (
-                          notasDelProceso.map((nota) => (
-                            <NotaConfidencialCard
-                              key={nota.notaId}
-                              nota={nota}
-                              usuariosActivos={usuariosActivos}
-                              procesos={procesos}
-                              mostrarNombrePersona
-                              onSolicitarCompartirIndividual={(n) =>
-                                setNotasParaCompartir([n])
-                              }
-                              onSolicitarAceptarConfidencialidad={(n) =>
-                                setCompromisoPendiente({
-                                  reglaComparticionId: n.reglaComparticionId,
-                                  accesoId: n.accesoIdDestinatario,
-                                  etiqueta: n.autorNombre
-                                    ? `Compartida por ${n.autorNombre}`
-                                    : undefined
-                                })
-                              }
-                              onActualizada={(msg) => {
-                                setConfirmacion(msg);
-                                void cargarBoveda();
-                              }}
-                            />
-                          ))
-                        )}
-                      </div>
-                    ) : null}
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Link
+                      href={`/consejeria/procesos/${proc.id}`}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white transition hover:bg-[#004657]"
+                    >
+                      <span>Abrir proceso</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
           )}
         </div>

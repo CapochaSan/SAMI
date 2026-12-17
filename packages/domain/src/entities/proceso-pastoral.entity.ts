@@ -17,6 +17,8 @@ export interface ProcesoPastoralProps {
   titulo: string;
   estado?: EstadoProcesoPastoral;
   conclusionCifrada?: string | null;
+  fechaInicio?: Date | null;
+  fechaFin?: Date | null;
   fechaConclusion?: Date | null;
   participantesIds: string[];
   creadoEn?: Date;
@@ -35,6 +37,8 @@ export class ProcesoPastoral {
   private _titulo: string;
   private _estado: EstadoProcesoPastoral;
   private _conclusionCifrada: string | null;
+  private _fechaInicio: Date | null;
+  private _fechaFin: Date | null;
   private _fechaConclusion: Date | null;
   private _participantesIds: string[];
   public readonly creadoEn: Date;
@@ -72,6 +76,14 @@ export class ProcesoPastoral {
     this._titulo = tituloLimpio;
     this._estado = props.estado ?? EstadoProcesoPastoral.EN_CURSO;
     this._conclusionCifrada = props.conclusionCifrada ?? null;
+    this._fechaInicio =
+      props.fechaInicio instanceof Date
+        ? new Date(props.fechaInicio.getTime())
+        : null;
+    this._fechaFin =
+      props.fechaFin instanceof Date
+        ? new Date(props.fechaFin.getTime())
+        : null;
     this._fechaConclusion =
       props.fechaConclusion instanceof Date
         ? new Date(props.fechaConclusion.getTime())
@@ -97,6 +109,14 @@ export class ProcesoPastoral {
     return this._conclusionCifrada;
   }
 
+  public get fechaInicio(): Date | null {
+    return this._fechaInicio ? new Date(this._fechaInicio.getTime()) : null;
+  }
+
+  public get fechaFin(): Date | null {
+    return this._fechaFin ? new Date(this._fechaFin.getTime()) : null;
+  }
+
   public get fechaConclusion(): Date | null {
     return this._fechaConclusion
       ? new Date(this._fechaConclusion.getTime())
@@ -113,7 +133,12 @@ export class ProcesoPastoral {
 
   public actualizar(
     actorId: string,
-    datos: { titulo?: string; participantesIds?: string[] }
+    datos: {
+      titulo?: string;
+      participantesIds?: string[];
+      fechaInicio?: Date | null;
+      fechaFin?: Date | null;
+    }
   ): void {
     if (actorId.trim() !== this.autorUsuarioId) {
       throw new AccesoConfidencialDenegadoError(
@@ -145,6 +170,31 @@ export class ProcesoPastoral {
       this._participantesIds = participantesUnicos;
     }
 
+    if (datos.fechaInicio !== undefined) {
+      this._fechaInicio =
+        datos.fechaInicio instanceof Date
+          ? new Date(datos.fechaInicio.getTime())
+          : null;
+    }
+
+    if (datos.fechaFin !== undefined) {
+      this._fechaFin =
+        datos.fechaFin instanceof Date
+          ? new Date(datos.fechaFin.getTime())
+          : null;
+    }
+
+    this._actualizadoEn = new Date();
+  }
+
+  public reabrir(actorId: string): void {
+    if (actorId.trim() !== this.autorUsuarioId) {
+      throw new AccesoConfidencialDenegadoError(
+        "Solo el pastor o anciano autor puede reabrir este proceso pastoral."
+      );
+    }
+    this._estado = EstadoProcesoPastoral.EN_CURSO;
+    this._fechaConclusion = null;
     this._actualizadoEn = new Date();
   }
 

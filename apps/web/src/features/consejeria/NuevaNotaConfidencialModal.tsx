@@ -59,6 +59,14 @@ export function NuevaNotaConfidencialModal({
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  const procesoSeleccionado = useMemo(
+    () =>
+      procesoId
+        ? procesos.find((p) => p.id === procesoId) ?? null
+        : null,
+    [procesoId, procesos]
+  );
+
   useEffect(() => {
     if (!abierto) return;
     if (initialPersonaId) {
@@ -113,15 +121,19 @@ export function NuevaNotaConfidencialModal({
 
   if (!abierto) return null;
 
-  const personaIdEfectivo = personaFijaId ?? personaId;
+  const personaIdEfectivo =
+    personaFijaId ??
+    (procesoSeleccionado
+      ? (procesoSeleccionado.participantes[0]?.personaId ?? personaId)
+      : personaId);
 
   async function manejarSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!personaIdEfectivo) {
+    if (!personaIdEfectivo && !procesoId) {
       setError(
-        "Por favor, seleccioná la persona a la que corresponde la nota."
+        "Por favor, seleccioná la persona o un proceso pastoral para la nota."
       );
       return;
     }
@@ -134,7 +146,7 @@ export function NuevaNotaConfidencialModal({
     setGuardando(true);
     try {
       const res = await samiWebApi.crearNotaConfidencial({
-        personaId: personaIdEfectivo,
+        ...(personaIdEfectivo ? { personaId: personaIdEfectivo } : {}),
         categoria,
         procesoId: procesoId || null,
         ...(tituloResumen.trim().length > 0
@@ -180,6 +192,22 @@ export function NuevaNotaConfidencialModal({
         {personaFijaId ? (
           <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] px-4 py-3 text-base font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]">
             Persona: {personaFijaNombre ?? personaFijaId}
+          </div>
+        ) : procesoSeleccionado ? (
+          <div className="space-y-1.5 rounded-xl border border-[#B7DDE3] bg-[#E6F2F4]/60 p-3.5 dark:border-[#1E4B55] dark:bg-[#0F2A30]/70">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#005A70] dark:text-[#7DD3DF]">
+              Asociada a todos los participantes del proceso ({procesoSeleccionado.participantes.length})
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {procesoSeleccionado.participantes.map((part) => (
+                <span
+                  key={part.personaId}
+                  className="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-[#005A70] shadow-xs dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
+                >
+                  {part.nombreCompleto}
+                </span>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="space-y-2">

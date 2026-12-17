@@ -387,7 +387,25 @@ export function NotaConfidencialCard({
             </h3>
 
             <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-              {mostrarNombrePersona && nota.personaNombreCompleto ? (
+              {mostrarNombrePersona &&
+              procesoAsociado &&
+              procesoAsociado.participantes.length > 1 ? (
+                <>
+                  Participantes:{" "}
+                  {procesoAsociado.participantes.map((part, idx) => (
+                    <span key={part.personaId}>
+                      {idx > 0 ? ", " : ""}
+                      <Link
+                        href={`/personas/${part.personaId}`}
+                        className="font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                      >
+                        {part.nombreCompleto}
+                      </Link>
+                    </span>
+                  ))}{" "}
+                  ·{" "}
+                </>
+              ) : mostrarNombrePersona && nota.personaNombreCompleto ? (
                 <>
                   Persona:{" "}
                   <Link

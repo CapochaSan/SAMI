@@ -36,42 +36,46 @@ export type EstadoProcesoPastoralDto = z.infer<
   typeof EstadoProcesoPastoralSchema
 >;
 
-export const CrearNotaConfidencialSchema = z.object({
-  personaId: z
-    .string({
-      required_error:
-        "Por favor, seleccioná la persona a la que corresponde esta nota confidencial."
-    })
-    .trim()
-    .min(
-      1,
-      "Por favor, seleccioná la persona a la que corresponde esta nota confidencial."
+export const CrearNotaConfidencialSchema = z
+  .object({
+    personaId: z.string().trim().optional().default(""),
+    autorUsuarioId: z
+      .string({
+        required_error:
+          "Se requiere identificar al pastor o anciano autor de la nota."
+      })
+      .trim()
+      .min(1, "Se requiere identificar al pastor o anciano autor de la nota."),
+    tituloResumen: z
+      .string()
+      .trim()
+      .max(120, "El título resumen no puede superar los 120 caracteres.")
+      .optional(),
+    contenido: z
+      .string({
+        required_error: "Por favor, escribí el contenido de la nota pastoral."
+      })
+      .trim()
+      .min(5, "El contenido de la nota debe tener al menos 5 caracteres.")
+      .max(5000, "El contenido de la nota no puede superar los 5000 caracteres."),
+    categoria: CategoriaNotaConfidencialSchema.optional().default(
+      "ACOMPANAMIENTO"
     ),
-  autorUsuarioId: z
-    .string({
-      required_error:
-        "Se requiere identificar al pastor o anciano autor de la nota."
-    })
-    .trim()
-    .min(1, "Se requiere identificar al pastor o anciano autor de la nota."),
-  tituloResumen: z
-    .string()
-    .trim()
-    .max(120, "El título resumen no puede superar los 120 caracteres.")
-    .optional(),
-  contenido: z
-    .string({
-      required_error: "Por favor, escribí el contenido de la nota pastoral."
-    })
-    .trim()
-    .min(5, "El contenido de la nota debe tener al menos 5 caracteres.")
-    .max(5000, "El contenido de la nota no puede superar los 5000 caracteres."),
-  categoria: CategoriaNotaConfidencialSchema.optional().default(
-    "ACOMPANAMIENTO"
-  ),
-  procesoId: z.string().trim().optional().nullable(),
-  fechaCreacion: z.coerce.date().optional()
-});
+    procesoId: z.string().trim().optional().nullable(),
+    fechaCreacion: z.coerce.date().optional()
+  })
+  .superRefine((data, ctx) => {
+    const tienePersona = Boolean(data.personaId?.trim());
+    const tieneProceso = Boolean(data.procesoId?.trim());
+    if (!tienePersona && !tieneProceso) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["personaId"],
+        message:
+          "Por favor, seleccioná la persona o un proceso pastoral para esta nota."
+      });
+    }
+  });
 
 export type CrearNotaConfidencialInput = z.infer<
   typeof CrearNotaConfidencialSchema
@@ -469,7 +473,15 @@ export const CrearProcesoPastoralSchema = z.object({
   participantesIds: z
     .array(z.string().trim().min(1))
     .min(1, "Seleccioná al menos una persona participante.")
-    .max(30)
+    .max(30),
+  fechaInicio: z
+    .union([z.string().trim().min(1), z.literal(""), z.null()])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  fechaFin: z
+    .union([z.string().trim().min(1), z.literal(""), z.null()])
+    .optional()
+    .transform((v) => (v === "" ? null : v))
 });
 
 export type CrearProcesoPastoralDto = z.infer<
@@ -487,7 +499,15 @@ export const ActualizarProcesoPastoralSchema = z.object({
     .array(z.string().trim().min(1))
     .min(1, "El proceso debe tener al menos una persona participante.")
     .max(30)
+    .optional(),
+  fechaInicio: z
+    .union([z.string().trim().min(1), z.literal(""), z.null()])
     .optional()
+    .transform((v) => (v === "" ? null : v)),
+  fechaFin: z
+    .union([z.string().trim().min(1), z.literal(""), z.null()])
+    .optional()
+    .transform((v) => (v === "" ? null : v))
 });
 
 export type ActualizarProcesoPastoralDto = z.infer<
@@ -510,6 +530,8 @@ export const ProcesoPastoralResumenSchema = z.object({
   titulo: z.string(),
   estado: EstadoProcesoPastoralSchema,
   conclusion: z.string().nullable(),
+  fechaInicio: z.string().nullable().optional(),
+  fechaFin: z.string().nullable().optional(),
   fechaConclusion: z.string().nullable(),
   autorUsuarioId: z.string(),
   autorNombre: z.string().optional(),

@@ -20,6 +20,21 @@ import { USUARIO_REPOSITORY } from "../auth/auth.tokens";
 import { CIPHER_SERVICE } from "../persistence/persistence.tokens";
 import { PrismaService } from "../prisma/prisma.service";
 
+function parsearFechaOpcional(raw?: string | null): Date | null {
+  if (!raw || !raw.trim()) return null;
+  const limpio = raw.trim();
+  const sinZona = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(limpio);
+  const soloFecha = /^\d{4}-\d{2}-\d{2}$/.test(limpio);
+  const d = new Date(
+    soloFecha
+      ? `${limpio}T12:00:00-03:00`
+      : sinZona
+        ? `${limpio}-03:00`
+        : limpio
+  );
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 @Injectable()
 export class ProcesosPastoralesService {
   constructor(
@@ -102,6 +117,8 @@ export class ProcesosPastoralesService {
         titulo: r.titulo,
         estado: r.estado as "EN_CURSO" | "CONCLUIDO",
         conclusion,
+        fechaInicio: r.fechaInicio?.toISOString() ?? null,
+        fechaFin: r.fechaFin?.toISOString() ?? null,
         fechaConclusion: r.fechaConclusion?.toISOString() ?? null,
         autorUsuarioId: r.autorUsuarioId,
         esAutor: r.autorUsuarioId === solicitanteUsuarioId,
@@ -124,10 +141,15 @@ export class ProcesosPastoralesService {
   ): Promise<ProcesoPastoralResumenDto> {
     await this.verificarAutorAncianoOPastor(actorUsuarioId);
 
+    const fechaInicio = parsearFechaOpcional(datos.fechaInicio);
+    const fechaFin = parsearFechaOpcional(datos.fechaFin);
+
     const proceso = new ProcesoPastoral({
       iglesiaId,
       autorUsuarioId: actorUsuarioId,
       titulo: datos.titulo,
+      fechaInicio,
+      fechaFin,
       participantesIds: datos.participantesIds
     });
 
@@ -138,6 +160,8 @@ export class ProcesosPastoralesService {
         autorUsuarioId: proceso.autorUsuarioId,
         titulo: proceso.titulo,
         estado: proceso.estado,
+        fechaInicio: proceso.fechaInicio,
+        fechaFin: proceso.fechaFin,
         participantes: {
           create: proceso.participantesIds.map((personaId) => ({ personaId }))
         }
@@ -157,6 +181,8 @@ export class ProcesosPastoralesService {
       titulo: creado.titulo,
       estado: creado.estado as "EN_CURSO" | "CONCLUIDO",
       conclusion: null,
+      fechaInicio: creado.fechaInicio?.toISOString() ?? null,
+      fechaFin: creado.fechaFin?.toISOString() ?? null,
       fechaConclusion: null,
       autorUsuarioId: creado.autorUsuarioId,
       esAutor: true,
@@ -193,19 +219,31 @@ export class ProcesosPastoralesService {
       titulo: reg.titulo,
       estado: reg.estado as EstadoProcesoPastoral,
       conclusionCifrada: reg.conclusionCifrada,
+      fechaInicio: reg.fechaInicio,
+      fechaFin: reg.fechaFin,
       fechaConclusion: reg.fechaConclusion,
       participantesIds: reg.participantes.map((p) => p.personaId)
     });
 
     proceso.actualizar(actorUsuarioId, {
       titulo: datos.titulo,
-      participantesIds: datos.participantesIds
+      participantesIds: datos.participantesIds,
+      ...(datos.fechaInicio !== undefined
+        ? { fechaInicio: parsearFechaOpcional(datos.fechaInicio) }
+        : {}),
+      ...(datos.fechaFin !== undefined
+        ? { fechaFin: parsearFechaOpcional(datos.fechaFin) }
+        : {})
     });
 
     await this.prisma.$transaction(async (tx) => {
       await tx.procesoPastoralRecord.update({
         where: { id: proceso.id },
-        data: { titulo: proceso.titulo }
+        data: {
+          titulo: proceso.titulo,
+          fechaInicio: proceso.fechaInicio,
+          fechaFin: proceso.fechaFin
+        }
       });
       if (datos.participantesIds !== undefined) {
         await tx.procesoPastoralParticipanteRecord.deleteMany({
@@ -273,6 +311,77 @@ export class ProcesosPastoralesService {
       estado: "CONCLUIDO",
       mensaje: "Proceso pastoral marcado como concluido."
     };
+  }
+
+  public async reabrir(
+    procesoId: string,
+    actorUsuarioId: string
+  ): Promise<{ id: string; estado: "EN_CURSO"; mensaje: string }> {
+    const reg = await this.prisma.procesoPastoralRecord.findUnique({
+      where: { id: procesoId },
+      include: { participantes: true }
+    });
+    if (!reg) {
+      throw new DomainError(
+        "NOTA_NO_ENCONTRADA",
+        "No se encontró el proceso pastoral solicitado."
+      );
+    }
+
+    const proceso = new ProcesoPastoral({
+      id: reg.id,
+      iglesiaId: reg.iglesiaId,
+      autorUsuarioId: reg.autorUsuarioId,
+      titulo: reg.titulo,
+      estado: reg.estado as EstadoProcesoPastoral,
+      conclusionCifrada: reg.conclusionCifrada,
+      fechaInicio: reg.fechaInicio,
+      fechaFin: reg.fechaFin,
+      fechaConclusion: reg.fechaConclusion,
+      participantesIds: reg.participantes.map((p) => p.personaId)
+    });
+
+    proceso.reabrir(actorUsuarioId);
+
+    await this.prisma.procesoPastoralRecord.update({
+      where: { id: proceso.id },
+      data: {
+        estado: "EN_CURSO",
+        fechaConclusion: null
+      }
+    });
+
+    return {
+      id: proceso.id,
+      estado: "EN_CURSO",
+      mensaje: "Proceso pastoral reabierto."
+    };
+  }
+
+  public async obtenerPorId(
+    procesoId: string,
+    solicitanteUsuarioId: string,
+    iglesiaId: string
+  ): Promise<ProcesoPastoralResumenDto> {
+    const todos = await this.listarParaUsuario(solicitanteUsuarioId, iglesiaId);
+    const encontrado = todos.find((p) => p.id === procesoId);
+    if (!encontrado) {
+      throw new DomainError(
+        "NOTA_NO_ENCONTRADA",
+        "No se encontró el proceso pastoral solicitado o no tenés acceso."
+      );
+    }
+    return encontrado;
+  }
+
+  public async obtenerPrimerParticipante(
+    procesoId: string
+  ): Promise<string | null> {
+    const row = await this.prisma.procesoPastoralParticipanteRecord.findFirst({
+      where: { procesoId },
+      select: { personaId: true }
+    });
+    return row?.personaId ?? null;
   }
 
   public async compartirProceso(

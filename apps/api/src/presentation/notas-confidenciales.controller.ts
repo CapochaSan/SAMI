@@ -150,6 +150,22 @@ export class NotasConfidencialesController {
     return this.procesosService!.actualizar(procesoId, usuario.userId, datos);
   }
 
+  @Get("procesos/:procesoId")
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({ summary: "Obtener detalle de un proceso pastoral visible (RN-06)" })
+  public async obtenerProceso(
+    @Param("procesoId") procesoId: string,
+    @CurrentUser() usuario: AuthenticatedUser
+  ) {
+    return this.procesosService!.obtenerPorId(
+      procesoId,
+      usuario.userId,
+      usuario.iglesiaId ?? "iglesia-rio-de-vida-rio-ii"
+    );
+  }
+
   @Post("procesos/:procesoId/concluir")
   @HttpCode(HttpStatus.OK)
   @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
@@ -163,6 +179,19 @@ export class NotasConfidencialesController {
   ) {
     const datos = validarConZod(ConcluirProcesoPastoralSchema, body);
     return this.procesosService!.concluir(procesoId, usuario.userId, datos);
+  }
+
+  @Post("procesos/:procesoId/reabrir")
+  @HttpCode(HttpStatus.OK)
+  @Header("Cache-Control", "no-store, no-cache, must-revalidate, private")
+  @Header("Pragma", "no-cache")
+  @Header("Expires", "0")
+  @ApiOperation({ summary: "Reabrir un proceso pastoral concluido" })
+  public async reabrirProceso(
+    @Param("procesoId") procesoId: string,
+    @CurrentUser() usuario: AuthenticatedUser
+  ) {
+    return this.procesosService!.reabrir(procesoId, usuario.userId);
   }
 
   @Post("procesos/:procesoId/compartir")
@@ -265,6 +294,13 @@ export class NotasConfidencialesController {
       ...body,
       autorUsuarioId: usuario.userId
     });
+    if (!datos.personaId && datos.procesoId && this.procesosService) {
+      const primerParticipante =
+        await this.procesosService.obtenerPrimerParticipante(datos.procesoId);
+      if (primerParticipante) {
+        datos.personaId = primerParticipante;
+      }
+    }
     return this.crearNotaUseCase.ejecutar(datos);
   }
 

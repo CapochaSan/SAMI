@@ -8,6 +8,7 @@ import {
   MinisterioWebItemDto,
   NotaConfidencialVisibleDto,
   PersonaListaItemDto,
+  ProcesoPastoralResumenDto,
   SexoDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
@@ -22,6 +23,7 @@ export interface FiltrosConsejeriaState {
   ministerioId: string;
   celulaId: string;
   procesoId: string;
+  procesoModo: "" | "CON_PROCESO" | "SIN_PROCESO";
   edadMin: string;
   edadMax: string;
   sexo: SexoDto | "";
@@ -35,6 +37,7 @@ export const FILTROS_CONSEJERIA_VACIOS: FiltrosConsejeriaState = {
   ministerioId: "",
   celulaId: "",
   procesoId: "",
+  procesoModo: "",
   edadMin: "",
   edadMax: "",
   sexo: "",
@@ -51,6 +54,7 @@ export function contarFiltrosConsejeriaActivos(
   if (f.ministerioId) count += 1;
   if (f.celulaId) count += 1;
   if (f.procesoId) count += 1;
+  if (f.procesoModo) count += 1;
   if (f.edadMin.trim() !== "" || f.edadMax.trim() !== "") count += 1;
   if (f.sexo) count += 1;
   if (f.fechaDesde || f.fechaHasta) count += 1;
@@ -62,11 +66,26 @@ export function notaCumpleFiltrosConsejeria(
   nota: NotaConfidencialVisibleDto,
   f: FiltrosConsejeriaState,
   busquedaTexto = "",
-  personasMapa?: Map<string, PersonaListaItemDto>
+  personasMapa?: Map<string, PersonaListaItemDto>,
+  procesos?: ProcesoPastoralResumenDto[]
 ): boolean {
-  if (f.personaId && nota.personaId !== f.personaId) return false;
+  if (f.personaId) {
+    const coincideDirecto = nota.personaId === f.personaId;
+    const coincidePorProceso =
+      Boolean(nota.procesoId) &&
+      Boolean(
+        procesos?.some(
+          (p) =>
+            p.id === nota.procesoId &&
+            p.participantes.some((x) => x.personaId === f.personaId)
+        )
+      );
+    if (!coincideDirecto && !coincidePorProceso) return false;
+  }
   if (f.categoria && nota.categoria !== f.categoria) return false;
   if (f.procesoId && (nota.procesoId ?? "") !== f.procesoId) return false;
+  if (f.procesoModo === "CON_PROCESO" && !nota.procesoId) return false;
+  if (f.procesoModo === "SIN_PROCESO" && nota.procesoId) return false;
 
   if (f.ministerioId) {
     const mins = nota.personaMinisterios ?? [];
@@ -408,6 +427,31 @@ function ContenidoFiltrosConsejeria({
             );
           })}
         </div>
+      </div>
+
+      {/* 7. Proceso Pastoral */}
+      <div className="space-y-2">
+        <label
+          htmlFor="filtro-proceso-modo"
+          className="block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+        >
+          7. Proceso Pastoral
+        </label>
+        <select
+          id="filtro-proceso-modo"
+          value={filtros.procesoModo}
+          onChange={(e) =>
+            onChange({
+              ...filtros,
+              procesoModo: e.target.value as "" | "CON_PROCESO" | "SIN_PROCESO"
+            })
+          }
+          className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none sm:max-w-xs dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+        >
+          <option value="">Todos</option>
+          <option value="CON_PROCESO">Con proceso pastoral</option>
+          <option value="SIN_PROCESO">Sin proceso pastoral (notas sueltas)</option>
+        </select>
       </div>
     </div>
   );

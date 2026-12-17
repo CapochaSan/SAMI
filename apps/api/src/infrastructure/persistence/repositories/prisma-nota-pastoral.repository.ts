@@ -83,17 +83,32 @@ export class PrismaNotaPastoralRepository implements INotaPastoralRepository {
   ): Promise<NotaPastoralConfidencial[]> {
     const registros = await this.prisma.notaPastoralConfidencial.findMany({
       where: {
-        personaId,
         eliminada: false,
-        OR: [
-          { autorUsuarioId: solicitanteId },
+        AND: [
           {
-            accesosCompartidos: {
-              some: {
-                usuarioDestinatarioId: solicitanteId,
-                activo: true
+            OR: [
+              { personaId },
+              {
+                proceso: {
+                  participantes: {
+                    some: { personaId }
+                  }
+                }
               }
-            }
+            ]
+          },
+          {
+            OR: [
+              { autorUsuarioId: solicitanteId },
+              {
+                accesosCompartidos: {
+                  some: {
+                    usuarioDestinatarioId: solicitanteId,
+                    activo: true
+                  }
+                }
+              }
+            ]
           }
         ]
       },

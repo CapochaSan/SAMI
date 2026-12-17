@@ -396,6 +396,8 @@ model ProcesoPastoralRecord {
   titulo            String                  @db.VarChar(180)
   estado            EstadoProcesoPastoralDb @default(EN_CURSO)
   conclusionCifrada String?                 @map("conclusion_cifrada") @db.Text
+  fechaInicio       DateTime?               @map("fecha_inicio")
+  fechaFin          DateTime?               @map("fecha_fin")
   fechaConclusion   DateTime?               @map("fecha_conclusion")
   creadoEn          DateTime                @default(now()) @map("creado_en")
   actualizadoEn     DateTime                @updatedAt @map("actualizado_en")
