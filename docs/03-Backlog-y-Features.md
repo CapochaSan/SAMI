@@ -198,11 +198,76 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 - [x] **Manual de Usuario Visual por Rol (`/ayuda`):** Guía estructurada en 3 pestañas (*Servidores/Recepción*, *Encargados de Ministerio/Células* y *Pastores/Ancianos*) con contenedores responsivos en `apps/web/public/manual/`.
 
 ---
+## Fase 8 — v1.4.0 "Escuela Bíblica / Subgrupos" ✅
+
+**Estado:** Completada y desplegada (`v1.4.0`)  
+**Objetivo:** Habilitar la gestión de clases o comisiones internas dentro de un ministerio (como *Escuela Bíblica*), con roles diferenciados, control de asistencia, registro de tema bíblico y consistencia estricta del padrón ministerial.
+
+### 1. Modelo de Datos y Reglas de Negocio
+- [x] **Subgrupos por Ministerio (`SubgrupoMinisterio`):**
+  - Nuevo flag `admiteSubgrupos` en `Ministerio` (con exclusión mutua respecto a `soloSiervos` para evitar inconsistencias de rol).
+  - Roles internos por clase/subgrupo: `ENCARGADO_CLASE`, `MAESTRO` y `ALUMNO`.
+- [x] **Control de asistencia y tema bíblico:**
+  - Registro de encuentros de cada clase con toma de asistencia por integrante y campo `temaBiblico` para seguimiento de lo dictado.
+- [x] **Integridad del padrón al sumar integrantes:**
+  - Filtro activo por defecto **`Solo integrantes de este ministerio`** al agregar personas a una clase (`/ministerios/[id]/clases/[subgrupoId]`).
+  - Si se destilda para buscar en toda la congregación, se habilita la opción de **auto-inscribir a la persona en el ministerio padre** (con rol `ASISTENTE` para `ALUMNO`, o `SIERVO` para `MAESTRO`/`ENCARGADO_CLASE`) en el mismo flujo.
+
+### 2. Estabilidad y Correcciones de UI
+- [x] **Persistencia de `admiteSubgrupos` y parseo seguro en Clases:**
+  - Fix en la lectura y guardado del flag `admiteSubgrupos` y prevención del crash `TypeError: .map is not a function` en la pestaña *Clases*.
+- [x] **Ajustes mobile en Consejería (`/consejeria` → `Inicio`):**
+  - Corrección de desborde horizontal (`overflow-x`), espaciado superior con el header fijo y superposición del FAB (`+ Nuevo`) sobre el botón `+ Nueva nota` y la `BottomTabBar`.
+
+---
+
+## Fase 9 — v1.5.0 "Pulso" (Personalización, Conectividad y Pulido Mobile-First) ✅
+
+**Estado:** Completada y desplegada (`v1.5.0`)  
+**Objetivo:** Llevar la experiencia operativa diaria de SAMI a un nivel altamente personalizable por ministerio y por usuario, sumar conectividad externa (Push y calendario `.ics`), y despejar la interfaz móvil con micro-interacciones nativas sin librerías pesadas.
+
+### 1. Personalización por Ministerio y por Usuario (`Bloque 9A`)
+- [x] **Pestañas personalizables por ministerio (`configuracionPestanas`):**
+  - Nuevo campo `Json?` en `Ministerio` con validación Zod (`orden` y `ocultas`).
+  - Permite mostrar/ocultar y reordenar pestañas desde el modal *Personalizar y editar ministerio* en `/ministerios/[id]` (ej. ocultar `Células` en *Escuela Bíblica* y mover `Clases` al frente).
+  - Regla de seguridad: `INICIO` permanece siempre visible y `CLASES` solo se habilita si `admiteSubgrupos === true`.
+- [x] **Dashboard personalizable (`configuracionDashboard`):**
+  - Nuevo campo `Json?` en `Usuario` con endpoint `PATCH /api/v1/usuarios/me/dashboard`.
+  - Permite elegir visibilidad, orden, modo compacto/expandido y **Ministerios Fijados** para acceso en 1 toque.
+  - Respeto estricto de permisos **RN-06**: ningún usuario puede habilitar ni visualizar widgets restringidos por rol.
+- [x] **Catálogo ampliado a 15 widgets en Inicio (`/dashboard`):**
+  - Incluye los 5 base (`EMBUDO`, `SEGUIMIENTOS`, `CUMPLEANOS`, `MINISTERIOS_FIJADOS`, `PROXIMA_AGENDA`) más los 10 nuevos: `NUEVOS_VISITANTES_SEMANA`, `BAUTISMOS_RECIENTES`, `PROXIMOS_CUMPLEANOS_MINISTERIO`, `CELULAS_SIN_ENCARGADO`, `ESPACIOS_RESERVADOS_HOY`, `DISCIPULADO_EN_CURSO`, `MIS_CLASES_ESCUELA_BIBLICA`, `RESUMEN_FAMILIAS`, `EQUIPOS_CON_VACANTES` y `RECORDATORIOS_ACTAS_PENDIENTES`.
+  - Fix aplicado en `DashboardController.construirWidgetsExtras` para evitar `TypeError` al leer `usuario`.
+
+### 2. Conectividad Externa (`Bloque 9B`)
+- [x] **Notificaciones Web Push (PWA):**
+  - Modelo Prisma `SuscripcionPush` + servicio `PushNotificationService` en `apps/api` usando `web-push` y llaves VAPID (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`).
+  - Degradación limpia a consola en entornos locales sin llaves VAPID y limpieza automática ante respuestas `410 Gone` / `404 Not Found`.
+  - Listeners `push` y `notificationclick` integrados en `apps/web/public/sw.js` y toggle de activación en `/configuracion`.
+  - Privacidad **RN-06**: cero datos sensibles de Consejería Confidencial o Disciplina Pastoral en payloads de notificaciones.
+- [x] **Feed de Calendario Externo `.ics` (RFC 5545):**
+  - Campo `tokenCalendarioIcs String? @unique` en `Usuario` con endpoints autenticados (`GET /api/v1/agenda/ics/token`, `POST /api/v1/agenda/ics/regenerar`) y endpoint público por token (`GET /api/v1/agenda/calendario/:token.ics`).
+  - Zona horaria configurada en `TZID=America/Argentina/Cordoba`, incluyendo Reuniones Generales y horarios de ministerios del usuario (excluyendo `PeriodoReceso` y datos **RN-06**).
+  - Modal *Sincronizar con mi calendario (.ics)* accesible desde `/configuracion` y `/agenda`.
+
+### 3. Pulido de Interfaz Mobile (`Pasada 1`)
+- [x] **Encabezados y FAB sin duplicaciones:** ocultamiento en mobile (`hidden sm:block`) de títulos `<h1>` y subtítulos repetidos en `/usuarios` y `/consejeria`, y retiro del FAB redundante en `/ministerios`, `/usuarios` y `/consejeria`.
+- [x] **Agenda compacta:** reemplazo de la pila de 6 botones en *Horarios fijos* por 2 controles (`+ Nuevo` y `⋮ Gestionar`), corrección de capitalización de fechas en español (`Diciembre de 2026`) y unificación de estilo de `SubSectionTabs`.
+- [x] **Dashboard, Usuarios y Ministerios:** enlace compacto `→` en *Recorrido Congregacional* para evitar truncado en móvil, `truncate` de correos y ocultamiento de IDs técnicos `inv-...` en `/usuarios`, y tarjetas compactas de una línea en `/ministerios`.
+- [x] **BottomTabBar:** remoción del borde amarillo del ítem activo fuera de `:focus-visible`.
+
+### 4. Galería Visual de Widgets y Micro-interacciones (`Pasada 2`)
+- [x] **Galería visual en `/configuracion?tab=inicio`:** mudanza de la personalización del dashboard desde un modal de checkboxes hacia una grilla responsive estilo widgets (con wireframes HTML/SVG de vista previa, descripción de 1 línea, compacto/expandido y reordenamiento `↑`/`↓`). En `/dashboard` queda solo un ícono directo de ajustes.
+- [x] **Dark Mode Wipe:** transición circular tipo tinta usando **View Transitions API** (`document.startViewTransition` + `clip-path: circle(...)`) desde las coordenadas del clic, con fallback instantáneo para navegadores sin soporte o `prefers-reduced-motion: reduce`.
+- [x] **Number Odometer:** componente reutilizable `OdometerNumber.tsx` en CSS puro (`tabular-nums`, `translateY`) aplicado en los KPIs principales de `/dashboard`, `/ministerios` y `/consejeria`.
+
+---
 
 ## Backlog Futuro / Próximas Iteraciones (`v2.0.0` y Evoluciones Estructurales)
 - [ ] **Integración de Base Compartida SAMI + SAAC (`v2.0.0` — Ecosistema):** Unificación de identidad y padrón de personas entre SAMI y el Sistema de Administración de Campamentos (SAAC) preservando aislamiento de confidencialidad RN-06.
-- [ ] **Subgrupos y Clases dentro de Ministerios (Caso de Uso: Escuela Bíblica):** Extensión del agregado `Ministerio` mediante `SubgrupoMinisterio` (`admiteSubgrupos: boolean`, incompatible con `soloSiervos: true`) con rangos etarios (`edadMinima`–`edadMaxima`), aula/lugar, roles `ENCARGADO_CLASE`, `MAESTRO` y `ALUMNO`, asistencia y tema bíblico por clase.
-- [ ] **Widgets Personalizables en Inicio (`/dashboard`):** Configuración por usuario para elegir tarjetas visibles y orden en el tablero inicial (fijar ministerios frecuentes, ocultar widgets no utilizados o mostrar vista compacta de calendario).
+- [x] **Subgrupos y Clases dentro de Ministerios (Caso de Uso: Escuela Bíblica) *(Cerrado en `v1.4.0`)*:** Extensión del agregado `Ministerio` mediante `SubgrupoMinisterio` (`admiteSubgrupos: boolean`, incompatible con `soloSiervos: true`) con rangos etarios (`edadMinima`–`edadMaxima`), aula/lugar, roles `ENCARGADO_CLASE`, `MAESTRO` y `ALUMNO`, asistencia y tema bíblico por clase.
+- [x] **Widgets Personalizables en Inicio (`/dashboard` / `/configuracion?tab=inicio`) *(Cerrado en `v1.5.0`)*:** Configuración por usuario (`configuracionDashboard`) con galería visual estilo widgets, 15 widgets disponibles, orden, vista compacta/expandida y ministerios fijados.
 - [ ] **Paridad de App Móvil Nativa (`apps/mobile` — Expo):** Incorporar en la app nativa los módulos de Agenda, Células (encuentros y toma de asistencia), Tareas de Ministerio y Familias.
-- [ ] **Notificaciones Push (PWA Web Push / Expo Push) e Integración `.ics`:** Alertas nativas para tareas asignadas, reprogramaciones, recordatorios de células y suscripción de calendarios externos.
+- [x] **Notificaciones Push (PWA Web Push) e Integración `.ics` *(Cerrado en `v1.5.0`)*:** Alertas Web Push (`web-push` + VAPID + `sw.js`) y suscripción de calendarios externos RFC 5545 con token revocable y `TZID=America/Argentina/Cordoba`. *(Pendiente únicamente Expo Push para `apps/mobile`.)*
 - [ ] **Pruebas E2E Automatizadas en Navegador (Playwright):** Cobertura automatizada de flujos críticos multi-rol en `apps/web`.
+
