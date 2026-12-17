@@ -143,7 +143,13 @@ export const WidgetDashboardIdSchema = z.enum([
   "SEGUIMIENTOS",
   "CUMPLEANOS",
   "MINISTERIOS_FIJADOS",
-  "PROXIMA_AGENDA"
+  "PROXIMA_AGENDA",
+  "MIS_TAREAS",
+  "ACCESOS_RAPIDOS",
+  "ASISTENCIA_CELULAS",
+  "ESCUELA_BIBLICA",
+  "ALERTAS_RECESOS",
+  "SIN_SERVICIO"
 ]);
 export type WidgetDashboardIdDto = z.infer<typeof WidgetDashboardIdSchema>;
 
@@ -151,7 +157,8 @@ export const ConfiguracionDashboardSchema = z.object({
   widgets: z.array(
     z.object({
       id: WidgetDashboardIdSchema,
-      visible: z.boolean()
+      visible: z.boolean(),
+      compacto: z.boolean().optional()
     })
   ),
   ministeriosFijadosIds: z.array(z.string().trim().min(1)).default([])

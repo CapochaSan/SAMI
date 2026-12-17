@@ -8,6 +8,7 @@ export interface BentoCardProps {
   children: ReactNode;
   className?: string;
   accent?: "none" | "petrol" | "teal" | "amber";
+  compactMobile?: boolean;
 }
 
 /**
@@ -21,15 +22,22 @@ export function BentoCard({
   icon,
   action,
   children,
-  className = ""
+  className = "",
+  compactMobile = false
 }: BentoCardProps) {
   return (
     <section
-      className={`rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-6 ${className}`}
+      className={`rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] ${
+        compactMobile ? "p-3.5 sm:p-5" : "p-5 sm:p-6"
+      } ${className}`}
     >
       {title || action ? (
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
+        <div
+          className={`flex items-start justify-between gap-2.5 ${
+            compactMobile ? "mb-2.5 sm:mb-4" : "mb-4 flex-wrap gap-3"
+          }`}
+        >
+          <div className="flex min-w-0 items-start gap-2">
             {icon ? (
               <span
                 aria-hidden="true"
@@ -38,14 +46,18 @@ export function BentoCard({
                 {icon}
               </span>
             ) : null}
-            <div>
+            <div className="min-w-0">
               {title ? (
-                <h2 className="text-[16px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                <h2 className="truncate text-[16px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
                   {title}
                 </h2>
               ) : null}
               {subtitle ? (
-                <p className="mt-0.5 text-[13.5px] text-[#78746C] dark:text-[#9E9B93]">
+                <p
+                  className={`mt-0.5 text-[13.5px] text-[#78746C] dark:text-[#9E9B93] ${
+                    compactMobile ? "hidden sm:block" : ""
+                  }`}
+                >
                   {subtitle}
                 </p>
               ) : null}

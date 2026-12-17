@@ -553,10 +553,42 @@ export interface FamiliaConsultaItemDto {
   }>;
 }
 
+export interface DashboardWidgetsExtrasDto {
+  misTareas: Array<{
+    id: string;
+    ministerioId: string;
+    ministerioNombre: string;
+    tituloEvento: string;
+    fecha: string;
+    estado: string;
+  }>;
+  asistenciaCelulas: {
+    totalCelulas: number;
+    alDiaEstaSemana: number;
+    pendientesEstaSemana: number;
+  };
+  escuelaBiblica: Array<{
+    id: string;
+    ministerioId: string;
+    nombre: string;
+    ultimoTemaBiblico: string | null;
+    ultimaFechaEncuentro: string | null;
+  }>;
+  alertasRecesos: Array<{
+    id: string;
+    titulo: string;
+    fechaInicio: string;
+    fechaFin: string | null;
+    tipo: "RECESO" | "SUSPENSION";
+  }>;
+  sinServicioTotal: number | null;
+}
+
 export interface DashboardResumenWebDto extends DashboardResumenOutput {
   alcance?: "GLOBAL" | "MINISTERIOS_ASIGNADOS";
   mostrarSeguimientos?: boolean;
   configuracionDashboard?: ConfiguracionDashboardDto | null;
+  widgetsExtras?: DashboardWidgetsExtrasDto;
 }
 
 export interface DetalleMinisterioWebDto extends DetalleMinisterioOutput {

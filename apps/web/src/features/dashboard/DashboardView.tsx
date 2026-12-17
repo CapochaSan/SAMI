@@ -1,17 +1,23 @@
 "use client";
 
 import {
+  AlertTriangle,
   ArrowRight,
   Bell,
   BellOff,
+  BookOpen,
   Cake,
   CalendarDays,
   Check,
+  CheckSquare,
+  GraduationCap,
   Mail,
   MessageCircle,
   PhoneCall,
   Plus,
+  Search,
   SlidersHorizontal,
+  UserPlus,
   Users,
   UsersRound
 } from "lucide-react";
@@ -51,12 +57,19 @@ const KPIS_RECORRIDO: KpiEstadoConfig[] = [
 const DEFAULT_WIDGETS_DASHBOARD: Array<{
   id: WidgetDashboardIdDto;
   visible: boolean;
+  compacto?: boolean;
 }> = [
-  { id: "EMBUDO", visible: true },
-  { id: "SEGUIMIENTOS", visible: true },
-  { id: "CUMPLEANOS", visible: true },
-  { id: "MINISTERIOS_FIJADOS", visible: true },
-  { id: "PROXIMA_AGENDA", visible: true }
+  { id: "EMBUDO", visible: true, compacto: true },
+  { id: "SEGUIMIENTOS", visible: true, compacto: true },
+  { id: "CUMPLEANOS", visible: true, compacto: true },
+  { id: "MINISTERIOS_FIJADOS", visible: true, compacto: true },
+  { id: "MIS_TAREAS", visible: true, compacto: true },
+  { id: "ACCESOS_RAPIDOS", visible: true, compacto: true },
+  { id: "ASISTENCIA_CELULAS", visible: true, compacto: true },
+  { id: "ESCUELA_BIBLICA", visible: true, compacto: true },
+  { id: "ALERTAS_RECESOS", visible: true, compacto: true },
+  { id: "PROXIMA_AGENDA", visible: true, compacto: true },
+  { id: "SIN_SERVICIO", visible: true, compacto: true }
 ];
 
 const ETIQUETA_WIDGET_DASHBOARD: Record<WidgetDashboardIdDto, string> = {
@@ -64,7 +77,13 @@ const ETIQUETA_WIDGET_DASHBOARD: Record<WidgetDashboardIdDto, string> = {
   SEGUIMIENTOS: "Mis Seguimientos",
   CUMPLEANOS: "Cumpleaños del Mes",
   MINISTERIOS_FIJADOS: "Ministerios Fijados",
-  PROXIMA_AGENDA: "Próxima Agenda"
+  PROXIMA_AGENDA: "Próxima Agenda",
+  MIS_TAREAS: "Mis Tareas Pendientes",
+  ACCESOS_RAPIDOS: "Accesos Rápidos",
+  ASISTENCIA_CELULAS: "Asistencia de Células",
+  ESCUELA_BIBLICA: "Escuela Bíblica / Clases",
+  ALERTAS_RECESOS: "Alertas de Recesos",
+  SIN_SERVICIO: "Miembros Sin Servicio"
 };
 
 function normalizarConfigDashboard(
@@ -176,8 +195,11 @@ export function DashboardView() {
   >([]);
   const [modalPersonalizar, setModalPersonalizar] = useState(false);
   const [draftWidgets, setDraftWidgets] = useState<
-    Array<{ id: WidgetDashboardIdDto; visible: boolean }>
+    Array<{ id: WidgetDashboardIdDto; visible: boolean; compacto?: boolean }>
   >(DEFAULT_WIDGETS_DASHBOARD);
+  const [completandoTareaId, setCompletandoTareaId] = useState<string | null>(
+    null
+  );
   const [draftFijadosIds, setDraftFijadosIds] = useState<string[]>([]);
   const [guardandoPersonalizar, setGuardandoPersonalizar] = useState(false);
   const [errorPersonalizar, setErrorPersonalizar] = useState<string | null>(
@@ -436,11 +458,54 @@ export function DashboardView() {
       ? resumen.mostrarSeguimientos
       : puedeVerBandeja;
 
+  const esPastoralOAdmin =
+    usuario?.rol === RolSistema.ADMIN_PASTOR ||
+    usuario?.rol === RolSistema.ADMIN_SISTEMA ||
+    usuario?.rol === RolSistema.PASTOR_ANCIANO;
+
   const widgetAutorizado = (id: WidgetDashboardIdDto): boolean => {
     if (id === "EMBUDO") return esVistaGlobal;
     if (id === "SEGUIMIENTOS") return mostrarSeguimientos;
+    if (id === "SIN_SERVICIO") return esPastoralOAdmin;
+    if (id === "ESCUELA_BIBLICA") {
+      return (
+        (resumen.widgetsExtras?.escuelaBiblica?.length ?? 0) > 0 ||
+        ministerios.some((m) => m.admiteSubgrupos)
+      );
+    }
     return true;
   };
+
+  async function manejarCompletarTareaDashboard(
+    ministerioId: string,
+    asigId: string
+  ) {
+    setCompletandoTareaId(asigId);
+    try {
+      await samiWebApi.actualizarAsignacionTareaMinisterio(
+        ministerioId,
+        asigId,
+        { estado: "COMPLETADA" }
+      );
+      setResumen((prev) =>
+        prev && prev.widgetsExtras
+          ? {
+              ...prev,
+              widgetsExtras: {
+                ...prev.widgetsExtras,
+                misTareas: prev.widgetsExtras.misTareas.filter(
+                  (t) => t.id !== asigId
+                )
+              }
+            }
+          : prev
+      );
+    } catch {
+      // Silencioso si falla temporalmente
+    } finally {
+      setCompletandoTareaId(null);
+    }
+  }
 
   const abrirPersonalizarInicio = () => {
     setErrorPersonalizar(null);
@@ -484,28 +549,29 @@ export function DashboardView() {
       : ministerios.slice(0, 6);
 
   return (
-    <div className="space-y-6">
-      {/* Encabezado limpio estilo SAAC */}
-      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+    <div className="space-y-4 sm:space-y-6">
+      {/* Encabezado compacto estilo SAAC */}
+      <header className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="truncate text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
             {esVistaGlobal ? "Inicio" : "Mi Panel"}
           </h1>
-          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+          <p className="mt-0.5 hidden text-[15px] text-[#6E6B63] sm:block dark:text-[#9E9B93]">
             {esVistaGlobal
               ? "Resumen general de la congregación en tiempo real"
               : "Tus ministerios, cumpleaños de integrantes y seguimiento asignado"}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={abrirPersonalizarInicio}
-            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+            aria-label="Personalizar Inicio"
+            className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] sm:min-h-[42px] sm:px-3.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
           >
             <SlidersHorizontal className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-            <span>Personalizar Inicio</span>
+            <span className="hidden sm:inline">Personalizar Inicio</span>
           </button>
 
           <Link
@@ -521,13 +587,16 @@ export function DashboardView() {
       </header>
 
       {/* Bento Grid limpio estilo SAAC */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-12">
         {configDashboard.widgets
           .filter((w) => w.visible && widgetAutorizado(w.id))
           .map((w) => {
+            const compacto = w.compacto ?? true;
             if (w.id === "EMBUDO") {
               return (
           <BentoCard
+            key="EMBUDO"
+            compactMobile={compacto}
             className="lg:col-span-12"
             icon={<Users className="h-4 w-4" />}
             title="Recorrido Congregacional"
@@ -535,7 +604,7 @@ export function DashboardView() {
             action={
               <Link
                 href="/personas"
-                className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
               >
                 <span>Ver directorio</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -575,7 +644,7 @@ export function DashboardView() {
             </div>
 
             {/* Barra de progreso en acento único #005A70 sobre pista #EAE6DE */}
-            <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[#EAE6DE] dark:bg-[#242725]">
+            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#EAE6DE] sm:mt-4 dark:bg-[#242725]">
               <div
                 className="h-full rounded-full bg-[#005A70] transition-all"
                 style={{ width: `${Math.max(porcentajeMembresia, 6)}%` }}
@@ -583,19 +652,19 @@ export function DashboardView() {
             </div>
 
             {/* Sub-tarjetas arena suaves: grilla simétrica 2x2 en móvil y 4 columnas en pantallas amplias */}
-            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-4 sm:gap-2.5">
               {KPIS_RECORRIDO.map((kpi) => {
                 const cantidad = resumen.embudo[kpi.estado];
                 return (
                   <Link
                     key={kpi.estado}
                     href={`/personas?estado=${kpi.estado}`}
-                    className="rounded-xl bg-[#F5F3EE] p-3.5 transition [@media(hover:hover)]:hover:bg-[#EAE6DE] active:bg-[#EAE6DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70]/50 dark:bg-[#242725] [@media(hover:hover)]:dark:hover:bg-[#2E312F]"
+                    className="rounded-xl bg-[#F5F3EE] p-2.5 transition [@media(hover:hover)]:hover:bg-[#EAE6DE] active:bg-[#EAE6DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70]/50 sm:p-3.5 dark:bg-[#242725] [@media(hover:hover)]:dark:hover:bg-[#2E312F]"
                   >
-                    <p className="truncate text-[11.5px] font-semibold uppercase tracking-wider text-[#6E6B63] dark:text-[#9E9B93]">
+                    <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#6E6B63] dark:text-[#9E9B93]">
                       {kpi.titulo}
                     </p>
-                    <p className="mt-1.5 text-[22px] font-bold text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                    <p className="mt-0.5 text-[19px] font-bold leading-tight text-[#1C1B18] tabular-nums sm:mt-1.5 sm:text-[22px] dark:text-[#F3F2EE]">
                       {cantidad}
                     </p>
                   </Link>
@@ -609,6 +678,8 @@ export function DashboardView() {
             if (w.id === "SEGUIMIENTOS") {
               return (
           <BentoCard
+            key="SEGUIMIENTOS"
+            compactMobile={compacto}
             className="lg:col-span-5"
             icon={<PhoneCall className="h-4 w-4" />}
             title="Mis Seguimientos"
@@ -752,6 +823,8 @@ export function DashboardView() {
             if (w.id === "CUMPLEANOS") {
               return (
         <BentoCard
+          key="CUMPLEANOS"
+          compactMobile={compacto}
           className="lg:col-span-7"
           icon={<Cake className="h-4 w-4" />}
           title={`Cumpleaños de ${resumen.mesActualNombre}`}
@@ -869,6 +942,7 @@ export function DashboardView() {
               return (
         <BentoCard
           key="MINISTERIOS_FIJADOS"
+          compactMobile={compacto}
           className={!esVistaGlobal && mostrarSeguimientos ? "lg:col-span-12" : "lg:col-span-5"}
           icon={<UsersRound className="h-4 w-4" />}
           title={
@@ -956,6 +1030,7 @@ export function DashboardView() {
               return (
                 <BentoCard
                   key="PROXIMA_AGENDA"
+                  compactMobile={compacto}
                   className="lg:col-span-12"
                   icon={<CalendarDays className="h-4 w-4" />}
                   title="Próxima Agenda"
@@ -975,14 +1050,14 @@ export function DashboardView() {
                       No hay eventos programados para los próximos 14 días.
                     </p>
                   ) : (
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       {proximosEventos.map((ev) => (
                         <Link
                           key={ev.clave}
                           href="/agenda"
-                          className="flex flex-col justify-between rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3.5 transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                          className="flex flex-col justify-between rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3 transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#242725]/70"
                         >
-                          <div className="space-y-1">
+                          <div className="space-y-0.5">
                             <p className="text-xs font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
                               {ev.fecha} · {ev.horaInicio}
                             </p>
@@ -991,7 +1066,7 @@ export function DashboardView() {
                             </p>
                           </div>
                           {ev.ministerioNombre || ev.lugar ? (
-                            <p className="mt-1.5 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                            <p className="mt-1 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                               {[ev.ministerioNombre, ev.lugar]
                                 .filter(Boolean)
                                 .join(" · ")}
@@ -1001,6 +1076,280 @@ export function DashboardView() {
                       ))}
                     </div>
                   )}
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "MIS_TAREAS") {
+              const tareas = resumen.widgetsExtras?.misTareas ?? [];
+              return (
+                <BentoCard
+                  key="MIS_TAREAS"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<CheckSquare className="h-4 w-4" />}
+                  title="Mis Tareas Pendientes"
+                  subtitle="Asignaciones de ministerio pendientes para vos"
+                  action={
+                    <Link
+                      href="/ministerios"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>Ministerios</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  {tareas.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      No tenés tareas pendientes asignadas.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {tareas.map((t) => (
+                        <li
+                          key={t.id}
+                          className="flex items-center justify-between gap-2.5 py-2 first:pt-0 last:pb-0"
+                        >
+                          <label className="flex min-w-0 cursor-pointer items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              disabled={completandoTareaId === t.id}
+                              checked={false}
+                              onChange={() =>
+                                void manejarCompletarTareaDashboard(
+                                  t.ministerioId,
+                                  t.id
+                                )
+                              }
+                              className="h-4 w-4 shrink-0 accent-[#005A70]"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                                {t.tituloEvento}
+                              </p>
+                              <p className="truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                                {t.ministerioNombre} · {t.fecha}
+                              </p>
+                            </div>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "ACCESOS_RAPIDOS") {
+              return (
+                <BentoCard
+                  key="ACCESOS_RAPIDOS"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<Plus className="h-4 w-4" />}
+                  title="Accesos Rápidos"
+                  subtitle="Atajos frecuentes según tu rol"
+                >
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <Link
+                      href="/personas?nuevo=1"
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white transition hover:bg-[#004657]"
+                    >
+                      <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>+ Visitante</span>
+                    </Link>
+                    <Link
+                      href="/agenda"
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    >
+                      <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                      <span>Agenda</span>
+                    </Link>
+                    <Link
+                      href="/celulas"
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    >
+                      <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                      <span>Células</span>
+                    </Link>
+                    <Link
+                      href="/personas"
+                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    >
+                      <Search className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                      <span>Buscar</span>
+                    </Link>
+                  </div>
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "ASISTENCIA_CELULAS") {
+              const cel = resumen.widgetsExtras?.asistenciaCelulas ?? {
+                totalCelulas: 0,
+                alDiaEstaSemana: 0,
+                pendientesEstaSemana: 0
+              };
+              return (
+                <BentoCard
+                  key="ASISTENCIA_CELULAS"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<BookOpen className="h-4 w-4" />}
+                  title="Asistencia de Células"
+                  subtitle="Estado semanal de registro de encuentros"
+                  action={
+                    <Link
+                      href="/celulas"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>Ver células</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="rounded-xl bg-[#F5F3EE] p-2.5 text-center dark:bg-[#242725]">
+                      <p className="text-[11px] font-semibold uppercase text-[#6E6B63]">
+                        Total
+                      </p>
+                      <p className="mt-0.5 text-xl font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {cel.totalCelulas}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#E6F2F4] p-2.5 text-center dark:bg-[#0F2A30]">
+                      <p className="text-[11px] font-semibold uppercase text-[#005A70] dark:text-[#7DD3DF]">
+                        Al día
+                      </p>
+                      <p className="mt-0.5 text-xl font-bold tabular-nums text-[#005A70] dark:text-[#7DD3DF]">
+                        {cel.alDiaEstaSemana}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#FEF3E6] p-2.5 text-center dark:bg-[#2B2214]">
+                      <p className="text-[11px] font-semibold uppercase text-[#B45309] dark:text-[#FCD39D]">
+                        Pendientes
+                      </p>
+                      <p className="mt-0.5 text-xl font-bold tabular-nums text-[#B45309] dark:text-[#FCD39D]">
+                        {cel.pendientesEstaSemana}
+                      </p>
+                    </div>
+                  </div>
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "ESCUELA_BIBLICA") {
+              const clases = resumen.widgetsExtras?.escuelaBiblica ?? [];
+              return (
+                <BentoCard
+                  key="ESCUELA_BIBLICA"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<GraduationCap className="h-4 w-4" />}
+                  title="Escuela Bíblica / Clases"
+                  subtitle="Últimos temas bíblicos dictados por clase"
+                >
+                  {clases.length === 0 ? (
+                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      No hay clases registradas aún.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {clases.slice(0, 4).map((cl) => (
+                        <li key={cl.id} className="py-2 first:pt-0 last:pb-0">
+                          <Link
+                            href={`/ministerios/${cl.ministerioId}/clases/${cl.id}`}
+                            className="flex items-center justify-between gap-2 text-sm hover:text-[#005A70]"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                                {cl.nombre}
+                              </p>
+                              <p className="truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                                {cl.ultimoTemaBiblico
+                                  ? `Tema: ${cl.ultimoTemaBiblico}`
+                                  : "Sin clases dictadas"}
+                              </p>
+                            </div>
+                            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#005A70]" aria-hidden="true" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "ALERTAS_RECESOS") {
+              const alertas = resumen.widgetsExtras?.alertasRecesos ?? [];
+              if (alertas.length === 0) return null;
+              return (
+                <BentoCard
+                  key="ALERTAS_RECESOS"
+                  compactMobile={compacto}
+                  className="border-[#F3D7B3] bg-[#FFFBEB]/70 lg:col-span-6 dark:border-[#5C411D] dark:bg-[#2B2214]/60"
+                  icon={<AlertTriangle className="h-4 w-4 text-[#B45309]" />}
+                  title="Alertas de Recesos y Suspensiones"
+                  subtitle="Períodos activos esta semana"
+                  action={
+                    <Link
+                      href="/agenda"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#B45309] hover:underline dark:text-[#FCD39D]"
+                    >
+                      <span>Ver agenda</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  <ul className="space-y-1.5">
+                    {alertas.map((al) => (
+                      <li
+                        key={al.id}
+                        className="flex items-center justify-between gap-2 text-xs font-medium text-[#92400E] dark:text-[#FCD34D]"
+                      >
+                        <span className="truncate font-semibold">{al.titulo}</span>
+                        <span className="shrink-0 tabular-nums">
+                          {al.fechaInicio}
+                          {al.fechaFin ? ` al ${al.fechaFin}` : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </BentoCard>
+              );
+            }
+
+            if (w.id === "SIN_SERVICIO") {
+              const total = resumen.widgetsExtras?.sinServicioTotal;
+              if (total === null || total === undefined) return null;
+              return (
+                <BentoCard
+                  key="SIN_SERVICIO"
+                  compactMobile={compacto}
+                  className="lg:col-span-6"
+                  icon={<Users className="h-4 w-4" />}
+                  title="Miembros Sin Servicio"
+                  subtitle="Miembros bautizados activos sin asignación ministerial o de célula"
+                  action={
+                    <Link
+                      href="/personas?estado=MIEMBRO_BAUTIZADO"
+                      className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                    >
+                      <span>Ver miembros</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  }
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-3xl font-bold tabular-nums text-[#005A70] dark:text-[#7DD3DF]">
+                      {total}
+                    </p>
+                    <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      disponibles para invitar a servir
+                    </span>
+                  </div>
                 </BentoCard>
               );
             }
@@ -1239,6 +1588,27 @@ export function DashboardView() {
                       </span>
                     </label>
                     <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextCompact = !(w.compacto ?? true);
+                          setDraftWidgets((prev) =>
+                            prev.map((item) =>
+                              item.id === w.id
+                                ? { ...item, compacto: nextCompact }
+                                : item
+                            )
+                          );
+                        }}
+                        title="Modo compacto en móvil"
+                        className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                          w.compacto ?? true
+                            ? "border-[#005A70]/40 bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4]/40 dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                            : "border-[#E6E3DC] bg-white text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]"
+                        }`}
+                      >
+                        Compacto
+                      </button>
                       <button
                         type="button"
                         disabled={idx === 0}
