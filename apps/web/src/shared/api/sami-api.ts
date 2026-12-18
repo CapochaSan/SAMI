@@ -2149,6 +2149,63 @@ export const samiWebApi = {
     });
   },
 
+  listarAuditoriaSistema(params?: {
+    usuarioId?: string;
+    accion?: string;
+    entidad?: string;
+    desde?: string;
+    hasta?: string;
+    q?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    total: number;
+    page: number;
+    limit: number;
+    items: Array<{
+      id: string;
+      usuarioId: string | null;
+      usuarioEmail: string;
+      usuarioRol: string | null;
+      accion: string;
+      entidad: string;
+      entidadId: string | null;
+      resumen: string;
+      metadata: Record<string, unknown> | null;
+      createdAt: string;
+    }>;
+  }> {
+    const query = new URLSearchParams();
+    if (params?.usuarioId) query.set("usuarioId", params.usuarioId);
+    if (params?.accion) query.set("accion", params.accion);
+    if (params?.entidad) query.set("entidad", params.entidad);
+    if (params?.desde) query.set("desde", params.desde);
+    if (params?.hasta) query.set("hasta", params.hasta);
+    if (params?.q) query.set("q", params.q);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return webApiRequest(`/admin/auditoria${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  enviarDigestSemanalPrueba(): Promise<{
+    enviadoA: string;
+    tareasPendientes: number;
+    reunionesSemana: number;
+    celulasPendientes: number;
+    modo: "brevo" | "smtp" | "preview";
+    mensaje: string;
+  }> {
+    return webApiRequest("/admin/digest-semanal/enviar-prueba", {
+      method: "POST",
+      body: {},
+      requireAuth: true
+    });
+  },
+
   // --- Tareas de Equipo por Ministerio ---
   listarTiposTareaMinisterio(ministerioId: string): Promise<{
     items: TipoTareaMinisterioDto[];

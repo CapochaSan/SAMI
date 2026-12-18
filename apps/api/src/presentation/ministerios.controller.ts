@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Optional,
   Param,
   Patch,
   Post,
@@ -55,6 +56,7 @@ import {
   AsignarAMinisterioSwaggerDto,
   CrearMinisterioSwaggerDto
 } from "./swagger.dtos";
+import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
 
 function serializarMinisterio(
   ministerio: Ministerio,
@@ -109,7 +111,10 @@ export class MinisteriosController {
     @Inject(MINISTERIO_REPOSITORY)
     private readonly ministerioRepository: IMinisterioRepository,
     @Inject(PermisosMinisterioService)
-    private readonly permisosMinisterioService: PermisosMinisterioService
+    private readonly permisosMinisterioService: PermisosMinisterioService,
+    @Optional()
+    @Inject(AuditoriaSistemaService)
+    private readonly auditoriaService?: AuditoriaSistemaService
   ) {}
 
   @Get()
@@ -318,7 +323,16 @@ export class MinisteriosController {
       ministerioId,
       actorUsuarioId: usuario.userId
     });
-    return this.asignarAMinisterioUseCase.ejecutar(datos);
+    const res = await this.asignarAMinisterioUseCase.ejecutar(datos);
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "MINISTERIO_INTEGRANTE_AGREGADO",
+      entidad: "Ministerio",
+      entidadId: ministerioId,
+      resumen: `${usuario.email} agregó un integrante al ministerio.`,
+      metadata: { personaId: datos.personaId, rolEnMinisterio: datos.rolEnMinisterio }
+    });
+    return res;
   }
 
   @Post(":id/asignaciones-masivas")
@@ -348,7 +362,16 @@ export class MinisteriosController {
       ministerioId,
       actorUsuarioId: usuario.userId
     });
-    return this.asignarIntegrantesMasivoUseCase.ejecutar(datos);
+    const res = await this.asignarIntegrantesMasivoUseCase.ejecutar(datos);
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "MINISTERIO_INTEGRANTE_AGREGADO",
+      entidad: "Ministerio",
+      entidadId: ministerioId,
+      resumen: `${usuario.email} realizó una asignación masiva (${res.asignados.length} integrante(s)) en el ministerio.`,
+      metadata: { totalAsignados: res.asignados.length }
+    });
+    return res;
   }
 
   @Patch(":id/asignaciones/:personaId/encargado")
@@ -420,10 +443,19 @@ export class MinisteriosController {
           "Solo tenés permiso de lectura sobre este ministerio y no podés retirar integrantes."
       });
     }
-    return this.desasignarDeMinisterioUseCase.ejecutar({
+    const res = await this.desasignarDeMinisterioUseCase.ejecutar({
       ministerioId,
       personaId,
       actorUsuarioId: usuario.userId
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "MINISTERIO_INTEGRANTE_QUITADO",
+      entidad: "Ministerio",
+      entidadId: ministerioId,
+      resumen: `${usuario.email} quitó un integrante del ministerio.`,
+      metadata: { personaId }
+    });
+    return res;
   }
 }

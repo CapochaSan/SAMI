@@ -64,6 +64,7 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
     to: string;
     subject: string;
     text: string;
+    html?: string;
   }): Promise<void> {
     if (!this.brevoApiKey) return;
     const sender = this.parsearRemitente(this.fromAddress);
@@ -81,7 +82,8 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
           sender,
           to: [{ email: mail.to }],
           subject: mail.subject,
-          textContent: mail.text
+          textContent: mail.text,
+          ...(mail.html ? { htmlContent: mail.html } : {})
         })
       });
     } catch (error) {
@@ -111,6 +113,32 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
             : "Intentá nuevamente en unos minutos."
       });
     }
+  }
+
+  public async enviarCorreoHtml(mail: {
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+  }): Promise<{ enviado: boolean; modo: "brevo" | "smtp" | "preview" }> {
+    if (!this.tieneProveedorConfigurado()) {
+      this.logger.log(
+        `[Email Preview -> ${mail.to}] ${mail.subject}\n${mail.text}`
+      );
+      return { enviado: true, modo: "preview" };
+    }
+    if (this.brevoApiKey) {
+      await this.enviarPorBrevoApi(mail);
+      return { enviado: true, modo: "brevo" };
+    }
+    await this.transporter!.sendMail({
+      from: this.fromAddress,
+      to: mail.to,
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html
+    });
+    return { enviado: true, modo: "smtp" };
   }
 
   private async enviarCorreoSeguro(mail: {

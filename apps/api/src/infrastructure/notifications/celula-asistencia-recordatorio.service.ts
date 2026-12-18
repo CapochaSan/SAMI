@@ -3,6 +3,7 @@ import { Cron } from "@nestjs/schedule";
 import { FrecuenciaCelulaDto } from "@sami/contracts";
 import { NOTIFICATION_STRATEGY } from "../persistence/persistence.tokens";
 import { PrismaService } from "../prisma/prisma.service";
+import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
 import { PushNotificationService } from "./push-notification.service";
 import { SmtpEmailNotificationStrategy } from "./smtp-email-notification.strategy";
 
@@ -114,7 +115,10 @@ export class CelulaAsistenciaRecordatorioService {
     private readonly notifier: SmtpEmailNotificationStrategy,
     @Optional()
     @Inject(PushNotificationService)
-    private readonly pushService?: PushNotificationService
+    private readonly pushService?: PushNotificationService,
+    @Optional()
+    @Inject(AuditoriaSistemaService)
+    private readonly auditoriaService?: AuditoriaSistemaService
   ) {}
 
   public async obtenerUltimoRecordatorioCelula(
@@ -385,6 +389,15 @@ export class CelulaAsistenciaRecordatorioService {
             }
           })
           .catch(() => undefined);
+
+        void this.auditoriaService?.registrar({
+          usuarioId: params.enviadoPorId ?? null,
+          accion: "RECORDATORIO_ASISTENCIA_ENVIADO",
+          entidad: "Celula",
+          entidadId: cel.id,
+          resumen: `Se envió recordatorio de asistencia para la célula "${cel.nombre}" a ${emailsEnviadosCelula.size} encargado(s).`,
+          metadata: { destinatarios: emailsEnviadosCelula.size, esManual: params.esManual }
+        });
       }
     }
 

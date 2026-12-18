@@ -34,6 +34,7 @@ import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard"
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
+import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
 import {
   normalizarPreferenciasNotificaciones,
   PreferenciasNotificacionesUsuario
@@ -827,7 +828,10 @@ export class DashboardController {
 @Controller("usuarios")
 export class UsuariosPreferenciasController {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(AuditoriaSistemaService)
+    private readonly auditoriaService?: AuditoriaSistemaService
   ) {}
 
   @Patch("me/dashboard")
@@ -1058,6 +1062,14 @@ export class UsuariosPreferenciasController {
       await tx.usuarioRecord.delete({
         where: { id: objetivoUsuarioId }
       });
+    });
+
+    void this.auditoriaService?.registrar({
+      usuarioId: actor.userId,
+      accion: "USUARIO_ELIMINADO",
+      entidad: "Usuario",
+      entidadId: objetivoUsuarioId,
+      resumen: `${actor.email} eliminó definitivamente una cuenta sin historial operativo.`
     });
 
     return {

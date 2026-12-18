@@ -69,6 +69,7 @@ import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
+import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
 import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 
@@ -97,7 +98,10 @@ export class IglesiasController {
     private readonly permisosMinisterioService: PermisosMinisterioService,
     @Optional()
     @Inject(PrismaService)
-    private readonly prisma?: PrismaService
+    private readonly prisma?: PrismaService,
+    @Optional()
+    @Inject(AuditoriaSistemaService)
+    private readonly auditoriaService?: AuditoriaSistemaService
   ) {}
 
   @Get("mi-alcance")
@@ -350,10 +354,18 @@ export class IglesiasController {
     @CurrentUser() usuario: AuthenticatedUser,
     @Param("id") invitacionId: string
   ) {
-    return this.revocarUseCase.ejecutar({
+    const res = await this.revocarUseCase.ejecutar({
       actorUsuarioId: usuario.userId,
       invitacionId
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "INVITACION_REVOCADA",
+      entidad: "Invitacion",
+      entidadId: invitacionId,
+      resumen: `${usuario.email} revocó una invitación pendiente.`
+    });
+    return res;
   }
 
   @Post("usuarios/:id/reset-password")
@@ -388,11 +400,20 @@ export class IglesiasController {
     @Body(new ZodValidationPipe(CambiarEstadoUsuarioSchema))
     body: CambiarEstadoUsuarioDto
   ) {
-    return this.administrarUsuarioUseCase.cambiarEstado({
+    const res = await this.administrarUsuarioUseCase.cambiarEstado({
       actorUsuarioId: usuario.userId,
       objetivoUsuarioId,
       activo: body.activo
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "USUARIO_ESTADO_CAMBIADO",
+      entidad: "Usuario",
+      entidadId: objetivoUsuarioId,
+      resumen: `${usuario.email} ${body.activo ? "activó" : "desactivó"} la cuenta de un usuario.`,
+      metadata: { activo: body.activo }
+    });
+    return res;
   }
 
   @Patch("usuarios/:id/rol")
@@ -407,12 +428,21 @@ export class IglesiasController {
     @Body(new ZodValidationPipe(ActualizarRolUsuarioSchema))
     body: ActualizarRolUsuarioDto
   ) {
-    return this.administrarUsuarioUseCase.actualizarRol({
+    const res = await this.administrarUsuarioUseCase.actualizarRol({
       actorUsuarioId: usuario.userId,
       objetivoUsuarioId,
       rol: body.rol,
       esAncianoOPastor: body.esAncianoOPastor
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "ROL_MODIFICADO",
+      entidad: "Usuario",
+      entidadId: objetivoUsuarioId,
+      resumen: `${usuario.email} actualizó el rol de un usuario a ${body.rol}.`,
+      metadata: { rol: body.rol }
+    });
+    return res;
   }
 
   @Patch("usuarios/:id/permisos")

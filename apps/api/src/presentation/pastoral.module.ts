@@ -100,6 +100,9 @@ import {
 } from "./dashboard.controller";
 import { NotificacionesController } from "./notificaciones.controller";
 import { PushNotificationService } from "../infrastructure/notifications/push-notification.service";
+import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
+import { DigestSemanalService } from "../infrastructure/notifications/digest-semanal.service";
+import { AdminController } from "./admin.controller";
 import { FamiliasController } from "./familias.controller";
 import { IglesiasController } from "./iglesias.controller";
 import { MinisteriosController } from "./ministerios.controller";
@@ -119,6 +122,7 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
     CelulasController,
     DashboardController,
     UsuariosPreferenciasController,
+    AdminController,
     NotificacionesController,
     FamiliasController,
     IglesiasController,
@@ -150,6 +154,8 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
     },
     CumpleanosDailyCron,
     CelulaAsistenciaRecordatorioService,
+    AuditoriaSistemaService,
+    DigestSemanalService,
     AgendaService,
     ProcesosPastoralesService,
     PermisosMinisterioService,

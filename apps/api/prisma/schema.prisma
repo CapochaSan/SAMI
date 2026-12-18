@@ -286,6 +286,7 @@ model UsuarioRecord {
   auditoriasComoActor          AuditoriaAccesoConfidencial[]      @relation("AuditoriaConfidencialActor")
   auditoriasComoDestinatario   AuditoriaAccesoConfidencial[]      @relation("AuditoriaConfidencialDestinatario")
   suscripcionesPush            SuscripcionPushRecord[]
+  auditoriasSistema            AuditoriaSistemaRecord[]
 
   @@index([rol])
   @@index([activo])
@@ -323,6 +324,24 @@ model LogNotificacionRecord {
   @@index([tipo, entidadTipo, entidadId, createdAt])
   @@index([iglesiaId, createdAt])
   @@map("logs_notificaciones")
+}
+
+model AuditoriaSistemaRecord {
+  id        String         @id @default(uuid())
+  usuarioId String?        @map("usuario_id")
+  accion    String         @db.VarChar(80)
+  entidad   String         @db.VarChar(60)
+  entidadId String?        @map("entidad_id") @db.VarChar(64)
+  resumen   String         @db.Text
+  metadata  Json?
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  usuario UsuarioRecord? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([usuarioId])
+  @@index([accion])
+  @@map("auditoria_sistema")
 }
 
 model InvitacionIglesiaRecord {
