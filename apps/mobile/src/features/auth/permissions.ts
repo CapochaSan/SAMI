@@ -1,6 +1,12 @@
 import { RolSistema } from "../../shared/contracts";
 
-export type AppTabKey = "recepcion" | "bandeja" | "consejeria" | "perfil";
+export type AppTabKey =
+  | "recepcion"
+  | "bandeja"
+  | "celulas"
+  | "clases"
+  | "consejeria"
+  | "perfil";
 
 export interface AppTabItem {
   key: AppTabKey;
@@ -20,6 +26,18 @@ const TAB_BANDEJA: AppTabItem = {
   icon: "☎"
 };
 
+const TAB_CELULAS: AppTabItem = {
+  key: "celulas",
+  label: "Células",
+  icon: "⌂"
+};
+
+const TAB_CLASES: AppTabItem = {
+  key: "clases",
+  label: "Clases",
+  icon: "📖"
+};
+
 const TAB_CONSEJERIA: AppTabItem = {
   key: "consejeria",
   label: "Consejería",
@@ -35,28 +53,43 @@ const TAB_PERFIL: AppTabItem = {
 export interface OpcionesPestanasRol {
   esAncianoOPastor?: boolean;
   tieneNotasCompartidas?: boolean;
+  incluirCelulasYClases?: boolean;
 }
 
 /**
  * Control de visibilidad de pestañas según RolSistema y RN-06:
- * - SERVIDOR: solo Recepción y Perfil.
- * - LIDER_MINISTERIO y ADMIN_PASTOR: Recepción, Bandeja y Perfil (sumando Consejería
- *   solo si es anciano/pastor o posee notas/reglas compartidas activas).
+ * - SERVIDOR: Recepción, Clases (si está habilitado en AppShell) y Perfil.
+ * - LIDER_MINISTERIO, PASTOR_ANCIANO y ADMIN_PASTOR: Recepción, Bandeja, Células,
+ *   Clases, Consejería (condicional RN-06) y Perfil.
  */
 export function obtenerPestanasPorRol(
   rol: RolSistema,
   opciones?: OpcionesPestanasRol
 ): AppTabItem[] {
-  if (rol === RolSistema.ADMIN_PASTOR || rol === RolSistema.LIDER_MINISTERIO) {
+  const conCelulasYClases = Boolean(opciones?.incluirCelulasYClases);
+
+  if (
+    rol === RolSistema.ADMIN_PASTOR ||
+    rol === RolSistema.PASTOR_ANCIANO ||
+    rol === RolSistema.LIDER_MINISTERIO
+  ) {
     const mostrarConsejeria = Boolean(
       opciones?.esAncianoOPastor || opciones?.tieneNotasCompartidas
     );
-    return mostrarConsejeria
-      ? [TAB_RECEPCION, TAB_BANDEJA, TAB_CONSEJERIA, TAB_PERFIL]
-      : [TAB_RECEPCION, TAB_BANDEJA, TAB_PERFIL];
+    const tabs: AppTabItem[] = [TAB_RECEPCION, TAB_BANDEJA];
+    if (conCelulasYClases) {
+      tabs.push(TAB_CELULAS, TAB_CLASES);
+    }
+    if (mostrarConsejeria) {
+      tabs.push(TAB_CONSEJERIA);
+    }
+    tabs.push(TAB_PERFIL);
+    return tabs;
   }
 
-  return [TAB_RECEPCION, TAB_PERFIL];
+  return conCelulasYClases
+    ? [TAB_RECEPCION, TAB_CLASES, TAB_PERFIL]
+    : [TAB_RECEPCION, TAB_PERFIL];
 }
 
 export function etiquetaLegibleRol(rol: RolSistema): string {

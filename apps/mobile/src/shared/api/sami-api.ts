@@ -4,8 +4,14 @@ import {
   AuthResponseDto,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
+  CelulaDetalleDto,
+  CelulaResumenDto,
   CompartirLoteNotasConfidencialesDto,
+  CrearEncuentroCelulaDto,
+  CrearEncuentroSubgrupoDto,
   CrearNotaConfidencialOutput,
+  EncuentroCelulaResumenDto,
+  EncuentroSubgrupoDto,
   FiltrosConsejeriaQueryDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
@@ -15,6 +21,8 @@ import {
   RegistrarContactoOperativoOutput,
   RegistrarVisitanteOutput,
   RevocarReglaComparticionDto,
+  SubgrupoDetalleDto,
+  SubgrupoResumenDto,
   UsuarioActivoMobileDto,
   UsuarioPerfilDto
 } from "../contracts";
@@ -252,5 +260,100 @@ export const samiApi = {
       requireAuth: true,
       noCache: true
     });
+  },
+
+  // --- Células y Encuentros ---
+  listarCelulas(): Promise<{ total: number; items: CelulaResumenDto[] }> {
+    return apiRequest<{ total: number; items: CelulaResumenDto[] }>("/celulas", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  obtenerDetalleCelula(celulaId: string): Promise<CelulaDetalleDto> {
+    return apiRequest<CelulaDetalleDto>(`/celulas/${celulaId}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  listarEncuentrosCelula(
+    celulaId: string
+  ): Promise<{ total: number; items: EncuentroCelulaResumenDto[] }> {
+    return apiRequest<{ total: number; items: EncuentroCelulaResumenDto[] }>(
+      `/celulas/encuentros/listado?celulaId=${encodeURIComponent(celulaId)}`,
+      {
+        method: "GET",
+        requireAuth: true
+      }
+    );
+  },
+
+  crearEncuentroCelula(
+    celulaId: string,
+    payload: CrearEncuentroCelulaDto
+  ): Promise<EncuentroCelulaResumenDto> {
+    return apiRequest<EncuentroCelulaResumenDto>(
+      `/celulas/${celulaId}/encuentros`,
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  // --- Clases / Subgrupos (Escuela Bíblica) ---
+  listarSubgruposMinisterio(
+    ministerioId: string
+  ): Promise<{ total: number; items: SubgrupoResumenDto[] }> {
+    return apiRequest<{ total: number; items: SubgrupoResumenDto[] }>(
+      `/ministerios/${ministerioId}/subgrupos`,
+      {
+        method: "GET",
+        requireAuth: true
+      }
+    );
+  },
+
+  obtenerDetalleSubgrupo(
+    ministerioId: string,
+    subgrupoId: string
+  ): Promise<SubgrupoDetalleDto> {
+    return apiRequest<SubgrupoDetalleDto>(
+      `/ministerios/${ministerioId}/subgrupos/${subgrupoId}`,
+      {
+        method: "GET",
+        requireAuth: true
+      }
+    );
+  },
+
+  listarEncuentrosSubgrupo(
+    ministerioId: string,
+    subgrupoId: string
+  ): Promise<{ total: number; items: EncuentroSubgrupoDto[] }> {
+    return apiRequest<{ total: number; items: EncuentroSubgrupoDto[] }>(
+      `/ministerios/${ministerioId}/subgrupos/${subgrupoId}/encuentros`,
+      {
+        method: "GET",
+        requireAuth: true
+      }
+    );
+  },
+
+  crearEncuentroSubgrupo(
+    ministerioId: string,
+    subgrupoId: string,
+    payload: CrearEncuentroSubgrupoDto
+  ): Promise<EncuentroSubgrupoDto> {
+    return apiRequest<EncuentroSubgrupoDto>(
+      `/ministerios/${ministerioId}/subgrupos/${subgrupoId}/encuentros`,
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
   }
 };

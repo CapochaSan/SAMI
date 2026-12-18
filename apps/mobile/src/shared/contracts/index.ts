@@ -6,9 +6,17 @@ import {
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
   CategoriaNotaConfidencialSchema,
+  CelulaDetalleDto,
+  CelulaResumenDto,
   CompartirLoteNotasConfidencialesDto,
+  CrearEncuentroCelulaDto,
+  CrearEncuentroSubgrupoDto,
   CrearNotaConfidencialOutput,
+  EncuentroCelulaResumenDto,
+  EncuentroSubgrupoDto,
   FiltrosConsejeriaQueryDto,
+  IntegranteCelulaDto,
+  IntegranteSubgrupoDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
@@ -21,6 +29,8 @@ import {
   ReglaComparticionResumenDto,
   RevocarReglaComparticionDto,
   RolSistema,
+  SubgrupoDetalleDto,
+  SubgrupoResumenDto,
   TipoAlcanceComparticionDto,
   UsuarioPerfilDto
 } from "@sami/contracts";
@@ -40,9 +50,17 @@ export type {
   BandejaSeguimientoItemDto,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
+  CelulaDetalleDto,
+  CelulaResumenDto,
   CompartirLoteNotasConfidencialesDto,
+  CrearEncuentroCelulaDto,
+  CrearEncuentroSubgrupoDto,
   CrearNotaConfidencialOutput,
+  EncuentroCelulaResumenDto,
+  EncuentroSubgrupoDto,
   FiltrosConsejeriaQueryDto,
+  IntegranteCelulaDto,
+  IntegranteSubgrupoDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
@@ -51,6 +69,8 @@ export type {
   RegistrarVisitanteOutput,
   ReglaComparticionResumenDto,
   RevocarReglaComparticionDto,
+  SubgrupoDetalleDto,
+  SubgrupoResumenDto,
   TipoAlcanceComparticionDto,
   UsuarioPerfilDto
 };
@@ -64,6 +84,9 @@ export interface PersonaResumenMobileDto {
 export interface MinisterioResumenMobileDto {
   id: string;
   nombre: string;
+  descripcion?: string;
+  colorAcento?: string;
+  admiteSubgrupos?: boolean;
 }
 
 export interface UsuarioActivoMobileDto {

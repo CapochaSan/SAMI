@@ -8,6 +8,8 @@ import {
   AppTabKey,
   obtenerPestanasPorRol
 } from "../features/auth/permissions";
+import { CelulasScreen } from "../features/celulas/CelulasScreen";
+import { ClasesScreen } from "../features/clases/ClasesScreen";
 import { ConsejeriaScreen } from "../features/consejeria/ConsejeriaScreen";
 import { RecepcionScreen } from "../features/recepcion/RecepcionScreen";
 import { BandejaSeguimientoScreen } from "../features/seguimiento/BandejaSeguimientoScreen";
@@ -55,7 +57,8 @@ export function AppShell({ usuario, onLogout }: AppShellProps) {
     () =>
       obtenerPestanasPorRol(usuario.rol, {
         esAncianoOPastor: usuario.esAncianoOPastor,
-        tieneNotasCompartidas
+        tieneNotasCompartidas,
+        incluirCelulasYClases: true
       }),
     [usuario.rol, usuario.esAncianoOPastor, tieneNotasCompartidas]
   );
@@ -73,6 +76,8 @@ export function AppShell({ usuario, onLogout }: AppShellProps) {
       <View style={styles.content}>
         {tabActiva === "recepcion" ? <RecepcionScreen /> : null}
         {tabActiva === "bandeja" ? <BandejaSeguimientoScreen /> : null}
+        {tabActiva === "celulas" ? <CelulasScreen /> : null}
+        {tabActiva === "clases" ? <ClasesScreen /> : null}
         {tabActiva === "consejeria" ? (
           <ConsejeriaScreen usuario={usuario} />
         ) : null}
