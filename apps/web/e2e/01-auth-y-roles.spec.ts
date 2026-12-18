@@ -1,0 +1,57 @@
+import { expect, test } from "@playwright/test";
+import { esViewportMobile, loginAs } from "./helpers/auth";
+
+test.describe("Autenticación y visibilidad por rol", () => {
+  test("redirige a /login al intentar acceder a rutas protegidas sin sesión", async ({
+    page
+  }) => {
+    for (const ruta of ["/dashboard", "/consejeria", "/admin/auditoria"]) {
+      await page.goto(ruta);
+      await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
+    }
+  });
+
+  test("ADMIN_PASTOR accede a /dashboard y ve Auditoría y Consejería", async ({
+    page
+  }) => {
+    await loginAs(page, "ADMIN_PASTOR");
+    const mobile = await esViewportMobile(page);
+
+    if (!mobile) {
+      await expect(
+        page.getByRole("link", { name: /Auditoría/i }).first()
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: /Consejería/i }).first()
+      ).toBeVisible();
+    } else {
+      await expect(page.getByRole("navigation").last()).toBeVisible();
+    }
+  });
+
+  test("LIDER_MINISTERIO inicia sesión y no ve Auditoría ni Consejería", async ({
+    page
+  }) => {
+    await loginAs(page, "LIDER_MINISTERIO");
+
+    await expect(page.getByRole("link", { name: /Auditoría/i })).toHaveCount(
+      0
+    );
+    await expect(page.getByRole("link", { name: /Consejería/i })).toHaveCount(
+      0
+    );
+  });
+
+  test("SERVIDOR inicia sesión y no ve Auditoría ni Consejería", async ({
+    page
+  }) => {
+    await loginAs(page, "SERVIDOR");
+
+    await expect(page.getByRole("link", { name: /Auditoría/i })).toHaveCount(
+      0
+    );
+    await expect(page.getByRole("link", { name: /Consejería/i })).toHaveCount(
+      0
+    );
+  });
+});

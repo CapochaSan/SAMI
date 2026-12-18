@@ -358,7 +358,15 @@ export function AgendaWorkspace({
       });
     }
     return mapa;
-  }, [data, ocultarRutinaFija, esOcurrenciaRutinaFija]);
+  }, [
+    data,
+    ocultarRutinaFija,
+    esOcurrenciaRutinaFija,
+    esVistaGlobal,
+    incluirIglesiaFiltro,
+    todosMinisteriosFiltro,
+    ministeriosSeleccionadosIds
+  ]);
 
   function cambiarMes(delta: number) {
     const next = new Date(anio, mes + delta, 1);
