@@ -172,6 +172,39 @@ export function CelulasScreen() {
                   : "Sin asignar"}
               </Text>
 
+              {(() => {
+                const ultimoRec =
+                  (
+                    detalle as CelulaDetalleDto & {
+                      ultimoRecordatorioAt?: string | null;
+                    }
+                  ).ultimoRecordatorioAt ?? null;
+                const enCooldown = Boolean(
+                  ultimoRec &&
+                    Date.now() - new Date(ultimoRec).getTime() <
+                      24 * 60 * 60 * 1000
+                );
+                const horaHoy =
+                  ultimoRec && enCooldown
+                    ? new Intl.DateTimeFormat("es-AR", {
+                        timeZone: "America/Argentina/Cordoba",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        hour12: false
+                      }).format(new Date(ultimoRec))
+                    : null;
+                return enCooldown && horaHoy ? (
+                  <View style={styles.ctaWrapper}>
+                    <AccessibleButton
+                      label={`Recordado hoy ${horaHoy}`}
+                      variant="outline"
+                      disabled
+                      onPress={() => undefined}
+                    />
+                  </View>
+                ) : null;
+              })()}
+
               {detalle.puedeGestionar !== false ? (
                 <View style={styles.ctaWrapper}>
                   <AccessibleButton

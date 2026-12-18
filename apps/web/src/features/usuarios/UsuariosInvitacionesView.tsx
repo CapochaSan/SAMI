@@ -53,6 +53,7 @@ import {
   SortableHeader,
   SortState
 } from "../../shared/ui/SortableHeader";
+import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
 
 interface UsuarioTablaItem {
@@ -72,6 +73,7 @@ interface UsuarioTablaItem {
 
 type UsuarioSortKey = "email" | "rol" | "proveedor" | "activo";
 type InvitacionSortKey = "email" | "rol" | "estado";
+type TabUsuarios = "usuarios" | "invitaciones" | "codigos";
 
 const ETIQUETA_ROL: Record<string, string> = {
   ADMIN_PASTOR: "Pastor / Administrador",
@@ -128,12 +130,25 @@ export function UsuariosInvitacionesView() {
   const [cargando, setCargando] = useState(true);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
 
+  // Pestaña activa sincronizada con ?tab=
+  const [tabActiva, setTabActiva] = useState<TabUsuarios>("usuarios");
+
   // Filtros y ordenamiento
   const [busqueda, setBusqueda] = useState("");
+  const [busquedaDebounced, setBusquedaDebounced] = useState("");
   const [rolFiltro, setRolFiltro] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState<"" | "ACTIVO" | "INACTIVO">(
     ""
   );
+  const [consejeriaFiltro, setConsejeriaFiltro] = useState<"" | "CON" | "SIN">(
+    ""
+  );
+  const [personaVinculoFiltro, setPersonaVinculoFiltro] = useState<
+    "" | "CON" | "SIN"
+  >("");
+  const [estadoInvitacionFiltro, setEstadoInvitacionFiltro] = useState<
+    "" | "PENDIENTE" | "ACEPTADA" | "REVOCADA"
+  >("");
   const [sortUsuarios, setSortUsuarios] = useState<SortState<UsuarioSortKey>>({
     key: "email",
     dir: "asc"
@@ -176,6 +191,13 @@ export function UsuariosInvitacionesView() {
   const [cambiandoEstadoId, setCambiandoEstadoId] = useState<string | null>(
     null
   );
+  const [usuarioAEliminar, setUsuarioAEliminar] =
+    useState<UsuarioTablaItem | null>(null);
+  const [eliminandoUsuario, setEliminandoUsuario] = useState(false);
+  const [errorEliminarUsuario, setErrorEliminarUsuario] = useState<{
+    mensaje: string;
+    esConflictoHistorial: boolean;
+  } | null>(null);
 
   // Modal Permisos / Ministerios por usuario
   const [usuarioPermisos, setUsuarioPermisos] =
@@ -377,16 +399,78 @@ export function UsuariosInvitacionesView() {
     void cargarPanel();
   }, [cargarPanel]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (
+      tabParam === "usuarios" ||
+      tabParam === "invitaciones" ||
+      tabParam === "codigos"
+    ) {
+      setTabActiva(tabParam);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setBusquedaDebounced(busqueda);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [busqueda]);
+
+  const cambiarTab = useCallback((nuevaTab: TabUsuarios) => {
+    setTabActiva(nuevaTab);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", nuevaTab);
+      window.history.replaceState(null, "", url.toString());
+    }
+  }, []);
+
+  const mapaPersonasPorId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of personas) {
+      map.set(p.id, `${p.nombre} ${p.apellido}`.trim());
+    }
+    return map;
+  }, [personas]);
+
+  const hayFiltrosUsuariosActivos = Boolean(
+    busqueda.trim() ||
+      rolFiltro ||
+      estadoFiltro ||
+      consejeriaFiltro ||
+      personaVinculoFiltro
+  );
+
+  function limpiarFiltrosUsuarios() {
+    setBusqueda("");
+    setBusquedaDebounced("");
+    setRolFiltro("");
+    setEstadoFiltro("");
+    setConsejeriaFiltro("");
+    setPersonaVinculoFiltro("");
+    setPageUsuarios(1);
+  }
+
   const usuariosFiltrados = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
+    const q = busquedaDebounced.trim().toLowerCase();
     const lista = usuarios.filter((u) => {
       if (rolFiltro && u.rol !== rolFiltro) return false;
       if (estadoFiltro === "ACTIVO" && !u.activo) return false;
       if (estadoFiltro === "INACTIVO" && u.activo) return false;
+      if (consejeriaFiltro === "CON" && !u.esAncianoOPastor) return false;
+      if (consejeriaFiltro === "SIN" && u.esAncianoOPastor) return false;
+      if (personaVinculoFiltro === "CON" && !u.personaId) return false;
+      if (personaVinculoFiltro === "SIN" && u.personaId) return false;
       if (!q) return true;
+      const nombrePersona = u.personaId
+        ? (mapaPersonasPorId.get(u.personaId) ?? "")
+        : "";
       return (
         u.email.toLowerCase().includes(q) ||
-        (ETIQUETA_ROL[u.rol] ?? u.rol).toLowerCase().includes(q)
+        (ETIQUETA_ROL[u.rol] ?? u.rol).toLowerCase().includes(q) ||
+        (nombrePersona ? coincideTextoNormalizado(nombrePersona, q) : false)
       );
     });
     return [...lista].sort((a, b) => {
@@ -409,12 +493,24 @@ export function UsuariosInvitacionesView() {
           return compareSortable(a.activo, b.activo, sortUsuarios.dir);
       }
     });
-  }, [usuarios, busqueda, rolFiltro, estadoFiltro, sortUsuarios]);
+  }, [
+    usuarios,
+    busquedaDebounced,
+    rolFiltro,
+    estadoFiltro,
+    consejeriaFiltro,
+    personaVinculoFiltro,
+    mapaPersonasPorId,
+    sortUsuarios
+  ]);
 
   const invitacionesFiltradas = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
+    const q = busquedaDebounced.trim().toLowerCase();
     const lista = invitaciones.filter((inv) => {
       if (rolFiltro && inv.rolAsignado !== rolFiltro) return false;
+      if (estadoInvitacionFiltro && inv.estado !== estadoInvitacionFiltro) {
+        return false;
+      }
       if (!q) return true;
       return (
         inv.emailInvitado.toLowerCase().includes(q) ||
@@ -435,7 +531,13 @@ export function UsuariosInvitacionesView() {
           return compareSortable(a.estado, b.estado, sortInv.dir);
       }
     });
-  }, [invitaciones, busqueda, rolFiltro, sortInv]);
+  }, [
+    invitaciones,
+    busquedaDebounced,
+    rolFiltro,
+    estadoInvitacionFiltro,
+    sortInv
+  ]);
 
   async function manejarCrearInvitacion(e: FormEvent) {
     e.preventDefault();
@@ -573,6 +675,32 @@ export function UsuariosInvitacionesView() {
     }
   }
 
+  async function manejarEliminarUsuarioConfirmado() {
+    if (!usuarioAEliminar || eliminandoUsuario) return;
+    setEliminandoUsuario(true);
+    setErrorEliminarUsuario(null);
+    try {
+      const res = await samiWebApi.eliminarUsuario(usuarioAEliminar.id);
+      setUsuarioAEliminar(null);
+      setConfirmacion({ mensaje: res.mensaje });
+      await cargarPanel();
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorEliminarUsuario({
+          mensaje: err.message,
+          esConflictoHistorial: err.statusCode === 409
+        });
+      } else {
+        setErrorEliminarUsuario({
+          mensaje: "No pudimos eliminar el usuario en este momento.",
+          esConflictoHistorial: false
+        });
+      }
+    } finally {
+      setEliminandoUsuario(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       {/* Encabezado estilo SAAC */}
@@ -640,81 +768,146 @@ export function UsuariosInvitacionesView() {
         </div>
       ) : null}
 
-      {/* Barra de filtros estilo SAAC */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-1 items-center gap-2">
-            <div className="relative flex-1">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C] dark:text-[#9E9B93]"
-              />
-              <label htmlFor="usuarios-busqueda" className="sr-only">
-                Buscar usuario por correo o rol
-              </label>
-              <input
-                id="usuarios-busqueda"
-                type="text"
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar usuario o invitación por correo..."
-                className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#8E8A82] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
-              />
+      <SubSectionTabs
+        activeId={tabActiva}
+        onChange={cambiarTab}
+        ariaLabel="Secciones de administración de usuarios"
+        items={[
+          {
+            id: "usuarios",
+            label: "Usuarios",
+            count: usuarios.length,
+            Icon: UsersRound
+          },
+          {
+            id: "invitaciones",
+            label: "Invitaciones",
+            count: invitaciones.length,
+            Icon: Mail
+          },
+          {
+            id: "codigos",
+            label: "Códigos temporales",
+            count: codigosUnion.length,
+            Icon: QrCode
+          }
+        ]}
+      />
+
+      {tabActiva === "usuarios" ? (
+        <>
+          {/* Barra de filtros combinables estilo SAAC */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative flex-1">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C] dark:text-[#9E9B93]"
+                  />
+                  <label htmlFor="usuarios-busqueda" className="sr-only">
+                    Buscar usuario por correo o nombre
+                  </label>
+                  <input
+                    id="usuarios-busqueda"
+                    type="text"
+                    value={busqueda}
+                    onChange={(e) => {
+                      setBusqueda(e.target.value);
+                      setPageUsuarios(1);
+                    }}
+                    placeholder="Buscar por correo o nombre..."
+                    className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#8E8A82] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+                  />
+                </div>
+
+                {hayFiltrosUsuariosActivos ? (
+                  <button
+                    type="button"
+                    onClick={limpiarFiltrosUsuarios}
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <X aria-hidden="true" className="h-4 w-4" />
+                    <span>Limpiar filtros</span>
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                <select
+                  aria-label="Filtrar por estado"
+                  value={estadoFiltro}
+                  onChange={(e) => {
+                    setEstadoFiltro(
+                      e.target.value as "" | "ACTIVO" | "INACTIVO"
+                    );
+                    setPageUsuarios(1);
+                  }}
+                  className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3.5 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Estado: Todos</option>
+                  <option value="ACTIVO">Activos</option>
+                  <option value="INACTIVO">Inactivos</option>
+                </select>
+
+                <select
+                  aria-label="Filtrar por rol"
+                  value={rolFiltro}
+                  onChange={(e) => {
+                    setRolFiltro(e.target.value);
+                    setPageUsuarios(1);
+                  }}
+                  className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3.5 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Todos los roles</option>
+                  <option value={RolSistema.ADMIN_PASTOR}>
+                    Pastor / Administrador
+                  </option>
+                  <option value={RolSistema.PASTOR_ANCIANO}>
+                    Pastor / Anciano
+                  </option>
+                  <option value={RolSistema.ADMIN_SISTEMA}>
+                    Administrador de Sistema
+                  </option>
+                  <option value={RolSistema.LIDER_MINISTERIO}>
+                    Líder de Ministerio
+                  </option>
+                  <option value={RolSistema.SERVIDOR}>Servidor</option>
+                  <option value={RolSistema.MIEMBRO}>Miembro</option>
+                </select>
+
+                <select
+                  aria-label="Filtrar por permiso de Consejería"
+                  value={consejeriaFiltro}
+                  onChange={(e) => {
+                    setConsejeriaFiltro(e.target.value as "" | "CON" | "SIN");
+                    setPageUsuarios(1);
+                  }}
+                  className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3.5 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Consejería: Todos</option>
+                  <option value="CON">Con Consejería</option>
+                  <option value="SIN">Sin Consejería</option>
+                </select>
+
+                <select
+                  aria-label="Filtrar por vínculo de persona"
+                  value={personaVinculoFiltro}
+                  onChange={(e) => {
+                    setPersonaVinculoFiltro(
+                      e.target.value as "" | "CON" | "SIN"
+                    );
+                    setPageUsuarios(1);
+                  }}
+                  className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3.5 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Persona: Todos</option>
+                  <option value="CON">Con persona asociada</option>
+                  <option value="SIN">Sin persona asociada</option>
+                </select>
+              </div>
             </div>
-
-            {busqueda.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setBusqueda("")}
-                className="inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              >
-                <X aria-hidden="true" className="h-4 w-4" />
-                <span>Limpiar</span>
-              </button>
-            ) : null}
-          </div>
-
-          <div className="flex flex-wrap gap-2.5">
-            <select
-              aria-label="Filtrar por rol"
-              value={rolFiltro}
-              onChange={(e) => setRolFiltro(e.target.value)}
-              className="min-h-[46px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3.5 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              <option value="">Todos los roles</option>
-              <option value={RolSistema.ADMIN_PASTOR}>
-                Pastor / Administrador
-              </option>
-              <option value={RolSistema.PASTOR_ANCIANO}>
-                Pastor / Anciano
-              </option>
-              <option value={RolSistema.ADMIN_SISTEMA}>
-                Administrador de Sistema
-              </option>
-              <option value={RolSistema.LIDER_MINISTERIO}>
-                Líder de Ministerio
-              </option>
-              <option value={RolSistema.SERVIDOR}>Servidor</option>
-              <option value={RolSistema.MIEMBRO}>Miembro</option>
-            </select>
-
-            <select
-              aria-label="Filtrar por estado"
-              value={estadoFiltro}
-              onChange={(e) =>
-                setEstadoFiltro(
-                  e.target.value as "" | "ACTIVO" | "INACTIVO"
-                )
-              }
-              className="min-h-[46px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3.5 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              <option value="">Todos los estados</option>
-              <option value="ACTIVO">Activos</option>
-              <option value="INACTIVO">Inactivos</option>
-            </select>
-          </div>
-        </div>
-      </section>
+          </section>
 
       {/* Tabla principal de Usuarios estilo SAAC */}
       <section className="rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
@@ -735,9 +928,21 @@ export function UsuariosInvitacionesView() {
             Cargando usuarios...
           </p>
         ) : usuariosFiltrados.length === 0 ? (
-          <p className="p-6 text-base text-[#6E6B63] dark:text-[#9E9B93]">
-            No hay usuarios que coincidan con el filtro actual.
-          </p>
+          <div className="flex flex-col items-start gap-3 p-6">
+            <p className="text-base text-[#6E6B63] dark:text-[#9E9B93]">
+              No hay usuarios que coincidan con los filtros seleccionados.
+            </p>
+            {hayFiltrosUsuariosActivos ? (
+              <button
+                type="button"
+                onClick={limpiarFiltrosUsuarios}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657]"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+                <span>Limpiar filtros</span>
+              </button>
+            ) : null}
+          </div>
         ) : (
           <>
             {/* Vista móvil compacta con botón desplegable "Gestionar ▾" */}
@@ -1001,17 +1206,39 @@ export function UsuariosInvitacionesView() {
           </>
         )}
       </section>
+        </>
+      ) : null}
 
       {/* Tabla de Invitaciones */}
+      {tabActiva === "invitaciones" ? (
       <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="border-b border-[#EFECE6] px-5 py-4 dark:border-[#2B2E2C]">
-          <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-            Invitaciones ({invitacionesFiltradas.length})
-          </h2>
-          <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
-            Historial de invitaciones emitidas y control inmediato de
-            revocación.
-          </p>
+        <div className="flex flex-col justify-between gap-3 border-b border-[#EFECE6] px-5 py-4 sm:flex-row sm:items-center dark:border-[#2B2E2C]">
+          <div>
+            <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              Invitaciones ({invitacionesFiltradas.length})
+            </h2>
+            <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+              Historial de invitaciones emitidas y control inmediato de
+              revocación.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filtrar invitaciones por estado"
+              value={estadoInvitacionFiltro}
+              onChange={(e) =>
+                setEstadoInvitacionFiltro(
+                  e.target.value as "" | "PENDIENTE" | "ACEPTADA" | "REVOCADA"
+                )
+              }
+              className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3.5 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <option value="">Estado: Todas</option>
+              <option value="PENDIENTE">Pendientes</option>
+              <option value="ACEPTADA">Aceptadas</option>
+              <option value="REVOCADA">Revocadas</option>
+            </select>
+          </div>
         </div>
 
         {cargando ? (
@@ -1171,8 +1398,10 @@ export function UsuariosInvitacionesView() {
           </>
         )}
       </section>
+      ) : null}
 
       {/* Sección: Código de Unión Temporal (Talleres / Onboarding Masivo) */}
+      {tabActiva === "codigos" ? (
       <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
         <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div>
@@ -1373,6 +1602,7 @@ export function UsuariosInvitacionesView() {
           </div>
         )}
       </section>
+      ) : null}
 
       <BottomSheet
         open={Boolean(codigoQrAmpliado)}
@@ -2070,12 +2300,104 @@ export function UsuariosInvitacionesView() {
                           : "Activar cuenta"}
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      const u = menuGestion.usuario;
+                      setMenuGestion(null);
+                      setErrorEliminarUsuario(null);
+                      setUsuarioAEliminar(u);
+                    }}
+                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FDECEC] focus:bg-[#FDECEC] focus:outline-none dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E] dark:focus:bg-[#3A1E1E]"
+                  >
+                    <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <span>Eliminar usuario</span>
+                  </button>
                 </>
               ) : null}
             </div>,
             document.body
           )
         : null}
+
+      {/* Modal de confirmación para eliminar usuario */}
+      <BottomSheet
+        open={Boolean(usuarioAEliminar)}
+        title="Eliminar cuenta de usuario"
+        subtitle={
+          usuarioAEliminar
+            ? `Cuenta: ${usuarioAEliminar.email}`
+            : undefined
+        }
+        onClose={() => {
+          if (!eliminandoUsuario) {
+            setUsuarioAEliminar(null);
+            setErrorEliminarUsuario(null);
+          }
+        }}
+      >
+        {usuarioAEliminar ? (
+          <div className="space-y-4 py-1">
+            <p className="text-sm leading-relaxed text-[#57534E] dark:text-[#C8C4BC]">
+              Esta acción es <strong>irreversible</strong> y solo se permite en
+              cuentas sin actividad histórica registrada (por ejemplo, altas de
+              prueba o errores de carga).
+            </p>
+
+            {errorEliminarUsuario ? (
+              <div
+                role="alert"
+                className="space-y-3 rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-sm text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
+              >
+                <p className="font-medium">{errorEliminarUsuario.mensaje}</p>
+                {errorEliminarUsuario.esConflictoHistorial &&
+                usuarioAEliminar.activo ? (
+                  <button
+                    type="button"
+                    disabled={cambiandoEstadoId === usuarioAEliminar.id}
+                    onClick={async () => {
+                      const objetivo = usuarioAEliminar;
+                      await manejarCambiarEstado(objetivo);
+                      setUsuarioAEliminar(null);
+                      setErrorEliminarUsuario(null);
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-50"
+                  >
+                    <Power aria-hidden="true" className="h-4 w-4" />
+                    <span>Desactivar cuenta ahora</span>
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={eliminandoUsuario}
+                onClick={() => {
+                  setUsuarioAEliminar(null);
+                  setErrorEliminarUsuario(null);
+                }}
+                className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={eliminandoUsuario}
+                onClick={() => void manejarEliminarUsuarioConfirmado()}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-4 text-sm font-semibold text-white hover:bg-[#991B1B] disabled:opacity-50"
+              >
+                <Trash2 aria-hidden="true" className="h-4 w-4" />
+                <span>
+                  {eliminandoUsuario ? "Eliminando..." : "Eliminar definitivamente"}
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </BottomSheet>
     </div>
   );
 }

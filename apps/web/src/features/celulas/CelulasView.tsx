@@ -124,6 +124,26 @@ export function CelulasView() {
   const [pageSizeEnc, setPageSizeEnc] = useState(12);
   const [exportandoEnc, setExportandoEnc] = useState(false);
   const [enviandoRecordatorio, setEnviandoRecordatorio] = useState(false);
+  const [modalPendientes, setModalPendientes] = useState(false);
+  const [cargandoPendientes, setCargandoPendientes] = useState(false);
+  const [enviandoPendientes, setEnviandoPendientes] = useState(false);
+  const [pendientesItems, setPendientesItems] = useState<
+    Array<{
+      id: string;
+      nombre: string;
+      frecuencia: string;
+      ultimoRecordatorioAt: string | null;
+      enCooldown24h: boolean;
+      encargados: Array<{
+        personaId: string;
+        nombreCompleto: string;
+        email: string | null;
+      }>;
+    }>
+  >([]);
+  const [seleccionPendientes, setSeleccionPendientes] = useState<
+    Record<string, boolean>
+  >({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
 
@@ -332,6 +352,54 @@ export function CelulasView() {
       );
     } finally {
       setEnviandoRecordatorio(false);
+    }
+  }
+
+  async function abrirModalRecordarPendientes() {
+    setModalPendientes(true);
+    setCargandoPendientes(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.listarCelulasPendientesAsistencia(7);
+      setPendientesItems(res.items);
+      const selInicial: Record<string, boolean> = {};
+      for (const item of res.items) {
+        if (!item.enCooldown24h) {
+          selInicial[item.id] = true;
+        }
+      }
+      setSeleccionPendientes(selInicial);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos consultar las células sin asistencia."
+      );
+      setModalPendientes(false);
+    } finally {
+      setCargandoPendientes(false);
+    }
+  }
+
+  async function confirmarRecordarPendientes() {
+    const ids = pendientesItems
+      .filter((i) => !i.enCooldown24h && seleccionPendientes[i.id])
+      .map((i) => i.id);
+    if (ids.length === 0) return;
+    setEnviandoPendientes(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.recordarAsistenciaPendientes(ids);
+      setConfirmacion(res.mensaje);
+      setModalPendientes(false);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos enviar los recordatorios pendientes."
+      );
+    } finally {
+      setEnviandoPendientes(false);
     }
   }
 
@@ -564,19 +632,29 @@ export function CelulasView() {
         </h1>
 
         {esAdmin && celulas.length > 0 ? (
-          <button
-            type="button"
-            disabled={enviandoRecordatorio}
-            onClick={() => void manejarEnviarRecordatorioMasivo()}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-          >
-            <BellRing className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
-            <span>
-              {enviandoRecordatorio
-                ? "Enviando recordatorios..."
-                : "Recordar asistencia a encargados"}
-            </span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void abrirModalRecordarPendientes()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white transition hover:bg-[#004657]"
+            >
+              <BellRing className="h-3.5 w-3.5" />
+              <span>Recordar pendientes</span>
+            </button>
+            <button
+              type="button"
+              disabled={enviandoRecordatorio}
+              onClick={() => void manejarEnviarRecordatorioMasivo()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+            >
+              <BellRing className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
+              <span>
+                {enviandoRecordatorio
+                  ? "Enviando recordatorios..."
+                  : "Recordar asistencia a encargados"}
+              </span>
+            </button>
+          </div>
         ) : null}
       </header>
 
@@ -1015,12 +1093,11 @@ export function CelulasView() {
                 {esAdmin && celulas.length > 0 ? (
                   <button
                     type="button"
-                    disabled={enviandoRecordatorio}
-                    onClick={() => void manejarEnviarRecordatorioMasivo()}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] disabled:opacity-50 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] lg:hidden"
+                    onClick={() => void abrirModalRecordarPendientes()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657] lg:hidden"
                   >
-                    <BellRing className="h-3.5 w-3.5 text-[#005A70]" />
-                    <span>Recordar asistencia</span>
+                    <BellRing className="h-3.5 w-3.5" />
+                    <span>Recordar pendientes</span>
                   </button>
                 ) : null}
               </div>
@@ -1305,6 +1382,112 @@ export function CelulasView() {
             </button>
           </div>
         </form>
+      </BottomSheet>
+
+      {/* Modal Recordar Pendientes (últimos 7 días) */}
+      <BottomSheet
+        open={modalPendientes}
+        title="Recordar asistencia pendiente"
+        subtitle={`${pendientesItems.length} célula(s) sin asistencia cargada en los últimos 7 días`}
+        onClose={() => {
+          if (!enviandoPendientes) setModalPendientes(false);
+        }}
+      >
+        {cargandoPendientes ? (
+          <p className="py-4 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+            Buscando células sin asistencia reciente...
+          </p>
+        ) : pendientesItems.length === 0 ? (
+          <p className="py-4 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+            Todas las células activas tienen asistencia cargada en los últimos 7 días.
+          </p>
+        ) : (
+          <div className="space-y-4">
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {pendientesItems.map((item) => {
+                const horaRec = item.ultimoRecordatorioAt
+                  ? new Intl.DateTimeFormat("es-AR", {
+                      timeZone: "America/Argentina/Cordoba",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: false
+                    }).format(new Date(item.ultimoRecordatorioAt))
+                  : null;
+                const checked = Boolean(
+                  !item.enCooldown24h && seleccionPendientes[item.id]
+                );
+                return (
+                  <label
+                    key={item.id}
+                    className={`flex min-h-[48px] items-start gap-3 rounded-xl border p-3 ${
+                      item.enCooldown24h
+                        ? "cursor-not-allowed border-[#EFECE6] bg-[#F7F5F0]/70 opacity-65 dark:border-[#2B2E2C] dark:bg-[#242725]/60"
+                        : "cursor-pointer border-[#E6E3DC] bg-white hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={item.enCooldown24h}
+                      checked={checked}
+                      onChange={(e) =>
+                        setSeleccionPendientes((prev) => ({
+                          ...prev,
+                          [item.id]: e.target.checked
+                        }))
+                      }
+                      className="mt-1 h-4 w-4 shrink-0 accent-[#005A70]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {item.nombre}
+                      </p>
+                      <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                        {item.encargados.length > 0
+                          ? `Encargados: ${item.encargados.map((e) => e.nombreCompleto).join(", ")}`
+                          : "Sin encargados asignados"}
+                      </p>
+                      {item.enCooldown24h && horaRec ? (
+                        <p className="mt-0.5 text-[11px] font-semibold text-[#B45309] dark:text-[#FCD39D]">
+                          Recordado hoy {horaRec} hs (cooldown 24 hs)
+                        </p>
+                      ) : null}
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={enviandoPendientes}
+                onClick={() => setModalPendientes(false)}
+                className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={
+                  enviandoPendientes ||
+                  pendientesItems.filter(
+                    (i) => !i.enCooldown24h && seleccionPendientes[i.id]
+                  ).length === 0
+                }
+                onClick={() => void confirmarRecordarPendientes()}
+                className="min-h-[44px] rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-50"
+              >
+                {enviandoPendientes
+                  ? "Enviando..."
+                  : `Enviar recordatorio (${
+                      pendientesItems.filter(
+                        (i) => !i.enCooldown24h && seleccionPendientes[i.id]
+                      ).length
+                    })`}
+              </button>
+            </div>
+          </div>
+        )}
       </BottomSheet>
 
       {/* Modal Nueva Célula */}

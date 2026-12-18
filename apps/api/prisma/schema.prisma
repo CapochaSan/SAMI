@@ -269,8 +269,9 @@ model UsuarioRecord {
   proveedorAuth     ProveedorAuthDb     @default(LOCAL) @map("proveedor_auth")
   googleSub         String?             @unique @map("google_sub") @db.VarChar(255)
   estadoVinculacion      EstadoVinculacionDb @default(SIN_IGLESIA) @map("estado_vinculacion")
-  configuracionDashboard Json?               @map("configuracion_dashboard")
-  tokenCalendarioIcs     String?             @unique @map("token_calendario_ics") @db.VarChar(120)
+  configuracionDashboard     Json?               @map("configuracion_dashboard")
+  preferenciasNotificaciones Json?               @map("preferencias_notificaciones")
+  tokenCalendarioIcs         String?             @unique @map("token_calendario_ics") @db.VarChar(120)
   creadoEn               DateTime            @default(now()) @map("creado_en")
   actualizadoEn     DateTime            @updatedAt @map("actualizado_en")
 
@@ -307,6 +308,21 @@ model SuscripcionPushRecord {
 
   @@index([usuarioId])
   @@map("suscripciones_push")
+}
+
+model LogNotificacionRecord {
+  id                 String   @id @default(uuid())
+  iglesiaId          String   @map("iglesia_id") @db.VarChar(80)
+  tipo               String   @db.VarChar(60)
+  entidadTipo        String   @map("entidad_tipo") @db.VarChar(40)
+  entidadId          String   @map("entidad_id") @db.VarChar(64)
+  enviadoPorId       String?  @map("enviado_por_id") @db.VarChar(64)
+  destinatariosCount Int      @default(0) @map("destinatarios_count")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  @@index([tipo, entidadTipo, entidadId, createdAt])
+  @@index([iglesiaId, createdAt])
+  @@map("logs_notificaciones")
 }
 
 model InvitacionIglesiaRecord {

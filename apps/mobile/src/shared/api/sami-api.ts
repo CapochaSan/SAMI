@@ -512,5 +512,50 @@ export const samiApi = {
       body: { endpoint: expoPushToken },
       requireAuth: true
     });
+  },
+
+  obtenerPreferenciasNotificaciones(): Promise<{
+    recordatoriosAsistencia: boolean;
+    tareasAsignadas: boolean;
+    reunionesGenerales: boolean;
+    reunionesMinisterio: boolean;
+    anticipacionMinutos: 15 | 30 | 60 | 1440;
+  }> {
+    return apiRequest("/usuarios/me/preferencias-notificaciones", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  actualizarPreferenciasNotificaciones(payload: {
+    recordatoriosAsistencia?: boolean;
+    tareasAsignadas?: boolean;
+    reunionesGenerales?: boolean;
+    reunionesMinisterio?: boolean;
+    anticipacionMinutos?: 15 | 30 | 60 | 1440;
+  }): Promise<{
+    recordatoriosAsistencia: boolean;
+    tareasAsignadas: boolean;
+    reunionesGenerales: boolean;
+    reunionesMinisterio: boolean;
+    anticipacionMinutos: 15 | 30 | 60 | 1440;
+  }> {
+    return apiRequest("/usuarios/me/preferencias-notificaciones", {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  enviarRecordatorioAsistenciaCelula(celulaId: string): Promise<{
+    celulasNotificadas: number;
+    correosEnviados: number;
+    mensaje: string;
+  }> {
+    return apiRequest(`/celulas/${celulaId}/recordatorio-asistencia`, {
+      method: "POST",
+      body: {},
+      requireAuth: true
+    });
   }
 };

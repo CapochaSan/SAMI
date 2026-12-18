@@ -437,7 +437,8 @@ export class TareasMinisterioController {
           this.pushService!.enviarAPersona(pid, {
             title: "Nueva tarea de ministerio",
             body: `Tenés una nueva asignación operativa para el ${dto.fecha}.`,
-            url: `/ministerios/${ministerioId}`
+            url: `/ministerios/${ministerioId}`,
+            categoria: "tareasAsignadas"
           }).catch(() => undefined)
         )
       );

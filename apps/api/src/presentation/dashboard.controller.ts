@@ -1,11 +1,16 @@
 import {
+  BadRequestException,
   Body,
+  ConflictException,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Inject,
+  NotFoundException,
   Optional,
+  Param,
   Patch,
   Post,
   UseGuards
@@ -29,6 +34,10 @@ import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard"
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
+import {
+  normalizarPreferenciasNotificaciones,
+  PreferenciasNotificacionesUsuario
+} from "../infrastructure/notifications/push-notification.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
@@ -837,5 +846,224 @@ export class UsuariosPreferenciasController {
       }
     });
     return { configuracionDashboard: body };
+  }
+
+  @Get("me/preferencias-notificaciones")
+  @ApiOperation({
+    summary: "Obtener preferencias de notificaciones push del usuario actual"
+  })
+  public async obtenerPreferenciasNotificaciones(
+    @CurrentUser() usuario: AuthenticatedUser
+  ): Promise<PreferenciasNotificacionesUsuario> {
+    const record = await this.prisma.usuarioRecord.findUnique({
+      where: { id: usuario.userId },
+      select: { preferenciasNotificaciones: true }
+    });
+    return normalizarPreferenciasNotificaciones(
+      record?.preferenciasNotificaciones
+    );
+  }
+
+  @Patch("me/preferencias-notificaciones")
+  @ApiOperation({
+    summary: "Actualizar preferencias de notificaciones push del usuario actual"
+  })
+  public async guardarPreferenciasNotificaciones(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ): Promise<PreferenciasNotificacionesUsuario> {
+    const parcial: Partial<PreferenciasNotificacionesUsuario> = {};
+    if (body && typeof body === "object") {
+      if (typeof body.recordatoriosAsistencia === "boolean") {
+        parcial.recordatoriosAsistencia = body.recordatoriosAsistencia;
+      }
+      if (typeof body.tareasAsignadas === "boolean") {
+        parcial.tareasAsignadas = body.tareasAsignadas;
+      }
+      if (typeof body.reunionesGenerales === "boolean") {
+        parcial.reunionesGenerales = body.reunionesGenerales;
+      }
+      if (typeof body.reunionesMinisterio === "boolean") {
+        parcial.reunionesMinisterio = body.reunionesMinisterio;
+      }
+      if (body.anticipacionMinutos !== undefined) {
+        const ant = Number(body.anticipacionMinutos);
+        if (ant !== 15 && ant !== 30 && ant !== 60 && ant !== 1440) {
+          throw new BadRequestException({
+            statusCode: 400,
+            message:
+              "La anticipación debe ser 15, 30, 60 o 1440 minutos."
+          });
+        }
+        parcial.anticipacionMinutos = ant;
+      }
+    }
+    const actual = await this.prisma.usuarioRecord.findUnique({
+      where: { id: usuario.userId },
+      select: { preferenciasNotificaciones: true }
+    });
+    const prev = normalizarPreferenciasNotificaciones(
+      actual?.preferenciasNotificaciones
+    );
+    const actualizado: PreferenciasNotificacionesUsuario = {
+      ...prev,
+      ...parcial
+    };
+    await this.prisma.usuarioRecord.update({
+      where: { id: usuario.userId },
+      data: {
+        preferenciasNotificaciones:
+          actualizado as unknown as Prisma.InputJsonValue
+      }
+    });
+    return actualizado;
+  }
+
+  @Delete(":id")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA)
+  @ApiOperation({
+    summary:
+      "Eliminar físicamente un usuario sin historial operativo (solo ADMIN_PASTOR / ADMIN_SISTEMA)"
+  })
+  public async eliminarUsuario(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param("id") objetivoUsuarioId: string
+  ): Promise<{ ok: boolean; id: string; mensaje: string }> {
+    if (actor.userId === objetivoUsuarioId) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: "No podés eliminar tu propia cuenta."
+      });
+    }
+
+    const objetivo = await this.prisma.usuarioRecord.findUnique({
+      where: { id: objetivoUsuarioId },
+      select: {
+        id: true,
+        rol: true,
+        activo: true,
+        iglesiaId: true
+      }
+    });
+
+    if (
+      !objetivo ||
+      (actor.iglesiaId &&
+        objetivo.iglesiaId &&
+        objetivo.iglesiaId !== actor.iglesiaId)
+    ) {
+      throw new NotFoundException({
+        statusCode: 404,
+        message: "No se encontró el usuario indicado."
+      });
+    }
+
+    if (objetivo.rol === "ADMIN_PASTOR" && objetivo.activo) {
+      const otrosAdminsActivos = await this.prisma.usuarioRecord.count({
+        where: {
+          iglesiaId: objetivo.iglesiaId,
+          rol: "ADMIN_PASTOR",
+          activo: true,
+          id: { not: objetivoUsuarioId }
+        }
+      });
+      if (otrosAdminsActivos === 0) {
+        throw new ConflictException({
+          statusCode: 409,
+          message:
+            "No se puede eliminar al último Pastor / Administrador activo del sistema."
+        });
+      }
+    }
+
+    const conteos = await Promise.all([
+      this.prisma.invitacionIglesiaRecord.count({
+        where: { invitadoPorUsuarioId: objetivoUsuarioId }
+      }),
+      this.prisma.seguimientoOperativo.count({
+        where: { autorId: objetivoUsuarioId }
+      }),
+      this.prisma.notaPastoralConfidencial.count({
+        where: { autorUsuarioId: objetivoUsuarioId }
+      }),
+      this.prisma.accesoCompartidoNota.count({
+        where: {
+          OR: [
+            { usuarioDestinatarioId: objetivoUsuarioId },
+            { otorgadoPorUsuarioId: objetivoUsuarioId }
+          ]
+        }
+      }),
+      this.prisma.reglaComparticionConsejeriaRecord.count({
+        where: {
+          OR: [
+            { autorUsuarioId: objetivoUsuarioId },
+            { destinatarioUsuarioId: objetivoUsuarioId }
+          ]
+        }
+      }),
+      this.prisma.auditoriaAccesoConfidencial.count({
+        where: {
+          OR: [
+            { actorUsuarioId: objetivoUsuarioId },
+            { destinatarioUsuarioId: objetivoUsuarioId }
+          ]
+        }
+      }),
+      this.prisma.cronogramaActividadRecord.count({
+        where: { creadoPorId: objetivoUsuarioId }
+      }),
+      this.prisma.reunionAgendaRecord.count({
+        where: { creadoPorId: objetivoUsuarioId }
+      }),
+      this.prisma.notaReunionRecord.count({
+        where: { autorUsuarioId: objetivoUsuarioId }
+      }),
+      this.prisma.codigoUnionIglesiaRecord.count({
+        where: { creadoPorId: objetivoUsuarioId }
+      }),
+      this.prisma.encuentroCelulaRecord.count({
+        where: { creadoPorId: objetivoUsuarioId }
+      }),
+      this.prisma.seguimientoCelulaRecord.count({
+        where: { autorUsuarioId: objetivoUsuarioId }
+      }),
+      this.prisma.asignacionTareaMinisterioRecord.count({
+        where: { creadoPorId: objetivoUsuarioId }
+      }),
+      this.prisma.procesoPastoralRecord.count({
+        where: { autorUsuarioId: objetivoUsuarioId }
+      }),
+      this.prisma.encuentroSubgrupoRecord.count({
+        where: { creadoPorId: objetivoUsuarioId }
+      })
+    ]);
+
+    const tieneActividad = conteos.some((c) => c > 0);
+    if (tieneActividad) {
+      throw new ConflictException({
+        statusCode: 409,
+        codigo: "USUARIO_CON_HISTORIAL",
+        message:
+          "Este usuario tiene actividad registrada en el sistema. Para preservar el historial, desactivalo en lugar de eliminarlo."
+      });
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.suscripcionPushRecord.deleteMany({
+        where: { usuarioId: objetivoUsuarioId }
+      });
+      await tx.usuarioRecord.delete({
+        where: { id: objetivoUsuarioId }
+      });
+    });
+
+    return {
+      ok: true,
+      id: objetivoUsuarioId,
+      mensaje: "Usuario eliminado definitivamente."
+    };
   }
 }

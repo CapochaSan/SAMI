@@ -486,8 +486,26 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     return encuentrosFiltrados.slice(ini, ini + pageSizeEnc);
   }, [encuentrosFiltrados, pageEnc, pageSizeEnc]);
 
+  const ultimoRecordatorioIso =
+    (celula as (typeof celula & { ultimoRecordatorioAt?: string | null }) | null)
+      ?.ultimoRecordatorioAt ?? null;
+  const enCooldownRec = Boolean(
+    ultimoRecordatorioIso &&
+      Date.now() - new Date(ultimoRecordatorioIso).getTime() <
+        24 * 60 * 60 * 1000
+  );
+  const horaRecordatorioHoy =
+    ultimoRecordatorioIso && enCooldownRec
+      ? new Intl.DateTimeFormat("es-AR", {
+          timeZone: "America/Argentina/Cordoba",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false
+        }).format(new Date(ultimoRecordatorioIso))
+      : null;
+
   async function manejarEnviarRecordatorio() {
-    if (!celula) return;
+    if (!celula || enCooldownRec) return;
     setEnviandoRec(true);
     setError(null);
     try {
@@ -495,6 +513,14 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         celula.id
       );
       setConfirmacion(res.mensaje);
+      setCelula((prev) =>
+        prev
+          ? ({
+              ...prev,
+              ultimoRecordatorioAt: new Date().toISOString()
+            } as typeof prev)
+          : prev
+      );
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -681,12 +707,23 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                 {puedeGestionar && esAdmin ? (
                   <button
                     type="button"
-                    disabled={enviandoRec}
+                    disabled={enviandoRec || enCooldownRec}
                     onClick={() => void manejarEnviarRecordatorio()}
+                    title={
+                      enCooldownRec && horaRecordatorioHoy
+                        ? `Recordado hoy ${horaRecordatorioHoy} hs`
+                        : "Enviar recordatorio de asistencia a los encargados"
+                    }
                     className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                   >
                     <BellRing className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                    <span>{enviandoRec ? "Enviando..." : "Recordar"}</span>
+                    <span>
+                      {enviandoRec
+                        ? "Enviando..."
+                        : enCooldownRec && horaRecordatorioHoy
+                          ? `Recordado hoy ${horaRecordatorioHoy}`
+                          : "Recordar"}
+                    </span>
                   </button>
                 ) : null}
                 {puedeGestionar ? (
@@ -735,13 +772,23 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
               {puedeGestionar && esAdmin ? (
                 <button
                   type="button"
-                  disabled={enviandoRec}
+                  disabled={enviandoRec || enCooldownRec}
                   onClick={() => void manejarEnviarRecordatorio()}
-                  title="Enviar recordatorio de asistencia por correo a los encargados"
+                  title={
+                    enCooldownRec && horaRecordatorioHoy
+                      ? `Recordado hoy ${horaRecordatorioHoy} hs`
+                      : "Enviar recordatorio de asistencia por correo a los encargados"
+                  }
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                 >
                   <BellRing className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
-                  <span>{enviandoRec ? "Enviando..." : "Recordar asistencia"}</span>
+                  <span>
+                    {enviandoRec
+                      ? "Enviando..."
+                      : enCooldownRec && horaRecordatorioHoy
+                        ? `Recordado hoy ${horaRecordatorioHoy}`
+                        : "Recordar asistencia"}
+                  </span>
                 </button>
               ) : null}
               {puedeGestionarIntegrantes ? (

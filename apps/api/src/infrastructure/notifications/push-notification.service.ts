@@ -2,11 +2,72 @@ import { Inject, Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import * as webpush from "web-push";
 import { PrismaService } from "../prisma/prisma.service";
 
+export type CategoriaNotificacionPush =
+  | "recordatoriosAsistencia"
+  | "tareasAsignadas"
+  | "reunionesGenerales"
+  | "reunionesMinisterio";
+
+export interface PreferenciasNotificacionesUsuario {
+  recordatoriosAsistencia: boolean;
+  tareasAsignadas: boolean;
+  reunionesGenerales: boolean;
+  reunionesMinisterio: boolean;
+  anticipacionMinutos: 15 | 30 | 60 | 1440;
+}
+
+export const DEFAULT_PREFERENCIAS_NOTIFICACIONES: PreferenciasNotificacionesUsuario =
+  {
+    recordatoriosAsistencia: true,
+    tareasAsignadas: true,
+    reunionesGenerales: true,
+    reunionesMinisterio: true,
+    anticipacionMinutos: 30
+  };
+
+export function normalizarPreferenciasNotificaciones(
+  raw: unknown
+): PreferenciasNotificacionesUsuario {
+  if (!raw || typeof raw !== "object") {
+    return { ...DEFAULT_PREFERENCIAS_NOTIFICACIONES };
+  }
+  const obj = raw as Record<string, unknown>;
+  const anticipacion = Number(obj.anticipacionMinutos);
+  const anticipacionValida: 15 | 30 | 60 | 1440 =
+    anticipacion === 15 ||
+    anticipacion === 30 ||
+    anticipacion === 60 ||
+    anticipacion === 1440
+      ? anticipacion
+      : DEFAULT_PREFERENCIAS_NOTIFICACIONES.anticipacionMinutos;
+
+  return {
+    recordatoriosAsistencia:
+      typeof obj.recordatoriosAsistencia === "boolean"
+        ? obj.recordatoriosAsistencia
+        : DEFAULT_PREFERENCIAS_NOTIFICACIONES.recordatoriosAsistencia,
+    tareasAsignadas:
+      typeof obj.tareasAsignadas === "boolean"
+        ? obj.tareasAsignadas
+        : DEFAULT_PREFERENCIAS_NOTIFICACIONES.tareasAsignadas,
+    reunionesGenerales:
+      typeof obj.reunionesGenerales === "boolean"
+        ? obj.reunionesGenerales
+        : DEFAULT_PREFERENCIAS_NOTIFICACIONES.reunionesGenerales,
+    reunionesMinisterio:
+      typeof obj.reunionesMinisterio === "boolean"
+        ? obj.reunionesMinisterio
+        : DEFAULT_PREFERENCIAS_NOTIFICACIONES.reunionesMinisterio,
+    anticipacionMinutos: anticipacionValida
+  };
+}
+
 export interface PushPayloadGenerico {
   title: string;
   body: string;
   url?: string;
   icon?: string;
+  categoria?: CategoriaNotificacionPush;
 }
 
 @Injectable()
@@ -96,6 +157,19 @@ export class PushNotificationService implements OnModuleInit {
     usuarioId: string,
     payload: PushPayloadGenerico
   ): Promise<void> {
+    if (payload.categoria) {
+      const user = await this.prisma.usuarioRecord.findUnique({
+        where: { id: usuarioId },
+        select: { preferenciasNotificaciones: true }
+      });
+      const prefs = normalizarPreferenciasNotificaciones(
+        user?.preferenciasNotificaciones
+      );
+      if (!prefs[payload.categoria]) {
+        return;
+      }
+    }
+
     const suscripciones = await this.prisma.suscripcionPushRecord.findMany({
       where: { usuarioId }
     });

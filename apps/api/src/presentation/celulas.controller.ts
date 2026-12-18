@@ -505,7 +505,32 @@ export class CelulasController {
       segCountPorCelula.set(sc.celula_id, Number(sc.total));
     }
 
-    let items: CelulaResumenDto[] = celulaRows
+    const ultimoRecLogs =
+      celulaRows.length > 0 && this.prisma?.logNotificacionRecord
+        ? await this.prisma.logNotificacionRecord.findMany({
+            where: {
+              entidadTipo: "CELULA",
+              entidadId: { in: celulaRows.map((c) => c.id) },
+              tipo: {
+                in: [
+                  "RECORDATORIO_ASISTENCIA_CELULA",
+                  "RECORDATORIO_MASIVO_CELULAS"
+                ]
+              }
+            },
+            orderBy: { createdAt: "desc" },
+            select: { entidadId: true, createdAt: true }
+          })
+        : [];
+    const ultimoRecMap = new Map<string, string>();
+    for (const l of ultimoRecLogs) {
+      if (!ultimoRecMap.has(l.entidadId)) {
+        ultimoRecMap.set(l.entidadId, l.createdAt.toISOString());
+      }
+    }
+
+    let items: Array<CelulaResumenDto & { ultimoRecordatorioAt?: string | null }> =
+      celulaRows
       .filter((c) => {
         if (minFiltro && minFiltro !== "SIN_MINISTERIO") {
           return (
@@ -533,7 +558,8 @@ export class CelulasController {
           encargados,
           totalEncargados: encargados.length,
           totalAsistentes: asistCountPorCelula.get(c.id) ?? 0,
-          totalSeguimientos: segCountPorCelula.get(c.id) ?? 0
+          totalSeguimientos: segCountPorCelula.get(c.id) ?? 0,
+          ultimoRecordatorioAt: ultimoRecMap.get(c.id) ?? null
         };
       });
 
@@ -861,6 +887,42 @@ export class CelulasController {
   // 2B. RECORDATORIOS DE ASISTENCIA POR EMAIL (Manual por Pastor/Admin)
   // =========================================================================
 
+  @Get("pendientes-asistencia")
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.PASTOR_ANCIANO)
+  @ApiOperation({
+    summary:
+      "Listar células activas sin encuentro registrado en los últimos N días"
+  })
+  public async listarPendientesAsistencia(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("dias") diasRaw?: string
+  ) {
+    const dias = diasRaw ? Number(diasRaw) : 7;
+    return this.recordatorioService.listarCelulasPendientesAsistencia(
+      usuario.iglesiaId!,
+      Number.isFinite(dias) ? dias : 7
+    );
+  }
+
+  @Post("recordar-asistencia-pendientes")
+  @HttpCode(HttpStatus.OK)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.PASTOR_ANCIANO)
+  @ApiOperation({
+    summary:
+      "Enviar recordatorio selectivo a células pendientes respetando cooldown de 24 hs"
+  })
+  public async recordarAsistenciaPendientes(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body?: { celulaIds?: string[] }
+  ) {
+    const celulaIds = Array.isArray(body?.celulaIds) ? body.celulaIds : [];
+    return this.recordatorioService.recordarAsistenciaPendientes({
+      iglesiaId: usuario.iglesiaId!,
+      celulaIds,
+      enviadoPorId: usuario.userId
+    });
+  }
+
   @Post("recordatorio-asistencia/enviar")
   @HttpCode(HttpStatus.OK)
   @Roles(RolSistema.ADMIN_PASTOR)
@@ -882,6 +944,7 @@ export class CelulasController {
       celulaId: body?.celulaId?.trim() || undefined,
       soloVencidas: body?.soloPendientes ?? false,
       esManual: true,
+      enviadoPorId: usuario.userId,
       mensajePastor: body?.mensajePastor ?? null
     });
   }
@@ -903,6 +966,7 @@ export class CelulasController {
       celulaId,
       soloVencidas: false,
       esManual: true,
+      enviadoPorId: usuario.userId,
       mensajePastor: body?.mensajePastor ?? null
     });
   }
@@ -1216,7 +1280,7 @@ export class CelulasController {
   public async obtenerDetalle(
     @CurrentUser() usuario: AuthenticatedUser,
     @Param("id") id: string
-  ): Promise<CelulaDetalleDto> {
+  ): Promise<CelulaDetalleDto & { ultimoRecordatorioAt?: string | null }> {
     const alcance =
       await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
     const detalle = await this.hidratarDetalle(usuario.iglesiaId!, id);
@@ -1226,8 +1290,11 @@ export class CelulasController {
     if (!alcance.puedeVerCelula(detalle.id, detalle.ministerioId)) {
       throw new ForbiddenException("No tenés acceso a esta célula.");
     }
+    const ultimoRec =
+      await this.recordatorioService.obtenerUltimoRecordatorioCelula(id);
     return {
       ...detalle,
+      ultimoRecordatorioAt: ultimoRec ? ultimoRec.toISOString() : null,
       puedeGestionar: alcance.puedeGestionarCelula(
         detalle.id,
         detalle.ministerioId

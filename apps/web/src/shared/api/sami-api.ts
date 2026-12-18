@@ -242,6 +242,15 @@ export const samiWebApi = {
     });
   },
 
+  eliminarUsuario(
+    usuarioId: string
+  ): Promise<{ ok: boolean; id: string; mensaje: string }> {
+    return webApiRequest(`/usuarios/${usuarioId}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
   actualizarRolUsuario(
     usuarioId: string,
     payload: { rol: RolSistema; esAncianoOPastor?: boolean }
@@ -2066,6 +2075,76 @@ export const samiWebApi = {
     return webApiRequest("/celulas/recordatorio-asistencia/enviar", {
       method: "POST",
       body: payload ?? { soloPendientes: true },
+      requireAuth: true
+    });
+  },
+
+  listarCelulasPendientesAsistencia(dias = 7): Promise<{
+    dias: number;
+    desde: string;
+    items: Array<{
+      id: string;
+      nombre: string;
+      frecuencia: string;
+      diaSemana: number | null;
+      horario: string | null;
+      ultimoEncuentroAt: string | null;
+      ultimoRecordatorioAt: string | null;
+      enCooldown24h: boolean;
+      encargados: Array<{
+        personaId: string;
+        nombreCompleto: string;
+        email: string | null;
+      }>;
+    }>;
+  }> {
+    return webApiRequest(`/celulas/pendientes-asistencia?dias=${dias}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  recordarAsistenciaPendientes(celulaIds: string[]): Promise<{
+    enviadas: number;
+    omitidasPorCooldown: number;
+    mensaje: string;
+  }> {
+    return webApiRequest("/celulas/recordar-asistencia-pendientes", {
+      method: "POST",
+      body: { celulaIds },
+      requireAuth: true
+    });
+  },
+
+  obtenerPreferenciasNotificaciones(): Promise<{
+    recordatoriosAsistencia: boolean;
+    tareasAsignadas: boolean;
+    reunionesGenerales: boolean;
+    reunionesMinisterio: boolean;
+    anticipacionMinutos: 15 | 30 | 60 | 1440;
+  }> {
+    return webApiRequest("/usuarios/me/preferencias-notificaciones", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  actualizarPreferenciasNotificaciones(payload: {
+    recordatoriosAsistencia?: boolean;
+    tareasAsignadas?: boolean;
+    reunionesGenerales?: boolean;
+    reunionesMinisterio?: boolean;
+    anticipacionMinutos?: 15 | 30 | 60 | 1440;
+  }): Promise<{
+    recordatoriosAsistencia: boolean;
+    tareasAsignadas: boolean;
+    reunionesGenerales: boolean;
+    reunionesMinisterio: boolean;
+    anticipacionMinutos: 15 | 30 | 60 | 1440;
+  }> {
+    return webApiRequest("/usuarios/me/preferencias-notificaciones", {
+      method: "PATCH",
+      body: payload,
       requireAuth: true
     });
   },

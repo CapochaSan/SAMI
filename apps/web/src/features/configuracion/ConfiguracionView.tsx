@@ -194,7 +194,51 @@ export function ConfiguracionView() {
   const [pushCargando, setPushCargando] = useState(false);
   const [pushMensaje, setPushMensaje] = useState<string | null>(null);
   const [pushError, setPushError] = useState<string | null>(null);
+  const [prefsNotif, setPrefsNotif] = useState<{
+    recordatoriosAsistencia: boolean;
+    tareasAsignadas: boolean;
+    reunionesGenerales: boolean;
+    reunionesMinisterio: boolean;
+    anticipacionMinutos: 15 | 30 | 60 | 1440;
+  }>({
+    recordatoriosAsistencia: true,
+    tareasAsignadas: true,
+    reunionesGenerales: true,
+    reunionesMinisterio: true,
+    anticipacionMinutos: 30
+  });
+  const [guardandoPrefsNotif, setGuardandoPrefsNotif] = useState(false);
+  const [prefsNotifMensaje, setPrefsNotifMensaje] = useState<string | null>(
+    null
+  );
   const [modalIcsAbierto, setModalIcsAbierto] = useState(false);
+
+  useEffect(() => {
+    void samiWebApi
+      .obtenerPreferenciasNotificaciones()
+      .then((p) => setPrefsNotif(p))
+      .catch(() => undefined);
+  }, []);
+
+  async function manejarActualizarPrefNotif(
+    parcial: Partial<typeof prefsNotif>
+  ) {
+    const siguiente = { ...prefsNotif, ...parcial };
+    setPrefsNotif(siguiente);
+    setGuardandoPrefsNotif(true);
+    setPrefsNotifMensaje(null);
+    setPushError(null);
+    try {
+      const guardado =
+        await samiWebApi.actualizarPreferenciasNotificaciones(parcial);
+      setPrefsNotif(guardado);
+      setPrefsNotifMensaje("Preferencias de avisos guardadas.");
+    } catch {
+      setPushError("No pudimos guardar tus preferencias de notificaciones.");
+    } finally {
+      setGuardandoPrefsNotif(false);
+    }
+  }
 
   useEffect(() => {
     if (
@@ -888,6 +932,98 @@ export function ConfiguracionView() {
                 className="h-5 w-5 shrink-0 accent-[#005A70]"
               />
             </label>
+
+            {/* Preferencias de avisos */}
+            <div className="space-y-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Preferencias de avisos
+                </p>
+                {guardandoPrefsNotif ? (
+                  <span className="text-xs font-medium text-[#6E6B63] dark:text-[#9E9B93]">
+                    Guardando...
+                  </span>
+                ) : prefsNotifMensaje ? (
+                  <span className="text-xs font-semibold text-[#005A70] dark:text-[#7DD3DF]">
+                    {prefsNotifMensaje}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {(
+                  [
+                    {
+                      key: "recordatoriosAsistencia",
+                      label: "Recordatorios de asistencia"
+                    },
+                    { key: "tareasAsignadas", label: "Tareas asignadas" },
+                    { key: "reunionesGenerales", label: "Reuniones generales" },
+                    {
+                      key: "reunionesMinisterio",
+                      label: "Reuniones de ministerio"
+                    }
+                  ] as const
+                ).map((item) => (
+                  <label
+                    key={item.key}
+                    className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-lg border border-[#E6E3DC] bg-white px-3 py-2 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                  >
+                    <span className="text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                      {item.label}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={prefsNotif[item.key]}
+                      disabled={guardandoPrefsNotif}
+                      onChange={(e) =>
+                        void manejarActualizarPrefNotif({
+                          [item.key]: e.target.checked
+                        })
+                      }
+                      className="h-4 w-4 shrink-0 accent-[#005A70]"
+                    />
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]">
+                  Anticipación antes de reuniones
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { valor: 15, label: "15 min" },
+                      { valor: 30, label: "30 min" },
+                      { valor: 60, label: "1 hora" },
+                      { valor: 1440, label: "1 día antes" }
+                    ] as const
+                  ).map((op) => {
+                    const activo = prefsNotif.anticipacionMinutos === op.valor;
+                    return (
+                      <button
+                        key={op.valor}
+                        type="button"
+                        disabled={guardandoPrefsNotif}
+                        onClick={() =>
+                          void manejarActualizarPrefNotif({
+                            anticipacionMinutos: op.valor
+                          })
+                        }
+                        className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
+                          activo
+                            ? "bg-[#005A70] text-white"
+                            : "border border-[#E6E3DC] bg-white text-[#1C1B18] hover:bg-[#EFECE6] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                        }`}
+                      >
+                        {op.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
               <div>
