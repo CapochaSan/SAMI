@@ -264,7 +264,7 @@ export function EncuentroDetalleSheet({
               }`}
             >
               <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">Datos del encuentro</span>
+              <span className="truncate">Datos</span>
             </button>
 
             <button
@@ -492,36 +492,22 @@ export function EncuentroDetalleSheet({
             </div>
           ) : null}
 
-          {/* Barra inferior fija (sticky) para guardar/cerrar/eliminar sin scrollear toda la lista */}
-          <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFECE6] bg-white/95 px-6 py-3.5 backdrop-blur-sm dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/95 lg:-bottom-7 lg:-mx-7 lg:-mb-7 lg:px-7">
+          {/* Barra inferior fija (sticky) en una sola fila: tacho a la izquierda + Guardar cambios a la derecha */}
+          <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-nowrap items-center justify-between gap-2.5 border-t border-[#EFECE6] bg-white/95 px-6 py-3.5 backdrop-blur-sm dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/95 lg:-bottom-7 lg:-mx-7 lg:-mb-7 lg:px-7">
             {puedeGestionar ? (
-              <button
-                type="button"
-                onClick={() => setConfirmandoEliminar((v) => !v)}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#B91C1C] hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                <span>Eliminar</span>
-              </button>
-            ) : (
-              <span className="text-xs font-medium text-[#6E6B63]">
-                Modo solo lectura
-              </span>
-            )}
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              >
-                Cerrar
-              </button>
-              {puedeGestionar ? (
+              <>
+                <button
+                  type="button"
+                  aria-label="Eliminar encuentro"
+                  onClick={() => setConfirmandoEliminar((v) => !v)}
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#B91C1C] hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5]"
+                >
+                  <Trash2 className="h-5 w-5" aria-hidden="true" />
+                </button>
                 <button
                   type="submit"
                   disabled={guardando}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
                 >
                   {guardando ? (
                     <Save className="h-4 w-4 animate-pulse" />
@@ -530,8 +516,12 @@ export function EncuentroDetalleSheet({
                   )}
                   <span>{guardando ? "Guardando..." : "Guardar cambios"}</span>
                 </button>
-              ) : null}
-            </div>
+              </>
+            ) : (
+              <span className="text-xs font-medium text-[#6E6B63]">
+                Modo solo lectura
+              </span>
+            )}
           </div>
         </form>
       ) : null}

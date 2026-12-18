@@ -1,8 +1,11 @@
 import {
   AceptarConfidencialidadDto,
+  ActualizarAsignacionTareaDto,
   ArchivarNotasLoteDto,
+  AsignacionTareaMinisterioDto,
   AuthResponseDto,
   BandejaSeguimientoItemDto,
+  CalendarioAgendaResponseDto,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
   CategoriaNotaConfidencialSchema,
@@ -12,8 +15,10 @@ import {
   CrearEncuentroCelulaDto,
   CrearEncuentroSubgrupoDto,
   CrearNotaConfidencialOutput,
+  CronogramaActividadDto,
   EncuentroCelulaResumenDto,
   EncuentroSubgrupoDto,
+  EstadoAsignacionTareaDto,
   FiltrosConsejeriaQueryDto,
   IntegranteCelulaDto,
   IntegranteSubgrupoDto,
@@ -22,6 +27,8 @@ import {
   LoginRequestDto,
   LoginRequestSchema,
   NotaConfidencialVisibleDto,
+  OcurrenciaCalendarioDto,
+  PeriodoRecesoDto,
   RegistrarContactoOperativoOutput,
   RegistrarContactoOperativoSchema,
   RegistrarVisitanteOutput,
@@ -45,9 +52,12 @@ export {
 
 export type {
   AceptarConfidencialidadDto,
+  ActualizarAsignacionTareaDto,
   ArchivarNotasLoteDto,
+  AsignacionTareaMinisterioDto,
   AuthResponseDto,
   BandejaSeguimientoItemDto,
+  CalendarioAgendaResponseDto,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
   CelulaDetalleDto,
@@ -56,8 +66,10 @@ export type {
   CrearEncuentroCelulaDto,
   CrearEncuentroSubgrupoDto,
   CrearNotaConfidencialOutput,
+  CronogramaActividadDto,
   EncuentroCelulaResumenDto,
   EncuentroSubgrupoDto,
+  EstadoAsignacionTareaDto,
   FiltrosConsejeriaQueryDto,
   IntegranteCelulaDto,
   IntegranteSubgrupoDto,
@@ -65,6 +77,8 @@ export type {
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
   NotaConfidencialVisibleDto,
+  OcurrenciaCalendarioDto,
+  PeriodoRecesoDto,
   RegistrarContactoOperativoOutput,
   RegistrarVisitanteOutput,
   ReglaComparticionResumenDto,
@@ -116,4 +130,9 @@ export interface ApiHttpErrorPayload {
   message: string;
   detail?: string;
   codigo?: string;
+}
+
+export interface IcsTokenResponseDto {
+  token: string;
+  url: string;
 }

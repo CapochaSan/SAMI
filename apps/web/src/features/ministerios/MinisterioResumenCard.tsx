@@ -12,6 +12,7 @@ import {
   MinisterioWebItemDto,
   PersonaListaItemDto
 } from "../../shared/contracts";
+import { obtenerInicialesMinisterio } from "./iniciales-ministerio";
 
 export interface MinisterioResumenCardProps {
   ministerio: MinisterioWebItemDto;
@@ -37,13 +38,7 @@ export function MinisterioResumenCard({
   );
 
   const acento = ministerio.colorAcento || "#005A70";
-  const iniciales = ministerio.nombre
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0] ?? "")
-    .join("")
-    .toUpperCase();
+  const iniciales = obtenerInicialesMinisterio(ministerio.nombre);
 
   const nombresEncargados = encargados
     .map((t) => mapaPersonas.get(t.personaId)?.nombreCompleto ?? "Encargado")

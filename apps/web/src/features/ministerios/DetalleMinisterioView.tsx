@@ -59,6 +59,7 @@ import {
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
+import { obtenerInicialesMinisterio } from "./iniciales-ministerio";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
 import {
   compareSortable,
@@ -790,13 +791,7 @@ export function DetalleMinisterioView({
   if (!detalle) return null;
 
   const acento = detalle.colorAcento || "#005A70";
-  const inicialesMinisterio = detalle.nombre
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0] ?? "")
-    .join("")
-    .toUpperCase();
+  const inicialesMinisterio = obtenerInicialesMinisterio(detalle.nombre);
 
   const totalIntegrantes =
     detalle.kpis.totalTitulares +

@@ -3,6 +3,8 @@ import { RolSistema } from "../../shared/contracts";
 export type AppTabKey =
   | "recepcion"
   | "bandeja"
+  | "agenda"
+  | "tareas"
   | "celulas"
   | "clases"
   | "consejeria"
@@ -30,6 +32,18 @@ const TAB_CELULAS: AppTabItem = {
   key: "celulas",
   label: "Células",
   icon: "⌂"
+};
+
+const TAB_AGENDA: AppTabItem = {
+  key: "agenda",
+  label: "Agenda",
+  icon: "📅"
+};
+
+const TAB_TAREAS: AppTabItem = {
+  key: "tareas",
+  label: "Tareas",
+  icon: "☑"
 };
 
 const TAB_CLASES: AppTabItem = {
@@ -78,7 +92,7 @@ export function obtenerPestanasPorRol(
     );
     const tabs: AppTabItem[] = [TAB_RECEPCION, TAB_BANDEJA];
     if (conCelulasYClases) {
-      tabs.push(TAB_CELULAS, TAB_CLASES);
+      tabs.push(TAB_AGENDA, TAB_TAREAS, TAB_CELULAS, TAB_CLASES);
     }
     if (mostrarConsejeria) {
       tabs.push(TAB_CONSEJERIA);
@@ -88,7 +102,7 @@ export function obtenerPestanasPorRol(
   }
 
   return conCelulasYClases
-    ? [TAB_RECEPCION, TAB_CLASES, TAB_PERFIL]
+    ? [TAB_RECEPCION, TAB_AGENDA, TAB_TAREAS, TAB_CLASES, TAB_PERFIL]
     : [TAB_RECEPCION, TAB_PERFIL];
 }
 

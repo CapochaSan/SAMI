@@ -13,6 +13,7 @@ import {
   Lock,
   MapPin,
   MessageCircle,
+  MoreHorizontal,
   Pencil,
   Plus,
   Search,
@@ -155,6 +156,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   // Eliminar
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
   const [eliminando, setEliminando] = useState(false);
+  const [menuAccionesMobile, setMenuAccionesMobile] = useState(false);
 
   const cargar = useCallback(
     async (silencioso = false) => {
@@ -209,10 +211,11 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     setMobileHeader({
       title: celula.nombre,
       colorAcento: celula.colorAcento,
-      backHref: "/celulas"
+      backHref: "/celulas",
+      ocultarFabMobile: tab === "encuentros" || tab === "seguimiento"
     });
     return () => setMobileHeader(null);
-  }, [celula, setMobileHeader]);
+  }, [celula, tab, setMobileHeader]);
 
   const todosIntegrantes: IntegranteCelulaDto[] = useMemo(() => {
     if (!celula) return [];
@@ -658,7 +661,77 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
           </div>
 
           {(puedeGestionar || puedeGestionarIntegrantes) ? (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <>
+              {/* Fila compacta en mobile: + Sumar · Recordar · Menú ⋯ */}
+              <div className="relative flex flex-wrap items-center gap-2 sm:hidden">
+                {puedeGestionarIntegrantes ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSeleccionados({});
+                      setBusquedaModal("");
+                      setModalSumar(true);
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-sm font-semibold text-white hover:bg-[#004657]"
+                  >
+                    <UserPlus className="h-4 w-4" aria-hidden="true" />
+                    <span>Sumar</span>
+                  </button>
+                ) : null}
+                {puedeGestionar && esAdmin ? (
+                  <button
+                    type="button"
+                    disabled={enviandoRec}
+                    onClick={() => void manejarEnviarRecordatorio()}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <BellRing className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+                    <span>{enviandoRec ? "Enviando..." : "Recordar"}</span>
+                  </button>
+                ) : null}
+                {puedeGestionar ? (
+                  <div className="relative ml-auto">
+                    <button
+                      type="button"
+                      aria-label="Más acciones de célula"
+                      aria-expanded={menuAccionesMobile}
+                      onClick={() => setMenuAccionesMobile((p) => !p)}
+                      className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    >
+                      <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                    {menuAccionesMobile ? (
+                      <div className="absolute right-0 top-full z-30 mt-1.5 w-48 overflow-hidden rounded-xl border border-[#E6E3DC] bg-white py-1 shadow-lg dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuAccionesMobile(false);
+                            abrirEditar();
+                          }}
+                          className="flex min-h-[42px] w-full items-center gap-2 px-3.5 text-left text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                          <span>Editar célula</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuAccionesMobile(false);
+                            setConfirmandoEliminar(true);
+                          }}
+                          className="flex min-h-[42px] w-full items-center gap-2 px-3.5 text-left text-sm font-semibold text-[#B91C1C] hover:bg-[#FDECEC] dark:text-[#FCA5A5]"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          <span>Eliminar célula</span>
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Botones completos en escritorio */}
+              <div className="hidden flex-wrap items-center gap-1.5 sm:flex">
               {puedeGestionar && esAdmin ? (
                 <button
                   type="button"
@@ -705,7 +778,8 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
               </button>
                 </>
               ) : null}
-            </div>
+              </div>
+            </>
           ) : null}
         </div>
 
@@ -1229,13 +1303,13 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             </div>
 
             <textarea
-              rows={2}
+              rows={3}
               required
               minLength={3}
               value={segNota}
               onChange={(e) => setSegNota(e.target.value)}
               placeholder="Anotá tema compartido, pedidos de oración o resumen general de la juntada..."
-              className="w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="min-h-[110px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
 
             <div className="flex justify-end">

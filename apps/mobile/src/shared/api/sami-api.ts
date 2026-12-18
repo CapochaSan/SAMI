@@ -1,7 +1,10 @@
 import {
   AceptarConfidencialidadDto,
+  ActualizarAsignacionTareaDto,
   ArchivarNotasLoteDto,
+  AsignacionTareaMinisterioDto,
   AuthResponseDto,
+  CalendarioAgendaResponseDto,
   CanalContactoOperativoDto,
   CategoriaNotaConfidencialDto,
   CelulaDetalleDto,
@@ -13,6 +16,7 @@ import {
   EncuentroCelulaResumenDto,
   EncuentroSubgrupoDto,
   FiltrosConsejeriaQueryDto,
+  IcsTokenResponseDto,
   ListarBandejaSeguimientoOutput,
   ListarNotasConfidencialesUsuarioOutput,
   LoginRequestDto,
@@ -351,6 +355,82 @@ export const samiApi = {
       `/ministerios/${ministerioId}/subgrupos/${subgrupoId}/encuentros`,
       {
         method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  // --- Agenda y Feed .ics ---
+  obtenerCalendarioAgenda(params: {
+    desde: string;
+    hasta: string;
+    ministerioId?: string;
+  }): Promise<CalendarioAgendaResponseDto> {
+    const query = new URLSearchParams({
+      desde: params.desde,
+      hasta: params.hasta
+    });
+    if (params.ministerioId) {
+      query.set("ministerioId", params.ministerioId);
+    }
+    return apiRequest<CalendarioAgendaResponseDto>(
+      `/agenda/calendario?${query.toString()}`,
+      {
+        method: "GET",
+        requireAuth: true
+      }
+    );
+  },
+
+  obtenerTokenIcs(): Promise<IcsTokenResponseDto> {
+    return apiRequest<IcsTokenResponseDto>("/agenda/ics/token", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  regenerarTokenIcs(): Promise<IcsTokenResponseDto> {
+    return apiRequest<IcsTokenResponseDto>("/agenda/ics/regenerar", {
+      method: "POST",
+      requireAuth: true
+    });
+  },
+
+  // --- Tareas de Ministerio ---
+  listarAsignacionesTareaMinisterio(
+    ministerioId: string,
+    params?: {
+      desde?: string;
+      hasta?: string;
+      personaId?: string;
+      tipoTareaId?: string;
+    }
+  ): Promise<{ items: AsignacionTareaMinisterioDto[]; puedeGestionar: boolean }> {
+    const query = new URLSearchParams();
+    if (params?.desde) query.set("desde", params.desde);
+    if (params?.hasta) query.set("hasta", params.hasta);
+    if (params?.personaId) query.set("personaId", params.personaId);
+    if (params?.tipoTareaId) query.set("tipoTareaId", params.tipoTareaId);
+    const qs = query.toString();
+    return apiRequest<{
+      items: AsignacionTareaMinisterioDto[];
+      puedeGestionar: boolean;
+    }>(`/ministerios/${ministerioId}/tareas/asignaciones${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  actualizarAsignacionTareaMinisterio(
+    ministerioId: string,
+    asigId: string,
+    payload: ActualizarAsignacionTareaDto
+  ): Promise<AsignacionTareaMinisterioDto> {
+    return apiRequest<AsignacionTareaMinisterioDto>(
+      `/ministerios/${ministerioId}/tareas/asignaciones/${asigId}`,
+      {
+        method: "PATCH",
         body: payload,
         requireAuth: true
       }

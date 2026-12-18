@@ -1,18 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View
+} from "react-native";
 import { samiApi } from "../shared/api/sami-api";
 import { RolSistema, UsuarioPerfilDto } from "../shared/contracts";
-import { COLORS, SIZES, TYPOGRAPHY } from "../shared/theme/tokens";
+import { COLORS, SIZES } from "../shared/theme/tokens";
 import { PerfilScreen } from "../features/auth/PerfilScreen";
 import {
   AppTabKey,
   obtenerPestanasPorRol
 } from "../features/auth/permissions";
+import { AgendaScreen } from "../features/agenda/AgendaScreen";
 import { CelulasScreen } from "../features/celulas/CelulasScreen";
 import { ClasesScreen } from "../features/clases/ClasesScreen";
 import { ConsejeriaScreen } from "../features/consejeria/ConsejeriaScreen";
 import { RecepcionScreen } from "../features/recepcion/RecepcionScreen";
 import { BandejaSeguimientoScreen } from "../features/seguimiento/BandejaSeguimientoScreen";
+import { TareasScreen } from "../features/tareas/TareasScreen";
 
 export interface AppShellProps {
   usuario: UsuarioPerfilDto;
@@ -76,6 +85,8 @@ export function AppShell({ usuario, onLogout }: AppShellProps) {
       <View style={styles.content}>
         {tabActiva === "recepcion" ? <RecepcionScreen /> : null}
         {tabActiva === "bandeja" ? <BandejaSeguimientoScreen /> : null}
+        {tabActiva === "agenda" ? <AgendaScreen /> : null}
+        {tabActiva === "tareas" ? <TareasScreen usuario={usuario} /> : null}
         {tabActiva === "celulas" ? <CelulasScreen /> : null}
         {tabActiva === "clases" ? <ClasesScreen /> : null}
         {tabActiva === "consejeria" ? (
@@ -87,30 +98,36 @@ export function AppShell({ usuario, onLogout }: AppShellProps) {
       </View>
 
       <View style={styles.tabBar} testID="app-bottom-tabs">
-        {pestanas.map((tab) => {
-          const activa = tab.key === tabActiva;
-          return (
-            <Pressable
-              key={tab.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activa }}
-              onPress={() => setTabActiva(tab.key)}
-              style={[styles.tabButton, activa ? styles.tabButtonActive : null]}
-              testID={`tab-${tab.key}`}
-            >
-              <Text
-                style={[styles.tabIcon, activa ? styles.tabTextActive : null]}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabBarScroll}
+        >
+          {pestanas.map((tab) => {
+            const activa = tab.key === tabActiva;
+            return (
+              <Pressable
+                key={tab.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activa }}
+                onPress={() => setTabActiva(tab.key)}
+                style={[styles.tabButton, activa ? styles.tabButtonActive : null]}
+                testID={`tab-${tab.key}`}
               >
-                {tab.icon}
-              </Text>
-              <Text
-                style={[styles.tabLabel, activa ? styles.tabTextActive : null]}
-              >
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+                <Text
+                  style={[styles.tabIcon, activa ? styles.tabTextActive : null]}
+                >
+                  {tab.icon}
+                </Text>
+                <Text
+                  style={[styles.tabLabel, activa ? styles.tabTextActive : null]}
+                >
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
     </SafeAreaView>
   );
@@ -125,20 +142,26 @@ const styles = StyleSheet.create({
     flex: 1
   },
   tabBar: {
-    flexDirection: "row",
     backgroundColor: COLORS.card,
     borderTopWidth: 1.5,
     borderTopColor: COLORS.borderSubtle,
     paddingVertical: 6,
-    paddingHorizontal: 8
+    paddingHorizontal: 6
+  },
+  tabBarScroll: {
+    flexGrow: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4
   },
   tabButton: {
-    flex: 1,
+    minWidth: 72,
     minHeight: SIZES.minTouchHeight + 6,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 6
+    paddingVertical: 6,
+    paddingHorizontal: 10
   },
   tabButtonActive: {
     backgroundColor: COLORS.primarySoftBg
@@ -150,7 +173,7 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     marginTop: 2,
-    fontSize: TYPOGRAPHY.body,
+    fontSize: 12,
     color: COLORS.textMuted,
     fontWeight: "700"
   },

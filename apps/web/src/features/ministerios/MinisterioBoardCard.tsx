@@ -19,6 +19,7 @@ import {
   PersonaListaItemDto,
   RolEnMinisterioDto
 } from "../../shared/contracts";
+import { obtenerInicialesMinisterio } from "./iniciales-ministerio";
 
 interface DropZoneProps {
   ministerioId: string;
@@ -310,13 +311,7 @@ export function MinisterioBoardCard({
   );
 
   const acento = ministerio.colorAcento || "#005A70";
-  const inicialesMinisterio = ministerio.nombre
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0] ?? "")
-    .join("")
-    .toUpperCase();
+  const inicialesMinisterio = obtenerInicialesMinisterio(ministerio.nombre);
 
   return (
     <article className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">

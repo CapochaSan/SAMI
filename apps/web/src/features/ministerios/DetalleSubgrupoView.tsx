@@ -692,7 +692,7 @@ export function DetalleSubgrupoView({
                 className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white hover:bg-[#004657]"
               >
                 <UserPlus className="h-4 w-4" aria-hidden="true" />
-                <span>+ Sumar integrantes</span>
+                <span>Sumar integrantes</span>
               </button>
             </div>
           ) : null}

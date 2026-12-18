@@ -16,6 +16,7 @@ export interface MobileHeaderBrandOverride {
   logoUrl?: string | null;
   colorAcento?: string | null;
   backHref?: string;
+  ocultarFabMobile?: boolean;
   switcherItems?: MobileHeaderSwitcherItem[];
 }
 
