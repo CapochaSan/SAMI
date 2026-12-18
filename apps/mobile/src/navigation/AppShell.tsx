@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { samiApi } from "../shared/api/sami-api";
 import { RolSistema, UsuarioPerfilDto } from "../shared/contracts";
+import { suscribirListenerNotificaciones } from "../shared/notifications/expo-push";
 import { COLORS, SIZES } from "../shared/theme/tokens";
 import { PerfilScreen } from "../features/auth/PerfilScreen";
 import {
@@ -19,6 +20,7 @@ import { AgendaScreen } from "../features/agenda/AgendaScreen";
 import { CelulasScreen } from "../features/celulas/CelulasScreen";
 import { ClasesScreen } from "../features/clases/ClasesScreen";
 import { ConsejeriaScreen } from "../features/consejeria/ConsejeriaScreen";
+import { FamiliasScreen } from "../features/familias/FamiliasScreen";
 import { RecepcionScreen } from "../features/recepcion/RecepcionScreen";
 import { BandejaSeguimientoScreen } from "../features/seguimiento/BandejaSeguimientoScreen";
 import { TareasScreen } from "../features/tareas/TareasScreen";
@@ -80,6 +82,14 @@ export function AppShell({ usuario, onLogout }: AppShellProps) {
     }
   }, [pestanas, tabActiva]);
 
+  useEffect(() => {
+    return suscribirListenerNotificaciones((tabDestino) => {
+      if (pestanas.some((p) => p.key === tabDestino)) {
+        setTabActiva(tabDestino);
+      }
+    });
+  }, [pestanas]);
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.content}>
@@ -89,6 +99,7 @@ export function AppShell({ usuario, onLogout }: AppShellProps) {
         {tabActiva === "tareas" ? <TareasScreen usuario={usuario} /> : null}
         {tabActiva === "celulas" ? <CelulasScreen /> : null}
         {tabActiva === "clases" ? <ClasesScreen /> : null}
+        {tabActiva === "familias" ? <FamiliasScreen /> : null}
         {tabActiva === "consejeria" ? (
           <ConsejeriaScreen usuario={usuario} />
         ) : null}

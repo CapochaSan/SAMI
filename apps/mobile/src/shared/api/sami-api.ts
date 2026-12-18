@@ -15,6 +15,7 @@ import {
   CrearNotaConfidencialOutput,
   EncuentroCelulaResumenDto,
   EncuentroSubgrupoDto,
+  FamiliaItemMobileDto,
   FiltrosConsejeriaQueryDto,
   IcsTokenResponseDto,
   ListarBandejaSeguimientoOutput,
@@ -25,6 +26,7 @@ import {
   RegistrarContactoOperativoOutput,
   RegistrarVisitanteOutput,
   RevocarReglaComparticionDto,
+  RolFamiliarDto,
   SubgrupoDetalleDto,
   SubgrupoResumenDto,
   UsuarioActivoMobileDto,
@@ -435,5 +437,80 @@ export const samiApi = {
         requireAuth: true
       }
     );
+  },
+
+  // --- Grupos Familiares ---
+  listarFamilias(
+    q?: string
+  ): Promise<{ total: number; items: FamiliaItemMobileDto[] }> {
+    const query = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+    return apiRequest<{ total: number; items: FamiliaItemMobileDto[] }>(
+      `/familias${query}`,
+      {
+        method: "GET",
+        requireAuth: true
+      }
+    );
+  },
+
+  agregarIntegrantesFamilia(
+    familiaId: string,
+    payload: {
+      integrantes: Array<{ personaId: string; rolFamiliar: RolFamiliarDto }>;
+      moverSiEstabaEnOtraFamilia?: boolean;
+    }
+  ): Promise<{
+    familia: FamiliaItemMobileDto | null;
+    agregados: number;
+    movidos: number;
+    mensaje: string;
+  }> {
+    return apiRequest<{
+      familia: FamiliaItemMobileDto | null;
+      agregados: number;
+      movidos: number;
+      mensaje: string;
+    }>(`/familias/${familiaId}/integrantes`, {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  quitarIntegranteFamilia(
+    familiaId: string,
+    personaId: string
+  ): Promise<{ ok?: boolean; mensaje?: string }> {
+    return apiRequest<{ ok?: boolean; mensaje?: string }>(
+      `/familias/${familiaId}/integrantes/${personaId}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  // --- Push Notifications (Expo Mobile) ---
+  suscribirPushExpo(payload: {
+    expoPushToken: string;
+    userAgent?: string | null;
+  }): Promise<{ ok: boolean }> {
+    return apiRequest<{ ok: boolean }>("/notificaciones/push/suscribir", {
+      method: "POST",
+      body: {
+        tipo: "EXPO",
+        expoPushToken: payload.expoPushToken,
+        userAgent: payload.userAgent ?? "Expo Mobile"
+      },
+      requireAuth: true
+    });
+  },
+
+  desuscribirPushExpo(expoPushToken: string): Promise<{ ok: boolean }> {
+    return apiRequest<{ ok: boolean }>("/notificaciones/push/desuscribir", {
+      method: "DELETE",
+      body: { endpoint: expoPushToken },
+      requireAuth: true
+    });
   }
 };

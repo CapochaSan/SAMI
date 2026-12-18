@@ -35,6 +35,7 @@ import {
   RegistrarVisitanteSchema,
   ReglaComparticionResumenDto,
   RevocarReglaComparticionDto,
+  RolFamiliarDto,
   RolSistema,
   SubgrupoDetalleDto,
   SubgrupoResumenDto,
@@ -83,6 +84,7 @@ export type {
   RegistrarVisitanteOutput,
   ReglaComparticionResumenDto,
   RevocarReglaComparticionDto,
+  RolFamiliarDto,
   SubgrupoDetalleDto,
   SubgrupoResumenDto,
   TipoAlcanceComparticionDto,
@@ -135,4 +137,21 @@ export interface ApiHttpErrorPayload {
 export interface IcsTokenResponseDto {
   token: string;
   url: string;
+}
+
+export interface FamiliaIntegranteMobileDto {
+  personaId: string;
+  nombreCompleto: string;
+  rolFamiliar: RolFamiliarDto;
+  estado: string;
+  edad: number | null;
+  telefono: string;
+}
+
+export interface FamiliaItemMobileDto {
+  id: string;
+  apellidoFamilia: string;
+  notas: string | null;
+  creadoEn: string;
+  integrantes: FamiliaIntegranteMobileDto[];
 }

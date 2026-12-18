@@ -19,6 +19,8 @@ import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { PushNotificationService } from "../infrastructure/notifications/push-notification.service";
 
 interface SuscribirPushBody {
+  tipo?: unknown;
+  expoPushToken?: unknown;
   endpoint?: unknown;
   keys?: { p256dh?: unknown; auth?: unknown } | null;
   userAgent?: unknown;
@@ -42,21 +44,61 @@ export class NotificacionesController {
 
   @Post("suscribir")
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: "Registrar suscripción Web Push del dispositivo actual" })
+  @ApiOperation({
+    summary: "Registrar suscripción Push (Web Push o Expo Mobile) del dispositivo actual"
+  })
   public async suscribir(
     @CurrentUser() usuario: AuthenticatedUser,
     @Body() body: SuscribirPushBody
   ) {
+    const tipo =
+      body?.tipo === "EXPO" ||
+      typeof body?.expoPushToken === "string" ||
+      (typeof body?.endpoint === "string" &&
+        (body.endpoint.startsWith("ExponentPushToken[") ||
+          body.endpoint.startsWith("ExpoPushToken[")))
+        ? "EXPO"
+        : "WEB";
+
+    const userAgent =
+      typeof body?.userAgent === "string"
+        ? body.userAgent.slice(0, 500)
+        : null;
+
+    if (tipo === "EXPO") {
+      const tokenRaw =
+        typeof body?.expoPushToken === "string"
+          ? body.expoPushToken
+          : typeof body?.endpoint === "string"
+            ? body.endpoint
+            : "";
+      const expoToken = tokenRaw.trim();
+      if (
+        !expoToken ||
+        (!expoToken.startsWith("ExponentPushToken[") &&
+          !expoToken.startsWith("ExpoPushToken["))
+      ) {
+        throw new BadRequestException({
+          statusCode: 400,
+          message: "Token Expo Push inválido."
+        });
+      }
+
+      return this.pushService.suscribir({
+        usuarioId: usuario.userId,
+        endpoint: expoToken,
+        p256dh: "EXPO",
+        auth: "EXPO",
+        userAgent: userAgent ?? "Expo Mobile"
+      });
+    }
+
     const endpoint =
       typeof body?.endpoint === "string" ? body.endpoint.trim() : "";
     const p256dh =
       typeof body?.keys?.p256dh === "string" ? body.keys.p256dh.trim() : "";
     const auth =
       typeof body?.keys?.auth === "string" ? body.keys.auth.trim() : "";
-    const userAgent =
-      typeof body?.userAgent === "string"
-        ? body.userAgent.slice(0, 500)
-        : null;
 
     if (!endpoint.startsWith("http") || !p256dh || !auth) {
       throw new BadRequestException({

@@ -20,6 +20,7 @@ import {
   obtenerSesionSegura
 } from "../../shared/api/secure-storage";
 import { LoginRequestSchema, UsuarioPerfilDto } from "../../shared/contracts";
+import { desactivarNotificacionesExpo } from "../../shared/notifications/expo-push";
 
 export interface AuthContextValue {
   usuario: UsuarioPerfilDto | null;
@@ -42,6 +43,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [avisoSesion, setAvisoSesion] = useState<string | null>(null);
 
   const cerrarSesionInterno = useCallback(async (aviso?: string) => {
+    await desactivarNotificacionesExpo(true);
     setAuthTokenCache(null);
     await limpiarSesionSegura();
     setUsuario(null);

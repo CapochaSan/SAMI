@@ -96,17 +96,75 @@ export class PushNotificationService implements OnModuleInit {
     usuarioId: string,
     payload: PushPayloadGenerico
   ): Promise<void> {
+    const suscripciones = await this.prisma.suscripcionPushRecord.findMany({
+      where: { usuarioId }
+    });
+    if (suscripciones.length === 0) return;
+
+    const esExpoSub = (endpoint: string, p256dh: string) =>
+      p256dh === "EXPO" ||
+      endpoint.startsWith("ExponentPushToken[") ||
+      endpoint.startsWith("ExpoPushToken[");
+
+    const expoSubs = suscripciones.filter((s) =>
+      esExpoSub(s.endpoint, s.p256dh)
+    );
+    const webSubs = suscripciones.filter(
+      (s) => !esExpoSub(s.endpoint, s.p256dh)
+    );
+
+    if (expoSubs.length > 0) {
+      const rutaDestino = payload.url ?? "/dashboard";
+      await Promise.all(
+        expoSubs.map(async (sub) => {
+          try {
+            const response = await fetch(
+              "https://exp.host/--/api/v2/push/send",
+              {
+                method: "POST",
+                headers: {
+                  Accept: "application/json",
+                  "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                  to: sub.endpoint,
+                  sound: "default",
+                  title: payload.title,
+                  body: payload.body,
+                  data: {
+                    url: rutaDestino,
+                    ruta: rutaDestino
+                  }
+                })
+              }
+            );
+            if (response.ok) {
+              const json = (await response.json().catch(() => null)) as {
+                data?: { details?: { error?: string } };
+              } | null;
+              if (json?.data?.details?.error === "DeviceNotRegistered") {
+                await this.prisma.suscripcionPushRecord
+                  .delete({ where: { id: sub.id } })
+                  .catch(() => undefined);
+              }
+            }
+          } catch (err: unknown) {
+            this.logger.warn(
+              `Error enviando Expo Push a ${sub.id}: ${err instanceof Error ? err.message : "desconocido"}`
+            );
+          }
+        })
+      );
+    }
+
+    if (webSubs.length === 0) return;
+
     if (!this.vapidHabilitado) {
       this.logger.log(
         `[Push Preview -> usuario ${usuarioId}] ${payload.title}: ${payload.body} (${payload.url ?? "/"})`
       );
       return;
     }
-
-    const suscripciones = await this.prisma.suscripcionPushRecord.findMany({
-      where: { usuarioId }
-    });
-    if (suscripciones.length === 0) return;
 
     const jsonPayload = JSON.stringify({
       title: payload.title,
@@ -118,7 +176,7 @@ export class PushNotificationService implements OnModuleInit {
     });
 
     await Promise.all(
-      suscripciones.map(async (sub) => {
+      webSubs.map(async (sub) => {
         try {
           await webpush.sendNotification(
             {

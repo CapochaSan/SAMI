@@ -7,6 +7,7 @@ export type AppTabKey =
   | "tareas"
   | "celulas"
   | "clases"
+  | "familias"
   | "consejeria"
   | "perfil";
 
@@ -52,6 +53,12 @@ const TAB_CLASES: AppTabItem = {
   icon: "📖"
 };
 
+const TAB_FAMILIAS: AppTabItem = {
+  key: "familias",
+  label: "Familias",
+  icon: "🏠"
+};
+
 const TAB_CONSEJERIA: AppTabItem = {
   key: "consejeria",
   label: "Consejería",
@@ -92,7 +99,7 @@ export function obtenerPestanasPorRol(
     );
     const tabs: AppTabItem[] = [TAB_RECEPCION, TAB_BANDEJA];
     if (conCelulasYClases) {
-      tabs.push(TAB_AGENDA, TAB_TAREAS, TAB_CELULAS, TAB_CLASES);
+      tabs.push(TAB_AGENDA, TAB_TAREAS, TAB_CELULAS, TAB_CLASES, TAB_FAMILIAS);
     }
     if (mostrarConsejeria) {
       tabs.push(TAB_CONSEJERIA);
