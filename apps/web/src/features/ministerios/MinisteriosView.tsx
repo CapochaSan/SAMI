@@ -9,7 +9,15 @@ import {
   useSensor,
   useSensors
 } from "@dnd-kit/core";
-import { Columns3, LayoutGrid, Search, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  Columns3,
+  LayoutGrid,
+  Search,
+  UserPlus,
+  X
+} from "lucide-react";
+import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -75,6 +83,9 @@ export function MinisteriosView() {
   const [modoVista, setModoVista] = useState<"portales" | "organizar">(
     "portales"
   );
+  const [ministerioSeleccionadoId, setMinisterioSeleccionadoId] = useState<
+    string | null
+  >(null);
   const [busquedaMinisterio, setBusquedaMinisterio] = useState("");
   const [idsOrganizador, setIdsOrganizador] = useState<string[]>([]);
   const [verTodosCarrusel, setVerTodosCarrusel] = useState(false);
@@ -776,11 +787,12 @@ export function MinisteriosView() {
                 key={min.id}
                 ministerio={min}
                 mapaPersonas={mapaPersonas}
-                onSumarClick={(minId) => {
-                  setOmitidosMasivo([]);
-                  setMinisterioMasivoId(minId);
-                }}
-                onOrganizarClick={abrirEnOrganizador}
+                seleccionado={ministerioSeleccionadoId === min.id}
+                onSeleccionarClick={(minId) =>
+                  setMinisterioSeleccionadoId((prev) =>
+                    prev === minId ? null : minId
+                  )
+                }
               />
             ))}
           </section>
@@ -1375,6 +1387,79 @@ export function MinisteriosView() {
         onLimpiar={() => setFiltrosDisp(FILTROS_PERSONA_VACIOS)}
         onCerrar={() => setModalFiltrosDispAbierto(false)}
       />
+
+      {/* Barra de acciones única para el ministerio seleccionado en Portales */}
+      {(() => {
+        if (modoVista !== "portales" || !ministerioSeleccionadoId) return null;
+        const seleccionado = ministerios.find(
+          (m) => m.id === ministerioSeleccionadoId
+        );
+        if (!seleccionado) return null;
+        const esSoloLectura = seleccionado.nivelAccesoUsuario === "SOLO_LECTURA";
+        return (
+          <div className="fixed bottom-20 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 items-center justify-between gap-2.5 rounded-2xl border border-[#E6E3DC] bg-white/85 px-4 py-2.5 shadow-xl backdrop-blur-md dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/85 md:bottom-6">
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="h-3 w-3 shrink-0 rounded-full"
+                style={{
+                  backgroundColor: seleccionado.colorAcento || "#005A70"
+                }}
+              />
+              <span className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                {seleccionado.nombre}
+              </span>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Link
+                href={`/ministerios/${seleccionado.id}`}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white transition hover:bg-[#004657]"
+              >
+                <span>Abrir portal</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+
+              {!esSoloLectura ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOmitidosMasivo([]);
+                      setMinisterioMasivoId(seleccionado.id);
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <UserPlus
+                      className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]"
+                      aria-hidden="true"
+                    />
+                    <span>+ Sumar</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => abrirEnOrganizador(seleccionado.id)}
+                    className="hidden min-h-[40px] items-center gap-1 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#57534E] transition hover:bg-[#F7F5F0] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC] lg:inline-flex"
+                  >
+                    <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Organizar</span>
+                  </button>
+                </>
+              ) : null}
+
+              <button
+                type="button"
+                aria-label="Limpiar selección"
+                onClick={() => setMinisterioSeleccionadoId(null)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-[#78746C] transition hover:bg-[#F5F3EE] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#242725]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* UndoSnackbar (5 segundos) con baja lógica al deshacer */}
       <UndoSnackbar

@@ -411,7 +411,15 @@ export class IglesiasController {
       entidad: "Usuario",
       entidadId: objetivoUsuarioId,
       resumen: `${usuario.email} ${body.activo ? "activó" : "desactivó"} la cuenta de un usuario.`,
-      metadata: { activo: body.activo }
+      metadata: {
+        cambios: [
+          {
+            campo: "Estado",
+            antes: body.activo ? "Inactivo" : "Activo",
+            despues: body.activo ? "Activo" : "Inactivo"
+          }
+        ]
+      }
     });
     return res;
   }
@@ -440,7 +448,15 @@ export class IglesiasController {
       entidad: "Usuario",
       entidadId: objetivoUsuarioId,
       resumen: `${usuario.email} actualizó el rol de un usuario a ${body.rol}.`,
-      metadata: { rol: body.rol }
+      metadata: {
+        cambios: [
+          {
+            campo: "Rol",
+            antes: "Rol anterior",
+            despues: body.rol
+          }
+        ]
+      }
     });
     return res;
   }

@@ -14,10 +14,12 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Filter,
   MapPin,
   Pencil,
   Plus,
   Repeat,
+  Search,
   Settings,
   Trash2,
   XCircle
@@ -149,7 +151,14 @@ export function AgendaWorkspace({
   const [modoMobile, setModoMobile] = useState<"mes" | "lista">("mes");
   const [subTab, setSubTab] = useState<"calendario" | "horarios">("calendario");
   const [ocultarRutinaFija, setOcultarRutinaFija] = useState(false);
-  const [filtroMinisterioGlobal, setFiltroMinisterioGlobal] = useState("");
+  const [incluirIglesiaFiltro, setIncluirIglesiaFiltro] = useState(true);
+  const [todosMinisteriosFiltro, setTodosMinisteriosFiltro] = useState(true);
+  const [ministeriosSeleccionadosIds, setMinisteriosSeleccionadosIds] =
+    useState<string[]>([]);
+  const [popoverFiltroAbierto, setPopoverFiltroAbierto] = useState(false);
+  const popoverFiltroRef = useRef<HTMLDivElement | null>(null);
+  const [busquedaHorariosFijos, setBusquedaHorariosFijos] = useState("");
+  const [filtroMinHorariosFijos, setFiltroMinHorariosFijos] = useState("");
 
   const [data, setData] = useState<CalendarioAgendaResponseDto | null>(null);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
@@ -249,7 +258,7 @@ export function AgendaWorkspace({
     setCargando(true);
     setError(null);
     try {
-      const alcanceMinisterio = ministerioId || filtroMinisterioGlobal || undefined;
+      const alcanceMinisterio = ministerioId || undefined;
       const [cal, mins] = await Promise.all([
         samiWebApi.obtenerCalendarioAgenda({
           desde: desdeRango,
@@ -273,7 +282,7 @@ export function AgendaWorkspace({
     } finally {
       setCargando(false);
     }
-  }, [desdeRango, hastaRango, ministerioId, filtroMinisterioGlobal, esVistaGlobal]);
+  }, [desdeRango, hastaRango, ministerioId, esVistaGlobal]);
 
   useEffect(() => {
     void cargar();
@@ -306,9 +315,17 @@ export function AgendaWorkspace({
   const ocurrenciasPorFecha = useMemo(() => {
     const mapa = new Map<string, OcurrenciaCalendarioDto[]>();
     if (!data) return mapa;
+    const setMins = new Set(ministeriosSeleccionadosIds);
     for (const oc of data.ocurrencias) {
       if (ocultarRutinaFija && esOcurrenciaRutinaFija(oc)) {
         continue;
+      }
+      if (esVistaGlobal) {
+        if (!oc.ministerioId) {
+          if (!incluirIglesiaFiltro) continue;
+        } else if (!todosMinisteriosFiltro && !setMins.has(oc.ministerioId)) {
+          continue;
+        }
       }
       const lista = mapa.get(oc.fecha) ?? [];
       lista.push(oc);
@@ -828,6 +845,73 @@ export function AgendaWorkspace({
     };
   }, [menuConfigurarAbierto]);
 
+  useEffect(() => {
+    if (!popoverFiltroAbierto) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (
+        popoverFiltroRef.current &&
+        !popoverFiltroRef.current.contains(ev.target as Node)
+      ) {
+        setPopoverFiltroAbierto(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        setPopoverFiltroAbierto(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [popoverFiltroAbierto]);
+
+  const resumenFiltroCalendario = useMemo(() => {
+    if (incluirIglesiaFiltro && todosMinisteriosFiltro) {
+      return "Toda la iglesia y ministerios";
+    }
+    const cantMins = todosMinisteriosFiltro
+      ? ministerios.length
+      : ministeriosSeleccionadosIds.length;
+    if (incluirIglesiaFiltro && cantMins === 0) {
+      return "Solo Iglesia";
+    }
+    if (incluirIglesiaFiltro && cantMins > 0) {
+      return `Iglesia + ${cantMins} min.`;
+    }
+    if (!incluirIglesiaFiltro && todosMinisteriosFiltro) {
+      return "Todos los ministerios";
+    }
+    if (!incluirIglesiaFiltro && cantMins > 0) {
+      return `${cantMins} ministerio${cantMins === 1 ? "" : "s"}`;
+    }
+    return "Ninguno seleccionado";
+  }, [
+    incluirIglesiaFiltro,
+    todosMinisteriosFiltro,
+    ministeriosSeleccionadosIds.length,
+    ministerios.length
+  ]);
+
+  const cronogramasPropiosFiltrados = useMemo(() => {
+    const q = busquedaHorariosFijos.trim().toLowerCase();
+    return cronogramasPropios.filter((c) => {
+      if (filtroMinHorariosFijos && c.ministerioId !== filtroMinHorariosFijos) {
+        return false;
+      }
+      if (!q) return true;
+      const regla = formatearReglaCronograma(c).toLowerCase();
+      return (
+        c.titulo.toLowerCase().includes(q) ||
+        (c.ministerioNombre ?? "").toLowerCase().includes(q) ||
+        (c.lugar ?? "").toLowerCase().includes(q) ||
+        regla.includes(q)
+      );
+    });
+  }, [cronogramasPropios, busquedaHorariosFijos, filtroMinHorariosFijos]);
+
   return (
     <div className="space-y-4 md:space-y-5">
       {/* Cabecera limpia: título + 2 controles alineados a la derecha */}
@@ -1261,8 +1345,55 @@ export function AgendaWorkspace({
               horario&rdquo; para fijar un día semanal o mensual.
             </p>
           ) : (
-            <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1">
-              {cronogramasPropios.map((c) => (
+            <div className="space-y-3">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="relative flex-1">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78746C]"
+                  />
+                  <input
+                    type="text"
+                    value={busquedaHorariosFijos}
+                    onChange={(e) => setBusquedaHorariosFijos(e.target.value)}
+                    placeholder="Buscar por nombre, día o lugar..."
+                    className="min-h-[38px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] pl-8 pr-3 text-xs text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                </div>
+                {esVistaGlobal && ministerios.length > 0 ? (
+                  <select
+                    aria-label="Filtrar horarios fijos por ministerio"
+                    value={filtroMinHorariosFijos}
+                    onChange={(e) => setFiltroMinHorariosFijos(e.target.value)}
+                    className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 text-xs font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Todos los ministerios</option>
+                    {ministerios.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nombre}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+              </div>
+
+              {cronogramasPropiosFiltrados.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0] p-4 text-center text-xs text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]">
+                  <p>No hay horarios fijos que coincidan con esa búsqueda.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBusquedaHorariosFijos("");
+                      setFiltroMinHorariosFijos("");
+                    }}
+                    className="mt-2 font-semibold text-[#005A70] underline dark:text-[#7DD3DF]"
+                  >
+                    Limpiar filtros
+                  </button>
+                </div>
+              ) : (
+                <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1">
+                  {cronogramasPropiosFiltrados.map((c) => (
                 <div
                   key={c.id}
                   className="flex items-start justify-between gap-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3 dark:border-[#2B2E2C] dark:bg-[#242725]"
@@ -1315,6 +1446,8 @@ export function AgendaWorkspace({
                   ) : null}
                 </div>
               ))}
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -1384,19 +1517,142 @@ export function AgendaWorkspace({
             </div>
 
             {esVistaGlobal && ministerios.length > 0 ? (
-              <select
-                aria-label="Filtrar calendario por ministerio"
-                value={filtroMinisterioGlobal}
-                onChange={(e) => setFiltroMinisterioGlobal(e.target.value)}
-                className="min-h-[44px] flex-1 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-[14px] font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] md:min-h-[40px] md:flex-none md:text-sm"
-              >
-                <option value="">Toda la iglesia y ministerios</option>
-                {ministerios.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    Solo: {m.nombre}
-                  </option>
-                ))}
-              </select>
+              <div ref={popoverFiltroRef} className="relative flex-1 md:flex-none">
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={popoverFiltroAbierto}
+                  onClick={() => setPopoverFiltroAbierto((v) => !v)}
+                  className="inline-flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-[13.5px] font-medium text-[#1C1B18] transition hover:bg-[#EFECE6] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] md:min-h-[40px] md:w-auto"
+                >
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <Filter
+                      className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{resumenFiltroCalendario}</span>
+                  </span>
+                  <ChevronDown
+                    className="h-3.5 w-3.5 shrink-0 opacity-70"
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {popoverFiltroAbierto ? (
+                  <div
+                    role="dialog"
+                    aria-label="Filtrar vista del calendario"
+                    className="absolute left-0 top-full z-40 mt-1.5 w-72 rounded-2xl border border-[#E6E3DC] bg-white p-3 shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                  >
+                    <div className="mb-2.5 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIncluirIglesiaFiltro(true);
+                          setTodosMinisteriosFiltro(true);
+                          setMinisteriosSeleccionadosIds(
+                            ministerios.map((m) => m.id)
+                          );
+                        }}
+                        className="flex-1 rounded-lg bg-[#E6F2F4] px-2 py-1.5 text-xs font-semibold text-[#005A70] hover:bg-[#D5EAEE] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                      >
+                        Todas
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIncluirIglesiaFiltro(true);
+                          setTodosMinisteriosFiltro(false);
+                          setMinisteriosSeleccionadosIds([]);
+                        }}
+                        className="flex-1 rounded-lg border border-[#E6E3DC] bg-[#F7F5F0] px-2 py-1.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EFECE6] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      >
+                        Solo Iglesia
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIncluirIglesiaFiltro(false);
+                          setTodosMinisteriosFiltro(false);
+                          setMinisteriosSeleccionadosIds([]);
+                        }}
+                        className="rounded-lg border border-[#E6E3DC] bg-white px-2.5 py-1.5 text-xs font-medium text-[#6E6B63] hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]"
+                      >
+                        Limpiar
+                      </button>
+                    </div>
+
+                    <label className="mb-1.5 flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] px-2.5 py-1.5 dark:border-[#2B2E2C] dark:bg-[#242725]">
+                      <input
+                        type="checkbox"
+                        checked={incluirIglesiaFiltro}
+                        onChange={(e) =>
+                          setIncluirIglesiaFiltro(e.target.checked)
+                        }
+                        className="h-4 w-4 shrink-0 accent-[#005A70]"
+                      />
+                      <span className="text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        Actividades generales (Iglesia)
+                      </span>
+                    </label>
+
+                    <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+                      {ministerios.map((m) => {
+                        const checked =
+                          todosMinisteriosFiltro ||
+                          ministeriosSeleccionadosIds.includes(m.id);
+                        return (
+                          <label
+                            key={m.id}
+                            className="flex min-h-[36px] cursor-pointer items-center gap-2 rounded-lg px-2 py-1 hover:bg-[#F7F5F0] dark:hover:bg-[#242725]"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => {
+                                if (todosMinisteriosFiltro) {
+                                  setTodosMinisteriosFiltro(false);
+                                  setMinisteriosSeleccionadosIds(
+                                    ministerios
+                                      .filter((x) => x.id !== m.id)
+                                      .map((x) => x.id)
+                                  );
+                                } else if (
+                                  ministeriosSeleccionadosIds.includes(m.id)
+                                ) {
+                                  setMinisteriosSeleccionadosIds((prev) =>
+                                    prev.filter((id) => id !== m.id)
+                                  );
+                                } else {
+                                  const next = [
+                                    ...ministeriosSeleccionadosIds,
+                                    m.id
+                                  ];
+                                  if (next.length >= ministerios.length) {
+                                    setTodosMinisteriosFiltro(true);
+                                  }
+                                  setMinisteriosSeleccionadosIds(next);
+                                }
+                              }}
+                              className="h-4 w-4 shrink-0 accent-[#005A70]"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{
+                                backgroundColor: m.colorAcento || "#005A70"
+                              }}
+                            />
+                            <span className="truncate text-xs font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {m.nombre}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             ) : null}
 
             <button

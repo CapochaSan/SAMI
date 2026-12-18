@@ -1,13 +1,15 @@
 "use client";
 
 import {
+  ArrowUpRight,
   ChevronDown,
-  ChevronRight,
+  ChevronUp,
   Mail,
   Search,
   ShieldCheck,
   X
 } from "lucide-react";
+import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -40,6 +42,52 @@ function formatearFechaCordoba(iso: string): string {
   }).format(d);
 }
 
+function obtenerEnlaceEntidad(
+  entidad: string,
+  entidadId: string | null
+): { href: string; label: string } | null {
+  switch (entidad) {
+    case "Persona":
+      return entidadId
+        ? { href: `/personas/${entidadId}`, label: "Ver ficha" }
+        : null;
+    case "Ministerio":
+      return entidadId
+        ? { href: `/ministerios/${entidadId}`, label: "Abrir ministerio" }
+        : null;
+    case "Celula":
+      return entidadId
+        ? { href: `/celulas/${entidadId}`, label: "Ver célula" }
+        : null;
+    case "Usuario":
+      return { href: "/usuarios?tab=usuarios", label: "Ir a usuarios" };
+    default:
+      return null;
+  }
+}
+
+interface CambioAuditoria {
+  campo: string;
+  antes: string;
+  despues: string;
+}
+
+function extraerCambios(
+  metadata: Record<string, unknown> | null
+): CambioAuditoria[] {
+  if (!metadata || !Array.isArray(metadata.cambios)) return [];
+  return metadata.cambios
+    .filter(
+      (c): c is Record<string, unknown> =>
+        Boolean(c) && typeof c === "object"
+    )
+    .map((c) => ({
+      campo: String(c.campo ?? "Campo"),
+      antes: String(c.antes ?? "—"),
+      despues: String(c.despues ?? "—")
+    }));
+}
+
 export function AuditoriaSistemaView() {
   const [items, setItems] = useState<AuditoriaItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -55,6 +103,7 @@ export function AuditoriaSistemaView() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandidoId, setExpandidoId] = useState<string | null>(null);
+  const [jsonCrudoId, setJsonCrudoId] = useState<string | null>(null);
 
   const [enviandoDigest, setEnviandoDigest] = useState(false);
   const [digestMensaje, setDigestMensaje] = useState<string | null>(null);
@@ -275,24 +324,41 @@ export function AuditoriaSistemaView() {
           <>
             {/* Vista móvil */}
             <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:hidden">
-              {items.map((item) => (
-                <div key={item.id} className="space-y-1.5 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-[11px] font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
-                      {item.accion}
-                    </span>
-                    <span className="text-xs tabular-nums text-[#78746C] dark:text-[#9E9B93]">
-                      {formatearFechaCordoba(item.createdAt)}
-                    </span>
+              {items.map((item) => {
+                const enlace = obtenerEnlaceEntidad(
+                  item.entidad,
+                  item.entidadId
+                );
+                return (
+                  <div key={item.id} className="space-y-1.5 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-[11px] font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+                        {item.accion}
+                      </span>
+                      <span className="text-xs tabular-nums text-[#78746C] dark:text-[#9E9B93]">
+                        {formatearFechaCordoba(item.createdAt)}
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                      {item.resumen}
+                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                        Ejecutor: {item.usuarioEmail}
+                      </p>
+                      {enlace ? (
+                        <Link
+                          href={enlace.href}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#005A70] dark:text-[#7DD3DF]"
+                        >
+                          <span>{enlace.label}</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Link>
+                      ) : null}
+                    </div>
                   </div>
-                  <p className="text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-                    {item.resumen}
-                  </p>
-                  <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                    Ejecutor: {item.usuarioEmail}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Vista escritorio */}
@@ -310,6 +376,17 @@ export function AuditoriaSistemaView() {
                 <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
                   {items.map((item) => {
                     const expandido = expandidoId === item.id;
+                    const enlace = obtenerEnlaceEntidad(
+                      item.entidad,
+                      item.entidadId
+                    );
+                    const cambios = extraerCambios(item.metadata);
+                    const tieneDetalle = Boolean(item.metadata || enlace);
+                    const entradasPlanas = item.metadata
+                      ? Object.entries(item.metadata).filter(
+                          ([k]) => k !== "cambios"
+                        )
+                      : [];
                     return (
                       <Fragment key={item.id}>
                         <tr
@@ -330,7 +407,7 @@ export function AuditoriaSistemaView() {
                             {item.resumen}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            {item.metadata ? (
+                            {tieneDetalle ? (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -338,26 +415,111 @@ export function AuditoriaSistemaView() {
                                 }
                                 className="inline-flex items-center gap-1 rounded-lg border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 py-1 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                               >
+                                <span>
+                                  {expandido ? "Ocultar" : "Ver detalle"}
+                                </span>
                                 {expandido ? (
-                                  <ChevronDown className="h-3.5 w-3.5" />
+                                  <ChevronUp className="h-3.5 w-3.5" />
                                 ) : (
-                                  <ChevronRight className="h-3.5 w-3.5" />
+                                  <ChevronDown className="h-3.5 w-3.5" />
                                 )}
-                                <span>JSON</span>
                               </button>
                             ) : (
                               <span className="text-xs text-[#9E9B93]">—</span>
                             )}
                           </td>
                         </tr>
-                        {expandido && item.metadata ? (
-                          <tr
-                            className="bg-[#F7F5F0]/80 dark:bg-[#141514]/80"
-                          >
-                            <td colSpan={5} className="px-4 py-3">
-                              <pre className="overflow-x-auto rounded-xl border border-[#E6E3DC] bg-white p-3 text-xs text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]">
-                                {JSON.stringify(item.metadata, null, 2)}
-                              </pre>
+                        {expandido && tieneDetalle ? (
+                          <tr className="bg-[#F7F5F0]/80 dark:bg-[#141514]/80">
+                            <td colSpan={5} className="px-4 py-3.5">
+                              <div className="space-y-3 rounded-xl border border-[#E6E3DC] bg-white p-4 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                                    Detalle del cambio ({item.entidad})
+                                  </p>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {enlace ? (
+                                      <Link
+                                        href={enlace.href}
+                                        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#E6F2F4] px-3 text-xs font-semibold text-[#005A70] transition hover:bg-[#D5EAEE] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                                      >
+                                        <span>{enlace.label}</span>
+                                        <ArrowUpRight className="h-3.5 w-3.5" />
+                                      </Link>
+                                    ) : null}
+                                    {item.metadata ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setJsonCrudoId(
+                                            jsonCrudoId === item.id
+                                              ? null
+                                              : item.id
+                                          )
+                                        }
+                                        className="inline-flex min-h-[32px] items-center rounded-lg border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-xs font-medium text-[#6E6B63] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]"
+                                      >
+                                        {jsonCrudoId === item.id
+                                          ? "Ocultar JSON crudo"
+                                          : "Ver JSON crudo"}
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                </div>
+
+                                {cambios.length > 0 ? (
+                                  <div className="overflow-hidden rounded-lg border border-[#EFECE6] dark:border-[#2B2E2C]">
+                                    <table className="w-full border-collapse text-left text-xs">
+                                      <thead>
+                                        <tr className="border-b border-[#EFECE6] bg-[#F7F5F0] text-[10.5px] font-semibold uppercase tracking-wider text-[#78746C] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]">
+                                          <th className="px-3 py-2">Campo</th>
+                                          <th className="px-3 py-2">Antes</th>
+                                          <th className="px-3 py-2">Después</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                                        {cambios.map((c, idx) => (
+                                          <tr key={`${item.id}-chg-${idx}`}>
+                                            <td className="px-3 py-2 font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                                              {c.campo}
+                                            </td>
+                                            <td className="px-3 py-2 text-[#78746C] line-through dark:text-[#9E9B93]">
+                                              {c.antes}
+                                            </td>
+                                            <td className="px-3 py-2 font-semibold text-[#005A70] dark:text-[#7DD3DF]">
+                                              → {c.despues}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                ) : entradasPlanas.length > 0 ? (
+                                  <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                    {entradasPlanas.map(([k, v]) => (
+                                      <div
+                                        key={`${item.id}-kv-${k}`}
+                                        className="rounded-lg border border-[#EFECE6] bg-[#F7F5F0]/70 px-3 py-2 dark:border-[#2B2E2C] dark:bg-[#242725]"
+                                      >
+                                        <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                                          {k}
+                                        </dt>
+                                        <dd className="mt-0.5 break-words text-xs font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                                          {typeof v === "object"
+                                            ? JSON.stringify(v)
+                                            : String(v)}
+                                        </dd>
+                                      </div>
+                                    ))}
+                                  </dl>
+                                ) : null}
+
+                                {jsonCrudoId === item.id && item.metadata ? (
+                                  <pre className="overflow-x-auto rounded-lg border border-[#E6E3DC] bg-[#F7F5F0] p-3 text-xs text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#141514] dark:text-[#F3F2EE]">
+                                    {JSON.stringify(item.metadata, null, 2)}
+                                  </pre>
+                                ) : null}
+                              </div>
                             </td>
                           </tr>
                         ) : null}

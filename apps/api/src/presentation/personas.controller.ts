@@ -93,6 +93,33 @@ import {
   RegistrarVisitanteSwaggerDto
 } from "./swagger.dtos";
 
+const ETIQUETA_ESTADO_AUDITORIA: Record<string, string> = {
+  VISITANTE_NUEVO: "Visitante Nuevo",
+  ASISTENTE_RECURRENTE: "Asistente Recurrente",
+  EN_DISCIPULADO: "En Discipulado",
+  MIEMBRO_BAUTIZADO: "Miembro Bautizado",
+  INACTIVO: "Inactivo",
+  TRASLADADO: "Trasladado",
+  FALLECIDO: "Fallecido"
+};
+
+function formatearValorAuditoria(val: unknown): string {
+  if (val === null || val === undefined || val === "") return "—";
+  if (val instanceof Date) return val.toISOString().slice(0, 10);
+  return String(val);
+}
+
+function unirListaCampos(campos: string[]): string {
+  if (campos.length === 0) return "datos básicos";
+  if (campos.length === 1) return campos[0]!.toLowerCase();
+  const ultimo = campos[campos.length - 1]!.toLowerCase();
+  const primeros = campos
+    .slice(0, -1)
+    .map((c) => c.toLowerCase())
+    .join(", ");
+  return `${primeros} y ${ultimo}`;
+}
+
 function serializarPersona(persona: Persona, incluirDisciplina = false) {
   const rango = persona.rangoEtario;
   return {
@@ -218,13 +245,23 @@ export class PersonasController {
       autorId: usuario.userId
     });
     const res = await this.registrarVisitanteUseCase.ejecutar(datos);
+    const metaVisitante: Record<string, unknown> = {
+      tipo: "VISITANTE_NUEVO",
+      nombre: datos.nombre,
+      apellido: datos.apellido
+    };
+    if (datos.telefono) metaVisitante.telefono = datos.telefono;
+    if (datos.email) metaVisitante.email = datos.email;
+    if (datos.fechaVisita) {
+      metaVisitante.fechaVisita = formatearValorAuditoria(datos.fechaVisita);
+    }
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
       accion: "PERSONA_CREADA",
       entidad: "Persona",
       entidadId: res.personaId,
       resumen: `${usuario.email} registró a ${datos.nombre} ${datos.apellido} como visitante.`,
-      metadata: { tipo: "VISITANTE_NUEVO" }
+      metadata: metaVisitante
     });
     return res;
   }
@@ -246,13 +283,21 @@ export class PersonasController {
       aprobadorUsuarioId: usuario.userId
     });
     const res = await this.registrarMiembroDirectoUseCase.ejecutar(datos);
+    const metaMiembro: Record<string, unknown> = {
+      tipo: "MIEMBRO_BAUTIZADO",
+      nombre: datos.nombre,
+      apellido: datos.apellido
+    };
+    if (datos.telefono) metaMiembro.telefono = datos.telefono;
+    if (datos.email) metaMiembro.email = datos.email;
+    if (datos.iglesiaOrigen) metaMiembro.iglesiaOrigen = datos.iglesiaOrigen;
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
       accion: "PERSONA_CREADA",
       entidad: "Persona",
       entidadId: res.personaId,
       resumen: `${usuario.email} registró directamente a ${datos.nombre} ${datos.apellido} como miembro bautizado.`,
-      metadata: { tipo: "MIEMBRO_BAUTIZADO" }
+      metadata: metaMiembro
     });
     return res;
   }
@@ -752,17 +797,101 @@ export class PersonasController {
   ) {
     await this.asegurarPermisoModificarPersonas(usuario);
     const datos = validarConZod(ActualizarPersonaSchema, body);
+    const previa =
+      typeof this.prisma?.personaRecord?.findUnique === "function"
+        ? await this.prisma.personaRecord
+            .findUnique({ where: { id: personaId } })
+            .catch(() => null)
+        : null;
+
     const res = await this.actualizarDatosPersonaUseCase.ejecutar({
       personaId,
       actorUsuarioId: usuario.userId,
       datos
     });
+
+    const cambios: Array<{ campo: string; antes: string; despues: string }> =
+      [];
+    if (previa) {
+      const comparaciones: Array<[string, unknown, unknown]> = [];
+      if (datos.nombre !== undefined) {
+        comparaciones.push(["Nombre", previa.nombre, datos.nombre]);
+      }
+      if (datos.apellido !== undefined) {
+        comparaciones.push(["Apellido", previa.apellido, datos.apellido]);
+      }
+      if (datos.telefono !== undefined) {
+        comparaciones.push([
+          "Teléfono",
+          previa.telefonoNormalizado,
+          datos.telefono
+        ]);
+      }
+      if (datos.email !== undefined) {
+        comparaciones.push(["Correo", previa.email, datos.email]);
+      }
+      if (datos.fechaNacimiento !== undefined) {
+        comparaciones.push([
+          "Fecha de nacimiento",
+          previa.fechaNacimiento,
+          datos.fechaNacimiento
+        ]);
+      }
+      if (datos.sexo !== undefined) {
+        comparaciones.push(["Sexo", previa.sexo, datos.sexo]);
+      }
+      if (datos.estadoCivil !== undefined) {
+        comparaciones.push([
+          "Estado civil",
+          previa.estadoCivil,
+          datos.estadoCivil
+        ]);
+      }
+      if (datos.barrioZona !== undefined) {
+        comparaciones.push([
+          "Barrio / Dirección",
+          previa.barrioZona,
+          datos.barrioZona
+        ]);
+      }
+      if (datos.fechaVisita !== undefined) {
+        comparaciones.push([
+          "Primera visita",
+          previa.fechaVisita,
+          datos.fechaVisita
+        ]);
+      }
+      if (datos.fechaBautismo !== undefined) {
+        comparaciones.push([
+          "Fecha de bautismo",
+          previa.fechaBautismo,
+          datos.fechaBautismo
+        ]);
+      }
+      if (datos.iglesiaOrigen !== undefined) {
+        comparaciones.push([
+          "Iglesia de origen",
+          previa.iglesiaOrigen,
+          datos.iglesiaOrigen
+        ]);
+      }
+      for (const [campo, valAntes, valDespues] of comparaciones) {
+        const antesStr = formatearValorAuditoria(valAntes);
+        const despuesStr = formatearValorAuditoria(valDespues);
+        if (antesStr !== despuesStr) {
+          cambios.push({ campo, antes: antesStr, despues: despuesStr });
+        }
+      }
+    }
+
+    const resumenCampos = unirListaCampos(cambios.map((c) => c.campo));
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
       accion: "PERSONA_ACTUALIZADA",
       entidad: "Persona",
       entidadId: personaId,
-      resumen: `${usuario.email} actualizó los datos básicos de ${res.nombreCompleto ?? "una persona"}.`
+      resumen: `${usuario.email} actualizó ${resumenCampos} de ${res.nombreCompleto ?? "una persona"}.`,
+      metadata: cambios.length > 0 ? { cambios } : null
     });
     return res;
   }
@@ -789,10 +918,18 @@ export class PersonasController {
       accion: "PERSONA_ESTADO_CAMBIADO",
       entidad: "Persona",
       entidadId: personaId,
-      resumen: `${usuario.email} cambió el estado de ${res.nombreCompleto ?? "una persona"} a ${res.estadoActual}.`,
+      resumen: `${usuario.email} cambió el estado de ${res.nombreCompleto ?? "una persona"} de ${ETIQUETA_ESTADO_AUDITORIA[res.estadoAnterior] ?? res.estadoAnterior} a ${ETIQUETA_ESTADO_AUDITORIA[res.estadoActual] ?? res.estadoActual}.`,
       metadata: {
-        estadoAnterior: res.estadoAnterior,
-        estadoNuevo: res.estadoActual
+        cambios: [
+          {
+            campo: "Estado",
+            antes:
+              ETIQUETA_ESTADO_AUDITORIA[res.estadoAnterior] ??
+              res.estadoAnterior,
+            despues:
+              ETIQUETA_ESTADO_AUDITORIA[res.estadoActual] ?? res.estadoActual
+          }
+        ]
       }
     });
     return res;
@@ -847,10 +984,19 @@ export class PersonasController {
       accion: accionAuditoria,
       entidad: "Persona",
       entidadId: personaId,
-      resumen: `${usuario.email} cambió el estado de ${resultado.nombreCompleto ?? "una persona"} de ${resultado.estadoAnterior} a ${resultado.estadoActual}.`,
+      resumen: `${usuario.email} cambió el estado de ${resultado.nombreCompleto ?? "una persona"} de ${ETIQUETA_ESTADO_AUDITORIA[resultado.estadoAnterior] ?? resultado.estadoAnterior} a ${ETIQUETA_ESTADO_AUDITORIA[resultado.estadoActual] ?? resultado.estadoActual}.`,
       metadata: {
-        estadoAnterior: resultado.estadoAnterior,
-        estadoNuevo: resultado.estadoActual
+        cambios: [
+          {
+            campo: "Estado",
+            antes:
+              ETIQUETA_ESTADO_AUDITORIA[resultado.estadoAnterior] ??
+              resultado.estadoAnterior,
+            despues:
+              ETIQUETA_ESTADO_AUDITORIA[resultado.estadoActual] ??
+              resultado.estadoActual
+          }
+        ]
       }
     });
 
@@ -983,7 +1129,15 @@ export class PersonasController {
       entidad: "Persona",
       entidadId: personaId,
       resumen: `${usuario.email} promovió a ${res.nombreCompleto ?? "una persona"} a Miembro Bautizado.`,
-      metadata: { estadoNuevo: "MIEMBRO_BAUTIZADO" }
+      metadata: {
+        cambios: [
+          {
+            campo: "Estado",
+            antes: "Etapa previa",
+            despues: "Miembro Bautizado"
+          }
+        ]
+      }
     });
     return res;
   }
