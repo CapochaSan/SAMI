@@ -137,8 +137,8 @@ export function AuditoriaSistemaView() {
             <span>Auditoría del Sistema</span>
           </h1>
           <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            Trazabilidad operativa de cambios en cuentas, invitaciones,
-            ministerios y recordatorios (sin datos RN-06).
+            Trazabilidad operativa de cambios en cuentas, personas,
+            invitaciones, ministerios y recordatorios (sin datos RN-06).
           </p>
         </div>
 
@@ -206,6 +206,7 @@ export function AuditoriaSistemaView() {
           >
             <option value="">Módulo: Todos</option>
             <option value="Usuario">Usuarios</option>
+            <option value="Persona">Personas</option>
             <option value="Invitacion">Invitaciones</option>
             <option value="Ministerio">Ministerios</option>
             <option value="Celula">Notificaciones</option>

@@ -152,6 +152,13 @@ const NAV_ITEMS: NavItem[] = [
     roles: [RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA]
   },
   {
+    href: "/admin/auditoria",
+    label: "Auditoría",
+    shortLabel: "Auditoría",
+    Icon: ShieldCheck,
+    roles: [RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA]
+  },
+  {
     href: "/configuracion",
     label: "Configuración",
     shortLabel: "Ajustes",
@@ -261,6 +268,7 @@ function tituloSeccionMobile(pathname: string): string {
   if (pathname.startsWith("/reportes")) return "Reportes";
   if (pathname.startsWith("/consejeria")) return "Consejería";
   if (pathname.startsWith("/usuarios")) return "Usuarios";
+  if (pathname.startsWith("/admin/auditoria")) return "Auditoría";
   if (pathname.startsWith("/configuracion")) return "Configuración";
   if (pathname.startsWith("/ayuda")) return "Manual de Ayuda";
   return "Inicio";

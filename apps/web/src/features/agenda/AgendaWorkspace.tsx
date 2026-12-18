@@ -15,14 +15,21 @@ import {
   EyeOff,
   FileText,
   MapPin,
-  MoreVertical,
   Pencil,
   Plus,
   Repeat,
+  Settings,
   Trash2,
   XCircle
 } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -140,9 +147,7 @@ export function AgendaWorkspace({
   const [fechaSeleccionadaMobile, setFechaSeleccionadaMobile] =
     useState(hoyStr);
   const [modoMobile, setModoMobile] = useState<"mes" | "lista">("mes");
-  const [subTabMobile, setSubTabMobile] = useState<"calendario" | "horarios">(
-    "calendario"
-  );
+  const [subTab, setSubTab] = useState<"calendario" | "horarios">("calendario");
   const [ocultarRutinaFija, setOcultarRutinaFija] = useState(false);
   const [filtroMinisterioGlobal, setFiltroMinisterioGlobal] = useState("");
 
@@ -181,8 +186,8 @@ export function AgendaWorkspace({
 
   const [modalRecesosAbierto, setModalRecesosAbierto] = useState(false);
   const [modalIcsAbierto, setModalIcsAbierto] = useState(false);
-  const [menuNuevoMobile, setMenuNuevoMobile] = useState(false);
-  const [menuGestionarMobile, setMenuGestionarMobile] = useState(false);
+  const [menuConfigurarAbierto, setMenuConfigurarAbierto] = useState(false);
+  const menuConfigRef = useRef<HTMLDivElement | null>(null);
   const [editRecesoId, setEditRecesoId] = useState<string | null>(null);
   const [recesoTitulo, setRecesoTitulo] = useState("");
   const [recesoMinisterioId, setRecesoMinisterioId] = useState(ministerioId ?? "");
@@ -783,37 +788,54 @@ export function AgendaWorkspace({
   const totalHorariosFijos =
     cronogramasGenerales.length + cronogramasPropios.length;
 
+  const cambiarSubTab = useCallback((nextTab: "calendario" | "horarios") => {
+    setSubTab(nextTab);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", nextTab);
+      window.history.replaceState(null, "", url.toString());
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const param = new URLSearchParams(window.location.search).get("tab");
+    if (param === "calendario" || param === "horarios") {
+      setSubTab(param);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!menuConfigurarAbierto) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (
+        menuConfigRef.current &&
+        !menuConfigRef.current.contains(ev.target as Node)
+      ) {
+        setMenuConfigurarAbierto(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        setMenuConfigurarAbierto(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuConfigurarAbierto]);
+
   return (
     <div className="space-y-4 md:space-y-5">
-      {/* Pestañas unificadas en móvil (< md): Calendario vs Horarios fijos */}
-      <div className="md:hidden">
-        <SubSectionTabs<"calendario" | "horarios">
-          ariaLabel="Secciones de agenda"
-          accentColor={colorAcento}
-          activeId={subTabMobile}
-          onChange={setSubTabMobile}
-          items={[
-            { id: "calendario", label: "Calendario", Icon: CalendarDays },
-            {
-              id: "horarios",
-              label: "Horarios fijos",
-              count: totalHorariosFijos,
-              Icon: Repeat
-            }
-          ]}
-        />
-      </div>
-
-      {/* Cabecera contextual (en móvil solo se muestran las acciones dentro de "Horarios fijos"; en escritorio siempre visible) */}
-      <div
-        className={`flex-col justify-between gap-3 sm:flex-row sm:items-end ${
-          subTabMobile === "horarios" ? "flex" : "hidden md:flex"
-        }`}
-      >
-        <div className="hidden md:block">
+      {/* Cabecera limpia: título + 2 controles alineados a la derecha */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
           <h2 className="flex items-center gap-2 text-[19px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
             <CalendarDays
-              className="h-5 w-5"
+              className="h-5 w-5 shrink-0"
               style={{ color: colorAcento }}
               aria-hidden="true"
             />
@@ -825,223 +847,167 @@ export function AgendaWorkspace({
           </h2>
           <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
             {esVistaGlobal
-              ? "Reuniones generales de la iglesia, suscripciones de ministerios, horarios fijos y suspensiones globales."
-              : "Horarios semanales o mensuales, servicios generales suscriptos, excepciones y actas de reuniones de equipo."}
+              ? "Reuniones generales de la iglesia, horarios fijos y actividades del mes."
+              : "Horarios semanales o mensuales, servicios suscriptos y actas de equipo."}
           </p>
         </div>
 
-        {/* Acciones compactas en móvil (< md): 2 controles limpios en una fila */}
-        <div className="relative flex items-center gap-2 md:hidden">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {puedeGestionar ? (
-            <div className="relative flex-1">
-              <button
-                type="button"
-                aria-expanded={menuNuevoMobile}
-                onClick={() => {
-                  setMenuNuevoMobile((v) => !v);
-                  setMenuGestionarMobile(false);
-                }}
-                style={{ backgroundColor: colorAcento }}
-                className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold text-white transition hover:opacity-90"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Nuevo</span>
-                <ChevronDown className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
-              </button>
-              {menuNuevoMobile ? (
-                <div className="absolute left-0 right-0 top-full z-30 mt-1.5 space-y-1 rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-lg dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuNuevoMobile(false);
-                      abrirNuevoCronograma(esVistaGlobal && esAdmin);
-                    }}
-                    className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-                  >
-                    <Repeat className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                    <span>{esVistaGlobal ? "Horario / Culto fijo" : "Horario fijo"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuNuevoMobile(false);
-                      abrirNuevoEvento({ tipo: "REUNION_EQUIPO" });
-                    }}
-                    className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-                  >
-                    <Plus className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                    <span>Reunión / Evento</span>
-                  </button>
-                  {esAdmin ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMenuNuevoMobile(false);
-                        abrirNuevoEvento({
-                          tipo: "SUSPENSION_GLOBAL",
-                          titulo: "Actividades suspendidas (Evento Especial)"
-                        });
-                      }}
-                      className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-[#B45309] hover:bg-[#FEF3E6] dark:text-[#FCD39D] dark:hover:bg-[#2B2214]"
-                    >
-                      <Ban className="h-4 w-4" />
-                      <span>Suspensión global</span>
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className={`relative ${puedeGestionar ? "flex-1" : "w-full"}`}>
             <button
               type="button"
-              aria-expanded={menuGestionarMobile}
-              onClick={() => {
-                setMenuGestionarMobile((v) => !v);
-                setMenuNuevoMobile(false);
-              }}
-              className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              onClick={() => abrirNuevoEvento({ tipo: "REUNION_EQUIPO" })}
+              style={{ backgroundColor: colorAcento }}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
             >
-              <MoreVertical className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-              <span>Gestionar</span>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Nuevo evento</span>
             </button>
-            {menuGestionarMobile ? (
-              <div className="absolute left-0 right-0 top-full z-30 mt-1.5 space-y-1 rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-lg dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          ) : null}
+
+          <div ref={menuConfigRef} className="relative">
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={menuConfigurarAbierto}
+              onClick={() => setMenuConfigurarAbierto((v) => !v)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <Settings
+                className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                aria-hidden="true"
+              />
+              <span>Configurar</span>
+              <ChevronDown
+                className="h-3.5 w-3.5 opacity-75"
+                aria-hidden="true"
+              />
+            </button>
+
+            {menuConfigurarAbierto ? (
+              <div
+                role="menu"
+                aria-label="Configuración de agenda"
+                className="absolute right-0 top-full z-40 mt-1.5 w-64 space-y-1 rounded-2xl border border-[#E6E3DC] bg-white p-1.5 shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+              >
                 {puedeGestionar ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuGestionarMobile(false);
-                      setRecesoTitulo("");
-                      setRecesoMinisterioId(ministerioId ?? "");
-                      setRecesoFechaInicio("");
-                      setRecesoFechaFin("");
-                      setErrorReceso(null);
-                      setModalRecesosAbierto(true);
-                    }}
-                    className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-                  >
-                    <CalendarClock className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                    <span>Recesos ({data?.periodosReceso?.length ?? 0})</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuConfigurarAbierto(false);
+                        abrirNuevoCronograma(esVistaGlobal && esAdmin);
+                      }}
+                      className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] focus:bg-[#F7F5F0] focus:outline-none dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                    >
+                      <Repeat
+                        className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                        aria-hidden="true"
+                      />
+                      <span>Nuevo horario / culto fijo</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuConfigurarAbierto(false);
+                        setRecesoTitulo("");
+                        setRecesoMinisterioId(ministerioId ?? "");
+                        setRecesoFechaInicio("");
+                        setRecesoFechaFin("");
+                        setErrorReceso(null);
+                        setModalRecesosAbierto(true);
+                      }}
+                      className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] focus:bg-[#F7F5F0] focus:outline-none dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                    >
+                      <CalendarClock
+                        className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                        aria-hidden="true"
+                      />
+                      <span>Recesos ({data?.periodosReceso?.length ?? 0})</span>
+                    </button>
+                    {esAdmin ? (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuConfigurarAbierto(false);
+                            setNuevoEspacioNombre("");
+                            setNuevoEspacioCap("");
+                            setErrorEspacio(null);
+                            setModalEspaciosAbierto(true);
+                          }}
+                          className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] focus:bg-[#F7F5F0] focus:outline-none dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                        >
+                          <MapPin
+                            className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            Espacios ({data?.espaciosComunes?.length ?? 0})
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuConfigurarAbierto(false);
+                            abrirNuevoEvento({
+                              tipo: "SUSPENSION_GLOBAL",
+                              titulo:
+                                "Actividades suspendidas (Evento Especial)"
+                            });
+                          }}
+                          className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#B45309] hover:bg-[#FEF3E6] focus:bg-[#FEF3E6] focus:outline-none dark:text-[#FCD39D] dark:hover:bg-[#2B2214]"
+                        >
+                          <Ban className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>Suspensión global</span>
+                        </button>
+                      </>
+                    ) : null}
+                    <div className="my-1 border-t border-[#EFECE6] dark:border-[#2B2E2C]" />
+                  </>
                 ) : null}
-                {puedeGestionar && esAdmin ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuGestionarMobile(false);
-                      setNuevoEspacioNombre("");
-                      setNuevoEspacioCap("");
-                      setErrorEspacio(null);
-                      setModalEspaciosAbierto(true);
-                    }}
-                    className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-                  >
-                    <MapPin className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                    <span>Espacios ({data?.espaciosComunes?.length ?? 0})</span>
-                  </button>
-                ) : null}
+
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
-                    setMenuGestionarMobile(false);
+                    setMenuConfigurarAbierto(false);
                     setModalIcsAbierto(true);
                   }}
-                  className="flex min-h-[40px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                  className="flex min-h-[42px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] focus:bg-[#F7F5F0] focus:outline-none dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
                 >
-                  <CalendarDays className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                  <span>Sincronizar .ics</span>
+                  <CalendarDays
+                    className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                    aria-hidden="true"
+                  />
+                  <span>Sincronizar calendario (.ics)</span>
                 </button>
               </div>
             ) : null}
           </div>
         </div>
-
-        {/* Acciones completas en escritorio (>= md) */}
-        <div className="hidden flex-wrap items-center gap-2 md:flex">
-          {puedeGestionar ? (
-            <>
-              <button
-                type="button"
-                onClick={() => abrirNuevoCronograma(esVistaGlobal && esAdmin)}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              >
-                <Repeat className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                <span>
-                  {esVistaGlobal ? "+ Horario / Culto fijo" : "+ Horario fijo"}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => abrirNuevoEvento({ tipo: "REUNION_EQUIPO" })}
-                style={{ backgroundColor: colorAcento }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Reunión / Evento</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setRecesoTitulo("");
-                  setRecesoMinisterioId(ministerioId ?? "");
-                  setRecesoFechaInicio("");
-                  setRecesoFechaFin("");
-                  setErrorReceso(null);
-                  setModalRecesosAbierto(true);
-                }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              >
-                <CalendarClock className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                <span>Recesos ({data?.periodosReceso?.length ?? 0})</span>
-              </button>
-
-              {esAdmin ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNuevoEspacioNombre("");
-                      setNuevoEspacioCap("");
-                      setErrorEspacio(null);
-                      setModalEspaciosAbierto(true);
-                    }}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  >
-                    <MapPin className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                    <span>Espacios ({data?.espaciosComunes?.length ?? 0})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      abrirNuevoEvento({
-                        tipo: "SUSPENSION_GLOBAL",
-                        titulo: "Actividades suspendidas (Evento Especial)"
-                      })
-                    }
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] px-3.5 text-sm font-semibold text-[#B45309] transition hover:bg-[#FDE6CC] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
-                  >
-                    <Ban className="h-4 w-4" />
-                    <span>Suspensión global</span>
-                  </button>
-                </>
-              ) : null}
-            </>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={() => setModalIcsAbierto(true)}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-          >
-            <CalendarDays className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-            <span>Sincronizar .ics</span>
-          </button>
-        </div>
       </div>
+
+      {/* Pestañas unificadas (desktop y mobile): Calendario vs Horarios y reglas */}
+      <SubSectionTabs<"calendario" | "horarios">
+        ariaLabel="Secciones de agenda"
+        accentColor={colorAcento}
+        activeId={subTab}
+        onChange={cambiarSubTab}
+        items={[
+          { id: "calendario", label: "Calendario", Icon: CalendarDays },
+          {
+            id: "horarios",
+            label: "Horarios y reglas",
+            count: totalHorariosFijos,
+            Icon: Repeat
+          }
+        ]}
+      />
 
       {confirmacion ? (
         <div
@@ -1071,10 +1037,10 @@ export function AgendaWorkspace({
         </div>
       ) : null}
 
-      {/* Fila Superior: Horarios Fijos + Reuniones Generales / Suscripciones */}
+      {/* Pestaña Horarios y reglas: Reuniones Generales + Horarios Fijos */}
       <div
         className={`grid-cols-1 gap-4 lg:grid-cols-2 ${
-          subTabMobile === "horarios" ? "grid" : "hidden md:grid"
+          subTab === "horarios" ? "grid" : "hidden"
         }`}
       >
         {/* Tarjeta A: Reuniones Generales de la Iglesia (y suscripciones) */}
@@ -1357,7 +1323,7 @@ export function AgendaWorkspace({
       {/* Calendario Mensual Interactivo (Móvil estilo Apple/Google + Escritorio grilla completa) */}
       <section
         className={`rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5 ${
-          subTabMobile === "calendario" ? "block" : "hidden md:block"
+          subTab === "calendario" ? "block" : "hidden"
         }`}
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 sm:mb-4">
@@ -1777,6 +1743,29 @@ export function AgendaWorkspace({
                         <div className="space-y-1">
                           {items.map((oc) => {
                             const esRutina = esOcurrenciaRutinaFija(oc);
+                            const esGeneral =
+                              oc.tipo === "REUNION_GENERAL" ||
+                              oc.origen === "SUSCRIPCION_GENERAL";
+                            const tooltipCompleto = `${oc.horaInicio} hs · ${oc.titulo}${oc.ministerioNombre ? ` (${oc.ministerioNombre})` : ""}${oc.rolServicio ? ` · Servicio: ${oc.rolServicio}` : ""}${oc.lugar ? ` · ${oc.lugar}` : ""}`;
+
+                            if (esRutina && esGeneral) {
+                              return (
+                                <button
+                                  key={oc.clave}
+                                  type="button"
+                                  onClick={() => manejarClickOcurrencia(oc)}
+                                  title={tooltipCompleto}
+                                  className="flex w-full items-start gap-1.5 rounded-md border border-teal-200/80 bg-teal-50/70 px-1.5 py-1 text-left text-[11.5px] leading-tight text-[#005A70] transition hover:bg-teal-100/70 dark:border-teal-800/60 dark:bg-teal-950/35 dark:text-[#7DD3DF] dark:hover:bg-teal-950/60"
+                                >
+                                  <span className="shrink-0 font-bold tabular-nums">
+                                    {oc.horaInicio}
+                                  </span>
+                                  <span className="line-clamp-2 font-semibold">
+                                    {oc.titulo}
+                                  </span>
+                                </button>
+                              );
+                            }
 
                             if (esRutina) {
                               return (
@@ -1784,12 +1773,12 @@ export function AgendaWorkspace({
                                   key={oc.clave}
                                   type="button"
                                   onClick={() => manejarClickOcurrencia(oc)}
-                                  title={`${oc.horaInicio} hs · ${oc.titulo}${oc.rolServicio ? ` · Servicio: ${oc.rolServicio}` : ""}`}
-                                  className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[11.5px] leading-snug text-[#57534E] transition hover:bg-[#F5F3EE] hover:text-[#1C1B18] dark:text-[#B8B4AC] dark:hover:bg-[#242725] dark:hover:text-[#F3F2EE]"
+                                  title={tooltipCompleto}
+                                  className="flex w-full items-start gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-left text-[11.5px] leading-tight text-[#57534E] transition hover:border-[#E6E3DC] hover:bg-[#F5F3EE] hover:text-[#1C1B18] dark:text-[#B8B4AC] dark:hover:border-[#2B2E2C] dark:hover:bg-[#242725] dark:hover:text-[#F3F2EE]"
                                 >
                                   <span
                                     aria-hidden="true"
-                                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                    className="mt-1 h-2 w-2 shrink-0 rounded-full"
                                     style={{
                                       backgroundColor:
                                         oc.colorAcento || colorAcento
@@ -1798,7 +1787,7 @@ export function AgendaWorkspace({
                                   <span className="shrink-0 font-semibold tabular-nums text-[#78746C] dark:text-[#9E9B93]">
                                     {oc.horaInicio}
                                   </span>
-                                  <span className="truncate font-medium">
+                                  <span className="line-clamp-2 font-medium">
                                     {oc.titulo}
                                   </span>
                                 </button>
@@ -1810,6 +1799,7 @@ export function AgendaWorkspace({
                                 key={oc.clave}
                                 type="button"
                                 onClick={() => manejarClickOcurrencia(oc)}
+                                title={tooltipCompleto}
                                 className={`block w-full rounded-lg border px-1.5 py-1 text-left text-[11.5px] leading-tight shadow-[0_1px_2px_rgba(28,27,24,0.04)] transition hover:opacity-95 ${
                                   oc.suspendido
                                     ? "border-[#F3C6C6] bg-[#FDECEC] text-[#B91C1C] line-through dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
@@ -1838,7 +1828,7 @@ export function AgendaWorkspace({
                                     </span>
                                   ) : null}
                                 </div>
-                                <p className="truncate font-semibold">
+                                <p className="line-clamp-2 font-semibold">
                                   {oc.titulo}
                                 </p>
                                 {oc.rolServicio ? (
@@ -1867,7 +1857,7 @@ export function AgendaWorkspace({
       {/* Lista de Reuniones de Equipo, Especiales y Actas del Mes */}
       <section
         className={`rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] ${
-          subTabMobile === "calendario" ? "block" : "hidden md:block"
+          subTab === "calendario" ? "block" : "hidden"
         }`}
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

@@ -80,6 +80,7 @@ import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
+import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
 import {
   GRUPO_FAMILIAR_REPOSITORY,
@@ -170,7 +171,10 @@ export class PersonasController {
     private readonly prisma?: PrismaService,
     @Optional()
     @Inject(USUARIO_REPOSITORY)
-    private readonly usuarioRepository?: IUsuarioRepository
+    private readonly usuarioRepository?: IUsuarioRepository,
+    @Optional()
+    @Inject(AuditoriaSistemaService)
+    private readonly auditoriaService?: AuditoriaSistemaService
   ) {}
 
   private async puedeVerDisciplinaPastoral(
@@ -213,7 +217,16 @@ export class PersonasController {
       ...body,
       autorId: usuario.userId
     });
-    return this.registrarVisitanteUseCase.ejecutar(datos);
+    const res = await this.registrarVisitanteUseCase.ejecutar(datos);
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "PERSONA_CREADA",
+      entidad: "Persona",
+      entidadId: res.personaId,
+      resumen: `${usuario.email} registró a ${datos.nombre} ${datos.apellido} como visitante.`,
+      metadata: { tipo: "VISITANTE_NUEVO" }
+    });
+    return res;
   }
 
   @Post("miembros")
@@ -232,7 +245,16 @@ export class PersonasController {
       ...body,
       aprobadorUsuarioId: usuario.userId
     });
-    return this.registrarMiembroDirectoUseCase.ejecutar(datos);
+    const res = await this.registrarMiembroDirectoUseCase.ejecutar(datos);
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "PERSONA_CREADA",
+      entidad: "Persona",
+      entidadId: res.personaId,
+      resumen: `${usuario.email} registró directamente a ${datos.nombre} ${datos.apellido} como miembro bautizado.`,
+      metadata: { tipo: "MIEMBRO_BAUTIZADO" }
+    });
+    return res;
   }
 
   @Post("importar-lote")
@@ -730,11 +752,19 @@ export class PersonasController {
   ) {
     await this.asegurarPermisoModificarPersonas(usuario);
     const datos = validarConZod(ActualizarPersonaSchema, body);
-    return this.actualizarDatosPersonaUseCase.ejecutar({
+    const res = await this.actualizarDatosPersonaUseCase.ejecutar({
       personaId,
       actorUsuarioId: usuario.userId,
       datos
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "PERSONA_ACTUALIZADA",
+      entidad: "Persona",
+      entidadId: personaId,
+      resumen: `${usuario.email} actualizó los datos básicos de ${res.nombreCompleto ?? "una persona"}.`
+    });
+    return res;
   }
 
   @Patch(":id/etapa")
@@ -749,11 +779,23 @@ export class PersonasController {
   ) {
     await this.asegurarPermisoModificarPersonas(usuario);
     const datos = validarConZod(AvanzarEtapaPersonaSchema, body);
-    return this.avanzarEtapaPersonaUseCase.ejecutar({
+    const res = await this.avanzarEtapaPersonaUseCase.ejecutar({
       personaId,
       actorUsuarioId: usuario.userId,
       datos
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "PERSONA_ESTADO_CAMBIADO",
+      entidad: "Persona",
+      entidadId: personaId,
+      resumen: `${usuario.email} cambió el estado de ${res.nombreCompleto ?? "una persona"} a ${res.estadoActual}.`,
+      metadata: {
+        estadoAnterior: res.estadoAnterior,
+        estadoNuevo: res.estadoActual
+      }
+    });
+    return res;
   }
 
   @Patch(":id/estado")
@@ -791,6 +833,26 @@ export class PersonasController {
         // Tolerar entornos de prueba sin tabla de células
       }
     }
+
+    const accionAuditoria =
+      resultado.estadoActual === "INACTIVO"
+        ? "PERSONA_INACTIVADA"
+        : resultado.estadoAnterior === "INACTIVO" &&
+            !esEstadoSalida(datos.destino as EstadoPersona)
+          ? "PERSONA_REACTIVADA"
+          : "PERSONA_ESTADO_CAMBIADO";
+
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: accionAuditoria,
+      entidad: "Persona",
+      entidadId: personaId,
+      resumen: `${usuario.email} cambió el estado de ${resultado.nombreCompleto ?? "una persona"} de ${resultado.estadoAnterior} a ${resultado.estadoActual}.`,
+      metadata: {
+        estadoAnterior: resultado.estadoAnterior,
+        estadoNuevo: resultado.estadoActual
+      }
+    });
 
     return {
       ...resultado,
@@ -914,7 +976,16 @@ export class PersonasController {
       personaId,
       aprobadorUsuarioId: usuario.userId
     });
-    return this.promoverAMiembroUseCase.ejecutar(datos);
+    const res = await this.promoverAMiembroUseCase.ejecutar(datos);
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "PERSONA_ESTADO_CAMBIADO",
+      entidad: "Persona",
+      entidadId: personaId,
+      resumen: `${usuario.email} promovió a ${res.nombreCompleto ?? "una persona"} a Miembro Bautizado.`,
+      metadata: { estadoNuevo: "MIEMBRO_BAUTIZADO" }
+    });
+    return res;
   }
 
   @Delete(":id")
