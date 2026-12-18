@@ -315,15 +315,32 @@ export function AgendaWorkspace({
   const ocurrenciasPorFecha = useMemo(() => {
     const mapa = new Map<string, OcurrenciaCalendarioDto[]>();
     if (!data) return mapa;
+    if (
+      esVistaGlobal &&
+      !incluirIglesiaFiltro &&
+      !todosMinisteriosFiltro &&
+      ministeriosSeleccionadosIds.length === 0
+    ) {
+      return mapa;
+    }
     const setMins = new Set(ministeriosSeleccionadosIds);
     for (const oc of data.ocurrencias) {
       if (ocultarRutinaFija && esOcurrenciaRutinaFija(oc)) {
         continue;
       }
       if (esVistaGlobal) {
-        if (!oc.ministerioId) {
-          if (!incluirIglesiaFiltro) continue;
-        } else if (!todosMinisteriosFiltro && !setMins.has(oc.ministerioId)) {
+        if (oc.visibilidad === "SOLO_MINISTERIO") {
+          if (
+            !oc.ministerioId ||
+            (!todosMinisteriosFiltro && !setMins.has(oc.ministerioId))
+          ) {
+            continue;
+          }
+        } else if (oc.ministerioId) {
+          if (!todosMinisteriosFiltro && !setMins.has(oc.ministerioId)) {
+            continue;
+          }
+        } else if (!incluirIglesiaFiltro) {
           continue;
         }
       }
@@ -790,17 +807,42 @@ export function AgendaWorkspace({
       ),
     [data, ministerioId]
   );
-  const reunionesLista = useMemo(
-    () =>
-      (data?.reuniones ?? []).filter(
-        (r) =>
-          r.tipo === "REUNION_EQUIPO" ||
-          r.tipo === "ACTIVIDAD_ESPECIAL" ||
-          r.tipo === "REPROGRAMACION" ||
-          r.tipo === "SUSPENSION_GLOBAL"
-      ),
-    [data]
-  );
+  const reunionesLista = useMemo(() => {
+    const base = (data?.reuniones ?? []).filter(
+      (r) =>
+        r.tipo === "REUNION_EQUIPO" ||
+        r.tipo === "ACTIVIDAD_ESPECIAL" ||
+        r.tipo === "REPROGRAMACION" ||
+        r.tipo === "SUSPENSION_GLOBAL"
+    );
+    if (!esVistaGlobal) return base;
+    if (
+      !incluirIglesiaFiltro &&
+      !todosMinisteriosFiltro &&
+      ministeriosSeleccionadosIds.length === 0
+    ) {
+      return [];
+    }
+    const setMins = new Set(ministeriosSeleccionadosIds);
+    return base.filter((r) => {
+      if (r.visibilidad === "SOLO_MINISTERIO") {
+        return Boolean(
+          r.ministerioId &&
+            (todosMinisteriosFiltro || setMins.has(r.ministerioId))
+        );
+      }
+      if (r.ministerioId) {
+        return todosMinisteriosFiltro || setMins.has(r.ministerioId);
+      }
+      return incluirIglesiaFiltro;
+    });
+  }, [
+    data,
+    esVistaGlobal,
+    incluirIglesiaFiltro,
+    todosMinisteriosFiltro,
+    ministeriosSeleccionadosIds
+  ]);
 
   const totalHorariosFijos =
     cronogramasGenerales.length + cronogramasPropios.length;
@@ -870,7 +912,7 @@ export function AgendaWorkspace({
 
   const resumenFiltroCalendario = useMemo(() => {
     if (incluirIglesiaFiltro && todosMinisteriosFiltro) {
-      return "Toda la iglesia y ministerios";
+      return "Todo";
     }
     const cantMins = todosMinisteriosFiltro
       ? ministerios.length
@@ -882,7 +924,7 @@ export function AgendaWorkspace({
       return `Iglesia + ${cantMins} min.`;
     }
     if (!incluirIglesiaFiltro && todosMinisteriosFiltro) {
-      return "Todos los ministerios";
+      return "Todos los min.";
     }
     if (!incluirIglesiaFiltro && cantMins > 0) {
       return `${cantMins} ministerio${cantMins === 1 ? "" : "s"}`;
@@ -913,23 +955,23 @@ export function AgendaWorkspace({
   }, [cronogramasPropios, busquedaHorariosFijos, filtroMinHorariosFijos]);
 
   return (
-    <div className="space-y-4 md:space-y-5">
+    <div className="space-y-3 md:space-y-5">
       {/* Cabecera limpia: título + 2 controles alineados a la derecha */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
         <div>
-          <h2 className="flex items-center gap-2 text-[19px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+          <h2 className="flex items-center gap-2 text-[18px] font-semibold tracking-tight text-[#1C1B18] sm:text-[19px] dark:text-[#F3F2EE]">
             <CalendarDays
               className="h-5 w-5 shrink-0"
               style={{ color: colorAcento }}
               aria-hidden="true"
             />
-            <span>
+            <span className="truncate">
               {esVistaGlobal
                 ? "Agenda General y Cronogramas"
-                : `Programación, Calendario y Reuniones · ${ministerioNombre ?? "Ministerio"}`}
+                : `Agenda · ${ministerioNombre ?? "Ministerio"}`}
             </span>
           </h2>
-          <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+          <p className="mt-0.5 hidden text-sm text-[#6E6B63] md:block dark:text-[#9E9B93]">
             {esVistaGlobal
               ? "Reuniones generales de la iglesia, horarios fijos y actividades del mes."
               : "Horarios semanales o mensuales, servicios suscriptos y actas de equipo."}
@@ -1489,13 +1531,13 @@ export function AgendaWorkspace({
             </button>
           </div>
 
-          <div className="flex w-full flex-wrap items-center justify-between gap-2 md:w-auto">
+          <div className="flex w-full flex-nowrap items-center justify-between gap-1.5 md:w-auto lg:flex-nowrap">
             {/* Switcher Mes / Agenda exclusivo móvil */}
-            <div className="inline-flex rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-0.5 dark:border-[#2B2E2C] dark:bg-[#242725] md:hidden">
+            <div className="inline-flex shrink-0 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-0.5 dark:border-[#2B2E2C] dark:bg-[#242725] md:hidden">
               <button
                 type="button"
                 onClick={() => setModoMobile("mes")}
-                className={`min-h-[38px] rounded-lg px-3 py-1 text-[13px] font-semibold transition ${
+                className={`min-h-[38px] rounded-lg px-2.5 py-1 text-[13px] font-semibold transition ${
                   modoMobile === "mes"
                     ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
                     : "text-[#6E6B63] dark:text-[#9E9B93]"
@@ -1506,7 +1548,7 @@ export function AgendaWorkspace({
               <button
                 type="button"
                 onClick={() => setModoMobile("lista")}
-                className={`min-h-[38px] rounded-lg px-3 py-1 text-[13px] font-semibold transition ${
+                className={`min-h-[38px] rounded-lg px-2.5 py-1 text-[13px] font-semibold transition ${
                   modoMobile === "lista"
                     ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
                     : "text-[#6E6B63] dark:text-[#9E9B93]"
@@ -1517,13 +1559,13 @@ export function AgendaWorkspace({
             </div>
 
             {esVistaGlobal && ministerios.length > 0 ? (
-              <div ref={popoverFiltroRef} className="relative flex-1 md:flex-none">
+              <div ref={popoverFiltroRef} className="relative min-w-0 flex-1 md:flex-none">
                 <button
                   type="button"
                   aria-haspopup="dialog"
                   aria-expanded={popoverFiltroAbierto}
                   onClick={() => setPopoverFiltroAbierto((v) => !v)}
-                  className="inline-flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-[13.5px] font-medium text-[#1C1B18] transition hover:bg-[#EFECE6] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] md:min-h-[40px] md:w-auto"
+                  className="inline-flex min-h-[42px] w-full shrink-0 items-center justify-between gap-1.5 whitespace-nowrap rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-[13px] font-medium text-[#1C1B18] transition hover:bg-[#EFECE6] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] md:min-h-[40px] md:w-auto"
                 >
                   <span className="inline-flex items-center gap-1.5 truncate">
                     <Filter
@@ -1659,8 +1701,18 @@ export function AgendaWorkspace({
               type="button"
               role="switch"
               aria-checked={ocultarRutinaFija}
+              aria-label={
+                ocultarRutinaFija
+                  ? "Mostrar rutina fija"
+                  : "Ocultar rutina fija"
+              }
+              title={
+                ocultarRutinaFija
+                  ? "Mostrando solo eventos especiales"
+                  : "Ocultar rutina fija"
+              }
               onClick={() => setOcultarRutinaFija((v) => !v)}
-              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold transition md:min-h-[40px] ${
+              className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-[13px] font-semibold transition md:min-h-[40px] md:px-3 ${
                 ocultarRutinaFija
                   ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
                   : "border-[#E6E3DC] bg-[#F7F5F0] text-[#57534E] hover:bg-[#EFECE6] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#C8C4BC]"
@@ -1671,18 +1723,17 @@ export function AgendaWorkspace({
               ) : (
                 <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}
-              <span className="whitespace-nowrap">
+              <span className="hidden whitespace-nowrap md:inline">
                 {ocultarRutinaFija
                   ? "Solo eventos especiales"
                   : "Ocultar rutina fija"}
               </span>
             </button>
-
-            <p className="hidden text-xs text-[#78746C] dark:text-[#9E9B93] xl:block">
-              Tocá un evento para ver notas, mover fecha o hacer una excepción.
-            </p>
           </div>
         </div>
+        <p className="-mt-1.5 mb-3 hidden text-xs text-[#78746C] dark:text-[#9E9B93] xl:block">
+          Tocá un evento para ver notas, mover fecha o hacer una excepción.
+        </p>
 
         {cargando && !data ? (
           <SkeletonCalendar />

@@ -225,6 +225,7 @@ function configurarFabContextual(pathname: string): {
     pathname.startsWith("/ministerios/") ||
     pathname === "/usuarios" ||
     pathname.startsWith("/usuarios/") ||
+    pathname.startsWith("/admin/auditoria") ||
     pathname === "/consejeria" ||
     pathname.startsWith("/consejeria/")
   ) {

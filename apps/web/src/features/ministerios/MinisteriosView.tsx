@@ -1397,8 +1397,8 @@ export function MinisteriosView() {
         if (!seleccionado) return null;
         const esSoloLectura = seleccionado.nivelAccesoUsuario === "SOLO_LECTURA";
         return (
-          <div className="fixed bottom-20 left-1/2 z-30 flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 items-center justify-between gap-2.5 rounded-2xl border border-[#E6E3DC] bg-white/85 px-4 py-2.5 shadow-xl backdrop-blur-md dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/85 md:bottom-6">
-            <div className="flex min-w-0 items-center gap-2">
+          <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 items-center justify-between gap-2 rounded-2xl border border-[#E6E3DC] bg-white/90 px-3.5 py-2.5 shadow-xl backdrop-blur-md dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/90 md:bottom-6 md:px-4">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <span
                 aria-hidden="true"
                 className="h-3 w-3 shrink-0 rounded-full"

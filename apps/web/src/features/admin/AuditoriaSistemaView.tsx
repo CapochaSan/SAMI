@@ -261,38 +261,56 @@ export function AuditoriaSistemaView() {
             <option value="Celula">Notificaciones</option>
           </select>
 
-          <input
-            type="date"
-            aria-label="Desde"
-            value={desde}
-            onChange={(e) => {
-              setDesde(e.target.value);
-              setPage(1);
-            }}
-            className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-          />
-
-          <div className="flex gap-2">
-            <input
-              type="date"
-              aria-label="Hasta"
-              value={hasta}
-              onChange={(e) => {
-                setHasta(e.target.value);
-                setPage(1);
-              }}
-              className="min-h-[44px] flex-1 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            />
-            {hayFiltros ? (
-              <button
-                type="button"
-                onClick={limpiarFiltros}
-                aria-label="Limpiar filtros"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+          <div className="grid grid-cols-2 gap-2 lg:col-span-2">
+            <div>
+              <label
+                htmlFor="auditoria-desde"
+                className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
               >
-                <X className="h-4 w-4" />
-              </button>
-            ) : null}
+                Desde
+              </label>
+              <input
+                id="auditoria-desde"
+                type="date"
+                value={desde}
+                onChange={(e) => {
+                  setDesde(e.target.value);
+                  setPage(1);
+                }}
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="auditoria-hasta"
+                className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+              >
+                Hasta
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  id="auditoria-hasta"
+                  type="date"
+                  value={hasta}
+                  onChange={(e) => {
+                    setHasta(e.target.value);
+                    setPage(1);
+                  }}
+                  className="min-h-[44px] w-full flex-1 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+                {hayFiltros ? (
+                  <button
+                    type="button"
+                    onClick={limpiarFiltros}
+                    aria-label="Limpiar filtros"
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
+            </div>
           </div>
         </div>
       </section>
