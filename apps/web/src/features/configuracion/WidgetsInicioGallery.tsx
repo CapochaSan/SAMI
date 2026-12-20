@@ -150,26 +150,26 @@ const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
 ];
 
 function WidgetWireframe({ id }: { id: WidgetDashboardIdDto }) {
-  if (id === "EMBUDO" || id === "ASISTENCIA_CELULAS" || id === "RESUMEN_FAMILIAS") {
+  if (id === "EMBUDO") {
     return (
       <div aria-hidden="true" className="space-y-1.5 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">
-        <div className="h-1.5 w-3/4 rounded-full bg-[#005A70]/70" />
+        <div className="h-1.5 w-2/3 rounded-full bg-[#005A70]/70" />
         <div className="grid grid-cols-4 gap-1">
-          <div className="h-5 rounded bg-white dark:bg-[#1C1E1D]" />
-          <div className="h-5 rounded bg-white dark:bg-[#1C1E1D]" />
-          <div className="h-5 rounded bg-white dark:bg-[#1C1E1D]" />
-          <div className="h-5 rounded bg-white dark:bg-[#1C1E1D]" />
+          <div className="h-5 rounded border-t-2 border-[#005A70] bg-white dark:bg-[#1C1E1D]" />
+          <div className="h-5 rounded border-t-2 border-[#3BA3A8] bg-white dark:bg-[#1C1E1D]" />
+          <div className="h-5 rounded border-t-2 border-[#C27803] bg-white dark:bg-[#1C1E1D]" />
+          <div className="h-5 rounded border-t-2 border-[#005A70]/50 bg-white dark:bg-[#1C1E1D]" />
         </div>
       </div>
     );
   }
   if (id === "ACCESOS_RAPIDOS") {
     return (
-      <div aria-hidden="true" className="grid grid-cols-2 gap-1.5 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">
-        <div className="h-4 rounded bg-[#005A70]/75" />
-        <div className="h-4 rounded bg-white dark:bg-[#1C1E1D]" />
-        <div className="h-4 rounded bg-white dark:bg-[#1C1E1D]" />
-        <div className="h-4 rounded bg-white dark:bg-[#1C1E1D]" />
+      <div aria-hidden="true" className="grid grid-cols-4 gap-1 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">
+        <div className="h-5 rounded-md bg-[#005A70]/80" />
+        <div className="h-5 rounded-md border border-[#E6E3DC] bg-white dark:border-[#2B2E2C] dark:bg-[#1C1E1D]" />
+        <div className="h-5 rounded-md border border-[#E6E3DC] bg-white dark:border-[#2B2E2C] dark:bg-[#1C1E1D]" />
+        <div className="h-5 rounded-md border border-[#E6E3DC] bg-white dark:border-[#2B2E2C] dark:bg-[#1C1E1D]" />
       </div>
     );
   }
@@ -178,31 +178,112 @@ function WidgetWireframe({ id }: { id: WidgetDashboardIdDto }) {
       <div aria-hidden="true" className="space-y-1.5 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">
         {[0, 1].map((i) => (
           <div key={i} className="flex items-center gap-1.5">
-            <span className="h-3.5 w-3.5 shrink-0 rounded-full bg-[#3BA3A8]/60" />
+            <span className="h-4 w-4 shrink-0 rounded-full bg-[#3BA3A8]/65" />
             <span className="h-2 flex-1 rounded bg-white dark:bg-[#1C1E1D]" />
-            <span className="h-2.5 w-6 rounded-full bg-[#005A70]/30" />
+            <span className="h-3 w-8 rounded-full bg-[#005A70]/25" />
           </div>
         ))}
       </div>
     );
   }
-  if (id === "SIN_SERVICIO" || id === "DISCIPULADO_EN_CURSO") {
+  if (id === "PROXIMA_AGENDA" || id === "ESPACIOS_RESERVADOS_HOY") {
     return (
-      <div aria-hidden="true" className="flex items-center justify-between rounded-lg bg-[#F7F5F0] p-2.5 dark:bg-[#242725]">
-        <span className="h-5 w-10 rounded bg-[#005A70]/60" />
-        <span className="h-2 w-20 rounded bg-white dark:bg-[#1C1E1D]" />
+      <div aria-hidden="true" className="space-y-1.5 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">
+        <div className="grid grid-cols-7 gap-0.5">
+          {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+            <span
+              key={d}
+              className={`h-1.5 rounded-sm ${d === 2 || d === 5 ? "bg-[#005A70]/75" : "bg-white dark:bg-[#1C1E1D]"}`}
+            />
+          ))}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="h-3 w-7 rounded bg-[#005A70]/25" />
+          <span className="h-2 flex-1 rounded bg-white dark:bg-[#1C1E1D]" />
+        </div>
+      </div>
+    );
+  }
+  if (id === "RESUMEN_FAMILIAS") {
+    return (
+      <div aria-hidden="true" className="grid grid-cols-2 gap-1.5 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">
+        <div className="flex flex-col justify-center gap-1 rounded bg-white p-1.5 dark:bg-[#1C1E1D]">
+          <span className="h-3 w-6 rounded bg-[#005A70]/70" />
+          <span className="h-1.5 w-10 rounded bg-[#E6E3DC] dark:bg-[#2B2E2C]" />
+        </div>
+        <div className="flex flex-col justify-center gap-1 rounded bg-white p-1.5 dark:bg-[#1C1E1D]">
+          <span className="h-3 w-6 rounded bg-[#3BA3A8]/70" />
+          <span className="h-1.5 w-10 rounded bg-[#E6E3DC] dark:bg-[#2B2E2C]" />
+        </div>
+      </div>
+    );
+  }
+  if (id === "MINISTERIOS_FIJADOS" || id === "EQUIPOS_CON_VACANTES") {
+    return (
+      <div aria-hidden="true" className="space-y-1.5 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">
+        <div className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#005A70]" />
+          <span className="h-2 w-4/5 rounded-full bg-[#005A70]/45" />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#3BA3A8]" />
+          <span className="h-2 w-3/5 rounded-full bg-[#3BA3A8]/55" />
+        </div>
+      </div>
+    );
+  }
+  if (
+    id === "ASISTENCIA_CELULAS" ||
+    id === "ESCUELA_BIBLICA" ||
+    id === "MIS_CLASES_ESCUELA_BIBLICA"
+  ) {
+    return (
+      <div aria-hidden="true" className="flex h-[38px] items-end gap-1.5 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">
+        <span className="h-3 flex-1 rounded-t bg-[#005A70]/35" />
+        <span className="h-5 flex-1 rounded-t bg-[#005A70]/65" />
+        <span className="h-4 flex-1 rounded-t bg-[#3BA3A8]/75" />
+        <span className="h-6 flex-1 rounded-t bg-[#005A70]/85" />
+      </div>
+    );
+  }
+  if (id === "ALERTAS_RECESOS" || id === "CELULAS_SIN_ENCARGADO") {
+    return (
+      <div aria-hidden="true" className="space-y-1.5 rounded-lg bg-[#FFFBEB] p-2 dark:bg-[#2B2214]">
+        <div className="flex items-center gap-1.5">
+          <span className="h-3 w-3 shrink-0 rounded-sm bg-[#D97706]/80" />
+          <span className="h-2 flex-1 rounded bg-[#FDE68A] dark:bg-[#5C411D]" />
+        </div>
+        <div className="h-2 w-2/3 rounded bg-[#FDE68A]/70 dark:bg-[#5C411D]/70" />
+      </div>
+    );
+  }
+  if (
+    id === "SIN_SERVICIO" ||
+    id === "DISCIPULADO_EN_CURSO" ||
+    id === "NUEVOS_VISITANTES_SEMANA" ||
+    id === "BAUTISMOS_RECIENTES"
+  ) {
+    return (
+      <div aria-hidden="true" className="flex items-center justify-between gap-2 rounded-lg bg-[#F7F5F0] p-2.5 dark:bg-[#242725]">
+        <span className="h-5 w-10 rounded bg-[#005A70]/65" />
+        <div className="flex-1 space-y-1">
+          <span className="block h-2 w-full rounded bg-white dark:bg-[#1C1E1D]" />
+          <span className="block h-1.5 w-2/3 rounded bg-white/80 dark:bg-[#1C1E1D]" />
+        </div>
       </div>
     );
   }
   return (
     <div aria-hidden="true" className="space-y-1.5 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">
       <div className="flex items-center gap-1.5">
-        <span className="h-2.5 w-2.5 rounded bg-[#005A70]/60" />
+        <span className="h-2.5 w-2.5 rounded border border-[#005A70]/70 bg-white dark:bg-[#1C1E1D]" />
         <span className="h-2 flex-1 rounded bg-white dark:bg-[#1C1E1D]" />
+        <span className="h-2.5 w-6 rounded bg-[#005A70]/30" />
       </div>
       <div className="flex items-center gap-1.5">
-        <span className="h-2.5 w-2.5 rounded bg-[#3BA3A8]/60" />
-        <span className="h-2 w-4/5 rounded bg-white dark:bg-[#1C1E1D]" />
+        <span className="h-2.5 w-2.5 rounded border border-[#3BA3A8]/70 bg-white dark:bg-[#1C1E1D]" />
+        <span className="h-2 w-3/4 rounded bg-white dark:bg-[#1C1E1D]" />
+        <span className="h-2.5 w-6 rounded bg-[#3BA3A8]/30" />
       </div>
     </div>
   );
@@ -223,6 +304,9 @@ export function WidgetsInicioGallery() {
   const [guardando, setGuardando] = useState(false);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filtroVisibles, setFiltroVisibles] = useState<"todos" | "visibles">(
+    "todos"
+  );
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -319,7 +403,12 @@ export function WidgetsInicioGallery() {
     );
   }
 
-  const widgetsVisiblesEnGaleria = widgets.filter((w) => autorizado(w.id));
+  const widgetsAutorizados = widgets.filter((w) => autorizado(w.id));
+  const totalVisibles = widgetsAutorizados.filter((w) => w.visible).length;
+  const widgetsVisiblesEnGaleria =
+    filtroVisibles === "visibles"
+      ? widgetsAutorizados.filter((w) => w.visible)
+      : widgetsAutorizados;
 
   return (
     <form onSubmit={(e) => void manejarGuardar(e)} className="space-y-5">
@@ -333,6 +422,50 @@ export function WidgetsInicioGallery() {
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{confirmacion}</span>
         </p>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label="Filtrar tarjetas de Inicio"
+          className="inline-flex rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-1 dark:border-[#2B2E2C] dark:bg-[#242725]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filtroVisibles === "todos"}
+            onClick={() => setFiltroVisibles("todos")}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              filtroVisibles === "todos"
+                ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:text-[#F3F2EE]"
+            }`}
+          >
+            Todos ({widgetsAutorizados.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filtroVisibles === "visibles"}
+            onClick={() => setFiltroVisibles("visibles")}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              filtroVisibles === "visibles"
+                ? "bg-white text-[#005A70] shadow-sm dark:bg-[#1C1E1D] dark:text-[#67C6D4]"
+                : "text-[#6E6B63] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:text-[#F3F2EE]"
+            }`}
+          >
+            Solo visibles ({totalVisibles})
+          </button>
+        </div>
+        <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+          Mostrando {widgetsVisiblesEnGaleria.length} de {widgetsAutorizados.length} tarjetas
+        </p>
+      </div>
+
+      {widgetsVisiblesEnGaleria.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[#D9D5CC] bg-[#F7F5F0]/60 p-6 text-center text-sm text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725]/50 dark:text-[#9E9B93]">
+          No tenés tarjetas marcadas como visibles. Cambiá a «Todos» para activarlas.
+        </div>
       ) : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

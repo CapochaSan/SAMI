@@ -508,7 +508,7 @@ export function DashboardView() {
       : ministerios.slice(0, 6);
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div className="space-y-4 pb-24 sm:space-y-6 sm:pb-6">
       {/* Encabezado compacto estilo SAAC */}
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
@@ -544,18 +544,28 @@ export function DashboardView() {
         </div>
       </header>
 
-      {/* Bento Grid limpio estilo SAAC */}
-      <div className="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-12">
-        {configDashboard.widgets
-          .filter((w) => w.visible && widgetAutorizado(w.id))
-          .map((w) => {
+      {/* Bento Grid limpio estilo SAAC (tiras completas arriba + masonry 2 columnas sin huecos) */}
+      {(() => {
+        const widgetsVisibles = configDashboard.widgets.filter(
+          (w) => w.visible && widgetAutorizado(w.id)
+        );
+        const esAnchoCompleto = (id: string) =>
+          id === "EMBUDO" || id === "ACCESOS_RAPIDOS";
+        const widgetsAnchoCompleto = widgetsVisibles.filter((w) =>
+          esAnchoCompleto(w.id)
+        );
+        const widgetsMasonry = widgetsVisibles.filter(
+          (w) => !esAnchoCompleto(w.id)
+        );
+
+        const renderWidget = (w: (typeof widgetsVisibles)[number]) => {
             const compacto = w.compacto ?? true;
             if (w.id === "EMBUDO") {
               return (
           <BentoCard
             key="EMBUDO"
             compactMobile={compacto}
-            className="lg:col-span-12"
+            className="w-full"
             icon={<Users className="h-4 w-4" />}
             title="Recorrido Congregacional"
             subtitle="Distribución actual de personas activas según su vínculo en la iglesia"
@@ -784,7 +794,8 @@ export function DashboardView() {
         <BentoCard
           key="CUMPLEANOS"
           compactMobile={compacto}
-          className="lg:col-span-7"
+          stackActionMobile
+          className="w-full"
           icon={<Cake className="h-4 w-4" />}
           title={`Cumpleaños de ${resumen.mesActualNombre}`}
           subtitle={
@@ -1105,7 +1116,7 @@ export function DashboardView() {
                 <BentoCard
                   key="ACCESOS_RAPIDOS"
                   compactMobile={compacto}
-                  className="lg:col-span-6"
+                  className="w-full"
                   icon={<Plus className="h-4 w-4" />}
                   title="Accesos Rápidos"
                   subtitle="Atajos frecuentes según tu rol"
@@ -1753,8 +1764,23 @@ export function DashboardView() {
             }
 
             return null;
-          })}
-      </div>
+          };
+
+        return (
+          <div className="space-y-3 sm:space-y-5">
+            {widgetsAnchoCompleto.length > 0 ? (
+              <div className="space-y-3 sm:space-y-5">
+                {widgetsAnchoCompleto.map((w) => renderWidget(w))}
+              </div>
+            ) : null}
+            {widgetsMasonry.length > 0 ? (
+              <div className="columns-1 gap-3 sm:gap-5 lg:columns-2 [&>*]:mb-3 sm:[&>*]:mb-5 [&>*]:break-inside-avoid">
+                {widgetsMasonry.map((w) => renderWidget(w))}
+              </div>
+            ) : null}
+          </div>
+        );
+      })()}
 
       {/* BottomSheet para Suscribirse a Seguimientos Pendientes */}
       <BottomSheet

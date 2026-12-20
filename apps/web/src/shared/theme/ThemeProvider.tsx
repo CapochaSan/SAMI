@@ -9,6 +9,7 @@ import {
   useMemo,
   useState
 } from "react";
+import { flushSync } from "react-dom";
 import { useAuth } from "../../features/auth/AuthContext";
 
 export type AppTheme =
@@ -250,8 +251,8 @@ export const SAMI_THEMES: ThemeMeta[] = [
   },
   {
     id: "navidad",
-    nombre: "Navidad · Belén",
-    inspiracion: "Edición especial con lucecitas y pesebre",
+    nombre: "Navidad",
+    inspiracion: "Edición especial con luces y pesebre",
     descripcion:
       "Verde pino invernal, detalles dorados, guirnalda cálida y pesebre interactivo.",
     esOscuro: false,
@@ -418,7 +419,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [customTheme, setCustomThemeState] =
     useState<CustomThemeConfig>(DEFAULT_CUSTOM_THEME);
   const [loginLogoId, setLoginLogoIdState] =
-    useState<BrandLogoOptionId>("blanco_isotipo");
+    useState<BrandLogoOptionId>("circular_petroleo");
   const [sidebarLogoId, setSidebarLogoIdState] =
     useState<BrandLogoOptionId>("blanco_isotipo");
 
@@ -542,7 +543,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       document.documentElement.style.setProperty("--theme-wipe-x", `${x}px`);
       document.documentElement.style.setProperty("--theme-wipe-y", `${y}px`);
       doc.startViewTransition(() => {
-        fn();
+        flushSync(() => {
+          fn();
+        });
       });
     },
     []
@@ -550,6 +553,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setTheme = useCallback(
     (next: AppTheme, origin?: unknown) => {
+      if (next === theme) return;
       ejecutarConWipeCircular(origin, () => {
         setThemeState(next);
         aplicarTemaEnDom(next, customTheme);
@@ -565,20 +569,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         }
       });
     },
-    [customTheme, ejecutarConWipeCircular, persistirPrefsUsuario]
+    [theme, customTheme, ejecutarConWipeCircular, persistirPrefsUsuario]
   );
 
   const setCustomTheme = useCallback(
-    (next: CustomThemeConfig) => {
-      setCustomThemeState(next);
-      setThemeState("personalizado");
-      aplicarTemaEnDom("personalizado", next);
-      persistirPrefsUsuario({
-        theme: "personalizado",
-        customTheme: next
+    (next: CustomThemeConfig, origin?: unknown) => {
+      ejecutarConWipeCircular(origin, () => {
+        setCustomThemeState(next);
+        setThemeState("personalizado");
+        aplicarTemaEnDom("personalizado", next);
+        persistirPrefsUsuario({
+          theme: "personalizado",
+          customTheme: next
+        });
       });
     },
-    [persistirPrefsUsuario]
+    [ejecutarConWipeCircular, persistirPrefsUsuario]
   );
 
   const setLoginLogoId = useCallback((next: BrandLogoOptionId) => {

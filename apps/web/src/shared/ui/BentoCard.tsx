@@ -9,6 +9,7 @@ export interface BentoCardProps {
   className?: string;
   accent?: "none" | "petrol" | "teal" | "amber";
   compactMobile?: boolean;
+  stackActionMobile?: boolean;
 }
 
 /**
@@ -23,7 +24,8 @@ export function BentoCard({
   action,
   children,
   className = "",
-  compactMobile = false
+  compactMobile = false,
+  stackActionMobile = false
 }: BentoCardProps) {
   return (
     <section
@@ -33,9 +35,11 @@ export function BentoCard({
     >
       {title || action ? (
         <div
-          className={`flex items-start justify-between gap-2.5 ${
-            compactMobile ? "mb-2.5 sm:mb-4" : "mb-4 flex-wrap gap-3"
-          }`}
+          className={`flex gap-2.5 ${
+            stackActionMobile
+              ? "flex-col sm:flex-row sm:items-start sm:justify-between"
+              : "items-start justify-between"
+          } ${compactMobile ? "mb-2.5 sm:mb-4" : "mb-4 flex-wrap gap-3"}`}
         >
           <div className="flex min-w-0 items-start gap-2">
             {icon ? (
