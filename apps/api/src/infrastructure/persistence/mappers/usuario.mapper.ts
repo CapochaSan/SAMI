@@ -25,6 +25,7 @@ export class UsuarioMapper {
       iglesiaId: registro.iglesiaId,
       proveedorAuth: registro.proveedorAuth as ProveedorAuth,
       googleSub: registro.googleSub,
+      avatarUrl: registro.avatarUrl,
       estadoVinculacion: registro.estadoVinculacion as EstadoVinculacion,
       creadoEn: registro.creadoEn
     });
@@ -42,6 +43,7 @@ export class UsuarioMapper {
       iglesiaId: usuario.iglesiaId,
       proveedorAuth: usuario.proveedorAuth as ProveedorAuthDb,
       googleSub: usuario.googleSub,
+      avatarUrl: usuario.avatarUrl,
       estadoVinculacion: usuario.estadoVinculacion as EstadoVinculacionDb
     };
   }

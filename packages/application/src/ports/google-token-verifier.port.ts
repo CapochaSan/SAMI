@@ -2,6 +2,7 @@ export interface GoogleUsuarioVerificado {
   email: string;
   nombre: string;
   sub: string;
+  picture?: string | null;
 }
 
 /**

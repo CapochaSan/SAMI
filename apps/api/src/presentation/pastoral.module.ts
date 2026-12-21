@@ -112,6 +112,8 @@ import { ReportesController } from "./reportes.controller";
 import { SeguimientosController } from "./seguimientos.controller";
 import { SubgruposController } from "./subgrupos.controller";
 import { TareasMinisterioController } from "./tareas-ministerio.controller";
+import { UsuariosAvatarController } from "./usuarios-avatar.controller";
+import { SupabaseStorageService } from "../infrastructure/storage/supabase-storage.service";
 
 @Module({
   imports: [AuthModule],
@@ -122,6 +124,7 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
     CelulasController,
     DashboardController,
     UsuariosPreferenciasController,
+    UsuariosAvatarController,
     AdminController,
     NotificacionesController,
     FamiliasController,
@@ -136,6 +139,7 @@ import { TareasMinisterioController } from "./tareas-ministerio.controller";
   ],
   providers: [
     PushNotificationService,
+    SupabaseStorageService,
     {
       provide: UNIT_OF_WORK,
       useClass: PrismaUnitOfWork

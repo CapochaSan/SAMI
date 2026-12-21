@@ -16,6 +16,7 @@ import {
   ChristmasLightsBar,
   NativityEasterEgg
 } from "../../shared/ui/ChristmasDecorations";
+import { NavidadSnowfall } from "../../shared/ui/NavidadSnowfall";
 import { useAuth } from "./AuthContext";
 import { OtpCodeInput } from "./OtpCodeInput";
 
@@ -340,6 +341,7 @@ export function LoginView() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F7F5F0] px-4 py-10 dark:bg-[#141514]">
       <ChristmasLightsBar />
+      <NavidadSnowfall />
       <div className="mb-6">
         <BrandLogo variant="login" />
       </div>

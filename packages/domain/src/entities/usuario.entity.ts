@@ -34,6 +34,7 @@ export interface UsuarioProps {
   iglesiaId?: string | null;
   proveedorAuth?: ProveedorAuth;
   googleSub?: string | null;
+  avatarUrl?: string | null;
   estadoVinculacion?: EstadoVinculacion;
   creadoEn?: Date;
 }
@@ -49,6 +50,7 @@ export class Usuario {
   private _iglesiaId: string | null;
   private _proveedorAuth: ProveedorAuth;
   private _googleSub: string | null;
+  private _avatarUrl: string | null;
   private _estadoVinculacion: EstadoVinculacion;
   public readonly creadoEn: Date;
 
@@ -95,6 +97,7 @@ export class Usuario {
     this._iglesiaId = iglesiaNormalizada;
     this._proveedorAuth = proveedor;
     this._googleSub = props.googleSub?.trim() || null;
+    this._avatarUrl = props.avatarUrl?.trim() || null;
     this._estadoVinculacion =
       props.estadoVinculacion ??
       (iglesiaNormalizada
@@ -139,6 +142,10 @@ export class Usuario {
 
   public get googleSub(): string | null {
     return this._googleSub;
+  }
+
+  public get avatarUrl(): string | null {
+    return this._avatarUrl;
   }
 
   public get estadoVinculacion(): EstadoVinculacion {
@@ -217,6 +224,10 @@ export class Usuario {
     if (limpio) {
       this._googleSub = limpio;
     }
+  }
+
+  public actualizarAvatarUrl(avatarUrl: string | null): void {
+    this._avatarUrl = avatarUrl?.trim() || null;
   }
 
   public desactivar(): void {

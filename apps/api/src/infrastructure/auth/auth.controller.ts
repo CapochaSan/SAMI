@@ -234,6 +234,7 @@ export class AuthController {
       email: string;
       rol: RolSistema;
       esAncianoOPastor: boolean;
+      avatarUrl: string | null;
     }>
   > {
     const usuarios = await this.usuarioRepository.listarActivos();
@@ -246,7 +247,8 @@ export class AuthController {
         id: u.id,
         email: u.email.valor,
         rol: u.rol,
-        esAncianoOPastor: u.esAncianoOPastor
+        esAncianoOPastor: u.esAncianoOPastor,
+        avatarUrl: u.avatarUrl
       }));
   }
 }

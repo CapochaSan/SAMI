@@ -94,7 +94,8 @@ export const UsuarioPerfilSchema = z.object({
   personaId: z.string().nullable(),
   iglesiaId: z.string().nullable().optional().default(null),
   proveedorAuth: ProveedorAuthSchema.optional().default("LOCAL"),
-  estadoVinculacion: EstadoVinculacionSchema.optional().default("SIN_IGLESIA")
+  estadoVinculacion: EstadoVinculacionSchema.optional().default("SIN_IGLESIA"),
+  avatarUrl: z.string().nullable().optional().default(null)
 });
 
 export type UsuarioPerfilDto = z.infer<typeof UsuarioPerfilSchema>;

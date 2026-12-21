@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { UserAvatar } from "../../shared/ui/UserAvatar";
 import {
   ComponentType,
   ReactNode,
@@ -44,6 +45,7 @@ import {
   ChristmasLightsBar,
   NativityEasterEgg
 } from "../../shared/ui/ChristmasDecorations";
+import { NavidadSnowfall } from "../../shared/ui/NavidadSnowfall";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
 import { SectionTransitionSkeleton } from "../../shared/ui/SectionTransitionSkeleton";
@@ -650,6 +652,7 @@ if (cargando || !usuario) {
   return (
     <div className="flex min-h-screen flex-col bg-[#F7F5F0] text-[#1C1B18] dark:bg-[#141514] dark:text-[#F3F2EE] lg:flex-row">
       <ChristmasLightsBar />
+      <NavidadSnowfall />
 
       {/* Sidebar Izquierdo Desktop con altura fija e indicador deslizante */}
       <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col justify-between overflow-hidden border-r border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-4 print:hidden dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex">
@@ -733,12 +736,7 @@ if (cargando || !usuario) {
 
           <div className="flex items-center justify-between gap-2 border-t border-[#E6E3DC] pt-3 dark:border-[#2B2E2C]">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div
-                aria-hidden="true"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E6F2F4] text-[12px] font-bold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]"
-              >
-                {inicialesDeEmail(usuario.email)}
-              </div>
+              <UserAvatar usuario={usuario} size="sm" />
               <div className="min-w-0 leading-tight">
                 <p className="truncate text-[13px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                   {usuario.email.split("@")[0]}

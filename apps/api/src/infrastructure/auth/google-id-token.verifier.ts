@@ -10,6 +10,7 @@ interface GoogleTokenInfoResponse {
   email?: string;
   email_verified?: string | boolean;
   name?: string;
+  picture?: string;
   aud?: string;
 }
 
@@ -63,7 +64,8 @@ export class GoogleIdTokenVerifier implements IGoogleTokenVerifier {
     return {
       sub: data.sub,
       email: data.email.trim().toLowerCase(),
-      nombre: data.name?.trim() || data.email.split("@")[0] || "Usuario"
+      nombre: data.name?.trim() || data.email.split("@")[0] || "Usuario",
+      picture: data.picture?.trim() || null
     };
   }
 }

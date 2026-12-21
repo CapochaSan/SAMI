@@ -31,6 +31,7 @@ export type CustomBasePreset =
 export interface CustomThemeConfig {
   accent: string;
   basePreset: CustomBasePreset;
+  customBg?: string | null;
 }
 
 export type BrandLogoOptionId =
@@ -287,6 +288,7 @@ const THEME_STORAGE_KEY = "sami_theme_v1";
 const LAST_LIGHT_THEME_KEY = "sami_last_light_theme_v1";
 const CUSTOM_THEME_KEY = "sami_custom_theme_v1";
 const LOGIN_LOGO_STORAGE_KEY = "sami_login_logo_v1";
+const NAVIDAD_SNOW_STORAGE_KEY = "sami_navidad_snow_v1";
 const USER_PREFS_PREFIX = "sami_user_prefs_v1:";
 
 interface StoredUserVisualPrefs {
@@ -336,6 +338,35 @@ function oscurecerHex(hex: string, factor = 0.82): string {
   return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
 }
 
+export function calcularLuminanciaRelativa(hex: string): number {
+  const clean = hex.replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return 1;
+  const aCanal = (c: number) => {
+    const srgb = c / 255;
+    return srgb <= 0.03928
+      ? srgb / 12.92
+      : Math.pow((srgb + 0.055) / 1.055, 2.4);
+  };
+  const r = aCanal(parseInt(clean.slice(0, 2), 16));
+  const g = aCanal(parseInt(clean.slice(2, 4), 16));
+  const b = aCanal(parseInt(clean.slice(4, 6), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function mezclarHex(hex: string, destino: string, peso: number): string {
+  const c1 = hex.replace("#", "");
+  const c2 = destino.replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(c1) || !/^[0-9a-fA-F]{6}$/.test(c2)) {
+    return hex;
+  }
+  const mix = (a: number, b: number) =>
+    Math.min(255, Math.max(0, Math.round(a * (1 - peso) + b * peso)));
+  const r = mix(parseInt(c1.slice(0, 2), 16), parseInt(c2.slice(0, 2), 16));
+  const g = mix(parseInt(c1.slice(2, 4), 16), parseInt(c2.slice(2, 4), 16));
+  const b = mix(parseInt(c1.slice(4, 6), 16), parseInt(c2.slice(4, 6), 16));
+  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+}
+
 function hexARgbaSuave(hex: string, alpha = 0.12): string {
   const clean = hex.replace("#", "");
   if (!/^[0-9a-fA-F]{6}$/.test(clean)) return "rgba(0, 90, 112, 0.12)";
@@ -350,7 +381,12 @@ export function esTemaOscuro(
   custom?: CustomThemeConfig
 ): boolean {
   if (theme === "oscuro" || theme === "petroleo_noche") return true;
-  if (theme === "personalizado" && custom?.basePreset === "oscuro") return true;
+  if (theme === "personalizado") {
+    if (custom?.customBg && /^#[0-9A-Fa-f]{6}$/.test(custom.customBg)) {
+      return calcularLuminanciaRelativa(custom.customBg) < 0.179;
+    }
+    if (custom?.basePreset === "oscuro") return true;
+  }
   return false;
 }
 
@@ -373,13 +409,31 @@ function aplicarTemaEnDom(
     const base =
       CUSTOM_BASE_PRESETS.find((b) => b.id === custom.basePreset) ??
       CUSTOM_BASE_PRESETS[0]!;
+    const tieneCustomBg = Boolean(
+      custom.customBg && /^#[0-9A-Fa-f]{6}$/.test(custom.customBg)
+    );
+    const bgFinal = tieneCustomBg ? custom.customBg! : base.bg;
+    const bgGlassFinal = tieneCustomBg
+      ? hexARgbaSuave(bgFinal, 0.86)
+      : base.bgGlass;
+    const surfaceSoftFinal = tieneCustomBg
+      ? oscuro
+        ? mezclarHex(bgFinal, "#FFFFFF", 0.08)
+        : mezclarHex(bgFinal, "#000000", 0.06)
+      : base.surfaceSoft;
+    const borderFinal = tieneCustomBg
+      ? oscuro
+        ? mezclarHex(bgFinal, "#FFFFFF", 0.16)
+        : mezclarHex(bgFinal, "#000000", 0.12)
+      : base.border;
+
     const accent = /^#[0-9A-Fa-f]{6}$/.test(custom.accent)
       ? custom.accent
       : DEFAULT_CUSTOM_THEME.accent;
-    root.style.setProperty("--sami-bg", base.bg);
-    root.style.setProperty("--sami-bg-glass", base.bgGlass);
-    root.style.setProperty("--sami-surface-soft", base.surfaceSoft);
-    root.style.setProperty("--sami-border", base.border);
+    root.style.setProperty("--sami-bg", bgFinal);
+    root.style.setProperty("--sami-bg-glass", bgGlassFinal);
+    root.style.setProperty("--sami-surface-soft", surfaceSoftFinal);
+    root.style.setProperty("--sami-border", borderFinal);
     root.style.setProperty("--sami-accent", accent);
     root.style.setProperty("--sami-accent-hover", oscurecerHex(accent, 0.82));
     root.style.setProperty("--sami-accent-soft", hexARgbaSuave(accent, 0.14));
@@ -403,9 +457,14 @@ export interface ThemeContextValue {
   loginLogoId: BrandLogoOptionId;
   sidebarLogoId: BrandLogoOptionId;
   setTheme: (next: AppTheme, origin?: { x: number; y: number } | unknown) => void;
-  setCustomTheme: (next: CustomThemeConfig) => void;
+  setCustomTheme: (
+    next: CustomThemeConfig,
+    origin?: { x: number; y: number } | unknown
+  ) => void;
   setLoginLogoId: (next: BrandLogoOptionId) => void;
   setSidebarLogoId: (next: BrandLogoOptionId) => void;
+  nieveNavidad: boolean;
+  setNieveNavidad: (activo: boolean) => void;
   toggleTheme: (origin?: { clientX?: number; clientY?: number } | unknown) => void;
 }
 
@@ -422,13 +481,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     useState<BrandLogoOptionId>("circular_petroleo");
   const [sidebarLogoId, setSidebarLogoIdState] =
     useState<BrandLogoOptionId>("blanco_isotipo");
+  const [nieveNavidad, setNieveNavidadState] = useState<boolean>(true);
 
-  // Cargar logo de login (a nivel aplicación/dispositivo)
+  // Cargar logo de login y preferencia de nieve navideña (a nivel aplicación/dispositivo)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const savedLoginLogo = window.localStorage.getItem(LOGIN_LOGO_STORAGE_KEY);
     if (savedLoginLogo) {
       setLoginLogoIdState(normalizarLogoId(savedLoginLogo));
+    }
+    const savedSnow = window.localStorage.getItem(NAVIDAD_SNOW_STORAGE_KEY);
+    if (savedSnow === "0") {
+      setNieveNavidadState(false);
     }
   }, []);
 
@@ -602,6 +666,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [persistirPrefsUsuario]
   );
 
+  const setNieveNavidad = useCallback((activo: boolean) => {
+    setNieveNavidadState(activo);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(NAVIDAD_SNOW_STORAGE_KEY, activo ? "1" : "0");
+    }
+  }, []);
+
   const toggleTheme = useCallback(
     (origin?: unknown) => {
       if (esTemaOscuro(theme, customTheme)) {
@@ -643,6 +714,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setCustomTheme,
       setLoginLogoId,
       setSidebarLogoId,
+      nieveNavidad,
+      setNieveNavidad,
       toggleTheme
     }),
     [
@@ -654,6 +727,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setCustomTheme,
       setLoginLogoId,
       setSidebarLogoId,
+      nieveNavidad,
+      setNieveNavidad,
       toggleTheme
     ]
   );

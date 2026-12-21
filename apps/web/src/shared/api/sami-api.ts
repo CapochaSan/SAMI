@@ -2433,5 +2433,25 @@ export const samiWebApi = {
       method: "POST",
       body: payload
     });
+  },
+
+  subirAvatarUsuario(
+    archivo: Blob,
+    nombreArchivo = "avatar.webp"
+  ): Promise<{ avatarUrl: string }> {
+    const formData = new FormData();
+    formData.append("file", archivo, nombreArchivo);
+    return webApiRequest<{ avatarUrl: string }>("/usuarios/me/avatar", {
+      method: "POST",
+      body: formData,
+      requireAuth: true
+    });
+  },
+
+  eliminarAvatarUsuario(): Promise<{ avatarUrl: null }> {
+    return webApiRequest<{ avatarUrl: null }>("/usuarios/me/avatar", {
+      method: "DELETE",
+      requireAuth: true
+    });
   }
 };

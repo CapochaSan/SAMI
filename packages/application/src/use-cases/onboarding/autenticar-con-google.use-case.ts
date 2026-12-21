@@ -57,6 +57,9 @@ export class AutenticarConGoogleUseCase
       if (usuario && !usuario.googleSub) {
         usuario.vincularGoogle(perfilGoogle.sub);
       }
+      if (usuario && !usuario.avatarUrl && perfilGoogle.picture) {
+        usuario.actualizarAvatarUrl(perfilGoogle.picture);
+      }
     }
 
     // Buscar invitación pendiente vigente para auto-vinculación si corresponde
@@ -82,6 +85,7 @@ export class AutenticarConGoogleUseCase
           iglesiaId: invitacionVigente.iglesiaId,
           proveedorAuth: ProveedorAuth.GOOGLE,
           googleSub: perfilGoogle.sub,
+          avatarUrl: perfilGoogle.picture ?? null,
           estadoVinculacion: EstadoVinculacion.ACTIVO_EN_IGLESIA
         });
       } else {
@@ -95,6 +99,7 @@ export class AutenticarConGoogleUseCase
           iglesiaId: null,
           proveedorAuth: ProveedorAuth.GOOGLE,
           googleSub: perfilGoogle.sub,
+          avatarUrl: perfilGoogle.picture ?? null,
           estadoVinculacion: EstadoVinculacion.SIN_IGLESIA
         });
       }
@@ -139,7 +144,8 @@ export class AutenticarConGoogleUseCase
         personaId: usuario.personaId,
         iglesiaId: usuario.iglesiaId,
         proveedorAuth: usuario.proveedorAuth,
-        estadoVinculacion: usuario.estadoVinculacion
+        estadoVinculacion: usuario.estadoVinculacion,
+        avatarUrl: usuario.avatarUrl
       }
     };
   }

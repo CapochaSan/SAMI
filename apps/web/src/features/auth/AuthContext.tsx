@@ -32,6 +32,7 @@ export interface WebAuthContextValue {
   limpiarAvisoSesion: () => void;
   login: (email: string, password: string) => Promise<void>;
   aplicarSesionAuth: (respuesta: AuthResponseDto, redirigir?: boolean) => void;
+  actualizarAvatarLocal: (avatarUrl: string | null) => void;
   logout: (aviso?: string) => void;
 }
 
@@ -131,6 +132,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const limpiarAvisoSesion = useCallback(() => setAvisoSesion(null), []);
 
+  const actualizarAvatarLocal = useCallback((avatarUrl: string | null) => {
+    setUsuario((prev) => (prev ? { ...prev, avatarUrl } : prev));
+    const stored = obtenerSesionWeb();
+    if (stored) {
+      guardarSesionWeb({
+        ...stored,
+        usuario: {
+          ...stored.usuario,
+          avatarUrl
+        }
+      });
+    }
+  }, []);
+
   const value = useMemo<WebAuthContextValue>(
     () => ({
       usuario,
@@ -139,6 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       limpiarAvisoSesion,
       login,
       aplicarSesionAuth,
+      actualizarAvatarLocal,
       logout
     }),
     [
@@ -148,6 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       limpiarAvisoSesion,
       login,
       aplicarSesionAuth,
+      actualizarAvatarLocal,
       logout
     ]
   );

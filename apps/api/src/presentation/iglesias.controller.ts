@@ -254,6 +254,7 @@ export class IglesiasController {
           permisosMinisterios: perm?.permisosMinisterios ?? [],
           proveedorAuth: u.proveedorAuth,
           personaId: u.personaId,
+          avatarUrl: u.avatarUrl,
           creadoEn: u.creadoEn.toISOString()
         };
       });

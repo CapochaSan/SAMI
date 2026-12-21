@@ -3,11 +3,13 @@
 import {
   Bell,
   CalendarDays,
+  Camera,
   CheckCircle2,
   ChevronDown,
   Image as ImageIcon,
   Laptop,
   LayoutGrid,
+  Loader2,
   Lock,
   LogOut,
   Moon,
@@ -16,9 +18,10 @@ import {
   Sliders,
   Smartphone,
   Sparkles,
-  Sun
+  Sun,
+  Trash2
 } from "lucide-react";
-import { ReactNode, useEffect, useState } from "react";
+import { ChangeEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { RolSistema } from "../../shared/contracts";
@@ -31,8 +34,36 @@ import {
   useTheme
 } from "../../shared/theme/ThemeProvider";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
+import { UserAvatar } from "../../shared/ui/UserAvatar";
 import { useAuth } from "../auth/AuthContext";
 import { WidgetsInicioGallery } from "./WidgetsInicioGallery";
+
+async function redimensionarAvatarAWebp(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const lado = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = lado;
+  canvas.height = lado;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    throw new Error("No pudimos inicializar el lienzo para procesar la imagen.");
+  }
+
+  const minDim = Math.min(bitmap.width, bitmap.height);
+  const sx = Math.max(0, (bitmap.width - minDim) / 2);
+  const sy = Math.max(0, (bitmap.height - minDim) / 2);
+  ctx.drawImage(bitmap, sx, sy, minDim, minDim, 0, 0, lado, lado);
+  bitmap.close();
+
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((res) => resolve(res), "image/webp", 0.85);
+  });
+  if (!blob) {
+    throw new Error("No pudimos convertir la imagen a WebP.");
+  }
+  return blob;
+}
 
 const COLORES_PERSONALIZADOS_SUGERIDOS = [
   { hex: "#005A70", label: "Petróleo" },
@@ -167,7 +198,9 @@ export function ConfiguracionView() {
     loginLogoId,
     sidebarLogoId,
     setLoginLogoId,
-    setSidebarLogoId
+    setSidebarLogoId,
+    nieveNavidad,
+    setNieveNavidad
   } = useTheme();
   const { isInstalled } = usePwa();
 
@@ -373,8 +406,8 @@ export function ConfiguracionView() {
       setSidebarLogoId(id);
     }
   }
-  const appVersion = process.env.NEXT_PUBLIC_APP_VERSION ?? "1.5.0";
-  const appCodename = process.env.NEXT_PUBLIC_APP_CODENAME ?? "Pulso";
+  const appVersion = process.env.NEXT_PUBLIC_APP_VERSION ?? "1.6.0";
+  const appCodename = process.env.NEXT_PUBLIC_APP_CODENAME ?? "Atalaya";
 
   return (
     <div className="space-y-5">
@@ -407,11 +440,17 @@ export function ConfiguracionView() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {SAMI_THEMES.map((item) => {
               const activo = theme === item.id;
+              const presetCustom = CUSTOM_BASE_PRESETS.find(
+                (p) => p.id === customTheme.basePreset
+              );
+              const customBgActivo =
+                customTheme.customBg &&
+                /^#[0-9A-Fa-f]{6}$/.test(customTheme.customBg)
+                  ? customTheme.customBg
+                  : null;
               const previewBg =
                 item.id === "personalizado"
-                  ? (CUSTOM_BASE_PRESETS.find(
-                      (p) => p.id === customTheme.basePreset
-                    )?.bg ?? item.preview.bg)
+                  ? (customBgActivo ?? presetCustom?.bg ?? item.preview.bg)
                   : item.preview.bg;
               const previewAccent =
                 item.id === "personalizado"
@@ -419,14 +458,14 @@ export function ConfiguracionView() {
                   : item.preview.accent;
               const previewCard =
                 item.id === "personalizado" &&
-                customTheme.basePreset === "oscuro"
+                (customBgActivo
+                  ? false
+                  : customTheme.basePreset === "oscuro")
                   ? "#1C1E1D"
                   : item.preview.card;
               const previewBorder =
                 item.id === "personalizado"
-                  ? (CUSTOM_BASE_PRESETS.find(
-                      (p) => p.id === customTheme.basePreset
-                    )?.border ?? item.preview.border)
+                  ? (presetCustom?.border ?? item.preview.border)
                   : item.preview.border;
 
               return (
@@ -537,6 +576,37 @@ export function ConfiguracionView() {
             })}
           </div>
 
+          {theme === "navidad" ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8E0D5] bg-[#FAF7F2] px-4 py-3 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Nieve sutil
+                </p>
+                <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                  Copos livianos en segundo plano (desactivado automáticamente si preferís movimiento reducido).
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={nieveNavidad}
+                onClick={() => setNieveNavidad(!nieveNavidad)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition ${
+                  nieveNavidad
+                    ? "bg-[#165B43]"
+                    : "bg-[#D6D3CB] dark:bg-[#3A3D3B]"
+                }`}
+              >
+                <span className="sr-only">Activar o desactivar nieve sutil</span>
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                    nieveNavidad ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+          ) : null}
+
           {theme === "personalizado" ? (
             <div className="mt-4 space-y-4 rounded-2xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
               <div>
@@ -551,8 +621,8 @@ export function ConfiguracionView() {
                       <button
                         key={c.hex}
                         type="button"
-                        onClick={() =>
-                          setCustomTheme({ ...customTheme, accent: c.hex })
+                        onClick={(e) =>
+                          setCustomTheme({ ...customTheme, accent: c.hex }, e)
                         }
                         className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
                           sel
@@ -591,18 +661,24 @@ export function ConfiguracionView() {
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
                   2. Superficie base de fondo
                 </p>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-2">
                   {CUSTOM_BASE_PRESETS.map((preset) => {
-                    const sel = customTheme.basePreset === preset.id;
+                    const sel =
+                      !customTheme.customBg &&
+                      customTheme.basePreset === preset.id;
                     return (
                       <button
                         key={preset.id}
                         type="button"
-                        onClick={() =>
-                          setCustomTheme({
-                            ...customTheme,
-                            basePreset: preset.id
-                          })
+                        onClick={(e) =>
+                          setCustomTheme(
+                            {
+                              ...customTheme,
+                              basePreset: preset.id,
+                              customBg: null
+                            },
+                            e
+                          )
                         }
                         className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${
                           sel
@@ -618,6 +694,41 @@ export function ConfiguracionView() {
                       </button>
                     );
                   })}
+                  <label
+                    className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                      customTheme.customBg
+                        ? "border-[#005A70] bg-white text-[#1C1B18] ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:bg-[#1C1E1D] dark:text-white"
+                        : "border-[#E6E3DC] bg-white text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    }`}
+                  >
+                    <input
+                      type="color"
+                      aria-label="Color de fondo libre"
+                      value={
+                        customTheme.customBg ??
+                        CUSTOM_BASE_PRESETS.find(
+                          (p) => p.id === customTheme.basePreset
+                        )?.bg ??
+                        "#F7F5F0"
+                      }
+                      onChange={(e) =>
+                        setCustomTheme({
+                          ...customTheme,
+                          customBg: e.target.value
+                        })
+                      }
+                      className="h-5 w-5 cursor-pointer border-0 bg-transparent p-0"
+                    />
+                    <span className="tabular-nums">
+                      {(
+                        customTheme.customBg ??
+                        CUSTOM_BASE_PRESETS.find(
+                          (p) => p.id === customTheme.basePreset
+                        )?.bg ??
+                        "#F7F5F0"
+                      ).toUpperCase()}
+                    </span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -1057,6 +1168,8 @@ export function ConfiguracionView() {
             onToggle={() => toggleSeccion("cuenta")}
           >
             <div className="space-y-4">
+              <AvatarPerfilCard />
+
               <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
                   Correo electrónico activo
@@ -1109,5 +1222,135 @@ export function ConfiguracionView() {
       />
     </div>
     
+  );
+}
+
+function AvatarPerfilCard() {
+  const { usuario, actualizarAvatarLocal } = useAuth();
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [procesando, setProcesando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [mensajeOk, setMensajeOk] = useState<string | null>(null);
+
+  if (!usuario) return null;
+
+  async function manejarSeleccionArchivo(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setError("Formato no permitido. Usá imágenes JPG, PNG o WebP.");
+      setMensajeOk(null);
+      return;
+    }
+
+    setProcesando(true);
+    setError(null);
+    setMensajeOk(null);
+    try {
+      const webpBlob = await redimensionarAvatarAWebp(file);
+      if (webpBlob.size > 2 * 1024 * 1024) {
+        setError("La imagen procesada supera el límite de 2 MB.");
+        return;
+      }
+      const res = await samiWebApi.subirAvatarUsuario(webpBlob, "avatar.webp");
+      actualizarAvatarLocal(res.avatarUrl);
+      setMensajeOk("Tu foto de perfil se actualizó correctamente.");
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "No pudimos subir tu foto de perfil."
+      );
+    } finally {
+      setProcesando(false);
+    }
+  }
+
+  async function manejarQuitarFoto() {
+    setProcesando(true);
+    setError(null);
+    setMensajeOk(null);
+    try {
+      await samiWebApi.eliminarAvatarUsuario();
+      actualizarAvatarLocal(null);
+      setMensajeOk("Quitamos tu foto de perfil.");
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos quitar tu foto de perfil."
+      );
+    } finally {
+      setProcesando(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3.5">
+          <UserAvatar usuario={usuario} size="xl" />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              Foto de perfil
+            </p>
+            <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+              Se optimiza automáticamente a 256×256 px en formato WebP.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => void manejarSeleccionArchivo(e)}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={procesando}
+            onClick={() => inputRef.current?.click()}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+          >
+            {procesando ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{procesando ? "Procesando..." : "Cambiar foto"}</span>
+          </button>
+
+          {usuario.avatarUrl ? (
+            <button
+              type="button"
+              disabled={procesando}
+              onClick={() => void manejarQuitarFoto()}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#F3C6C6] bg-white px-3.5 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FDECEC] disabled:opacity-60 dark:border-[#5C2B2B] dark:bg-[#1C1E1D] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Quitar foto</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {error ? (
+        <p className="mt-3 rounded-lg bg-[#FDECEC] px-3 py-2 text-xs font-semibold text-[#B91C1C] dark:bg-[#3A1E1E] dark:text-[#FCA5A5]">
+          {error}
+        </p>
+      ) : null}
+      {mensajeOk ? (
+        <p className="mt-3 flex items-center gap-1.5 rounded-lg bg-[#E6F2F4] px-3 py-2 text-xs font-semibold text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{mensajeOk}</span>
+        </p>
+      ) : null}
+    </div>
   );
 }

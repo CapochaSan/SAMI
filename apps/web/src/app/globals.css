@@ -358,11 +358,35 @@ html.dark .sami-skeleton-block::after {
   .sami-animate-sheet,
   .sami-route-enter,
   .sami-skeleton-block::after,
+  .sami-snowflake,
   ::view-transition-new(root),
   ::view-transition-old(root) {
     animation: none !important;
     transition: none !important;
   }
+
+  .sami-snowfall {
+    display: none !important;
+  }
+}
+
+@keyframes sami-snow-fall {
+  0% {
+    transform: translate3d(0, -12px, 0);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift, 12px), 50vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 102vh, 0);
+  }
+}
+
+.sami-snowflake {
+  animation-name: sami-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
 }
 
 /* Dark Mode Wipe circular con View Transitions API */

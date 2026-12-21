@@ -312,37 +312,52 @@ export function AgendaWorkspace({
     );
   }, []);
 
+  const pasaFiltroCalendario = useCallback(
+    (item: {
+      ministerioId?: string | null;
+      visibilidad?: string | null;
+    }): boolean => {
+      if (!esVistaGlobal) return true;
+      if (
+        !incluirIglesiaFiltro &&
+        !todosMinisteriosFiltro &&
+        ministeriosSeleccionadosIds.length === 0
+      ) {
+        return false;
+      }
+      const setMins = new Set(ministeriosSeleccionadosIds);
+      if (item.visibilidad === "SOLO_MINISTERIO") {
+        return Boolean(
+          item.ministerioId &&
+            (todosMinisteriosFiltro || setMins.has(item.ministerioId))
+        );
+      }
+      if (!item.ministerioId) {
+        return incluirIglesiaFiltro;
+      }
+      return (
+        incluirIglesiaFiltro ||
+        todosMinisteriosFiltro ||
+        setMins.has(item.ministerioId)
+      );
+    },
+    [
+      esVistaGlobal,
+      incluirIglesiaFiltro,
+      todosMinisteriosFiltro,
+      ministeriosSeleccionadosIds
+    ]
+  );
+
   const ocurrenciasPorFecha = useMemo(() => {
     const mapa = new Map<string, OcurrenciaCalendarioDto[]>();
     if (!data) return mapa;
-    if (
-      esVistaGlobal &&
-      !incluirIglesiaFiltro &&
-      !todosMinisteriosFiltro &&
-      ministeriosSeleccionadosIds.length === 0
-    ) {
-      return mapa;
-    }
-    const setMins = new Set(ministeriosSeleccionadosIds);
     for (const oc of data.ocurrencias) {
       if (ocultarRutinaFija && esOcurrenciaRutinaFija(oc)) {
         continue;
       }
-      if (esVistaGlobal) {
-        if (oc.visibilidad === "SOLO_MINISTERIO") {
-          if (
-            !oc.ministerioId ||
-            (!todosMinisteriosFiltro && !setMins.has(oc.ministerioId))
-          ) {
-            continue;
-          }
-        } else if (oc.ministerioId) {
-          if (!todosMinisteriosFiltro && !setMins.has(oc.ministerioId)) {
-            continue;
-          }
-        } else if (!incluirIglesiaFiltro) {
-          continue;
-        }
+      if (!pasaFiltroCalendario(oc)) {
+        continue;
       }
       const lista = mapa.get(oc.fecha) ?? [];
       lista.push(oc);
@@ -358,15 +373,7 @@ export function AgendaWorkspace({
       });
     }
     return mapa;
-  }, [
-    data,
-    ocultarRutinaFija,
-    esOcurrenciaRutinaFija,
-    esVistaGlobal,
-    incluirIglesiaFiltro,
-    todosMinisteriosFiltro,
-    ministeriosSeleccionadosIds
-  ]);
+  }, [data, ocultarRutinaFija, esOcurrenciaRutinaFija, pasaFiltroCalendario]);
 
   function cambiarMes(delta: number) {
     const next = new Date(anio, mes + delta, 1);
@@ -823,34 +830,8 @@ export function AgendaWorkspace({
         r.tipo === "REPROGRAMACION" ||
         r.tipo === "SUSPENSION_GLOBAL"
     );
-    if (!esVistaGlobal) return base;
-    if (
-      !incluirIglesiaFiltro &&
-      !todosMinisteriosFiltro &&
-      ministeriosSeleccionadosIds.length === 0
-    ) {
-      return [];
-    }
-    const setMins = new Set(ministeriosSeleccionadosIds);
-    return base.filter((r) => {
-      if (r.visibilidad === "SOLO_MINISTERIO") {
-        return Boolean(
-          r.ministerioId &&
-            (todosMinisteriosFiltro || setMins.has(r.ministerioId))
-        );
-      }
-      if (r.ministerioId) {
-        return todosMinisteriosFiltro || setMins.has(r.ministerioId);
-      }
-      return incluirIglesiaFiltro;
-    });
-  }, [
-    data,
-    esVistaGlobal,
-    incluirIglesiaFiltro,
-    todosMinisteriosFiltro,
-    ministeriosSeleccionadosIds
-  ]);
+    return base.filter((r) => pasaFiltroCalendario(r));
+  }, [data, pasaFiltroCalendario]);
 
   const totalHorariosFijos =
     cronogramasGenerales.length + cronogramasPropios.length;

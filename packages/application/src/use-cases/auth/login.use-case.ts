@@ -26,6 +26,7 @@ export interface UsuarioAutenticadoResumen {
   iglesiaId: string | null;
   proveedorAuth: ProveedorAuth;
   estadoVinculacion: EstadoVinculacion;
+  avatarUrl: string | null;
 }
 
 export interface LoginOutput {
@@ -95,7 +96,8 @@ export class LoginUseCase implements UseCase<LoginInput, LoginOutput> {
         personaId: usuario.personaId,
         iglesiaId: usuario.iglesiaId,
         proveedorAuth: usuario.proveedorAuth,
-        estadoVinculacion: usuario.estadoVinculacion
+        estadoVinculacion: usuario.estadoVinculacion,
+        avatarUrl: usuario.avatarUrl
       }
     };
   }

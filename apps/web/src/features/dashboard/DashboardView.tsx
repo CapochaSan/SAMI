@@ -190,9 +190,38 @@ export function DashboardView() {
   const [proximosEventos, setProximosEventos] = useState<
     OcurrenciaCalendarioDto[]
   >([]);
+  const [soloEspecialesAgenda, setSoloEspecialesAgenda] = useState(false);
   const [completandoTareaId, setCompletandoTareaId] = useState<string | null>(
     null
   );
+
+  useEffect(() => {
+    try {
+      const guardado = window.localStorage.getItem(
+        "sami_dashboard_proxima_agenda_solo_especiales"
+      );
+      if (guardado === "1") {
+        setSoloEspecialesAgenda(true);
+      }
+    } catch {
+      // Ignorar si localStorage no está disponible
+    }
+  }, []);
+
+  const toggleSoloEspecialesAgenda = useCallback(() => {
+    setSoloEspecialesAgenda((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          "sami_dashboard_proxima_agenda_solo_especiales",
+          next ? "1" : "0"
+        );
+      } catch {
+        // Ignorar si localStorage no está disponible
+      }
+      return next;
+    });
+  }, []);
 
   const puedeVerBandeja = usuario?.rol === RolSistema.LIDER_MINISTERIO;
   const puedeVerMinisterios =
@@ -231,9 +260,9 @@ export function DashboardView() {
         normalizarConfigDashboard(resResumen.configuracionDashboard)
       );
       setProximosEventos(
-        (resAgenda?.ocurrencias ?? [])
-          .filter((o) => !o.suspendido && o.estado !== "CANCELADA")
-          .slice(0, 5)
+        (resAgenda?.ocurrencias ?? []).filter(
+          (o) => !o.suspendido && o.estado !== "CANCELADA"
+        )
       );
       setMinisterios(resMinisterios.items);
       setBandeja(resBandeja.items);
@@ -997,31 +1026,63 @@ export function DashboardView() {
             }
 
             if (w.id === "PROXIMA_AGENDA") {
+              const eventosMostrados = (
+                soloEspecialesAgenda
+                  ? proximosEventos.filter(
+                      (ev) =>
+                        !(
+                          ev.origen === "CRONOGRAMA" &&
+                          !ev.reunionId &&
+                          !ev.suspendido &&
+                          ev.tipo !== "REPROGRAMACION" &&
+                          ev.tipo !== "SUSPENSION_GLOBAL" &&
+                          ev.cantidadNotas === 0
+                        )
+                    )
+                  : proximosEventos
+              ).slice(0, 5);
               return (
                 <BentoCard
                   key="PROXIMA_AGENDA"
                   compactMobile={compacto}
-                  className="lg:col-span-12"
+                  stackActionMobile
+                  className="w-full"
                   icon={<CalendarDays className="h-4 w-4" />}
                   title="Próxima Agenda"
                   subtitle="Próximas actividades y reuniones en los próximos 14 días"
                   action={
-                    <Link
-                      href="/agenda"
-                      className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
-                    >
-                      <span>Abrir agenda</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={soloEspecialesAgenda}
+                        onClick={toggleSoloEspecialesAgenda}
+                        className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-xs font-semibold transition ${
+                          soloEspecialesAgenda
+                            ? "border-[#005A70] bg-[#005A70] text-white dark:border-[#67C6D4] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                            : "border-[#E6E3DC] bg-[#F7F5F0] text-[#6E6B63] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93] dark:hover:text-[#F3F2EE]"
+                        }`}
+                      >
+                        Solo especiales
+                      </button>
+                      <Link
+                        href="/agenda"
+                        className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                      >
+                        <span>Abrir agenda</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
                   }
                 >
-                  {proximosEventos.length === 0 ? (
+                  {eventosMostrados.length === 0 ? (
                     <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                      No hay eventos programados para los próximos 14 días.
+                      {soloEspecialesAgenda
+                        ? "No hay eventos especiales programados para los próximos 14 días."
+                        : "No hay eventos programados para los próximos 14 días."}
                     </p>
                   ) : (
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {proximosEventos.map((ev) => (
+                      {eventosMostrados.map((ev) => (
                         <Link
                           key={ev.clave}
                           href="/agenda"

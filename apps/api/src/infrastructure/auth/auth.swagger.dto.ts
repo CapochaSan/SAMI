@@ -69,6 +69,9 @@ export class UsuarioPerfilSwaggerDto {
 
   @ApiPropertyOptional({ example: null, nullable: true })
   public personaId!: string | null;
+
+  @ApiPropertyOptional({ example: null, nullable: true })
+  public avatarUrl?: string | null;
 }
 
 export class AuthResponseSwaggerDto {

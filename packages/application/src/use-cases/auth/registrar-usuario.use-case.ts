@@ -104,7 +104,8 @@ export class RegistrarUsuarioUseCase
       personaId: usuario.personaId,
       iglesiaId: usuario.iglesiaId,
       proveedorAuth: usuario.proveedorAuth,
-      estadoVinculacion: usuario.estadoVinculacion
+      estadoVinculacion: usuario.estadoVinculacion,
+      avatarUrl: usuario.avatarUrl
     };
   }
 }

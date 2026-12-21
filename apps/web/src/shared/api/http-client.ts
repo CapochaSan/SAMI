@@ -142,7 +142,8 @@ export async function webApiRequest<TResponse>(
       Accept: "application/json"
     };
 
-    if (body !== undefined) {
+    const esFormData = typeof FormData !== "undefined" && body instanceof FormData;
+    if (body !== undefined && !esFormData) {
       headers["Content-Type"] = "application/json";
     }
 
@@ -156,7 +157,12 @@ export async function webApiRequest<TResponse>(
       response = await fetch(`${getApiBaseUrl()}${path}`, {
         method,
         headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body:
+          body !== undefined
+            ? esFormData
+              ? (body as FormData)
+              : JSON.stringify(body)
+            : undefined,
         signal,
         ...(esNoCacheable || bypassCache || requireAuth
           ? { cache: "no-store" as RequestCache }

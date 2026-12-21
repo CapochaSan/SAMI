@@ -26,6 +26,7 @@ export class PrismaUsuarioRepository implements IUsuarioRepository {
         iglesiaId: data.iglesiaId,
         proveedorAuth: data.proveedorAuth,
         googleSub: data.googleSub,
+        avatarUrl: data.avatarUrl,
         estadoVinculacion: data.estadoVinculacion
       }
     });

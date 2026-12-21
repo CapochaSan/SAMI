@@ -5,20 +5,20 @@ import { useState } from "react";
 import { useTheme } from "../theme/ThemeProvider";
 
 const LUCES = [
-  { x: 4, y: 4, color: "#D97706", delay: "0s" },
-  { x: 11, y: 6, color: "#B91C1C", delay: "0.4s" },
-  { x: 18, y: 5, color: "#059669", delay: "0.8s" },
-  { x: 25, y: 3, color: "#F59E0B", delay: "0.2s" },
-  { x: 32, y: 6, color: "#B91C1C", delay: "1.1s" },
-  { x: 39, y: 5, color: "#D97706", delay: "0.6s" },
-  { x: 46, y: 3, color: "#059669", delay: "0.3s" },
-  { x: 53, y: 6, color: "#F59E0B", delay: "0.9s" },
-  { x: 60, y: 5, color: "#B91C1C", delay: "0.5s" },
-  { x: 67, y: 3, color: "#D97706", delay: "1.2s" },
-  { x: 74, y: 6, color: "#059669", delay: "0.1s" },
-  { x: 81, y: 5, color: "#F59E0B", delay: "0.7s" },
-  { x: 88, y: 3, color: "#B91C1C", delay: "1.0s" },
-  { x: 95, y: 5, color: "#D97706", delay: "0.4s" }
+  { x: 3, color: "#D4A359", delay: "0s" },
+  { x: 10, color: "#B85C5C", delay: "0.4s" },
+  { x: 17, color: "#4D8B74", delay: "0.8s" },
+  { x: 24, color: "#D4A359", delay: "0.2s" },
+  { x: 31, color: "#B85C5C", delay: "1.1s" },
+  { x: 38, color: "#4D8B74", delay: "0.6s" },
+  { x: 45, color: "#D4A359", delay: "0.3s" },
+  { x: 52, color: "#B85C5C", delay: "0.9s" },
+  { x: 59, color: "#4D8B74", delay: "0.5s" },
+  { x: 66, color: "#D4A359", delay: "1.2s" },
+  { x: 73, color: "#B85C5C", delay: "0.1s" },
+  { x: 80, color: "#4D8B74", delay: "0.7s" },
+  { x: 87, color: "#D4A359", delay: "1.0s" },
+  { x: 94, color: "#B85C5C", delay: "0.4s" }
 ];
 
 const VERSICULOS_NAVIDAD = [
@@ -44,8 +44,8 @@ const VERSICULOS_NAVIDAD = [
 ] as const;
 
 /**
- * Guirnalda fina de luces navideñas cálidas anclada al borde superior.
- * Solo visible cuando el tema activo es "navidad". No intercepta clics ni tapa botones.
+ * Tira minimalista de luces navideñas anclada al borde superior absoluto (6px).
+ * Solo visible cuando el tema activo es "navidad". No intercepta clics ni tapa modales/botones.
  */
 export function ChristmasLightsBar() {
   const { theme } = useTheme();
@@ -54,31 +54,17 @@ export function ChristmasLightsBar() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed left-0 right-0 top-0 z-40 h-2.5 overflow-hidden opacity-85 print:hidden"
+      className="pointer-events-none fixed left-0 right-0 top-0 z-[25] h-[6px] overflow-hidden opacity-75 print:hidden"
     >
-      <svg
-        viewBox="0 0 100 10"
-        preserveAspectRatio="none"
-        className="h-full w-full"
-      >
-        <path
-          d="M 0 2 Q 12 7, 25 3 T 50 4 T 75 3 T 100 4"
-          fill="none"
-          stroke="#165B43"
-          strokeWidth="0.3"
-          strokeOpacity="0.4"
-        />
-      </svg>
-
+      <div className="h-[1px] w-full bg-[#165B43]/30" />
       {LUCES.map((luz, i) => (
         <span
           key={i}
-          className="sami-christmas-bulb absolute block h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          className="sami-christmas-bulb absolute top-[1.5px] block h-[4px] w-[4px] -translate-x-1/2 rounded-full"
           style={{
             left: `${luz.x}%`,
-            top: `${luz.y}px`,
             backgroundColor: luz.color,
-            boxShadow: `0 0 5px 0.5px ${luz.color}`,
+            boxShadow: `0 0 4px 0.5px ${luz.color}`,
             animationDelay: luz.delay
           }}
         />
