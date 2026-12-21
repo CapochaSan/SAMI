@@ -37,6 +37,7 @@ import { AvatarCropModal } from "../../shared/ui/AvatarCropModal";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
 import { useAuth } from "../auth/AuthContext";
+import { useDemoMode } from "../demo/DemoModeContext";
 import { WidgetsInicioGallery } from "./WidgetsInicioGallery";
 
 const COLORES_PERSONALIZADOS_SUGERIDOS = [
@@ -164,6 +165,8 @@ type SeccionConfigId =
 
 export function ConfiguracionView() {
   const { usuario, logout } = useAuth();
+  const { isDemoMode, abrirModalInvitacion, abrirModalNuevaIglesia } =
+    useDemoMode();
   const {
     theme,
     setTheme,
@@ -1143,6 +1146,33 @@ export function ConfiguracionView() {
           >
             <div className="space-y-4">
               <AvatarPerfilCard />
+
+              {isDemoMode ? (
+                <div className="rounded-xl border border-[#B7DDE3] bg-[#E6F2F4]/70 p-4 dark:border-[#1E4B55] dark:bg-[#0F2A30]">
+                  <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Modo Demostración activo
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#57534E] dark:text-[#B8B4AC]">
+                    Vinculá tu cuenta con una invitación, un código de taller o escaneando un QR para acceder a tu congregación real.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={abrirModalInvitacion}
+                      className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657]"
+                    >
+                      Tengo una invitación o código QR
+                    </button>
+                    <button
+                      type="button"
+                      onClick={abrirModalNuevaIglesia}
+                      className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#005A70]/40 bg-white px-4 text-xs font-semibold text-[#005A70] transition hover:bg-[#F7F5F0] dark:border-[#67C6D4]/40 dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
+                    >
+                      Registrar mi iglesia
+                    </button>
+                  </div>
+                </div>
+              ) : null}
 
               <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">

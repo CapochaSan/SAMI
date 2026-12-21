@@ -1,10 +1,11 @@
 "use client";
 
-import { Building2, Check, Mail } from "lucide-react";
+import { Building2, Camera, Check, Mail } from "lucide-react";
 import {
   createContext,
   FormEvent,
   ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -19,6 +20,7 @@ import {
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { CelebrationFeedback } from "../../shared/ui/CelebrationFeedback";
+import { QrCameraScanner } from "../../shared/ui/QrCameraScanner";
 import { useAuth } from "../auth/AuthContext";
 
 export interface DemoModeContextValue {
@@ -74,6 +76,7 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
   >([]);
   const [cargandoInvitaciones, setCargandoInvitaciones] = useState(false);
   const [tokenManual, setTokenManual] = useState("");
+  const [escanerAbierto, setEscanerAbierto] = useState(false);
   const [errorInvitacion, setErrorInvitacion] = useState<string | null>(null);
   const [procesandoInvitacion, setProcesandoInvitacion] = useState(false);
 
@@ -86,7 +89,11 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
   const [celebracion, setCelebracion] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!modalInvitacion || !isDemoMode) return;
+    if (!modalInvitacion) {
+      setEscanerAbierto(false);
+      return;
+    }
+    if (!isDemoMode) return;
     setCargandoInvitaciones(true);
     setErrorInvitacion(null);
     void samiWebApi
@@ -96,25 +103,91 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
       .finally(() => setCargandoInvitaciones(false));
   }, [modalInvitacion, isDemoMode]);
 
-  async function aceptarPorToken(token: string) {
-    setErrorInvitacion(null);
-    setProcesandoInvitacion(true);
-    try {
-      const authRes = await samiWebApi.aceptarInvitacion(token.trim());
-      setModalInvitacion(false);
-      setTokenManual("");
-      setCelebracion("¡Bienvenido! Tu cuenta ya está vinculada a tu iglesia.");
-      aplicarSesionAuth(authRes, true);
-    } catch (err) {
-      setErrorInvitacion(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos aceptar esa invitación."
-      );
-    } finally {
-      setProcesandoInvitacion(false);
+  function extraerCodigoOInvitacion(raw: string): {
+    tipo: "invitacion" | "taller";
+    valor: string;
+  } {
+    let limpio = raw.trim();
+    if (
+      limpio.includes("codigo=") ||
+      limpio.includes("invitacion=") ||
+      limpio.startsWith("http://") ||
+      limpio.startsWith("https://") ||
+      limpio.startsWith("/")
+    ) {
+      try {
+        const parsed = new URL(limpio, "https://sami.local");
+        const paramCodigo = parsed.searchParams.get("codigo");
+        if (paramCodigo?.trim()) {
+          return { tipo: "taller", valor: paramCodigo.trim().toUpperCase() };
+        }
+        const paramInv = parsed.searchParams.get("invitacion");
+        if (paramInv?.trim()) {
+          limpio = paramInv.trim();
+        }
+      } catch {
+        // Ignorar si no es URL parseable
+      }
     }
+
+    if (limpio.toLowerCase().startsWith("inv-") || limpio.length > 20) {
+      return { tipo: "invitacion", valor: limpio };
+    }
+    return { tipo: "taller", valor: limpio.toUpperCase() };
   }
+
+  const aceptarPorToken = useCallback(
+    async (rawInput: string) => {
+      const { tipo, valor } = extraerCodigoOInvitacion(rawInput);
+      if (!valor) {
+        setErrorInvitacion("Ingresá o escaneá un código válido.");
+        return;
+      }
+
+      setErrorInvitacion(null);
+      setProcesandoInvitacion(true);
+      try {
+        if (tipo === "invitacion") {
+          const authRes = await samiWebApi.aceptarInvitacion(valor);
+          setEscanerAbierto(false);
+          setModalInvitacion(false);
+          setTokenManual("");
+          setCelebracion(
+            "¡Bienvenido! Tu cuenta ya está vinculada a tu iglesia."
+          );
+          aplicarSesionAuth(authRes, true);
+        } else {
+          const res = await samiWebApi.unirsePorCodigo({ codigo: valor });
+          setEscanerAbierto(false);
+          setModalInvitacion(false);
+          setTokenManual("");
+          setCelebracion(res.mensaje);
+          window.setTimeout(() => {
+            window.location.assign("/dashboard");
+          }, 700);
+        }
+      } catch (err) {
+        setErrorInvitacion(
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos validar ese código o invitación."
+        );
+      } finally {
+        setProcesandoInvitacion(false);
+      }
+    },
+    [aplicarSesionAuth]
+  );
+
+  const manejarQrDetectado = useCallback(
+    (rawData: string) => {
+      const { valor } = extraerCodigoOInvitacion(rawData);
+      setEscanerAbierto(false);
+      setTokenManual(valor);
+      void aceptarPorToken(rawData);
+    },
+    [aceptarPorToken]
+  );
 
   async function manejarCrearIglesia(e: FormEvent) {
     e.preventDefault();
@@ -181,8 +254,11 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
       <BottomSheet
         open={modalInvitacion}
         title="Aceptar invitación a una iglesia"
-        subtitle="Si un Pastor o Administrador te invitó, aceptá con un clic o pegá tu código."
-        onClose={() => setModalInvitacion(false)}
+        subtitle="Ingresá una invitación personal, un código temporal de taller (ej. RIO-BEE5) o escaneá el QR."
+        onClose={() => {
+          setEscanerAbierto(false);
+          setModalInvitacion(false);
+        }}
       >
         <div className="space-y-4">
           {errorInvitacion ? (
@@ -245,7 +321,7 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
               htmlFor="demo-token-inv"
               className="block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
             >
-              Código de invitación
+              Código de invitación o taller
             </label>
             <input
               id="demo-token-inv"
@@ -253,12 +329,33 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
               required
               value={tokenManual}
               onChange={(e) => setTokenManual(e.target.value)}
-              placeholder="Ej. inv-a1b2c3d4e5..."
+              placeholder="Ej. inv-a1b2c3d4e5... o RIO-BEE5"
               className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
+
+            {escanerAbierto ? (
+              <QrCameraScanner
+                onScan={manejarQrDetectado}
+                onClose={() => setEscanerAbierto(false)}
+              />
+            ) : (
+              <button
+                type="button"
+                disabled={procesandoInvitacion}
+                onClick={() => {
+                  setErrorInvitacion(null);
+                  setEscanerAbierto(true);
+                }}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EFECE6] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <Camera className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                <span>Escanear QR con la cámara</span>
+              </button>
+            )}
+
             <button
               type="submit"
-              disabled={procesandoInvitacion || tokenManual.trim().length < 8}
+              disabled={procesandoInvitacion || tokenManual.trim().length < 4}
               className="min-h-[48px] w-full rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
             >
               {procesandoInvitacion ? "Vinculando..." : "Confirmar código"}

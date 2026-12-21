@@ -35,6 +35,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
+import { PaginationBar } from "../../shared/ui/PaginationBar";
 import {
   EliminarPersonaPorErrorSchema,
   EstadoPersonaDto,
@@ -161,6 +162,13 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     useState("CONTACTO_PASTORAL");
   const [guardandoSeguimiento, setGuardandoSeguimiento] = useState(false);
   const [errorSeguimiento, setErrorSeguimiento] = useState<string | null>(null);
+  const [busquedaSeg, setBusquedaSeg] = useState("");
+  const [filtroTipoSeg, setFiltroTipoSeg] = useState<string>("TODOS");
+  const [filtroEstadoSeg, setFiltroEstadoSeg] = useState<
+    "TODOS" | "PENDIENTE" | "COMPLETADO"
+  >("TODOS");
+  const [paginaSeg, setPaginaSeg] = useState(1);
+  const [tamanoPaginaSeg, setTamanoPaginaSeg] = useState(10);
 
   // Vincular cuenta de usuario (Pestaña 4 - Sub-sección B)
   const [mostrandoVincularUsuario, setMostrandoVincularUsuario] =
@@ -202,6 +210,48 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     },
     [personaId]
   );
+
+  const seguimientosFiltrados = useMemo(() => {
+    const lista = persona?.seguimientosOperativos ?? [];
+    const q = normalizarTexto(busquedaSeg.trim());
+    return lista.filter((seg) => {
+      if (filtroTipoSeg !== "TODOS" && seg.tipo !== filtroTipoSeg) {
+        return false;
+      }
+      if (filtroEstadoSeg === "COMPLETADO" && !seg.completado) {
+        return false;
+      }
+      if (filtroEstadoSeg === "PENDIENTE" && seg.completado) {
+        return false;
+      }
+      if (q) {
+        const titulo = normalizarTexto(
+          ETIQUETA_TIPO_SEGUIMIENTO[seg.tipo] ?? seg.tipo
+        );
+        const desc = normalizarTexto(seg.nota ?? "");
+        if (!titulo.includes(q) && !desc.includes(q)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [persona?.seguimientosOperativos, busquedaSeg, filtroTipoSeg, filtroEstadoSeg]);
+
+  const hayFiltrosSegActivos = Boolean(
+    busquedaSeg.trim() ||
+      filtroTipoSeg !== "TODOS" ||
+      filtroEstadoSeg !== "TODOS"
+  );
+
+  const seguimientosPaginados = useMemo(() => {
+    const totalPages = Math.max(
+      1,
+      Math.ceil(seguimientosFiltrados.length / tamanoPaginaSeg)
+    );
+    const safePage = Math.min(Math.max(1, paginaSeg), totalPages);
+    const inicio = (safePage - 1) * tamanoPaginaSeg;
+    return seguimientosFiltrados.slice(inicio, inicio + tamanoPaginaSeg);
+  }, [seguimientosFiltrados, paginaSeg, tamanoPaginaSeg]);
 
   useEffect(() => {
     void cargarDetalle();
@@ -376,6 +426,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         validacion.data
       );
       setNotaSeguimientoRapido("");
+      setPaginaSeg(1);
       setMensajeConfirmacion(res.mensaje);
       await cargarDetalle(true);
     } catch (err) {
@@ -1607,35 +1658,140 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                 Aún no hay registros de seguimiento operativo para esta persona.
               </p>
             ) : (
-              <ol className="space-y-3 border-l-2 border-[#E6E3DC] pl-5 dark:border-[#2B2E2C]">
-                {persona.seguimientosOperativos.map((seg) => (
-                  <li
-                    key={seg.id}
-                    className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/60 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/60"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {ETIQUETA_TIPO_SEGUIMIENTO[seg.tipo] ?? seg.tipo}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          seg.completado
-                            ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
-                            : "bg-[#FEF3E6] text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]"
-                        }`}
+              <div className="space-y-4">
+                {/* Barra de filtros compacta */}
+                <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/60 p-3 dark:border-[#2B2E2C] dark:bg-[#242725]/40">
+                  <div className="relative min-w-[200px] flex-1">
+                    <Search
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                    />
+                    <input
+                      type="text"
+                      value={busquedaSeg}
+                      onChange={(e) => {
+                        setBusquedaSeg(e.target.value);
+                        setPaginaSeg(1);
+                      }}
+                      placeholder="Buscar por título o descripción..."
+                      aria-label="Buscar en historial de seguimiento"
+                      className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white pl-9 pr-8 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    />
+                    {busquedaSeg ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBusquedaSeg("");
+                          setPaginaSeg(1);
+                        }}
+                        aria-label="Limpiar búsqueda"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78746C] hover:text-[#1C1B18] dark:hover:text-[#F3F2EE]"
                       >
-                        {seg.completado ? "Completado" : "Pendiente"}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm tabular-nums text-[#78746C] dark:text-[#9E9B93]">
-                      {formatearFecha(seg.fecha)}
-                    </p>
-                    <p className="mt-2 text-base text-[#1C1B18] dark:text-[#E5E3DD]">
-                      {seg.nota}
-                    </p>
-                  </li>
-                ))}
-              </ol>
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+
+                  <select
+                    aria-label="Filtrar por tipo de evento"
+                    value={filtroTipoSeg}
+                    onChange={(e) => {
+                      setFiltroTipoSeg(e.target.value);
+                      setPaginaSeg(1);
+                    }}
+                    className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <option value="TODOS">Todos los tipos</option>
+                    {Object.entries(ETIQUETA_TIPO_SEGUIMIENTO).map(
+                      ([clave, etiqueta]) => (
+                        <option key={clave} value={clave}>
+                          {etiqueta}
+                        </option>
+                      )
+                    )}
+                  </select>
+
+                  <select
+                    aria-label="Filtrar por estado del seguimiento"
+                    value={filtroEstadoSeg}
+                    onChange={(e) => {
+                      setFiltroEstadoSeg(
+                        e.target.value as "TODOS" | "PENDIENTE" | "COMPLETADO"
+                      );
+                      setPaginaSeg(1);
+                    }}
+                    className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <option value="TODOS">Todos los estados</option>
+                    <option value="PENDIENTE">Pendiente</option>
+                    <option value="COMPLETADO">Completado</option>
+                  </select>
+
+                  {hayFiltrosSegActivos ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBusquedaSeg("");
+                        setFiltroTipoSeg("TODOS");
+                        setFiltroEstadoSeg("TODOS");
+                        setPaginaSeg(1);
+                      }}
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#005A70] transition hover:bg-[#E6F2F4] dark:text-[#67C6D4] dark:hover:bg-[#005A70]/25"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Limpiar filtros</span>
+                    </button>
+                  ) : null}
+                </div>
+
+                {seguimientosFiltrados.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0]/50 px-4 py-6 text-center text-sm text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725]/40 dark:text-[#9E9B93]">
+                    No hay registros que coincidan con los filtros seleccionados.
+                  </p>
+                ) : (
+                  <>
+                    <ol className="space-y-3 border-l-2 border-[#E6E3DC] pl-5 dark:border-[#2B2E2C]">
+                      {seguimientosPaginados.map((seg) => (
+                        <li
+                          key={seg.id}
+                          className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/60 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/60"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {ETIQUETA_TIPO_SEGUIMIENTO[seg.tipo] ?? seg.tipo}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                seg.completado
+                                  ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                                  : "bg-[#FEF3E6] text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]"
+                              }`}
+                            >
+                              {seg.completado ? "Completado" : "Pendiente"}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-sm tabular-nums text-[#78746C] dark:text-[#9E9B93]">
+                            {formatearFecha(seg.fecha)}
+                          </p>
+                          <p className="mt-2 text-base text-[#1C1B18] dark:text-[#E5E3DD]">
+                            {seg.nota}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+
+                    <PaginationBar
+                      totalItems={seguimientosFiltrados.length}
+                      page={paginaSeg}
+                      pageSize={tamanoPaginaSeg}
+                      onPageChange={setPaginaSeg}
+                      onPageSizeChange={setTamanoPaginaSeg}
+                      pageSizeOptions={[5, 10, 20]}
+                      itemLabel="registros"
+                    />
+                  </>
+                )}
+              </div>
             )}
           </section>
           ) : null}
