@@ -27,19 +27,27 @@ export function obtenerCredencialesRol(rol: RolE2E): CredencialesRol {
   }
 }
 
+export async function cerrarBannerCookiesSiVisible(
+  page: Page
+): Promise<void> {
+  const btnCookies = page.getByRole("button", { name: /^Entendido$/i });
+  if (await btnCookies.isVisible().catch(() => false)) {
+    await btnCookies.click({ force: true });
+    await expect(btnCookies).toBeHidden({ timeout: 3_000 }).catch(() => {});
+  }
+}
+
 export async function loginAs(page: Page, rol: RolE2E): Promise<void> {
   const { email, password } = obtenerCredencialesRol(rol);
 
   await page.goto("/login");
+  await cerrarBannerCookiesSiVisible(page);
   await page.getByLabel(/Usuario o Correo/i).fill(email);
   await page.getByLabel(/Contraseña/i).fill(password);
   await page.locator('form button[type="submit"]').click();
 
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
-  const btnCookies = page.getByRole("button", { name: /^Entendido$/i });
-  if (await btnCookies.isVisible().catch(() => false)) {
-    await btnCookies.click();
-}
+  await cerrarBannerCookiesSiVisible(page);
 }
 
 export async function esViewportMobile(page: Page): Promise<boolean> {

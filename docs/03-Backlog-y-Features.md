@@ -150,12 +150,31 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 11 — v1.6.0 "Atalaya" → v1.6.2 (Consolidación, Avatares, QR Real, Escáner y E2E CI) ✅
+
+**Estado:** Completada y desplegada (`v1.6.2`)  
+**Objetivo:** Consolidar la experiencia multi-rol, incorporar gestión de avatares con almacenamiento externo en Supabase Storage, habilitar QR reales escaneables con modo proyección y cámara integrada, mejorar escalabilidad de historiales/importaciones y automatizar la suite E2E con Playwright en CI.
+
+- [x] **Avatares de Usuario (`Supabase Storage` + Recortador WebP):** Campo `avatarUrl` en `Usuario` (`add_usuario_avatar_url`), preservación de foto inicial de Google solo si no hay avatar propio, endpoints `POST/DELETE /api/v1/usuarios/me/avatar` (bucket público `avatars`, límite 2 MB y validación MIME/firma), componente `<UserAvatar />` con fallback a iniciales y modal `<AvatarCropModal />` con recorte circular `1:1`, zoom (`1x–3x`), rotación 90° y compresión a `256×256 px` WebP.
+- [x] **QR Real, Modo Proyección y Escáner con Cámara:** Reemplazo del ícono decorativo en *"Código de Unión para Taller"* por `<QRCodeSVG>` (`qrcode.react`) con acciones *Copiar enlace*, *Descargar PNG* y *Abrir para proyectar* (`/proyectar-qr` limpio con pantalla completa); ruta `/unirse?codigo=...`; soporte unificado para invitaciones personales (`inv-...`) y códigos de taller (`RIO-XXXX`) con extracción automática desde URLs y escáner `<QrCameraScanner />` (`jsqr`, `facingMode: "environment"` con detención limpia de pistas) accesible también desde `/configuracion` en Modo Demo.
+- [x] **Escalabilidad, UX y Fixes (`v1.6.0`–`v1.6.2`):**
+  - Administración web de `/usuarios` unificada con menú contextual `Gestionar ▾` y buscador en permisos por ministerio.
+  - Importación desde Excel escalable con buscador de ministerios insensible a acentos y paginación en tabla de previsualización.
+  - Filtros (texto, tipo de evento, estado) y paginación (`5 / 10 / 20`) en **Historial de Seguimiento Operativo (RN-04)** dentro de Ficha de Persona → *Perfil*.
+  - Fix de filtros en `/agenda` separando eventos públicos/generales (ej. *Escuela Bíblica*) de internos `SOLO_MINISTERIO`, y toggle **"Solo especiales"** persistido en `Próxima Agenda` (`/dashboard`).
+  - Ocultamiento total del FAB `+ Nuevo` en `/consejeria` para usuarios sin permisos pastorales (`SERVIDOR`), manteniendo **RN-06**.
+  - Galería `Personalizar Inicio` con mini-wireframes diferenciados, filtro *Todos / Solo visibles* y etiquetas de categoría (`Pastoral`, `Agenda`, `Células`, `Equipo`), más layout masonry (`lg:columns-2`) en `/dashboard`.
+  - Pulido de temas: renombrado a **"Navidad"** / **"¡Feliz Navidad!"**, tira de luces superior no intrusiva, nieve sutil (`<NavidadSnowfall />`) con toggle y `prefers-reduced-motion`, transición circular (`View Transitions API`) en todos los cambios de tema y color de fondo libre con cálculo automático de luminancia (`calcularLuminanciaRelativa`) en `Personalizado`.
+- [x] **Suite E2E Playwright y CI (`.github/workflows/e2e.yml`):** Estabilización con `workers: 1`, cierre seguro del banner de cookies en `e2e/helpers/auth.ts`, cobertura de permisos granulares, aislamiento **RN-06** (incluyendo ausencia de FAB `+ Nuevo` para `SERVIDOR`) y filtros de `/agenda`, más pipeline automático en GitHub Actions con PostgreSQL 16 y subida de `playwright-report/` en fallos.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones (`v2.0.0` y Evoluciones Estructurales)
+- [ ] **Biblioteca de Materiales de Células y Discipulado:** Adjuntar guías de estudio o enlaces de referencia a los encuentros de célula y seguimiento de series temáticas.
 - [ ] **Integración de Base Compartida SAMI + SAAC (`v2.0.0` — Ecosistema):** Unificación de identidad y padrón de personas entre SAMI y el Sistema de Administración de Campamentos (SAAC) preservando aislamiento de confidencialidad RN-06.
+- [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).
+- [x] **Pruebas E2E Automatizadas en Navegador (Playwright) *(Cerrado en `v1.6.2`)*:** Cobertura automatizada de flujos críticos multi-rol, aislamiento RN-06 y CI en `.github/workflows/e2e.yml`.
 - [x] **Subgrupos y Clases dentro de Ministerios *(Cerrado en `v1.4.0`)*:** `SubgrupoMinisterio` (`admiteSubgrupos: boolean`), roles `ENCARGADO_CLASE`, `MAESTRO`, `ALUMNO`, asistencia y tema bíblico.
 - [x] **Widgets Personalizables en Inicio *(Cerrado en `v1.5.0`)*:** `configuracionDashboard`, galería visual y 15 widgets.
 - [x] **Paridad de App Móvil Nativa (`apps/mobile` — Expo) *(Cerrado en `v1.6.0`)*:** Células, Clases/Escuela Bíblica, Agenda + `.ics`, Tareas de Ministerio, Grupos Familiares y Expo Push Notifications.
 - [x] **Notificaciones Push (PWA Web Push + Expo Push) e Integración `.ics` *(Cerrado en `v1.5.0` / `v1.6.0`)*:** Alertas Web Push (VAPID), Expo Push nativo (`SuscripcionPush`), feed `.ics` RFC 5545, cooldown 24h y digest semanal.
-- [ ] **Pruebas E2E Automatizadas en Navegador (Playwright):** Cobertura automatizada de flujos críticos multi-rol y aislamiento RN-06 en `apps/web`.
-- [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).
-- [ ] **Biblioteca de Materiales de Células y Discipulado:** Adjuntar guías de estudio o enlaces de referencia a los encuentros de célula y seguimiento de series temáticas.

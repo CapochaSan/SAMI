@@ -69,6 +69,7 @@ async function main(): Promise<void> {
   const lider = await prisma.usuarioRecord.upsert({
     where: { email: "lider@sami.local" },
     update: {
+      rol: RolSistemaDb.SERVIDOR,
       iglesiaId: iglesiaPrincipal.id,
       estadoVinculacion: EstadoVinculacionDb.ACTIVO_EN_IGLESIA
     },
@@ -89,6 +90,7 @@ async function main(): Promise<void> {
   const servidor = await prisma.usuarioRecord.upsert({
     where: { email: "servidor@sami.local" },
     update: {
+      rol: RolSistemaDb.SERVIDOR,
       iglesiaId: iglesiaPrincipal.id,
       estadoVinculacion: EstadoVinculacionDb.ACTIVO_EN_IGLESIA
     },

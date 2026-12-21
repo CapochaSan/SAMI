@@ -53,5 +53,19 @@ test.describe("Autenticación y visibilidad por rol", () => {
     await expect(page.getByRole("link", { name: /Consejería/i })).toHaveCount(
       0
     );
+    await expect(page.getByRole("link", { name: /Usuarios/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Reportes/i })).toHaveCount(0);
+  });
+
+  test("permisos granulares: LIDER_MINISTERIO respeta alcance sin acceso a Usuarios ni edición global no autorizada", async ({
+    page
+  }) => {
+    await loginAs(page, "LIDER_MINISTERIO");
+    await expect(page.getByRole("link", { name: /Usuarios/i })).toHaveCount(0);
+
+    await page.goto("/personas");
+    await expect(
+      page.getByRole("heading", { name: /Personas|Directorio/i }).first()
+    ).toBeVisible({ timeout: 10_000 });
   });
 });

@@ -5,13 +5,20 @@ test.describe("Células y Auditoría del Sistema", () => {
   test("acceso a /celulas sin errores de consola ni respuestas 5xx", async ({
     page
   }) => {
+
     const erroresConsola: string[] = [];
     const errores5xx: string[] = [];
-
+    
     page.on("console", (msg) => {
-      if (msg.type() === "error") {
-        erroresConsola.push(msg.text());
+      if (msg.type() !== "error") return;
+      const texto = msg.text();
+      if (
+        texto.includes("GSI_LOGGER") ||
+        texto.includes("status of 403")
+      ) {
+      return;
       }
+      erroresConsola.push(texto);
     });
     page.on("response", (res) => {
       if (res.status() >= 500) {

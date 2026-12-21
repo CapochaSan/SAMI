@@ -9,9 +9,15 @@ test.describe("Aislamiento estricto RN-06 (Consejería y Disciplina)", () => {
     await page.goto("/consejeria");
 
     await expect(
-      page.getByRole("heading", { name: /Acceso restringido/i })
+      page.getByText(/Tu usuario no tiene permisos para realizar esta acción|Acceso restringido/i)
     ).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(/Nueva Nota Confidencial/i)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /Abrir acciones rápidas/i })
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /^\+?Nuevo$/i })
+    ).toHaveCount(0);
   });
 
   test("ADMIN_PASTOR en /consejeria no persiste datos RN-06 en storage ni Service Worker caches", async ({
@@ -21,7 +27,7 @@ test.describe("Aislamiento estricto RN-06 (Consejería y Disciplina)", () => {
     await page.goto("/consejeria");
 
     await expect(
-      page.getByRole("heading", { name: /Consejería/i }).first()
+      page.getByText(/Cifrado RN-06/i).first()
     ).toBeVisible({ timeout: 10_000 });
 
     const almacenamiento = await page.evaluate(async () => {

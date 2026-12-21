@@ -27,8 +27,22 @@ test.describe("Agenda y Ministerios UX", () => {
 
       await dialog.getByRole("button", { name: /Solo Iglesia/i }).click();
       await expect(
-        page.getByRole("button", { name: /Solo Iglesia/i })
+        page.getByRole("button", { name: /Solo Iglesia/i }).first()
       ).toBeVisible();
+
+      // Destildar un ministerio puntual no oculta eventos públicos/generales (ej. Escuela Bíblica)
+      await dialog.getByRole("button", { name: /Todas/i }).click();
+      const checkboxes = dialog.locator('input[type="checkbox"]');
+      const totalChecks = await checkboxes.count();
+      if (totalChecks > 1) {
+        const primerMinisterioCheck = checkboxes.nth(1);
+        if (await primerMinisterioCheck.isChecked()) {
+          await primerMinisterioCheck.uncheck();
+        }
+        await expect(
+          page.getByRole("button", { name: /Ninguno seleccionado/i })
+        ).toHaveCount(0);
+      }
     }
   });
 

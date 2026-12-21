@@ -1,0 +1,114 @@
+name: E2E Playwright (SAMI Web)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Playwright E2E (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sami_user
+          POSTGRES_PASSWORD: sami_ci_pass
+          POSTGRES_DB: sami_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://sami_user:sami_ci_pass@localhost:5432/sami_db
+      JWT_ACCESS_SECRET: ci_test_access_secret_min_32_characters_long
+      JWT_REFRESH_SECRET: ci_test_refresh_secret_min_32_characters_long
+      ENCRYPTION_MASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      PORT: "3001"
+      NEXT_PUBLIC_API_URL: http://localhost:3001/api/v1
+      E2E_BASE_URL: http://localhost:3000
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Compilar paquetes compartidos
+        run: |
+          pnpm --filter @sami/domain build
+          pnpm --filter @sami/contracts build
+          pnpm --filter @sami/application build
+
+      - name: Generar Prisma Client y compilar API
+        run: |
+          pnpm --filter @sami/api exec prisma generate
+          pnpm --filter @sami/api build
+
+      - name: Aplicar migraciones y seed en PostgreSQL
+        run: |
+          pnpm --filter @sami/api prisma:deploy
+          pnpm --filter @sami/api prisma:seed
+
+      - name: Compilar Frontend Next.js
+        run: pnpm --filter @sami/web build
+
+      - name: Instalar navegador Chromium para Playwright
+        run: pnpm --filter @sami/web exec playwright install --with-deps chromium
+
+      - name: Levantar API y Web, esperar disponibilidad y ejecutar E2E
+        run: |
+          pnpm --filter @sami/api start > /tmp/sami-api.log 2>&1 &
+          API_PID=$!
+          pnpm --filter @sami/web start > /tmp/sami-web.log 2>&1 &
+          WEB_PID=$!
+
+          trap 'kill $API_PID $WEB_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3001/api/v1/health >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3000/login >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+
+          pnpm --filter @sami/web exec playwright test --project=chromium
+
+      - name: Subir reporte HTML de Playwright en caso de fallo
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
+          retention-days: 7

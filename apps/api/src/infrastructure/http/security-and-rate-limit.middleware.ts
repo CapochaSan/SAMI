@@ -1,3 +1,5 @@
+const esProduccion = process.env.NODE_ENV === "production";
+
 interface HttpRequestLike {
   method: string;
   originalUrl: string;
@@ -38,9 +40,10 @@ const REGLAS_AUTH_RATE_LIMIT: ReglaRateLimit[] = [
       "Alcanzaste el límite de solicitudes de código desde esta conexión. Esperá unos minutos."
   },
   {
+    
     prefijo: "/api/v1/auth/login",
     ventanaMs: 15 * 60 * 1000,
-    maxSolicitudes: 15,
+    maxSolicitudes: esProduccion ? 15 : 500,
     mensaje:
       "Demasiados intentos de inicio de sesión. Por seguridad, esperá unos minutos antes de intentar nuevamente."
   },
