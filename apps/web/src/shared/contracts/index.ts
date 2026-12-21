@@ -661,3 +661,25 @@ export interface ListarBandejaSeguimientoWebOutput {
   totalDisponiblesParaTomar?: number;
   items: BandejaSeguimientoWebItemDto[];
 }
+
+export {
+  ActualizarMaterialSchema,
+  ActualizarSerieMaterialSchema,
+  CrearMaterialSchema,
+  CrearSerieMaterialSchema,
+  FormatoMaterialSchema,
+  TipoMaterialSchema,
+  VisibilidadMaterialSchema
+} from "@sami/contracts";
+
+export type {
+  ActualizarMaterialDto,
+  ActualizarSerieMaterialDto,
+  CrearMaterialDto,
+  CrearSerieMaterialDto,
+  FormatoMaterialDto,
+  MaterialItemDto,
+  SerieMaterialDto,
+  TipoMaterialDto,
+  VisibilidadMaterialDto
+} from "@sami/contracts";

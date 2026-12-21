@@ -666,6 +666,7 @@ model ReunionAgendaRecord {
   cronogramaOrigen CronogramaActividadRecord? @relation(fields: [cronogramaOrigenId], references: [id], onDelete: SetNull)
   espacioComun     EspacioComunRecord?        @relation(fields: [espacioComunId], references: [id], onDelete: SetNull)
   notas            NotaReunionRecord[]
+  materiales       Material[]
 
   @@index([iglesiaId, fechaInicio])
   @@index([ministerioId, fechaInicio])
@@ -934,15 +935,18 @@ model EncuentroCelulaRecord {
   tema           String   @default("") @db.VarChar(180)
   lugar          String   @default("") @db.VarChar(180)
   notasGenerales String   @default("") @map("notas_generales") @db.Text
+  materialId     String?  @map("material_id")
   creadoPorId    String   @map("creado_por_id") @db.VarChar(64)
   creadoEn       DateTime @default(now()) @map("creado_en")
   actualizadoEn  DateTime @updatedAt @map("actualizado_en")
 
   celula      CelulaRecord                    @relation(fields: [celulaId], references: [id], onDelete: Cascade)
+  material    Material?                       @relation(fields: [materialId], references: [id], onDelete: SetNull)
   asistencias AsistenciaEncuentroCelulaRecord[]
 
   @@index([celulaId, fecha])
   @@index([iglesiaId, fecha])
+  @@index([materialId])
   @@map("encuentros_celula")
 }
 
@@ -1047,4 +1051,76 @@ model AsignacionTareaMinisterioRecord {
   @@index([personaId, fecha])
   @@index([tipoTareaId])
   @@map("asignaciones_tarea_ministerio")
+}
+
+// =====================================================================
+// BIBLIOTECA DE MATERIALES (Células, Discipulado y Escuela Bíblica)
+// =====================================================================
+
+enum TipoMaterial {
+  GUIA_CELULA
+  DISCIPULADO
+  ESTUDIO_BIBLICO
+  ESCUELA_BIBLICA
+  VIDEO_ENLACE
+  RECURSO_AUDIO
+  OTRO
+}
+
+enum FormatoMaterial {
+  PDF
+  DOCX
+  IMAGEN
+  AUDIO
+  ENLACE_EXTERNO
+}
+
+enum VisibilidadMaterial {
+  PUBLICO_IGLESIA
+  SOLO_LIDERES_CELULA
+  SOLO_PASTORES
+}
+
+model SerieMaterial {
+  id          String     @id @default(uuid())
+  iglesiaId   String     @map("iglesia_id")
+  titulo      String     @db.VarChar(160)
+  descripcion String?    @db.Text
+  orden       Int        @default(0)
+  activa      Boolean    @default(true)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  materiales  Material[]
+
+  @@index([iglesiaId, activa, orden])
+  @@map("series_material")
+}
+
+model Material {
+  id           String              @id @default(uuid())
+  iglesiaId    String              @map("iglesia_id")
+  serieId      String?             @map("serie_id")
+  titulo       String              @db.VarChar(180)
+  descripcion  String?             @db.Text
+  tipo         TipoMaterial        @default(GUIA_CELULA)
+  formato      FormatoMaterial
+  visibilidad  VisibilidadMaterial @default(SOLO_LIDERES_CELULA)
+  etiquetas    String[]            @default([])
+  storagePath  String?             @map("storage_path") @db.Text
+  urlExterna   String?             @map("url_externa") @db.Text
+  tamanoBytes  Int?                @map("tamano_bytes")
+  ordenEnSerie Int                 @default(0) @map("orden_en_serie")
+  creadoPorId  String              @map("creado_por_id") @db.VarChar(64)
+  eventoId     String?             @map("evento_id")
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  serie      SerieMaterial?          @relation(fields: [serieId], references: [id], onDelete: SetNull)
+  evento     ReunionAgendaRecord?    @relation(fields: [eventoId], references: [id], onDelete: SetNull)
+  encuentros EncuentroCelulaRecord[]
+
+  @@index([iglesiaId, tipo, visibilidad])
+  @@index([serieId, ordenEnSerie])
+  @@index([eventoId])
+  @@map("materiales")
 }

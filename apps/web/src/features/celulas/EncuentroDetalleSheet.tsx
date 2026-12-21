@@ -51,6 +51,10 @@ export function EncuentroDetalleSheet({
   const [tema, setTema] = useState("");
   const [lugar, setLugar] = useState("");
   const [notasGenerales, setNotasGenerales] = useState("");
+  const [materialId, setMaterialId] = useState("");
+  const [materialesBib, setMaterialesBib] = useState<
+    Array<{ id: string; titulo: string; formato: string }>
+  >([]);
   const [asistencias, setAsistencias] = useState<AsistenciaEditable[]>([]);
   const [tabModal, setTabModal] = useState<"datos" | "asistencia">("datos");
   const [busquedaAsistencia, setBusquedaAsistencia] = useState("");
@@ -82,6 +86,19 @@ export function EncuentroDetalleSheet({
         setTema(res.tema ?? "");
         setLugar(res.lugar ?? "");
         setNotasGenerales(res.notasGenerales ?? "");
+        setMaterialId(res.materialId ?? "");
+        void samiWebApi
+          .listarMateriales()
+          .then((matRes) =>
+            setMaterialesBib(
+              matRes.items.map((m) => ({
+                id: m.id,
+                titulo: m.titulo,
+                formato: m.formato
+              }))
+            )
+          )
+          .catch(() => setMaterialesBib([]));
         setAsistencias(
           res.asistencias.map((a) => ({
             personaId: a.personaId,
@@ -154,7 +171,8 @@ export function EncuentroDetalleSheet({
         fecha,
         tema: tema.trim(),
         lugar: lugar.trim(),
-        notasGenerales: notasGenerales.trim()
+        notasGenerales: notasGenerales.trim(),
+        materialId: materialId || null
       });
       const resAsis = await samiWebApi.guardarAsistenciaEncuentroCelula(
         detalle.id,
@@ -344,6 +362,29 @@ export function EncuentroDetalleSheet({
                   placeholder="Ej. Estudio de Filipenses 4 · La paz en medio de la prueba"
                   className="box-border min-h-[46px] w-full max-w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none disabled:opacity-75 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                 />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="enc-det-material"
+                  className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+                >
+                  Material utilizado (Biblioteca)
+                </label>
+                <select
+                  id="enc-det-material"
+                  disabled={!puedeGestionar}
+                  value={materialId}
+                  onChange={(e) => setMaterialId(e.target.value)}
+                  className="box-border min-h-[44px] w-full max-w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none disabled:opacity-75 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Ninguno</option>
+                  {materialesBib.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.titulo} ({m.formato})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>

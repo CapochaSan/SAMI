@@ -10,6 +10,7 @@ import {
   Download,
   FileSpreadsheet,
   LayoutGrid,
+  Library,
   Lock,
   MapPin,
   Plus,
@@ -39,10 +40,16 @@ import {
 import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
+import { BibliotecaMaterialesTab } from "./BibliotecaMaterialesTab";
 import { EncuentroDetalleSheet } from "./EncuentroDetalleSheet";
 import { SeguimientoPersonalCelulaTab } from "./SeguimientoPersonalCelulaTab";
 
-type SubSeccionCelulas = "inicio" | "celulas" | "encuentros" | "seguimiento";
+type SubSeccionCelulas =
+  | "inicio"
+  | "celulas"
+  | "encuentros"
+  | "seguimiento"
+  | "biblioteca";
 
 const DIAS_SEMANA = [
   "Domingo",
@@ -681,6 +688,11 @@ export function CelulasView() {
             id: "seguimiento",
             label: "Seguimiento Personal",
             Icon: Lock
+          },
+          {
+            id: "biblioteca",
+            label: "Biblioteca",
+            Icon: Library
           }
         ]}
       />
@@ -1229,6 +1241,11 @@ export function CelulasView() {
       {subSeccion === "seguimiento" ? (
         <SeguimientoPersonalCelulaTab celulas={celulas} />
       ) : null}
+
+      {/* ================================================================ */}
+      {/* SUBSECCIÓN 5: BIBLIOTECA DE MATERIALES                           */}
+      {/* ================================================================ */}
+      {subSeccion === "biblioteca" ? <BibliotecaMaterialesTab /> : null}
 
       {/* Sheet Detalle de Encuentro + Asistencia */}
       <EncuentroDetalleSheet

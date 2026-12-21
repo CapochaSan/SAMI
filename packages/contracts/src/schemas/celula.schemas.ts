@@ -186,6 +186,7 @@ export const CrearEncuentroCelulaSchema = z.object({
     .max(180),
   lugar: z.string().trim().max(180).optional().default(""),
   notasGenerales: z.string().trim().max(4000).optional().default(""),
+  materialId: z.string().trim().min(1).nullable().optional(),
   presentesIds: z.array(z.string().trim().min(1)).max(200).optional()
 });
 
@@ -195,7 +196,8 @@ export const ActualizarEncuentroCelulaSchema = z.object({
   fecha: z.string().trim().min(1).optional(),
   tema: z.string().trim().min(2).max(180).optional(),
   lugar: z.string().trim().max(180).optional(),
-  notasGenerales: z.string().trim().max(4000).optional()
+  notasGenerales: z.string().trim().max(4000).optional(),
+  materialId: z.string().trim().min(1).nullable().optional()
 });
 
 export type ActualizarEncuentroCelulaDto = z.infer<
@@ -235,6 +237,8 @@ export interface EncuentroCelulaResumenDto {
   tema: string;
   lugar: string;
   notasGenerales: string;
+  materialId?: string | null;
+  materialTitulo?: string | null;
   totalPresentes: number;
   totalIntegrantes: number;
   creadoEn: string;

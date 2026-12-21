@@ -34,6 +34,7 @@ import {
 } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
+import { MaterialesClasePanel } from "../celulas/MaterialesClasePanel";
 import {
   CalendarioAgendaResponseDto,
   CrearCronogramaSchema,
@@ -3072,6 +3073,14 @@ export function AgendaWorkspace({
                 </div>
               </form>
             ) : null}
+
+            {/* Sección Materiales de esta clase (Biblioteca) */}
+            <MaterialesClasePanel
+              eventoId={reunionActiva.id}
+              puedeGestionar={puedeGestionarMinisterio(
+                reunionActiva.ministerioId
+              )}
+            />
 
             {/* Sección Notas / Actas de la Reunión */}
             <div className="space-y-3">

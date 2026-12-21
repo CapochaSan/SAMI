@@ -1933,6 +1933,7 @@ export const samiWebApi = {
       tema?: string;
       lugar?: string;
       notasGenerales?: string;
+      materialId?: string | null;
     }
   ): Promise<{ encuentro: EncuentroCelulaDetalleDto; mensaje: string }> {
     return webApiRequest(`/celulas/${celulaId}/encuentros`, {
@@ -1949,6 +1950,7 @@ export const samiWebApi = {
       tema?: string;
       lugar?: string;
       notasGenerales?: string;
+      materialId?: string | null;
     }
   ): Promise<{ encuentro: EncuentroCelulaDetalleDto; mensaje: string }> {
     return webApiRequest(`/celulas/encuentros/${encuentroId}`, {
@@ -2450,6 +2452,129 @@ export const samiWebApi = {
 
   eliminarAvatarUsuario(): Promise<{ avatarUrl: null }> {
     return webApiRequest<{ avatarUrl: null }>("/usuarios/me/avatar", {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  listarSeriesMaterial(): Promise<{
+    total: number;
+    items: import("../contracts").SerieMaterialDto[];
+  }> {
+    return webApiRequest("/series-material", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearSerieMaterial(
+    payload: import("../contracts").CrearSerieMaterialDto
+  ): Promise<{
+    serie: import("../contracts").SerieMaterialDto;
+    mensaje: string;
+  }> {
+    return webApiRequest("/series-material", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarSerieMaterial(
+    id: string,
+    payload: import("../contracts").ActualizarSerieMaterialDto
+  ): Promise<{
+    serie: import("../contracts").SerieMaterialDto;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/series-material/${id}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarSerieMaterial(
+    id: string
+  ): Promise<{ eliminada: boolean; mensaje: string }> {
+    return webApiRequest(`/series-material/${id}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  listarEtiquetasMaterial(): Promise<{ etiquetas: string[] }> {
+    return webApiRequest("/materiales/etiquetas", {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  listarMateriales(filtros?: {
+    q?: string;
+    tipo?: string;
+    serieId?: string;
+    etiqueta?: string;
+    eventoId?: string;
+    soloEscuelaBiblica?: boolean;
+  }): Promise<{
+    total: number;
+    items: import("../contracts").MaterialItemDto[];
+    puedeGestionar: boolean;
+  }> {
+    const qs = new URLSearchParams();
+    if (filtros?.q?.trim()) qs.set("q", filtros.q.trim());
+    if (filtros?.tipo) qs.set("tipo", filtros.tipo);
+    if (filtros?.serieId) qs.set("serieId", filtros.serieId);
+    if (filtros?.etiqueta) qs.set("etiqueta", filtros.etiqueta);
+    if (filtros?.eventoId) qs.set("eventoId", filtros.eventoId);
+    if (filtros?.soloEscuelaBiblica) qs.set("soloEscuelaBiblica", "true");
+    const q = qs.toString();
+    return webApiRequest(`/materiales${q ? `?${q}` : ""}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  obtenerDescargaMaterial(id: string): Promise<{ url: string }> {
+    return webApiRequest(`/materiales/${id}/descarga`, {
+      method: "GET",
+      requireAuth: true,
+      bypassCache: true
+    });
+  },
+
+  crearMaterial(
+    payload: FormData | import("../contracts").CrearMaterialDto
+  ): Promise<{
+    material: import("../contracts").MaterialItemDto;
+    mensaje: string;
+  }> {
+    return webApiRequest("/materiales", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarMaterial(
+    id: string,
+    payload: import("../contracts").ActualizarMaterialDto
+  ): Promise<{
+    material: import("../contracts").MaterialItemDto;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/materiales/${id}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarMaterial(
+    id: string
+  ): Promise<{ eliminado: boolean; mensaje: string }> {
+    return webApiRequest(`/materiales/${id}`, {
       method: "DELETE",
       requireAuth: true
     });

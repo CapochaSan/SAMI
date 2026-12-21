@@ -112,6 +112,10 @@ import { ReportesController } from "./reportes.controller";
 import { SeguimientosController } from "./seguimientos.controller";
 import { SubgruposController } from "./subgrupos.controller";
 import { TareasMinisterioController } from "./tareas-ministerio.controller";
+import {
+  MaterialesController,
+  SeriesMaterialController
+} from "./materiales.controller";
 import { UsuariosAvatarController } from "./usuarios-avatar.controller";
 import { SupabaseStorageService } from "../infrastructure/storage/supabase-storage.service";
 
@@ -135,7 +139,9 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     SubgruposController,
     TareasMinisterioController,
     SeguimientosController,
-    NotasConfidencialesController
+    NotasConfidencialesController,
+    SeriesMaterialController,
+    MaterialesController
   ],
   providers: [
     PushNotificationService,

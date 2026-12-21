@@ -106,6 +106,10 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   const [encTema, setEncTema] = useState("");
   const [encLugar, setEncLugar] = useState("");
   const [encNotas, setEncNotas] = useState("");
+  const [encMaterialId, setEncMaterialId] = useState("");
+  const [materialesBib, setMaterialesBib] = useState<
+    Array<{ id: string; titulo: string; formato: string }>
+  >([]);
   const [guardandoEnc, setGuardandoEnc] = useState(false);
 
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
@@ -441,6 +445,22 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     }
   }
 
+  useEffect(() => {
+    if (!modalCrearEnc) return;
+    void samiWebApi
+      .listarMateriales()
+      .then((res) =>
+        setMaterialesBib(
+          res.items.map((m) => ({
+            id: m.id,
+            titulo: m.titulo,
+            formato: m.formato
+          }))
+        )
+      )
+      .catch(() => setMaterialesBib([]));
+  }, [modalCrearEnc]);
+
   async function manejarCrearEncuentroLocal(e: FormEvent) {
     e.preventDefault();
     if (!celula) return;
@@ -451,11 +471,13 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         fecha: encFecha,
         tema: encTema.trim(),
         lugar: encLugar.trim(),
-        notasGenerales: encNotas.trim()
+        notasGenerales: encNotas.trim(),
+        materialId: encMaterialId || null
       });
       setModalCrearEnc(false);
       setEncTema("");
       setEncNotas("");
+      setEncMaterialId("");
       setConfirmacion(res.mensaje);
       await cargar(true);
       setEncuentroAbiertoId(res.encuentro.id);
@@ -1264,6 +1286,27 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                   placeholder="Ej. Estudio de Romanos 8"
                   className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                 />
+              </div>
+              <div>
+                <label
+                  htmlFor="det-enc-material"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Material utilizado (opcional)
+                </label>
+                <select
+                  id="det-enc-material"
+                  value={encMaterialId}
+                  onChange={(e) => setEncMaterialId(e.target.value)}
+                  className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Ninguno</option>
+                  {materialesBib.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.titulo} ({m.formato})
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label

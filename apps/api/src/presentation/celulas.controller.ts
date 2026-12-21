@@ -114,6 +114,8 @@ interface EncuentroRow {
   tema: string;
   lugar: string;
   notas_generales: string;
+  material_id: string | null;
+  material_titulo: string | null;
   creado_en: Date;
   total_presentes: bigint | number;
   total_integrantes: bigint | number;
@@ -328,11 +330,14 @@ export class CelulasController {
         e.tema,
         e.lugar,
         e.notas_generales,
+        e.material_id,
+        mat.titulo AS material_titulo,
         e.creado_en,
         COALESCE((SELECT COUNT(*) FROM asistencias_encuentro_celula a WHERE a.encuentro_id = e.id AND a.presente = true), 0)::int AS total_presentes,
         COALESCE((SELECT COUNT(*) FROM integrantes_celula ic INNER JOIN personas p ON p.id = ic.persona_id WHERE ic.celula_id = e.celula_id AND ic.activo = true AND p.eliminado = false), 0)::int AS total_integrantes
       FROM encuentros_celula e
       INNER JOIN celulas c ON c.id = e.celula_id
+      LEFT JOIN materiales mat ON mat.id = e.material_id
       WHERE e.id = ${encuentroId} AND e.iglesia_id = ${iglesiaId}
       LIMIT 1
     `;
@@ -388,6 +393,8 @@ export class CelulasController {
       tema: enc.tema,
       lugar: enc.lugar,
       notasGenerales: enc.notas_generales,
+      materialId: enc.material_id ?? null,
+      materialTitulo: enc.material_titulo ?? null,
       totalPresentes,
       totalIntegrantes: asistencias.length,
       creadoEn: enc.creado_en.toISOString(),
@@ -623,11 +630,14 @@ export class CelulasController {
         e.tema,
         e.lugar,
         e.notas_generales,
+        e.material_id,
+        mat.titulo AS material_titulo,
         e.creado_en,
         COALESCE((SELECT COUNT(*) FROM asistencias_encuentro_celula a WHERE a.encuentro_id = e.id AND a.presente = true), 0)::int AS total_presentes,
         COALESCE((SELECT COUNT(*) FROM integrantes_celula ic INNER JOIN personas p ON p.id = ic.persona_id WHERE ic.celula_id = e.celula_id AND ic.activo = true AND p.eliminado = false), 0)::int AS total_integrantes
       FROM encuentros_celula e
       INNER JOIN celulas c ON c.id = e.celula_id
+      LEFT JOIN materiales mat ON mat.id = e.material_id
       WHERE e.iglesia_id = ${iglesiaId}
         AND c.activa = true
       ORDER BY e.fecha DESC, e.creado_en DESC
@@ -649,6 +659,8 @@ export class CelulasController {
       tema: r.tema,
       lugar: r.lugar,
       notasGenerales: r.notas_generales,
+      materialId: r.material_id ?? null,
+      materialTitulo: r.material_titulo ?? null,
       totalPresentes: Number(r.total_presentes),
       totalIntegrantes: Number(r.total_integrantes),
       creadoEn: r.creado_en.toISOString()
@@ -735,9 +747,10 @@ export class CelulasController {
         tema: string;
         lugar: string;
         notas_generales: string;
+        material_id: string | null;
       }>
     >`
-      SELECT e.celula_id, c.ministerio_id, e.fecha, e.tema, e.lugar, e.notas_generales
+      SELECT e.celula_id, c.ministerio_id, e.fecha, e.tema, e.lugar, e.notas_generales, e.material_id
       FROM encuentros_celula e
       INNER JOIN celulas c ON c.id = e.celula_id
       WHERE e.id = ${encuentroId} AND e.iglesia_id = ${iglesiaId}
@@ -755,6 +768,9 @@ export class CelulasController {
       ? parsearFechaEncuentro(dto.fecha)
       : actual.fecha;
 
+    const materialIdFinal =
+      dto.materialId !== undefined ? dto.materialId : actual.material_id;
+
     await this.prisma.$executeRaw`
       UPDATE encuentros_celula
       SET
@@ -762,6 +778,7 @@ export class CelulasController {
         tema = ${dto.tema ?? actual.tema},
         lugar = ${dto.lugar ?? actual.lugar},
         notas_generales = ${dto.notasGenerales ?? actual.notas_generales},
+        material_id = ${materialIdFinal},
         actualizado_en = NOW()
       WHERE id = ${encuentroId} AND iglesia_id = ${iglesiaId}
     `;
@@ -1430,7 +1447,7 @@ export class CelulasController {
       await tx.$executeRaw`
         INSERT INTO encuentros_celula (
           id, celula_id, iglesia_id, fecha, tema, lugar, notas_generales,
-          creado_por_id, creado_en, actualizado_en
+          material_id, creado_por_id, creado_en, actualizado_en
         ) VALUES (
           ${encId},
           ${celulaId},
@@ -1439,6 +1456,7 @@ export class CelulasController {
           ${dto.tema},
           ${dto.lugar || actual.lugar || ""},
           ${dto.notasGenerales ?? ""},
+          ${dto.materialId ?? null},
           ${usuario.userId},
           ${ahora},
           ${ahora}
