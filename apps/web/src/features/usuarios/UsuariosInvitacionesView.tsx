@@ -1,9 +1,12 @@
 "use client";
 
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   Copy,
+  Download,
+  ExternalLink,
   Eye,
   KeyRound,
   Mail,
@@ -28,6 +31,7 @@ import {
   useRef,
   useState
 } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import { createPortal } from "react-dom";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -218,6 +222,7 @@ export function UsuariosInvitacionesView() {
   const [generandoCodigo, setGenerandoCodigo] = useState(false);
   const [codigoQrAmpliado, setCodigoQrAmpliado] =
     useState<CodigoUnionIglesiaDto | null>(null);
+  const [enlaceQrCopiado, setEnlaceQrCopiado] = useState(false);
   const [copiadoCodigoId, setCopiadoCodigoId] = useState<string | null>(null);
 
   const cargarPanel = useCallback(async () => {
@@ -1607,30 +1612,26 @@ export function UsuariosInvitacionesView() {
       <BottomSheet
         open={Boolean(codigoQrAmpliado)}
         title="Código de Unión para Taller"
-        subtitle="Proyectá o compartí este código para que los participantes ingresen desde /login."
-        onClose={() => setCodigoQrAmpliado(null)}
+        subtitle="Escaneá el código QR o compartí el enlace para que los participantes se unan a la congregación."
+        onClose={() => {
+          setCodigoQrAmpliado(null);
+          setEnlaceQrCopiado(false);
+        }}
       >
         {codigoQrAmpliado ? (
-          <div className="space-y-4 py-2 text-center">
-            <div className="mx-auto inline-flex flex-col items-center rounded-2xl border-2 border-dashed border-[#005A70]/40 bg-[#F7F5F0] px-8 py-6 dark:bg-[#242725]">
-              <QrCode
-                className="mb-3 h-16 w-16 text-[#005A70] dark:text-[#67C6D4]"
-                aria-hidden="true"
-              />
-              <p className="font-mono text-4xl font-bold tracking-[0.2em] text-[#005A70] dark:text-[#7DD3DF]">
-                {codigoQrAmpliado.codigo}
-              </p>
-              <p className="mt-2 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                Usos: {codigoQrAmpliado.usosActuales} /{" "}
-                {codigoQrAmpliado.maxUsos ?? "∞"}
-              </p>
-            </div>
-            <p className="break-all rounded-xl bg-[#F2EFE9] px-3 py-2 font-mono text-xs text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
-              {typeof window !== "undefined"
-                ? `${window.location.origin}/login?codigo=${codigoQrAmpliado.codigo}`
-                : `/login?codigo=${codigoQrAmpliado.codigo}`}
-            </p>
-          </div>
+          <CodigoQrModalBody
+            codigoItem={codigoQrAmpliado}
+            copiado={enlaceQrCopiado}
+            onCopiar={() => {
+              const url =
+                typeof window !== "undefined"
+                  ? `${window.location.origin}/unirse?codigo=${codigoQrAmpliado.codigo}`
+                  : `/unirse?codigo=${codigoQrAmpliado.codigo}`;
+              void navigator.clipboard?.writeText(url);
+              setEnlaceQrCopiado(true);
+              window.setTimeout(() => setEnlaceQrCopiado(false), 2000);
+            }}
+          />
         ) : null}
       </BottomSheet>
 
@@ -2398,6 +2399,128 @@ export function UsuariosInvitacionesView() {
           </div>
         ) : null}
       </BottomSheet>
+    </div>
+  );
+}
+
+function CodigoQrModalBody({
+  codigoItem,
+  copiado,
+  onCopiar
+}: {
+  codigoItem: CodigoUnionIglesiaDto;
+  copiado: boolean;
+  onCopiar: () => void;
+}) {
+  const svgContainerRef = useRef<HTMLDivElement | null>(null);
+  const urlUnion =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/unirse?codigo=${codigoItem.codigo}`
+      : `/unirse?codigo=${codigoItem.codigo}`;
+
+  function descargarPng() {
+    const svgEl = svgContainerRef.current?.querySelector("svg");
+    if (!svgEl) return;
+
+    const serializer = new XMLSerializer();
+    const svgString = serializer.serializeToString(svgEl);
+    const svgBlob = new Blob([svgString], {
+      type: "image/svg+xml;charset=utf-8"
+    });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const size = 640;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, 0, 0, size, size);
+        const pngUrl = canvas.toDataURL("image/png");
+        const a = document.createElement("a");
+        a.href = pngUrl;
+        a.download = `sami-qr-${codigoItem.codigo}.png`;
+        a.click();
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }
+
+  function abrirParaProyectar() {
+    window.open(
+      `/proyectar-qr?codigo=${encodeURIComponent(codigoItem.codigo)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }
+
+  return (
+    <div className="space-y-4 py-2 text-center">
+      <div
+        ref={svgContainerRef}
+        className="mx-auto inline-flex flex-col items-center rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-sm"
+      >
+        <QRCodeSVG
+          value={urlUnion}
+          size={200}
+          bgColor="#FFFFFF"
+          fgColor="#0F172A"
+          level="M"
+          includeMargin
+        />
+        <p className="mt-2 font-mono text-2xl font-bold tracking-[0.2em] text-[#005A70]">
+          {codigoItem.codigo}
+        </p>
+        <p className="mt-1 text-xs text-[#6E6B63]">
+          Usos: {codigoItem.usosActuales} / {codigoItem.maxUsos ?? "∞"}
+        </p>
+      </div>
+
+      <p className="break-all rounded-xl bg-[#F2EFE9] px-3 py-2 font-mono text-xs text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+        {urlUnion}
+      </p>
+
+      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+        <button
+          type="button"
+          onClick={onCopiar}
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+        >
+          {copiado ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+              <span>Copiado</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Copiar enlace</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={descargarPng}
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+        >
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Descargar PNG</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={abrirParaProyectar}
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657]"
+        >
+          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Abrir para proyectar</span>
+        </button>
+      </div>
     </div>
   );
 }
