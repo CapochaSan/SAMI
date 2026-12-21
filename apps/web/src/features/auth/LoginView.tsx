@@ -4,7 +4,10 @@ import { ArrowLeft, Lock, Mail, User, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ApiClientError } from "../../shared/api/http-client";
+import {
+  ApiClientError,
+  limpiarCacheYAlmacenamientoDemo
+} from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   LoginRequestSchema,
@@ -123,10 +126,19 @@ export function LoginView() {
       ) {
         void samiWebApi
           .unirsePorCodigo({ codigo: codigoGuardado })
-          .then((res) => {
-            if (typeof window !== "undefined") {
-              window.sessionStorage.removeItem(PENDING_JOIN_CODE_KEY);
+          .then(async (res) => {
+            if (res.accessToken && res.refreshToken && res.usuario) {
+              aplicarSesionAuth(
+                {
+                  accessToken: res.accessToken,
+                  refreshToken: res.refreshToken,
+                  expiresIn: res.expiresIn ?? 900,
+                  usuario: res.usuario
+                },
+                false
+              );
             }
+            await limpiarCacheYAlmacenamientoDemo();
             setMensajeInfo(res.mensaje);
             window.location.assign("/dashboard");
           })

@@ -145,6 +145,7 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
     to: string;
     subject: string;
     text: string;
+    html?: string;
   }): Promise<void> {
     if (this.brevoApiKey) {
       await this.enviarPorBrevoApi(mail);
@@ -320,6 +321,27 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
       to: params.emailDestino,
       subject: asunto,
       text: cuerpoTexto
+    });
+  }
+
+  public async enviarAlertaSuperAdmin(params: {
+    emailDestino: string;
+    asunto: string;
+    cuerpoTexto: string;
+    cuerpoHtml?: string;
+  }): Promise<void> {
+    if (!this.tieneProveedorConfigurado()) {
+      this.logger.log(
+        `[MODO PREVIEW SIN SMTP/BREVO] Alerta Super Admin -> Para: ${params.emailDestino} | Asunto: ${params.asunto}`
+      );
+      return;
+    }
+
+    await this.enviarCorreoSeguro({
+      to: params.emailDestino,
+      subject: params.asunto,
+      text: params.cuerpoTexto,
+      html: params.cuerpoHtml
     });
   }
 }

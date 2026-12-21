@@ -1,9 +1,11 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
   HttpStatus,
   Inject,
+  Patch,
   Post,
   Query,
   UseGuards
@@ -17,6 +19,10 @@ import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
+import {
+  AdminNotificacionesService,
+  PreferenciasNotifAdminDto
+} from "../infrastructure/notifications/admin-notificaciones.service";
 import { DigestSemanalService } from "../infrastructure/notifications/digest-semanal.service";
 
 @ApiTags("Administración y Auditoría")
@@ -69,5 +75,40 @@ export class AdminController {
   })
   public async enviarDigestPrueba(@CurrentUser() usuario: AuthenticatedUser) {
     return this.digestService.enviarDigestPruebaAdmin(usuario.userId);
+  }
+}
+
+@ApiTags("Alertas Exclusivas de Super Administrador")
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(RolSistema.ADMIN_SISTEMA)
+@Controller("admin/notificaciones")
+export class AdminNotificacionesController {
+  constructor(
+    @Inject(AdminNotificacionesService)
+    private readonly adminNotifService: AdminNotificacionesService
+  ) {}
+
+  @Get("preferencias")
+  @ApiOperation({
+    summary:
+      "Obtener preferencias de alertas de Super Administrador (solo ADMIN_SISTEMA)"
+  })
+  public async obtenerPreferencias(
+    @CurrentUser() usuario: AuthenticatedUser
+  ): Promise<PreferenciasNotifAdminDto> {
+    return this.adminNotifService.obtenerPreferencias(usuario.userId);
+  }
+
+  @Patch("preferencias")
+  @ApiOperation({
+    summary:
+      "Actualizar preferencias de alertas de Super Administrador (solo ADMIN_SISTEMA)"
+  })
+  public async actualizarPreferencias(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Partial<PreferenciasNotifAdminDto>
+  ): Promise<PreferenciasNotifAdminDto> {
+    return this.adminNotifService.actualizarPreferencias(usuario.userId, body);
   }
 }

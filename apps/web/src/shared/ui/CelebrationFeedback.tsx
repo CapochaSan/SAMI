@@ -1,66 +1,66 @@
 "use client";
 
+import { CheckCircle2, X } from "lucide-react";
 import { useEffect } from "react";
 
 export interface CelebrationFeedbackProps {
   visible: boolean;
+  title?: string;
   message: string;
   onComplete?: () => void;
 }
 
-const PARTICLES = [
-  { left: "10%", delay: "0ms", color: "#005A70" },
-  { left: "22%", delay: "120ms", color: "#F28C1B" },
-  { left: "34%", delay: "60ms", color: "#33A1A6" },
-  { left: "48%", delay: "180ms", color: "#F28C1B" },
-  { left: "62%", delay: "90ms", color: "#005A70" },
-  { left: "74%", delay: "150ms", color: "#33A1A6" },
-  { left: "86%", delay: "40ms", color: "#F28C1B" }
-];
-
 /**
- * Celebración sutil no bloqueante (pointer-events-none) al promover a miembro o registrar visitante.
- * Respeta prefers-reduced-motion mediante globals.css.
+ * Toast / Snackbar moderno no invasivo para confirmaciones y bienvenida.
+ * Auto-cierre a los 5 segundos y botón manual de cierre.
  */
 export function CelebrationFeedback({
   visible,
+  title = "Confirmado",
   message,
   onComplete
 }: CelebrationFeedbackProps) {
   useEffect(() => {
     if (!visible) return;
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       onComplete?.();
-    }, 3200);
-    return () => clearTimeout(timer);
+    }, 5000);
+    return () => window.clearTimeout(timer);
   }, [visible, onComplete]);
 
   if (!visible) return null;
 
   return (
     <div
+      role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center px-4"
+      className="fixed bottom-20 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 sm:bottom-6"
     >
-      <div className="relative w-full max-w-lg overflow-visible">
-        {PARTICLES.map((p, idx) => (
-          <span
-            key={idx}
-            aria-hidden="true"
-            className="sami-animate-confetti absolute -top-2 h-3 w-3 rounded-sm"
-            style={{
-              left: p.left,
-              animationDelay: p.delay,
-              backgroundColor: p.color
-            }}
-          />
-        ))}
+      <div className="flex items-start gap-3 rounded-2xl border border-[#E6E3DC] bg-white px-4 py-3.5 shadow-lg dark:border-[#2B2E2C] dark:bg-[#1C1F1D]">
+        <span
+          aria-hidden="true"
+          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E6F2F4] text-[#0F5C6E] dark:bg-[#0F2A30] dark:text-[#67C6D4]"
+        >
+          <CheckCircle2 className="h-4 w-4" />
+        </span>
 
-        <div className="rounded-2xl border-2 border-brand-teal bg-white px-5 py-4 text-center shadow-lg dark:bg-[#1E2120]">
-          <p className="text-lg font-bold text-brand-petrol dark:text-brand-teal">
-            🎉 {message}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+            {title}
+          </p>
+          <p className="mt-0.5 text-xs leading-relaxed text-[#6E6B63] dark:text-[#9E9B93]">
+            {message}
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => onComplete?.()}
+          aria-label="Cerrar aviso"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#6E6B63] transition hover:bg-[#F2EFE9] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#242725] dark:hover:text-[#F3F2EE]"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
     </div>
   );

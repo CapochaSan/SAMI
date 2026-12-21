@@ -12,7 +12,10 @@ import {
   useState
 } from "react";
 import { useRouter } from "next/navigation";
-import { ApiClientError } from "../../shared/api/http-client";
+import {
+  ApiClientError,
+  limpiarCacheYAlmacenamientoDemo
+} from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   InicializarIglesiaSchema,
@@ -149,22 +152,31 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
       try {
         if (tipo === "invitacion") {
           const authRes = await samiWebApi.aceptarInvitacion(valor);
+          await limpiarCacheYAlmacenamientoDemo();
           setEscanerAbierto(false);
           setModalInvitacion(false);
           setTokenManual("");
-          setCelebracion(
-            "¡Bienvenido! Tu cuenta ya está vinculada a tu iglesia."
-          );
+          setCelebracion("¡Bienvenido! Tu cuenta ya está vinculada a tu iglesia.");
           aplicarSesionAuth(authRes, true);
         } else {
           const res = await samiWebApi.unirsePorCodigo({ codigo: valor });
+          if (res.accessToken && res.refreshToken && res.usuario) {
+            aplicarSesionAuth(
+              {
+                accessToken: res.accessToken,
+                refreshToken: res.refreshToken,
+                expiresIn: res.expiresIn ?? 900,
+                usuario: res.usuario
+              },
+              false
+            );
+          }
+          await limpiarCacheYAlmacenamientoDemo();
           setEscanerAbierto(false);
           setModalInvitacion(false);
           setTokenManual("");
           setCelebracion(res.mensaje);
-          window.setTimeout(() => {
-            window.location.assign("/dashboard");
-          }, 700);
+          window.location.assign("/dashboard");
         }
       } catch (err) {
         setErrorInvitacion(

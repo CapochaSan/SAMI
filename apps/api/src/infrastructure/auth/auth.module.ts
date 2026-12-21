@@ -19,6 +19,8 @@ import {
   IInvitacionIglesiaRepository,
   IPersonaRepository
 } from "@sami/domain";
+import { AdminNotificacionesService } from "../notifications/admin-notificaciones.service";
+import { PushNotificationService } from "../notifications/push-notification.service";
 import { SmtpEmailNotificationStrategy } from "../notifications/smtp-email-notification.strategy";
 import { NOTIFICATION_STRATEGY } from "../persistence/persistence.tokens";
 import {
@@ -58,6 +60,9 @@ import { RolesGuard } from "./roles.guard";
     JwtAuthGuard,
     RolesGuard,
     IglesiaActivaGuard,
+    SmtpEmailNotificationStrategy,
+    PushNotificationService,
+    AdminNotificacionesService,
     {
       provide: USUARIO_REPOSITORY,
       useClass: PrismaUsuarioRepository
@@ -197,7 +202,10 @@ import { RolesGuard } from "./roles.guard";
     GOOGLE_TOKEN_VERIFIER,
     PASSWORD_HASHER,
     TOKEN_SERVICE,
-    NOTIFICATION_STRATEGY
+    NOTIFICATION_STRATEGY,
+    SmtpEmailNotificationStrategy,
+    PushNotificationService,
+    AdminNotificacionesService
   ]
 })
 export class AuthModule {}

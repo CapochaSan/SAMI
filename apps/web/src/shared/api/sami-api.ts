@@ -1600,6 +1600,10 @@ export const samiWebApi = {
   unirsePorCodigo(
     payload: import("../contracts").UnirsePorCodigoDto
   ): Promise<{
+    accessToken?: string;
+    refreshToken?: string;
+    expiresIn?: number;
+    usuario?: import("../contracts").UsuarioPerfilDto;
     iglesiaId: string;
     iglesiaNombre: string;
     estadoVinculacion: string;
@@ -2610,6 +2614,31 @@ export const samiWebApi = {
   ): Promise<{ eliminado: boolean; mensaje: string }> {
     return webApiRequest(`/materiales/${id}`, {
       method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  obtenerPreferenciasNotifAdmin(): Promise<{
+    nuevoUsuarioEmail: boolean;
+    nuevoUsuarioPush: boolean;
+  }> {
+    return webApiRequest("/admin/notificaciones/preferencias", {
+      method: "GET",
+      requireAuth: true,
+      bypassCache: true
+    });
+  },
+
+  guardarPreferenciasNotifAdmin(payload: {
+    nuevoUsuarioEmail?: boolean;
+    nuevoUsuarioPush?: boolean;
+  }): Promise<{
+    nuevoUsuarioEmail: boolean;
+    nuevoUsuarioPush: boolean;
+  }> {
+    return webApiRequest("/admin/notificaciones/preferencias", {
+      method: "PATCH",
+      body: payload,
       requireAuth: true
     });
   }

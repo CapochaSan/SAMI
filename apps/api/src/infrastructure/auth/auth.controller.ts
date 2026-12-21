@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Optional,
   Post,
   UseGuards
 } from "@nestjs/common";
@@ -53,6 +54,7 @@ import { JwtAuthGuard } from "./jwt-auth.guard";
 import { AuthenticatedUser } from "./jwt.strategy";
 import { Roles } from "./roles.decorator";
 import { RolesGuard } from "./roles.guard";
+import { AdminNotificacionesService } from "../notifications/admin-notificaciones.service";
 
 @ApiTags("Autenticación y RBAC")
 @Controller("auth")
@@ -71,7 +73,10 @@ export class AuthController {
     @Inject(AutenticarConGoogleUseCase)
     private readonly autenticarGoogleUseCase: AutenticarConGoogleUseCase,
     @Inject(USUARIO_REPOSITORY)
-    private readonly usuarioRepository: IUsuarioRepository
+    private readonly usuarioRepository: IUsuarioRepository,
+    @Optional()
+    @Inject(AdminNotificacionesService)
+    private readonly adminNotifService?: AdminNotificacionesService
   ) {}
 
   @Post("login")
@@ -130,11 +135,16 @@ export class AuthController {
     @Body(new ZodValidationPipe(VerificarCodigoYCrearUsuarioSchema))
     body: VerificarCodigoYCrearUsuarioDto
   ): Promise<AuthResponseDto> {
-    return this.completarCodigoUseCase.ejecutar({
+    const res = await this.completarCodigoUseCase.ejecutar({
       email: body.email,
       codigo: body.codigo,
       password: body.password
     });
+    this.adminNotifService?.notificarNuevoUsuarioEnSegundoPlano({
+      email: res.usuario.email,
+      metodo: "Correo y OTP"
+    });
+    return res;
   }
 
   @Post("google")
@@ -147,7 +157,24 @@ export class AuthController {
   public async loginGoogle(
     @Body(new ZodValidationPipe(LoginGoogleSchema)) body: LoginGoogleDto
   ): Promise<AuthResponseDto> {
-    return this.autenticarGoogleUseCase.ejecutar({ idToken: body.idToken });
+    const res = await this.autenticarGoogleUseCase.ejecutar({
+      idToken: body.idToken
+    });
+    if (this.adminNotifService) {
+      void this.usuarioRepository
+        .buscarPorId(res.usuario.id)
+        .then((u) => {
+          if (u && Math.abs(Date.now() - u.creadoEn.getTime()) < 15_000) {
+            this.adminNotifService?.notificarNuevoUsuarioEnSegundoPlano({
+              email: res.usuario.email,
+              metodo: "Google",
+              fecha: u.creadoEn
+            });
+          }
+        })
+        .catch(() => undefined);
+    }
+    return res;
   }
 
   @Post("register")
@@ -182,7 +209,7 @@ export class AuthController {
     @CurrentUser() usuarioActual: AuthenticatedUser,
     @Body(new ZodValidationPipe(CreateUsuarioSchema)) body: CreateUsuarioDto
   ): Promise<UsuarioPerfilDto> {
-    return this.registrarUsuarioUseCase.ejecutar({
+    const res = await this.registrarUsuarioUseCase.ejecutar({
       solicitanteRol: usuarioActual.rol,
       email: body.email,
       password: body.password,
@@ -190,6 +217,11 @@ export class AuthController {
       personaId: body.personaId ?? null,
       activo: body.activo
     });
+    this.adminNotifService?.notificarNuevoUsuarioEnSegundoPlano({
+      email: res.email,
+      metodo: "Alta administrativa"
+    });
+    return res;
   }
 
   @Get("me")

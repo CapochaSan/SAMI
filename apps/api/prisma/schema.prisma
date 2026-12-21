@@ -288,6 +288,7 @@ model UsuarioRecord {
   auditoriasComoDestinatario   AuditoriaAccesoConfidencial[]      @relation("AuditoriaConfidencialDestinatario")
   suscripcionesPush            SuscripcionPushRecord[]
   auditoriasSistema            AuditoriaSistemaRecord[]
+  preferenciaNotificacionAdmin PreferenciaNotificacionAdmin?
 
   @@index([rol])
   @@index([activo])
@@ -1162,4 +1163,16 @@ model MaterialCelulaRecord {
   @@unique([materialId, celulaId])
   @@index([celulaId])
   @@map("materiales_celula")
+}
+
+model PreferenciaNotificacionAdmin {
+  id                String   @id @default(uuid())
+  usuarioId         String   @unique @map("usuario_id")
+  nuevoUsuarioEmail Boolean  @default(true) @map("nuevo_usuario_email")
+  nuevoUsuarioPush  Boolean  @default(true) @map("nuevo_usuario_push")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  usuario UsuarioRecord @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@map("preferencias_notificacion_admin")
 }

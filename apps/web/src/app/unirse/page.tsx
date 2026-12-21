@@ -5,7 +5,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import { useAuth } from "../../features/auth/AuthContext";
-import { ApiClientError } from "../../shared/api/http-client";
+import {
+  ApiClientError,
+  limpiarCacheYAlmacenamientoDemo
+} from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 
@@ -14,7 +17,7 @@ const PENDING_JOIN_CODE_KEY = "sami_pending_join_code";
 function UnirsePorCodigoContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { usuario, cargando } = useAuth();
+  const { usuario, cargando, aplicarSesionAuth } = useAuth();
 
   const codigoUrl = (searchParams.get("codigo") ?? "").trim().toUpperCase();
   const [codigo, setCodigo] = useState(codigoUrl);
@@ -62,13 +65,20 @@ function UnirsePorCodigoContent() {
     setError(null);
     try {
       const res = await samiWebApi.unirsePorCodigo({ codigo: limpio });
-      if (typeof window !== "undefined") {
-        window.sessionStorage.removeItem(PENDING_JOIN_CODE_KEY);
+      if (res.accessToken && res.refreshToken && res.usuario) {
+        aplicarSesionAuth(
+          {
+            accessToken: res.accessToken,
+            refreshToken: res.refreshToken,
+            expiresIn: res.expiresIn ?? 900,
+            usuario: res.usuario
+          },
+          false
+        );
       }
+      await limpiarCacheYAlmacenamientoDemo();
       setMensajeOk(res.mensaje);
-      setTimeout(() => {
-        window.location.assign("/dashboard");
-      }, 900);
+      window.location.assign("/dashboard");
     } catch (err) {
       setError(
         err instanceof ApiClientError

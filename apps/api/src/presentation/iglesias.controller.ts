@@ -24,6 +24,7 @@ import {
   AdministrarUsuarioUseCase,
   InicializarNuevaIglesiaUseCase,
   InvitarUsuarioAIglesiaUseCase,
+  ITokenService,
   IUsuarioRepository,
   RevocarInvitacionUseCase
 } from "@sami/application";
@@ -60,6 +61,7 @@ import {
 import {
   IGLESIA_REPOSITORY,
   INVITACION_REPOSITORY,
+  TOKEN_SERVICE,
   USUARIO_REPOSITORY
 } from "../infrastructure/auth/auth.tokens";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
@@ -101,7 +103,10 @@ export class IglesiasController {
     private readonly prisma?: PrismaService,
     @Optional()
     @Inject(AuditoriaSistemaService)
-    private readonly auditoriaService?: AuditoriaSistemaService
+    private readonly auditoriaService?: AuditoriaSistemaService,
+    @Optional()
+    @Inject(TOKEN_SERVICE)
+    private readonly tokenService?: ITokenService
   ) {}
 
   @Get("mi-alcance")
@@ -736,7 +741,40 @@ export class IglesiasController {
       });
     });
 
+    const tokens = this.tokenService
+      ? await this.tokenService.generarTokens({
+          sub: actualizado.id,
+          email: actualizado.email,
+          rol: actualizado.rol as RolSistema,
+          personaId: actualizado.personaId,
+          iglesiaId: actualizado.iglesiaId,
+          estadoVinculacion: actualizado.estadoVinculacion as
+            | "SIN_IGLESIA"
+            | "PENDIENTE_APROBACION"
+            | "ACTIVO_EN_IGLESIA"
+        })
+      : null;
+
     return {
+      ...(tokens
+        ? {
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+            expiresIn: tokens.expiresIn,
+            usuario: {
+              id: actualizado.id,
+              email: actualizado.email,
+              rol: actualizado.rol as RolSistema,
+              activo: actualizado.activo,
+              esAncianoOPastor: actualizado.esAncianoOPastor,
+              personaId: actualizado.personaId,
+              iglesiaId: actualizado.iglesiaId,
+              proveedorAuth: actualizado.proveedorAuth,
+              estadoVinculacion: actualizado.estadoVinculacion,
+              avatarUrl: actualizado.avatarUrl ?? null
+            }
+          }
+        : {}),
       iglesiaId: registro.iglesiaId,
       iglesiaNombre: registro.iglesia.nombre,
       estadoVinculacion: actualizado.estadoVinculacion,

@@ -1174,6 +1174,7 @@ export function ConfiguracionView() {
                 </div>
               ) : null}
 
+              <SuperAdminAlertasCard />
               <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/70">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
                   Correo electrónico activo
@@ -1375,6 +1376,137 @@ function AvatarPerfilCard() {
         }}
         onConfirm={manejarConfirmarRecorte}
       />
+    </div>
+  );
+}
+
+function SuperAdminAlertasCard() {
+  const { usuario } = useAuth();
+  const [prefs, setPrefs] = useState<{
+    nuevoUsuarioEmail: boolean;
+    nuevoUsuarioPush: boolean;
+  } | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (usuario?.rol !== RolSistema.ADMIN_SISTEMA) return;
+    let activo = true;
+    void samiWebApi
+      .obtenerPreferenciasNotifAdmin()
+      .then((res) => {
+        if (activo) setPrefs(res);
+      })
+      .catch(() => {
+        if (activo) {
+          setPrefs({ nuevoUsuarioEmail: true, nuevoUsuarioPush: true });
+        }
+      });
+    return () => {
+      activo = false;
+    };
+  }, [usuario?.rol]);
+
+  if (usuario?.rol !== RolSistema.ADMIN_SISTEMA) return null;
+
+  async function alternar(campo: "nuevoUsuarioEmail" | "nuevoUsuarioPush") {
+    if (!prefs || guardando) return;
+    const next = { ...prefs, [campo]: !prefs[campo] };
+    setPrefs(next);
+    setGuardando(true);
+    setError(null);
+    try {
+      const saved = await samiWebApi.guardarPreferenciasNotifAdmin(next);
+      setPrefs(saved);
+    } catch (err) {
+      setPrefs(prefs);
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos guardar tus preferencias de alertas."
+      );
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-[#B7DDE3] bg-[#F7F5F0]/80 p-4 dark:border-[#1E4B55] dark:bg-[#0F2A30]/50">
+      <div className="flex items-start gap-2.5">
+        <ShieldCheck
+          className="mt-0.5 h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+          aria-hidden="true"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+            Alertas de Super Administrador
+          </p>
+          <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+            Configurá cómo querés recibir alertas exclusivas de plataforma.
+          </p>
+        </div>
+      </div>
+
+      {error ? (
+        <p className="mt-2.5 rounded-lg bg-[#FDECEC] px-3 py-2 text-xs font-semibold text-[#B91C1C]">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="mt-3 space-y-2 rounded-xl border border-[#E6E3DC] bg-white p-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <p className="text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+          Evento: Nuevo usuario registrado
+        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <span className="text-xs text-[#57534E] dark:text-[#C8C4BC]">
+            Recibir correo electrónico
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(prefs?.nuevoUsuarioEmail)}
+            disabled={!prefs || guardando}
+            onClick={() => void alternar("nuevoUsuarioEmail")}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:opacity-50 ${
+              prefs?.nuevoUsuarioEmail
+                ? "bg-[#005A70]"
+                : "bg-[#D6D3CB] dark:bg-[#3A3D3B]"
+            }`}
+          >
+            <span className="sr-only">Recibir correo cuando se registra un usuario</span>
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                prefs?.nuevoUsuarioEmail ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EFECE6] pt-2 dark:border-[#2B2E2C]">
+          <span className="text-xs text-[#57534E] dark:text-[#C8C4BC]">
+            Recibir notificación push
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(prefs?.nuevoUsuarioPush)}
+            disabled={!prefs || guardando}
+            onClick={() => void alternar("nuevoUsuarioPush")}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:opacity-50 ${
+              prefs?.nuevoUsuarioPush
+                ? "bg-[#005A70]"
+                : "bg-[#D6D3CB] dark:bg-[#3A3D3B]"
+            }`}
+          >
+            <span className="sr-only">Recibir notificación push cuando se registra un usuario</span>
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                prefs?.nuevoUsuarioPush ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

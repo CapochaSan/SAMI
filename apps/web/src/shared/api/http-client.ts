@@ -75,6 +75,33 @@ function esRutaConfidencialONoCacheable(path: string): boolean {
 
 export function invalidarCacheLecturaWeb(): void {
   getResponseCache.clear();
+  inFlightGetRequests.clear();
+}
+
+export async function limpiarCacheYAlmacenamientoDemo(): Promise<void> {
+  getResponseCache.clear();
+  inFlightGetRequests.clear();
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem("sami_pending_join_code");
+    Object.keys(window.localStorage)
+      .filter((k) => k.startsWith("sami_demo_"))
+      .forEach((k) => window.localStorage.removeItem(k));
+  } catch {
+    // Ignorar errores de storage
+  }
+  if ("caches" in window) {
+    try {
+      const names = await window.caches.keys();
+      await Promise.all(
+        names
+          .filter((n) => !n.includes("next-static"))
+          .map((n) => window.caches.delete(n))
+      );
+    } catch {
+      // Ignorar si caches no está disponible
+    }
+  }
 }
 
 export function limpiarSesionWeb(): void {
