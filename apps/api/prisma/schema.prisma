@@ -405,6 +405,7 @@ model MinisterioRecord {
   reunionesAgenda             ReunionAgendaRecord[]
   periodosReceso              PeriodoRecesoRecord[]
   subgrupos                   SubgrupoMinisterioRecord[]
+  materiales                  Material[]
 
   @@index([activo])
   @@index([titularId])
@@ -757,6 +758,7 @@ model SubgrupoMinisterioRecord {
   espacioComun EspacioComunRecord?        @relation(fields: [espacioComunId], references: [id], onDelete: SetNull)
   asignaciones AsignacionSubgrupoRecord[]
   encuentros   EncuentroSubgrupoRecord[]
+  materiales   Material[]
 
   @@index([iglesiaId, ministerioId, activo])
   @@map("subgrupos_ministerio")
@@ -885,6 +887,7 @@ model CelulaRecord {
   seguimientos SeguimientoCelulaRecord[]
   encuentros   EncuentroCelulaRecord[]
   notasPrivadas NotaPersonalCelulaRecord[]
+  materiales   MaterialCelulaRecord[]
 
   @@index([iglesiaId, activa])
   @@index([ministerioId])
@@ -1081,6 +1084,18 @@ enum VisibilidadMaterial {
   SOLO_PASTORES
 }
 
+enum AlcanceMaterial {
+  GLOBAL_IGLESIA
+  CELULAS
+  MINISTERIO
+  CLASE_ESCUELA_BIBLICA
+}
+
+enum EstadoPublicacionMaterial {
+  BORRADOR
+  PUBLICADO
+}
+
 model SerieMaterial {
   id          String     @id @default(uuid())
   iglesiaId   String     @map("iglesia_id")
@@ -1097,30 +1112,54 @@ model SerieMaterial {
 }
 
 model Material {
-  id           String              @id @default(uuid())
-  iglesiaId    String              @map("iglesia_id")
-  serieId      String?             @map("serie_id")
-  titulo       String              @db.VarChar(180)
-  descripcion  String?             @db.Text
-  tipo         TipoMaterial        @default(GUIA_CELULA)
-  formato      FormatoMaterial
-  visibilidad  VisibilidadMaterial @default(SOLO_LIDERES_CELULA)
-  etiquetas    String[]            @default([])
-  storagePath  String?             @map("storage_path") @db.Text
-  urlExterna   String?             @map("url_externa") @db.Text
-  tamanoBytes  Int?                @map("tamano_bytes")
-  ordenEnSerie Int                 @default(0) @map("orden_en_serie")
-  creadoPorId  String              @map("creado_por_id") @db.VarChar(64)
-  eventoId     String?             @map("evento_id")
-  createdAt    DateTime            @default(now()) @map("created_at")
-  updatedAt    DateTime            @updatedAt @map("updated_at")
+  id                    String                    @id @default(uuid())
+  iglesiaId             String                    @map("iglesia_id")
+  serieId               String?                   @map("serie_id")
+  titulo                String                    @db.VarChar(180)
+  descripcion           String?                   @db.Text
+  tipo                  TipoMaterial              @default(GUIA_CELULA)
+  tipoPersonalizado     String?                   @map("tipo_personalizado") @db.VarChar(80)
+  formato               FormatoMaterial
+  visibilidad           VisibilidadMaterial       @default(SOLO_LIDERES_CELULA)
+  alcance               AlcanceMaterial           @default(CELULAS)
+  estadoPublicacion     EstadoPublicacionMaterial @default(PUBLICADO) @map("estado_publicacion")
+  etiquetas             String[]                  @default([])
+  storagePath           String?                   @map("storage_path") @db.Text
+  urlExterna            String?                   @map("url_externa") @db.Text
+  tamanoBytes           Int?                      @map("tamano_bytes")
+  ordenEnSerie          Int                       @default(0) @map("orden_en_serie")
+  creadoPorId           String                    @map("creado_por_id") @db.VarChar(64)
+  eventoId              String?                   @map("evento_id")
+  ministerioId          String?                   @map("ministerio_id")
+  claseEscuelaBiblicaId String?                   @map("clase_escuela_biblica_id")
+  createdAt             DateTime                  @default(now()) @map("created_at")
+  updatedAt             DateTime                  @updatedAt @map("updated_at")
 
-  serie      SerieMaterial?          @relation(fields: [serieId], references: [id], onDelete: SetNull)
-  evento     ReunionAgendaRecord?    @relation(fields: [eventoId], references: [id], onDelete: SetNull)
-  encuentros EncuentroCelulaRecord[]
+  serie               SerieMaterial?            @relation(fields: [serieId], references: [id], onDelete: SetNull)
+  evento              ReunionAgendaRecord?      @relation(fields: [eventoId], references: [id], onDelete: SetNull)
+  ministerio          MinisterioRecord?         @relation(fields: [ministerioId], references: [id], onDelete: SetNull)
+  claseEscuelaBiblica SubgrupoMinisterioRecord? @relation(fields: [claseEscuelaBiblicaId], references: [id], onDelete: SetNull)
+  celulas             MaterialCelulaRecord[]
+  encuentros          EncuentroCelulaRecord[]
 
   @@index([iglesiaId, tipo, visibilidad])
+  @@index([iglesiaId, alcance, estadoPublicacion])
   @@index([serieId, ordenEnSerie])
   @@index([eventoId])
+  @@index([ministerioId])
+  @@index([claseEscuelaBiblicaId])
   @@map("materiales")
+}
+
+model MaterialCelulaRecord {
+  id         String @id @default(uuid())
+  materialId String @map("material_id")
+  celulaId   String @map("celula_id")
+
+  material Material     @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  celula   CelulaRecord @relation(fields: [celulaId], references: [id], onDelete: Cascade)
+
+  @@unique([materialId, celulaId])
+  @@index([celulaId])
+  @@map("materiales_celula")
 }

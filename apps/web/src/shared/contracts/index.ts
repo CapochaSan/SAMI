@@ -665,8 +665,10 @@ export interface ListarBandejaSeguimientoWebOutput {
 export {
   ActualizarMaterialSchema,
   ActualizarSerieMaterialSchema,
+  AlcanceMaterialSchema,
   CrearMaterialSchema,
   CrearSerieMaterialSchema,
+  EstadoPublicacionMaterialSchema,
   FormatoMaterialSchema,
   TipoMaterialSchema,
   VisibilidadMaterialSchema
@@ -675,8 +677,10 @@ export {
 export type {
   ActualizarMaterialDto,
   ActualizarSerieMaterialDto,
+  AlcanceMaterialDto,
   CrearMaterialDto,
   CrearSerieMaterialDto,
+  EstadoPublicacionMaterialDto,
   FormatoMaterialDto,
   MaterialItemDto,
   SerieMaterialDto,

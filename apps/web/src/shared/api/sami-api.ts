@@ -2457,11 +2457,12 @@ export const samiWebApi = {
     });
   },
 
-  listarSeriesMaterial(): Promise<{
+  listarSeriesMaterial(soloActivas?: boolean): Promise<{
     total: number;
     items: import("../contracts").SerieMaterialDto[];
   }> {
-    return webApiRequest("/series-material", {
+    const qs = soloActivas ? "?soloActivas=true" : "";
+    return webApiRequest(`/series-material${qs}`, {
       method: "GET",
       requireAuth: true
     });
@@ -2516,7 +2517,12 @@ export const samiWebApi = {
     serieId?: string;
     etiqueta?: string;
     eventoId?: string;
-    soloEscuelaBiblica?: boolean;
+    alcance?: string;
+    celulaId?: string;
+    ministerioId?: string;
+    claseEscuelaBiblicaId?: string;
+    estadoPublicacion?: string;
+    contexto?: "celulas" | "ministerio" | "clase";
   }): Promise<{
     total: number;
     items: import("../contracts").MaterialItemDto[];
@@ -2528,9 +2534,37 @@ export const samiWebApi = {
     if (filtros?.serieId) qs.set("serieId", filtros.serieId);
     if (filtros?.etiqueta) qs.set("etiqueta", filtros.etiqueta);
     if (filtros?.eventoId) qs.set("eventoId", filtros.eventoId);
-    if (filtros?.soloEscuelaBiblica) qs.set("soloEscuelaBiblica", "true");
+    if (filtros?.alcance) qs.set("alcance", filtros.alcance);
+    if (filtros?.celulaId) qs.set("celulaId", filtros.celulaId);
+    if (filtros?.ministerioId) qs.set("ministerioId", filtros.ministerioId);
+    if (filtros?.claseEscuelaBiblicaId) {
+      qs.set("claseEscuelaBiblicaId", filtros.claseEscuelaBiblicaId);
+    }
+    if (filtros?.estadoPublicacion) {
+      qs.set("estadoPublicacion", filtros.estadoPublicacion);
+    }
+    if (filtros?.contexto) qs.set("contexto", filtros.contexto);
     const q = qs.toString();
     return webApiRequest(`/materiales${q ? `?${q}` : ""}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  listarEventosDisponiblesMaterial(ministerioId?: string): Promise<{
+    items: Array<{
+      id: string;
+      titulo: string;
+      fechaInicio: string;
+      lugar: string;
+      ministerioId: string | null;
+      ministerioNombre: string | null;
+    }>;
+  }> {
+    const qs = ministerioId
+      ? `?ministerioId=${encodeURIComponent(ministerioId)}`
+      : "";
+    return webApiRequest(`/materiales/eventos-disponibles${qs}`, {
       method: "GET",
       requireAuth: true
     });

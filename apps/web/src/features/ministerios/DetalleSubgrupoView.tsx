@@ -43,9 +43,10 @@ import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { SkeletonCard, SkeletonTable } from "../../shared/ui/Skeleton";
 import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
+import { BibliotecaMaterialesTab } from "../celulas/BibliotecaMaterialesTab";
 import { NuevaNotaConfidencialModal } from "../consejeria/NuevaNotaConfidencialModal";
 
-type TabSubgrupo = "integrantes" | "clases" | "resumen";
+type TabSubgrupo = "integrantes" | "clases" | "material" | "resumen";
 
 const ETIQUETA_ROL_SUBGRUPO: Record<RolEnSubgrupoDto, string> = {
   ENCARGADO_CLASE: "Encargado de clase",
@@ -664,6 +665,11 @@ export function DetalleSubgrupoView({
             Icon: ClipboardCheck
           },
           {
+            id: "material",
+            label: "Material",
+            Icon: BookOpen
+          },
+          {
             id: "resumen",
             label: "Resumen",
             Icon: TrendingUp
@@ -910,6 +916,14 @@ export function DetalleSubgrupoView({
             </div>
           )}
         </div>
+      ) : null}
+
+      {tab === "material" ? (
+        <BibliotecaMaterialesTab
+          contexto="clase"
+          ministerioIdFijo={ministerioId}
+          claseIdFija={subgrupoId}
+        />
       ) : null}
 
       {/* ================================================================ */}

@@ -13,6 +13,7 @@ import {
   FileSpreadsheet,
   GraduationCap,
   LayoutGrid,
+  Library,
   MapPin,
   MessageCircle,
   Palette,
@@ -74,6 +75,7 @@ import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
 import { ImportarLoteModal } from "../personas/ImportarLoteModal";
 import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
 import { TareasMinisterioTab } from "./TareasMinisterioTab";
+import { BibliotecaMaterialesTab } from "../celulas/BibliotecaMaterialesTab";
 
 type SubSeccionMinisterio =
   | "inicio"
@@ -82,6 +84,7 @@ type SubSeccionMinisterio =
   | "tareas"
   | "celulas"
   | "clases"
+  | "materiales"
   | "agenda";
 
 type TabRol = "TODOS" | "SIERVOS" | "ASISTENTE_MINISTERIO";
@@ -892,13 +895,20 @@ export function DetalleMinisterioView({
           detalle.configuracionPestanas?.ocultas ?? []
         );
 
-        const items = ordenFinal
-          .filter((id) => {
-            if (id === "INICIO") return true;
-            if (id === "CLASES" && !detalle.admiteSubgrupos) return false;
-            return !ocultasSet.has(id);
-          })
-          .map((id) => mapTabs[id]);
+        const items = [
+          ...ordenFinal
+            .filter((id) => {
+              if (id === "INICIO") return true;
+              if (id === "CLASES" && !detalle.admiteSubgrupos) return false;
+              return !ocultasSet.has(id);
+            })
+            .map((id) => mapTabs[id]),
+          {
+            id: "materiales" as SubSeccionMinisterio,
+            label: "Materiales",
+            Icon: Library
+          }
+        ];
 
         return (
           <SubSectionTabs<SubSeccionMinisterio>
@@ -1981,6 +1991,17 @@ export function DetalleMinisterioView({
       {/* ================================================================ */}
       {/* SUBSECCIÓN 5: AGENDA DEL MINISTERIO                              */}
       {/* ================================================================ */}
+      {subSeccion === "materiales" ? (
+        <BibliotecaMaterialesTab
+          contexto="ministerio"
+          ministerioIdFijo={detalle.id}
+          subgruposMinisterio={subgruposMinisterio.map((sg) => ({
+            id: sg.id,
+            nombre: sg.nombre
+          }))}
+        />
+      ) : null}
+
       {subSeccion === "agenda" ? (
         <AgendaWorkspace
           ministerioId={detalle.id}

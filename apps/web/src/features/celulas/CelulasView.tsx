@@ -1245,7 +1245,15 @@ export function CelulasView() {
       {/* ================================================================ */}
       {/* SUBSECCIÓN 5: BIBLIOTECA DE MATERIALES                           */}
       {/* ================================================================ */}
-      {subSeccion === "biblioteca" ? <BibliotecaMaterialesTab /> : null}
+      {subSeccion === "biblioteca" ? (
+        <BibliotecaMaterialesTab
+          contexto="celulas"
+          celulasDisponibles={celulas.map((c) => ({
+            id: c.id,
+            nombre: c.nombre
+          }))}
+        />
+      ) : null}
 
       {/* Sheet Detalle de Encuentro + Asistencia */}
       <EncuentroDetalleSheet

@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  Archive,
+  ArchiveRestore,
   BookOpen,
   CalendarDays,
   Download,
   ExternalLink,
+  Eye,
   FileAudio,
   FileImage,
   FileText,
@@ -25,15 +28,23 @@ import { FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useState } f
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  AlcanceMaterialDto,
+  EstadoPublicacionMaterialDto,
   FormatoMaterialDto,
   MaterialItemDto,
-  ReunionAgendaDto,
+  MinisterioWebItemDto,
   SerieMaterialDto,
   TipoMaterialDto,
   VisibilidadMaterialDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { SearchableCombobox } from "../../shared/ui/SearchableCombobox";
 import { SkeletonCard } from "../../shared/ui/Skeleton";
+import { MaterialPreviewModal } from "./MaterialPreviewModal";
+import {
+  EventoDisponibleMaterial,
+  MiniCalendarioEventosPicker
+} from "./MiniCalendarioEventosPicker";
 
 const ETIQUETA_TIPO_MATERIAL: Record<TipoMaterialDto, string> = {
   GUIA_CELULA: "Guía de Célula",
@@ -72,47 +83,79 @@ function formatearTamano(bytes: number | null): string | null {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function fechaOffsetYmd(dias: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + dias);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Argentina/Cordoba",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).format(d);
+export interface BibliotecaMaterialesTabProps {
+  contexto?: "celulas" | "ministerio" | "clase";
+  ministerioIdFijo?: string;
+  claseIdFija?: string;
+  subgruposMinisterio?: Array<{ id: string; nombre: string }>;
+  celulasDisponibles?: Array<{ id: string; nombre: string }>;
 }
 
-export function BibliotecaMaterialesTab() {
+export function BibliotecaMaterialesTab({
+  contexto = "celulas",
+  ministerioIdFijo,
+  claseIdFija,
+  subgruposMinisterio = [],
+  celulasDisponibles = []
+}: BibliotecaMaterialesTabProps) {
+  const [subTab, setSubTab] = useState<"materiales" | "series">("materiales");
+
   const [materiales, setMateriales] = useState<MaterialItemDto[]>([]);
   const [series, setSeries] = useState<SerieMaterialDto[]>([]);
   const [etiquetasExistentes, setEtiquetasExistentes] = useState<string[]>([]);
-  const [eventosAgenda, setEventosAgenda] = useState<ReunionAgendaDto[]>([]);
+  const [eventosDisponibles, setEventosDisponibles] = useState<
+    EventoDisponibleMaterial[]
+  >([]);
+  const [ministeriosCatalogo, setMinisteriosCatalogo] = useState<
+    MinisterioWebItemDto[]
+  >([]);
   const [puedeGestionar, setPuedeGestionar] = useState(false);
 
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Filtros
+  // Filtros de Materiales
   const [busquedaRaw, setBusquedaRaw] = useState("");
   const [busquedaDebounced, setBusquedaDebounced] = useState("");
   const [filtroTipo, setFiltroTipo] = useState<string>("");
   const [filtroSerieId, setFiltroSerieId] = useState<string>("");
   const [filtroEtiqueta, setFiltroEtiqueta] = useState<string>("");
-  const [soloEscuelaBiblica, setSoloEscuelaBiblica] = useState(false);
+  const [filtroCelulaId, setFiltroCelulaId] = useState<string>("");
+  const [filtroClaseId, setFiltroClaseId] = useState<string>("");
+
+  // Filtros de Series
+  const [busquedaSerie, setBusquedaSerie] = useState("");
+  const [filtroEstadoSerie, setFiltroEstadoSerie] = useState<
+    "ACTIVAS" | "ARCHIVADAS" | "TODAS"
+  >("ACTIVAS");
+
+  // Vista previa y confirmación de borrado
+  const [previewMaterial, setPreviewMaterial] =
+    useState<MaterialItemDto | null>(null);
+  const [materialAEliminar, setMaterialAEliminar] =
+    useState<MaterialItemDto | null>(null);
+  const [eliminando, setEliminando] = useState(false);
 
   // Modal subir / editar material
   const [modalAbierto, setModalAbierto] = useState(false);
-  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [editandoMaterial, setEditandoMaterial] =
+    useState<MaterialItemDto | null>(null);
   const [modoOrigen, setModoOrigen] = useState<"archivo" | "enlace">("archivo");
   const [archivoSeleccionado, setArchivoSeleccionado] = useState<File | null>(null);
   const [urlExterna, setUrlExterna] = useState("");
   const [titulo, setTitulo] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [tipo, setTipo] = useState<TipoMaterialDto>("GUIA_CELULA");
+  const [tipoPersonalizado, setTipoPersonalizado] = useState("");
   const [visibilidad, setVisibilidad] =
     useState<VisibilidadMaterialDto>("SOLO_LIDERES_CELULA");
+  const [alcance, setAlcance] = useState<AlcanceMaterialDto>("CELULAS");
+  const [estadoPublicacion, setEstadoPublicacion] =
+    useState<EstadoPublicacionMaterialDto>("PUBLICADO");
+  const [celulaIdsForm, setCelulaIdsForm] = useState<string[]>([]);
+  const [ministerioIdForm, setMinisterioIdForm] = useState("");
+  const [claseIdForm, setClaseIdForm] = useState("");
   const [serieId, setSerieId] = useState("");
   const [ordenEnSerie, setOrdenEnSerie] = useState("1");
   const [eventoId, setEventoId] = useState("");
@@ -121,8 +164,9 @@ export function BibliotecaMaterialesTab() {
   const [guardando, setGuardando] = useState(false);
   const [errorModal, setErrorModal] = useState<string | null>(null);
 
-  // Modal crear serie rápida
+  // Modal crear / editar serie
   const [modalSerieAbierto, setModalSerieAbierto] = useState(false);
+  const [editandoSerieId, setEditandoSerieId] = useState<string | null>(null);
   const [serieTitulo, setSerieTitulo] = useState("");
   const [serieDescripcion, setSerieDescripcion] = useState("");
   const [guardandoSerie, setGuardandoSerie] = useState(false);
@@ -140,11 +184,20 @@ export function BibliotecaMaterialesTab() {
     try {
       const [resMat, resSeries, resTags] = await Promise.all([
         samiWebApi.listarMateriales({
+          contexto,
           q: busquedaDebounced || undefined,
           tipo: filtroTipo || undefined,
           serieId: filtroSerieId || undefined,
           etiqueta: filtroEtiqueta || undefined,
-          soloEscuelaBiblica
+          celulaId: contexto === "celulas" && filtroCelulaId ? filtroCelulaId : undefined,
+          ministerioId:
+            contexto === "ministerio" ? ministerioIdFijo : undefined,
+          claseEscuelaBiblicaId:
+            contexto === "clase"
+              ? claseIdFija
+              : contexto === "ministerio" && filtroClaseId
+                ? filtroClaseId
+                : undefined
         }),
         samiWebApi.listarSeriesMaterial().catch(() => ({ total: 0, items: [] })),
         samiWebApi.listarEtiquetasMaterial().catch(() => ({ etiquetas: [] }))
@@ -163,38 +216,65 @@ export function BibliotecaMaterialesTab() {
       setCargando(false);
     }
   }, [
+    contexto,
+    ministerioIdFijo,
+    claseIdFija,
     busquedaDebounced,
     filtroTipo,
     filtroSerieId,
     filtroEtiqueta,
-    soloEscuelaBiblica
+    filtroCelulaId,
+    filtroClaseId
   ]);
 
   useEffect(() => {
     void cargarTodo();
   }, [cargarTodo]);
 
-  // Cargar eventos de Agenda (para vincular clases de Escuela Bíblica) al abrir modal
+  // Cargar eventos disponibles (filtrados por permisos en backend) y ministerios al abrir modal
   useEffect(() => {
     if (!modalAbierto) return;
-    void samiWebApi
-      .obtenerCalendarioAgenda({
-        desde: fechaOffsetYmd(-30),
-        hasta: fechaOffsetYmd(90)
-      })
-      .then((res) => setEventosAgenda(res.reuniones ?? []))
-      .catch(() => setEventosAgenda([]));
-  }, [modalAbierto]);
+    void Promise.all([
+      samiWebApi
+        .listarEventosDisponiblesMaterial(ministerioIdFijo)
+        .then((res) => setEventosDisponibles(res.items ?? []))
+        .catch(() => setEventosDisponibles([])),
+      samiWebApi
+        .listarMinisterios()
+        .then((res) => setMinisteriosCatalogo(res.items ?? []))
+        .catch(() => setMinisteriosCatalogo([]))
+    ]);
+  }, [modalAbierto, ministerioIdFijo]);
 
   function abrirModalNuevo() {
-    setEditandoId(null);
+    setEditandoMaterial(null);
     setModoOrigen("archivo");
     setArchivoSeleccionado(null);
     setUrlExterna("");
     setTitulo("");
     setDescripcion("");
-    setTipo("GUIA_CELULA");
-    setVisibilidad("SOLO_LIDERES_CELULA");
+    setTipo(
+      contexto === "clase" || contexto === "ministerio"
+        ? "ESCUELA_BIBLICA"
+        : "GUIA_CELULA"
+    );
+    setTipoPersonalizado("");
+    setVisibilidad(
+      contexto === "clase" ? "PUBLICO_IGLESIA" : "SOLO_LIDERES_CELULA"
+    );
+    setAlcance(
+      contexto === "clase"
+        ? "CLASE_ESCUELA_BIBLICA"
+        : contexto === "ministerio"
+          ? "MINISTERIO"
+          : "CELULAS"
+    );
+    setEstadoPublicacion("PUBLICADO");
+    setCelulaIdsForm(
+      contexto === "celulas" && filtroCelulaId ? [filtroCelulaId] : []
+    );
+    setMinisterioIdForm(ministerioIdFijo ?? "");
+    setClaseIdForm(claseIdFija ?? "");
     setSerieId("");
     setOrdenEnSerie("1");
     setEventoId("");
@@ -205,14 +285,21 @@ export function BibliotecaMaterialesTab() {
   }
 
   function abrirModalEditar(m: MaterialItemDto) {
-    setEditandoId(m.id);
-    setModoOrigen(m.urlExterna ? "enlace" : "archivo");
+    setEditandoMaterial(m);
+    // Si tiene storagePath, NO mostrar urlExterna aunque exista algún estado previo
+    setModoOrigen(m.storagePath ? "archivo" : "enlace");
     setArchivoSeleccionado(null);
-    setUrlExterna(m.urlExterna ?? "");
+    setUrlExterna(m.storagePath ? "" : (m.urlExterna ?? ""));
     setTitulo(m.titulo);
     setDescripcion(m.descripcion ?? "");
     setTipo(m.tipo);
+    setTipoPersonalizado(m.tipoPersonalizado ?? "");
     setVisibilidad(m.visibilidad);
+    setAlcance(m.alcance);
+    setEstadoPublicacion(m.estadoPublicacion);
+    setCelulaIdsForm(m.celulas.map((c) => c.id));
+    setMinisterioIdForm(m.ministerioId ?? ministerioIdFijo ?? "");
+    setClaseIdForm(m.claseEscuelaBiblicaId ?? claseIdFija ?? "");
     setSerieId(m.serieId ?? "");
     setOrdenEnSerie(String(m.ordenEnSerie ?? 0));
     setEventoId(m.eventoId ?? "");
@@ -261,19 +348,35 @@ export function BibliotecaMaterialesTab() {
       return;
     }
 
+    if (tipo === "OTRO" && tipoPersonalizado.trim().length < 2) {
+      setErrorModal("Indicá qué tipo de recurso es (mínimo 2 caracteres).");
+      return;
+    }
+
     setGuardando(true);
     try {
-      if (editandoId) {
-        const res = await samiWebApi.actualizarMaterial(editandoId, {
+      if (editandoMaterial) {
+        const res = await samiWebApi.actualizarMaterial(editandoMaterial.id, {
           titulo: titulo.trim(),
           descripcion: descripcion.trim() || null,
           tipo,
+          tipoPersonalizado: tipo === "OTRO" ? tipoPersonalizado.trim() : null,
           visibilidad,
+          alcance,
+          estadoPublicacion,
           serieId: serieId || null,
           ordenEnSerie: Number(ordenEnSerie) || 0,
           etiquetas: etiquetasFinal,
-          urlExterna: modoOrigen === "enlace" ? urlExterna.trim() || null : undefined,
-          eventoId: eventoId || null
+          urlExterna:
+            !editandoMaterial.storagePath && modoOrigen === "enlace"
+              ? urlExterna.trim() || null
+              : undefined,
+          eventoId: eventoId || null,
+          celulaIds: alcance === "CELULAS" ? celulaIdsForm : [],
+          ministerioId:
+            alcance === "MINISTERIO" ? ministerioIdForm || null : null,
+          claseEscuelaBiblicaId:
+            alcance === "CLASE_ESCUELA_BIBLICA" ? claseIdForm || null : null
         });
         setFeedback(res.mensaje);
       } else if (modoOrigen === "archivo") {
@@ -287,10 +390,24 @@ export function BibliotecaMaterialesTab() {
         fd.append("titulo", titulo.trim());
         if (descripcion.trim()) fd.append("descripcion", descripcion.trim());
         fd.append("tipo", tipo);
+        if (tipo === "OTRO") {
+          fd.append("tipoPersonalizado", tipoPersonalizado.trim());
+        }
         fd.append("visibilidad", visibilidad);
+        fd.append("alcance", alcance);
+        fd.append("estadoPublicacion", estadoPublicacion);
         if (serieId) fd.append("serieId", serieId);
         fd.append("ordenEnSerie", String(Number(ordenEnSerie) || 0));
         if (eventoId) fd.append("eventoId", eventoId);
+        if (alcance === "CELULAS" && celulaIdsForm.length > 0) {
+          fd.append("celulaIds", JSON.stringify(celulaIdsForm));
+        }
+        if (alcance === "MINISTERIO" && ministerioIdForm) {
+          fd.append("ministerioId", ministerioIdForm);
+        }
+        if (alcance === "CLASE_ESCUELA_BIBLICA" && claseIdForm) {
+          fd.append("claseEscuelaBiblicaId", claseIdForm);
+        }
         fd.append("etiquetas", JSON.stringify(etiquetasFinal));
 
         const res = await samiWebApi.crearMaterial(fd);
@@ -305,13 +422,21 @@ export function BibliotecaMaterialesTab() {
           titulo: titulo.trim(),
           descripcion: descripcion.trim() || null,
           tipo,
+          tipoPersonalizado: tipo === "OTRO" ? tipoPersonalizado.trim() : null,
           formato: "ENLACE_EXTERNO",
           visibilidad,
+          alcance,
+          estadoPublicacion,
           serieId: serieId || null,
           ordenEnSerie: Number(ordenEnSerie) || 0,
           etiquetas: etiquetasFinal,
           urlExterna: urlExterna.trim(),
-          eventoId: eventoId || null
+          eventoId: eventoId || null,
+          celulaIds: alcance === "CELULAS" ? celulaIdsForm : [],
+          ministerioId:
+            alcance === "MINISTERIO" ? ministerioIdForm || null : null,
+          claseEscuelaBiblicaId:
+            alcance === "CLASE_ESCUELA_BIBLICA" ? claseIdForm || null : null
         });
         setFeedback(res.mensaje);
       }
@@ -329,10 +454,13 @@ export function BibliotecaMaterialesTab() {
     }
   }
 
-  async function manejarEliminarMaterial(m: MaterialItemDto) {
+  async function manejarConfirmarEliminar() {
+    if (!materialAEliminar) return;
+    setEliminando(true);
     try {
-      const res = await samiWebApi.eliminarMaterial(m.id);
+      const res = await samiWebApi.eliminarMaterial(materialAEliminar.id);
       setFeedback(res.mensaje);
+      setMaterialAEliminar(null);
       await cargarTodo();
     } catch (err) {
       setError(
@@ -340,6 +468,8 @@ export function BibliotecaMaterialesTab() {
           ? err.message
           : "No pudimos eliminar el material."
       );
+    } finally {
+      setEliminando(false);
     }
   }
 
@@ -361,18 +491,27 @@ export function BibliotecaMaterialesTab() {
     }
   }
 
-  async function manejarCrearSerie(e: FormEvent) {
+  async function manejarGuardarSerie(e: FormEvent) {
     e.preventDefault();
     if (!serieTitulo.trim()) return;
     setGuardandoSerie(true);
     try {
-      const res = await samiWebApi.crearSerieMaterial({
-        titulo: serieTitulo.trim(),
-        descripcion: serieDescripcion.trim() || null,
-        orden: series.length + 1,
-        activa: true
-      });
-      setFeedback(res.mensaje);
+      if (editandoSerieId) {
+        const res = await samiWebApi.actualizarSerieMaterial(editandoSerieId, {
+          titulo: serieTitulo.trim(),
+          descripcion: serieDescripcion.trim() || null
+        });
+        setFeedback(res.mensaje);
+      } else {
+        const res = await samiWebApi.crearSerieMaterial({
+          titulo: serieTitulo.trim(),
+          descripcion: serieDescripcion.trim() || null,
+          orden: series.length + 1,
+          activa: true
+        });
+        setFeedback(res.mensaje);
+      }
+      setEditandoSerieId(null);
       setSerieTitulo("");
       setSerieDescripcion("");
       setModalSerieAbierto(false);
@@ -381,19 +520,52 @@ export function BibliotecaMaterialesTab() {
       setError(
         err instanceof ApiClientError
           ? err.message
-          : "No pudimos crear la serie."
+          : "No pudimos guardar la serie."
       );
     } finally {
       setGuardandoSerie(false);
     }
   }
 
+  async function manejarToggleActivaSerie(s: SerieMaterialDto) {
+    try {
+      const res = await samiWebApi.actualizarSerieMaterial(s.id, {
+        activa: !s.activa
+      });
+      setFeedback(res.mensaje);
+      await cargarTodo();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar el estado de la serie."
+      );
+    }
+  }
+
+  const seriesActivasPrimero = useMemo(() => {
+    const activas = series.filter((s) => s.activa);
+    const archivadas = series.filter((s) => !s.activa);
+    return [...activas, ...archivadas];
+  }, [series]);
+
+  const seriesFiltradas = useMemo(() => {
+    const q = busquedaSerie.trim().toLowerCase();
+    return series.filter((s) => {
+      if (filtroEstadoSerie === "ACTIVAS" && !s.activa) return false;
+      if (filtroEstadoSerie === "ARCHIVADAS" && s.activa) return false;
+      if (q && !s.titulo.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [series, busquedaSerie, filtroEstadoSerie]);
+
   const hayFiltros = Boolean(
     busquedaRaw.trim() ||
       filtroTipo ||
       filtroSerieId ||
       filtroEtiqueta ||
-      soloEscuelaBiblica
+      filtroCelulaId ||
+      filtroClaseId
   );
 
   const sugerenciasEtiquetas = useMemo(
@@ -409,37 +581,90 @@ export function BibliotecaMaterialesTab() {
 
   return (
     <div className="space-y-4">
-      {/* Cabecera de acción */}
+      {/* Cabecera */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
           <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-            Biblioteca de Materiales
+            {contexto === "clase"
+              ? "Material de esta clase"
+              : contexto === "ministerio"
+                ? "Materiales del ministerio"
+                : "Biblioteca de Células y Discipulado"}
           </h2>
           <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-            Guías de célula, discipulado, estudios bíblicos y recursos de Escuela Bíblica.
+            {contexto === "clase"
+              ? "Recursos exclusivos vinculados a esta clase de Escuela Bíblica."
+              : contexto === "ministerio"
+                ? "Materiales del ministerio, sus clases y series de enseñanza."
+                : "Guías de célula, discipulado y estudios bíblicos para tus grupos."}
           </p>
         </div>
 
-        {puedeGestionar ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setModalSerieAbierto(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+        <div className="flex flex-wrap items-center gap-2">
+          {contexto !== "clase" ? (
+            <div
+              role="tablist"
+              aria-label="Subsecciones de biblioteca"
+              className="inline-flex rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-1 dark:border-[#2B2E2C] dark:bg-[#242725]"
             >
-              <Layers className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-              <span>Nueva serie</span>
-            </button>
-            <button
-              type="button"
-              onClick={abrirModalNuevo}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657]"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Subir material</span>
-            </button>
-          </div>
-        ) : null}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subTab === "materiales"}
+                onClick={() => setSubTab("materiales")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  subTab === "materiales"
+                    ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    : "text-[#6E6B63] dark:text-[#9E9B93]"
+                }`}
+              >
+                Materiales ({materiales.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subTab === "series"}
+                onClick={() => setSubTab("series")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  subTab === "series"
+                    ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    : "text-[#6E6B63] dark:text-[#9E9B93]"
+                }`}
+              >
+                Series ({series.length})
+              </button>
+            </div>
+          ) : null}
+
+          {puedeGestionar ? (
+            <>
+              {contexto !== "clase" && subTab === "series" ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditandoSerieId(null);
+                    setSerieTitulo("");
+                    setSerieDescripcion("");
+                    setModalSerieAbierto(true);
+                  }}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657]"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Nueva serie</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={abrirModalNuevo}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657]"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Subir material</span>
+                </button>
+              )}
+            </>
+          ) : null}
+        </div>
       </div>
 
       {feedback ? (
@@ -468,265 +693,528 @@ export function BibliotecaMaterialesTab() {
         </div>
       ) : null}
 
-      {/* Barra de búsqueda y filtros */}
-      <div className="space-y-2.5 rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[200px] flex-1">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
-            />
-            <input
-              type="text"
-              value={busquedaRaw}
-              onChange={(e) => setBusquedaRaw(e.target.value)}
-              placeholder="Buscar por título, tema o etiqueta..."
-              aria-label="Buscar en biblioteca de materiales"
-              className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] pl-9 pr-8 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            />
-            {busquedaRaw ? (
-              <button
-                type="button"
-                onClick={() => setBusquedaRaw("")}
-                aria-label="Limpiar búsqueda"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78746C] hover:text-[#1C1B18]"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
+      {/* SUB-TAB SERIES */}
+      {subTab === "series" && contexto !== "clase" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="relative min-w-[200px] flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+              />
+              <input
+                type="text"
+                value={busquedaSerie}
+                onChange={(e) => setBusquedaSerie(e.target.value)}
+                placeholder="Buscar serie..."
+                aria-label="Buscar serie de materiales"
+                className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] pl-9 pr-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
 
-          <select
-            aria-label="Filtrar por tipo de material"
-            value={filtroTipo}
-            onChange={(e) => setFiltroTipo(e.target.value)}
-            className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-          >
-            <option value="">Todos los tipos</option>
-            {Object.entries(ETIQUETA_TIPO_MATERIAL).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filtrar por serie"
-            value={filtroSerieId}
-            onChange={(e) => setFiltroSerieId(e.target.value)}
-            className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-          >
-            <option value="">Todas las series</option>
-            {series.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.titulo}
-              </option>
-            ))}
-          </select>
-
-          <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]">
-            <input
-              type="checkbox"
-              checked={soloEscuelaBiblica}
-              onChange={(e) => setSoloEscuelaBiblica(e.target.checked)}
-              className="h-4 w-4 accent-[#005A70]"
-            />
-            <span>Solo Escuela Bíblica</span>
-          </label>
-
-          {hayFiltros ? (
-            <button
-              type="button"
-              onClick={() => {
-                setBusquedaRaw("");
-                setFiltroTipo("");
-                setFiltroSerieId("");
-                setFiltroEtiqueta("");
-                setSoloEscuelaBiblica(false);
-              }}
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:text-[#67C6D4]"
+            <select
+              aria-label="Estado de series"
+              value={filtroEstadoSerie}
+              onChange={(e) =>
+                setFiltroEstadoSerie(
+                  e.target.value as "ACTIVAS" | "ARCHIVADAS" | "TODAS"
+                )
+              }
+              className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm font-medium text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Limpiar</span>
-            </button>
-          ) : null}
-        </div>
-
-        {/* Chips de etiquetas */}
-        {etiquetasExistentes.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#78746C] dark:text-[#9E9B93]">
-              <Tag className="h-3 w-3" aria-hidden="true" />
-              <span>Etiquetas:</span>
-            </span>
-            {etiquetasExistentes.map((tag) => {
-              const activa = filtroEtiqueta === tag;
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => setFiltroEtiqueta(activa ? "" : tag)}
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
-                    activa
-                      ? "bg-[#005A70] text-white"
-                      : "bg-[#F2EFE9] text-[#57534E] hover:bg-[#E6E3DC] dark:bg-[#242725] dark:text-[#C8C4BC]"
-                  }`}
-                >
-                  #{tag}
-                </button>
-              );
-            })}
+              <option value="ACTIVAS">Series activas</option>
+              <option value="ARCHIVADAS">Series archivadas</option>
+              <option value="TODAS">Todas las series</option>
+            </select>
           </div>
-        ) : null}
-      </div>
 
-      {/* Grid de materiales */}
-      {cargando ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <SkeletonCard lines={3} />
-          <SkeletonCard lines={3} />
-          <SkeletonCard lines={3} />
-        </div>
-      ) : materiales.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#D9D5CC] bg-white/70 p-8 text-center dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <FolderOpen
-            className="mx-auto h-8 w-8 text-[#78746C]"
-            aria-hidden="true"
-          />
-          <p className="mt-2 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-            {hayFiltros
-              ? "No hay materiales que coincidan con los filtros."
-              : "Aún no hay materiales cargados en la biblioteca."}
-          </p>
-          <p className="mt-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-            {puedeGestionar
-              ? "Subí guías en PDF/DOCX o compartí enlaces de estudio para el equipo."
-              : "Cuando los líderes carguen guías de estudio, aparecerán aquí."}
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {materiales.map((m) => {
-            const Icono = iconoFormato(m.formato);
-            const tam = formatearTamano(m.tamanoBytes);
-            return (
-              <article
-                key={m.id}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]">
-                        <Icono className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0">
-                        <span className="inline-block rounded-md bg-[#F2EFE9] px-1.5 py-0.5 text-[10px] font-semibold text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]">
-                          {ETIQUETA_TIPO_MATERIAL[m.tipo] ?? m.tipo}
-                        </span>
-                        <span className="ml-1.5 text-[10px] font-medium text-[#78746C] dark:text-[#9E9B93]">
-                          {m.formato}
-                          {tam ? ` · ${tam}` : ""}
-                        </span>
-                      </div>
-                    </div>
-
-                    <span className="shrink-0 rounded-full border border-[#E6E3DC] px-2 py-0.5 text-[10px] font-semibold text-[#6E6B63] dark:border-[#2B2E2C] dark:text-[#9E9B93]">
-                      {ETIQUETA_VISIBILIDAD[m.visibilidad]}
-                    </span>
-                  </div>
-
+          {seriesFiltradas.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#D9D5CC] bg-white/70 p-8 text-center dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <Layers className="mx-auto h-8 w-8 text-[#78746C]" aria-hidden="true" />
+              <p className="mt-2 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                No hay series en esta vista.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {seriesFiltradas.map((s) => (
+                <article
+                  key={s.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                >
                   <div>
-                    <h3 className="text-[15px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
-                      {m.titulo}
-                    </h3>
-                    {m.serieTitulo ? (
-                      <p className="mt-0.5 text-xs font-medium text-[#005A70] dark:text-[#67C6D4]">
-                        Serie: {m.serieTitulo}
-                        {m.ordenEnSerie > 0 ? ` · Lección ${m.ordenEnSerie}` : ""}
-                      </p>
-                    ) : null}
-                    {m.descripcion ? (
-                      <p className="mt-1 line-clamp-2 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                        {m.descripcion}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  {m.eventoId && m.eventoTitulo ? (
-                    <Link
-                      href="/agenda"
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#F7F5F0] px-2.5 py-1 text-[11px] font-semibold text-[#005A70] hover:underline dark:bg-[#242725] dark:text-[#67C6D4]"
-                    >
-                      <CalendarDays className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <span className="truncate">Clase: {m.eventoTitulo}</span>
-                    </Link>
-                  ) : null}
-
-                  {m.etiquetas.length > 0 ? (
-                    <div className="flex flex-wrap gap-1">
-                      {m.etiquetas.map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() =>
-                            setFiltroEtiqueta((prev) => (prev === tag ? "" : tag))
-                          }
-                          className="rounded-full bg-[#F2EFE9] px-2 py-0.5 text-[11px] font-medium text-[#57534E] hover:bg-[#E6E3DC] dark:bg-[#242725] dark:text-[#C8C4BC]"
-                        >
-                          #{tag}
-                        </button>
-                      ))}
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-[15px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {s.titulo}
+                      </h3>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          s.activa
+                            ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                            : "bg-[#F2EFE9] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]"
+                        }`}
+                      >
+                        {s.activa ? "Activa" : "Archivada"}
+                      </span>
                     </div>
-                  ) : null}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 border-t border-[#EFECE6] pt-2.5 dark:border-[#2B2E2C]">
-                  <button
-                    type="button"
-                    onClick={() => void manejarAbrirMaterial(m)}
-                    className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white transition hover:bg-[#004657]"
-                  >
-                    {m.urlExterna ? (
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    <span>Ver / Descargar</span>
-                  </button>
+                    {s.descripcion ? (
+                      <p className="mt-1 line-clamp-2 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                        {s.descripcion}
+                      </p>
+                    ) : null}
+                    <p className="mt-2 text-xs font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
+                      {s.totalMateriales ?? 0} lección(es) / recurso(s)
+                    </p>
+                  </div>
 
                   {puedeGestionar ? (
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-[#EFECE6] pt-2.5 dark:border-[#2B2E2C]">
                       <button
                         type="button"
-                        onClick={() => abrirModalEditar(m)}
-                        aria-label={`Editar ${m.titulo}`}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E3DC] text-[#57534E] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#C8C4BC]"
+                        onClick={() => {
+                          setFiltroSerieId(s.id);
+                          setSubTab("materiales");
+                        }}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F5F3EE] px-2.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      >
+                        Ver materiales
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditandoSerieId(s.id);
+                          setSerieTitulo(s.titulo);
+                          setSerieDescripcion(s.descripcion ?? "");
+                          setModalSerieAbierto(true);
+                        }}
+                        aria-label={`Editar serie ${s.titulo}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E6E3DC] text-[#57534E] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#C8C4BC]"
                       >
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => void manejarEliminarMaterial(m)}
-                        aria-label={`Eliminar ${m.titulo}`}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#F3C6C6] text-[#B91C1C] hover:bg-[#FDECEC] dark:border-[#5C2B2B]"
+                        onClick={() => void manejarToggleActivaSerie(s)}
+                        aria-label={
+                          s.activa
+                            ? `Archivar serie ${s.titulo}`
+                            : `Reactivar serie ${s.titulo}`
+                        }
+                        title={s.activa ? "Archivar serie" : "Reactivar serie"}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E6E3DC] px-2.5 text-xs font-semibold text-[#57534E] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#C8C4BC]"
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {s.activa ? (
+                          <>
+                            <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Archivar</span>
+                          </>
+                        ) : (
+                          <>
+                            <ArchiveRestore
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>Reactivar</span>
+                          </>
+                        )}
                       </button>
                     </div>
                   ) : null}
-                </div>
-              </article>
-            );
-          })}
+                </article>
+              ))}
+            </div>
+          )}
         </div>
+      ) : (
+        /* SUB-TAB MATERIALES */
+        <>
+          <div className="space-y-2.5 rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative min-w-[200px] flex-1">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                />
+                <input
+                  type="text"
+                  value={busquedaRaw}
+                  onChange={(e) => setBusquedaRaw(e.target.value)}
+                  placeholder="Buscar por título, tema o etiqueta..."
+                  aria-label="Buscar en biblioteca de materiales"
+                  className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] pl-9 pr-8 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                />
+                {busquedaRaw ? (
+                  <button
+                    type="button"
+                    onClick={() => setBusquedaRaw("")}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78746C] hover:text-[#1C1B18]"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+
+              <select
+                aria-label="Filtrar por tipo de material"
+                value={filtroTipo}
+                onChange={(e) => setFiltroTipo(e.target.value)}
+                className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">Todos los tipos</option>
+                {Object.entries(ETIQUETA_TIPO_MATERIAL).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+
+              {contexto !== "clase" ? (
+                <div className="min-w-[200px]">
+                  <SearchableCombobox
+                    aria-label="Filtrar por serie"
+                    placeholder="Filtrar por serie..."
+                    value={filtroSerieId}
+                    onChange={setFiltroSerieId}
+                    options={seriesActivasPrimero.map((s) => ({
+                      value: s.id,
+                      label: s.activa ? s.titulo : `${s.titulo} (Archivada)`
+                    }))}
+                  />
+                </div>
+              ) : null}
+
+              {contexto === "celulas" && celulasDisponibles.length > 1 ? (
+                <select
+                  aria-label="Filtrar por célula"
+                  value={filtroCelulaId}
+                  onChange={(e) => setFiltroCelulaId(e.target.value)}
+                  className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Todas mis células</option>
+                  {celulasDisponibles.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
+              {contexto === "ministerio" && subgruposMinisterio.length > 0 ? (
+                <select
+                  aria-label="Filtrar por clase o subdivisión"
+                  value={filtroClaseId}
+                  onChange={(e) => setFiltroClaseId(e.target.value)}
+                  className="min-h-[40px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                >
+                  <option value="">Todas las clases</option>
+                  {subgruposMinisterio.map((sg) => (
+                    <option key={sg.id} value={sg.id}>
+                      {sg.nombre}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
+              {hayFiltros ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBusquedaRaw("");
+                    setFiltroTipo("");
+                    setFiltroSerieId("");
+                    setFiltroEtiqueta("");
+                    setFiltroCelulaId("");
+                    setFiltroClaseId("");
+                  }}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:text-[#67C6D4]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Limpiar</span>
+                </button>
+              ) : null}
+            </div>
+
+            {etiquetasExistentes.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#78746C] dark:text-[#9E9B93]">
+                  <Tag className="h-3 w-3" aria-hidden="true" />
+                  <span>Etiquetas:</span>
+                </span>
+                {etiquetasExistentes.map((tag) => {
+                  const activa = filtroEtiqueta === tag;
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setFiltroEtiqueta(activa ? "" : tag)}
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
+                        activa
+                          ? "bg-[#005A70] text-white"
+                          : "bg-[#F2EFE9] text-[#57534E] hover:bg-[#E6E3DC] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                      }`}
+                    >
+                      #{tag}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+
+          {cargando ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <SkeletonCard lines={3} />
+              <SkeletonCard lines={3} />
+              <SkeletonCard lines={3} />
+            </div>
+          ) : materiales.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#D9D5CC] bg-white/70 p-8 text-center dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <FolderOpen
+                className="mx-auto h-8 w-8 text-[#78746C]"
+                aria-hidden="true"
+              />
+              <p className="mt-2 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                {hayFiltros
+                  ? "No hay materiales que coincidan con los filtros."
+                  : "Aún no hay materiales cargados en esta sección."}
+              </p>
+              <p className="mt-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                {puedeGestionar
+                  ? "Subí guías en PDF/DOCX o compartí enlaces de estudio para el equipo."
+                  : "Cuando los líderes carguen guías de estudio, aparecerán aquí."}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {materiales.map((m) => {
+                const Icono = iconoFormato(m.formato);
+                const tam = formatearTamano(m.tamanoBytes);
+                const etiquetaTipo =
+                  m.tipo === "OTRO" && m.tipoPersonalizado
+                    ? m.tipoPersonalizado
+                    : (ETIQUETA_TIPO_MATERIAL[m.tipo] ?? m.tipo);
+                const soportaVistaPrevia =
+                  m.formato === "PDF" || m.formato === "IMAGEN";
+
+                return (
+                  <article
+                    key={m.id}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]">
+                            <Icono className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <span className="inline-block rounded-md bg-[#F2EFE9] px-1.5 py-0.5 text-[10px] font-semibold text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]">
+                              {etiquetaTipo}
+                            </span>
+                            <span className="ml-1.5 text-[10px] font-medium text-[#78746C] dark:text-[#9E9B93]">
+                              {m.formato}
+                              {tam ? ` · ${tam}` : ""}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          {m.estadoPublicacion === "BORRADOR" ? (
+                            <span className="rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[10px] font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
+                              Borrador
+                            </span>
+                          ) : null}
+                          <span className="rounded-full border border-[#E6E3DC] px-2 py-0.5 text-[10px] font-semibold text-[#6E6B63] dark:border-[#2B2E2C] dark:text-[#9E9B93]">
+                            {ETIQUETA_VISIBILIDAD[m.visibilidad]}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <h3 className="text-[15px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {m.titulo}
+                        </h3>
+                        {m.serieTitulo ? (
+                          <p className="mt-0.5 text-xs font-medium text-[#005A70] dark:text-[#67C6D4]">
+                            Serie: {m.serieTitulo}
+                            {m.ordenEnSerie > 0
+                              ? ` · Lección ${m.ordenEnSerie}`
+                              : ""}
+                          </p>
+                        ) : null}
+                        {m.descripcion ? (
+                          <p className="mt-1 line-clamp-2 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                            {m.descripcion}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      {m.celulas.length > 0 ? (
+                        <p className="text-[11px] text-[#6E6B63] dark:text-[#9E9B93]">
+                          Células: {m.celulas.map((c) => c.nombre).join(", ")}
+                        </p>
+                      ) : null}
+
+                      {m.claseEscuelaBiblicaNombre ? (
+                        <p className="text-[11px] font-medium text-[#005A70] dark:text-[#67C6D4]">
+                          Clase: {m.claseEscuelaBiblicaNombre}
+                        </p>
+                      ) : null}
+
+                      {m.eventoId && m.eventoTitulo ? (
+                        <Link
+                          href="/agenda"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#F7F5F0] px-2.5 py-1 text-[11px] font-semibold text-[#005A70] hover:underline dark:bg-[#242725] dark:text-[#67C6D4]"
+                        >
+                          <CalendarDays
+                            className="h-3 w-3 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">
+                            Agenda: {m.eventoTitulo}
+                          </span>
+                        </Link>
+                      ) : null}
+
+                      {m.etiquetas.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {m.etiquetas.map((tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() =>
+                                setFiltroEtiqueta((prev) =>
+                                  prev === tag ? "" : tag
+                                )
+                              }
+                              className="rounded-full bg-[#F2EFE9] px-2 py-0.5 text-[11px] font-medium text-[#57534E] hover:bg-[#E6E3DC] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                            >
+                              #{tag}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 border-t border-[#EFECE6] pt-2.5 dark:border-[#2B2E2C]">
+                      {soportaVistaPrevia ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewMaterial(m)}
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-[#005A70]/35 bg-[#E6F2F4]/60 px-3 text-xs font-semibold text-[#005A70] transition hover:bg-[#E6F2F4] dark:border-[#67C6D4]/35 dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Vista previa</span>
+                        </button>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        onClick={() => void manejarAbrirMaterial(m)}
+                        className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white transition hover:bg-[#004657]"
+                      >
+                        {m.urlExterna ? (
+                          <ExternalLink
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>Ver / Descargar</span>
+                      </button>
+
+                      {puedeGestionar ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => abrirModalEditar(m)}
+                            aria-label={`Editar ${m.titulo}`}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E3DC] text-[#57534E] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#C8C4BC]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMaterialAEliminar(m)}
+                            aria-label={`Eliminar ${m.titulo}`}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#F3C6C6] text-[#B91C1C] hover:bg-[#FDECEC] dark:border-[#5C2B2B]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
+
+      {/* Visor rápido in-app */}
+      <MaterialPreviewModal
+        material={previewMaterial}
+        onClose={() => setPreviewMaterial(null)}
+      />
+
+      {/* Confirmación de eliminación con advertencia de uso */}
+      <BottomSheet
+        open={Boolean(materialAEliminar)}
+        title="Eliminar material"
+        subtitle={materialAEliminar?.titulo ?? ""}
+        onClose={() => !eliminando && setMaterialAEliminar(null)}
+      >
+        {materialAEliminar ? (
+          <div className="space-y-4">
+            {materialAEliminar.encuentrosCount > 0 ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-[#F3D7B3] bg-[#FEF3E6] p-3.5 text-sm font-medium text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
+              >
+                Atención: este material fue utilizado en{" "}
+                <strong>{materialAEliminar.encuentrosCount}</strong> encuentro(s)
+                de célula. Si lo eliminás, los encuentros conservarán su
+                registro pero perderán el enlace al archivo.
+              </div>
+            ) : (
+              <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                ¿Confirmás eliminar este material de la biblioteca? Esta acción
+                no se puede deshacer.
+              </p>
+            )}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={eliminando}
+                onClick={() => setMaterialAEliminar(null)}
+                className="min-h-[42px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={eliminando}
+                onClick={() => void manejarConfirmarEliminar()}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#B91C1C] px-5 text-sm font-semibold text-white hover:bg-[#991B1B] disabled:opacity-60"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>{eliminando ? "Eliminando..." : "Eliminar"}</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </BottomSheet>
 
       {/* Modal Subir / Editar Material */}
       <BottomSheet
         open={modalAbierto}
-        title={editandoId ? "Editar material" : "Subir material a la biblioteca"}
-        subtitle="Compartí guías de estudio, audios, imágenes o enlaces externos."
+        title={
+          editandoMaterial ? "Editar material" : "Subir material a la biblioteca"
+        }
+        subtitle="Configurá alcance, tipo, etiquetas y programación del recurso."
         onClose={() => !guardando && setModalAbierto(false)}
       >
         <form
@@ -742,7 +1230,7 @@ export function BibliotecaMaterialesTab() {
             </p>
           ) : null}
 
-          {!editandoId ? (
+          {!editandoMaterial ? (
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#F2EFE9] p-1 dark:bg-[#242725]">
               <button
                 type="button"
@@ -771,7 +1259,7 @@ export function BibliotecaMaterialesTab() {
             </div>
           ) : null}
 
-          {!editandoId && modoOrigen === "archivo" ? (
+          {!editandoMaterial && modoOrigen === "archivo" ? (
             <div>
               <label
                 htmlFor="mat-archivo"
@@ -792,6 +1280,10 @@ export function BibliotecaMaterialesTab() {
                 }}
                 className="w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-2.5 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
               />
+            </div>
+          ) : editandoMaterial?.storagePath ? (
+            <div className="rounded-xl border border-[#E6E3DC] bg-[#F7F5F0]/80 px-3.5 py-2.5 text-xs font-medium text-[#57534E] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#C8C4BC]">
+              Archivo adjunto almacenado en biblioteca ({editandoMaterial.formato}).
             </div>
           ) : (
             <div>
@@ -873,7 +1365,7 @@ export function BibliotecaMaterialesTab() {
                 htmlFor="mat-vis"
                 className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
               >
-                Visibilidad
+                Visibilidad por rol
               </label>
               <select
                 id="mat-vis"
@@ -892,6 +1384,166 @@ export function BibliotecaMaterialesTab() {
             </div>
           </div>
 
+          {tipo === "OTRO" ? (
+            <div>
+              <label
+                htmlFor="mat-tipo-pers"
+                className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                ¿Qué tipo de recurso es? *
+              </label>
+              <input
+                id="mat-tipo-pers"
+                type="text"
+                required
+                minLength={2}
+                maxLength={80}
+                value={tipoPersonalizado}
+                onChange={(e) => setTipoPersonalizado(e.target.value)}
+                placeholder="Ej. Partitura, Dinámica rompehielos, Planilla..."
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+          ) : null}
+
+          {/* Alcance explícito y Estado de Publicación */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="mat-alcance"
+                className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Alcance del material
+              </label>
+              <select
+                id="mat-alcance"
+                value={alcance}
+                onChange={(e) =>
+                  setAlcance(e.target.value as AlcanceMaterialDto)
+                }
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="CELULAS">Célula(s) específica(s)</option>
+                <option value="MINISTERIO">Un ministerio</option>
+                <option value="CLASE_ESCUELA_BIBLICA">
+                  Una clase de Escuela Bíblica
+                </option>
+                <option value="GLOBAL_IGLESIA">General de la iglesia</option>
+              </select>
+            </div>
+
+            <div>
+              <span className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Estado de publicación
+              </span>
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F2EFE9] p-1 dark:bg-[#242725]">
+                <button
+                  type="button"
+                  onClick={() => setEstadoPublicacion("PUBLICADO")}
+                  className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                    estadoPublicacion === "PUBLICADO"
+                      ? "bg-white text-[#005A70] shadow-sm dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
+                      : "text-[#6E6B63] dark:text-[#9E9B93]"
+                  }`}
+                >
+                  Publicado
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEstadoPublicacion("BORRADOR")}
+                  className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                    estadoPublicacion === "BORRADOR"
+                      ? "bg-white text-[#B45309] shadow-sm dark:bg-[#1C1E1D] dark:text-[#FCD39D]"
+                      : "text-[#6E6B63] dark:text-[#9E9B93]"
+                  }`}
+                >
+                  Borrador
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {alcance === "CELULAS" && celulasDisponibles.length > 0 ? (
+            <div className="space-y-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0]/60 p-3 dark:border-[#2B2E2C] dark:bg-[#242725]/50">
+              <p className="text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Células asociadas (vacío = todas las células)
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {celulasDisponibles.map((c) => {
+                  const marcado = celulaIdsForm.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() =>
+                        setCelulaIdsForm((prev) =>
+                          marcado
+                            ? prev.filter((id) => id !== c.id)
+                            : [...prev, c.id]
+                        )
+                      }
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                        marcado
+                          ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                          : "border-[#E6E3DC] bg-white text-[#57534E] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
+                      }`}
+                    >
+                      {c.nombre}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {alcance === "MINISTERIO" ? (
+            <div>
+              <label
+                htmlFor="mat-min"
+                className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Ministerio asociado
+              </label>
+              <select
+                id="mat-min"
+                value={ministerioIdForm}
+                onChange={(e) => setMinisterioIdForm(e.target.value)}
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">Seleccionar ministerio...</option>
+                {ministeriosCatalogo.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          {alcance === "CLASE_ESCUELA_BIBLICA" ? (
+            <div>
+              <label
+                htmlFor="mat-clase"
+                className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              >
+                Clase de Escuela Bíblica
+              </label>
+              <select
+                id="mat-clase"
+                value={claseIdForm}
+                onChange={(e) => setClaseIdForm(e.target.value)}
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">Seleccionar clase...</option>
+                {subgruposMinisterio.map((sg) => (
+                  <option key={sg.id} value={sg.id}>
+                    {sg.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="sm:col-span-2">
               <label
@@ -907,9 +1559,9 @@ export function BibliotecaMaterialesTab() {
                 className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
               >
                 <option value="">Sin serie asignada</option>
-                {series.map((s) => (
+                {seriesActivasPrimero.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.titulo}
+                    {s.activa ? s.titulo : `${s.titulo} (Archivada)`}
                   </option>
                 ))}
               </select>
@@ -933,30 +1585,14 @@ export function BibliotecaMaterialesTab() {
             </div>
           </div>
 
-          {/* Selector opcional de Clase / Evento de Agenda */}
-          <div>
-            <label
-              htmlFor="mat-evento"
-              className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-            >
-              Vincular a clase o evento de Agenda (opcional)
-            </label>
-            <select
-              id="mat-evento"
-              value={eventoId}
-              onChange={(e) => setEventoId(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              <option value="">Sin vincular a clase</option>
-              {eventosAgenda.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.titulo} ({ev.fechaInicio.slice(0, 10)})
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* Sub-sección colapsable de Mini-Calendario Contextual */}
+          <MiniCalendarioEventosPicker
+            eventos={eventosDisponibles}
+            eventoIdSeleccionado={eventoId}
+            onSelect={setEventoId}
+          />
 
-          {/* Etiquetas libres con Enter/coma y sugerencias */}
+          {/* Etiquetas libres */}
           <div>
             <label
               htmlFor="mat-etiquetas"
@@ -1045,14 +1681,14 @@ export function BibliotecaMaterialesTab() {
         </form>
       </BottomSheet>
 
-      {/* Modal Nueva Serie */}
+      {/* Modal Crear / Editar Serie */}
       <BottomSheet
         open={modalSerieAbierto}
-        title="Nueva serie de materiales"
+        title={editandoSerieId ? "Editar serie" : "Nueva serie de materiales"}
         subtitle="Agrupá lecciones correlativas (ej. Fundamentos de la Fe)."
         onClose={() => !guardandoSerie && setModalSerieAbierto(false)}
       >
-        <form onSubmit={(e) => void manejarCrearSerie(e)} className="space-y-4">
+        <form onSubmit={(e) => void manejarGuardarSerie(e)} className="space-y-4">
           <div>
             <label
               htmlFor="serie-titulo"
@@ -1099,7 +1735,11 @@ export function BibliotecaMaterialesTab() {
               disabled={guardandoSerie}
               className="min-h-[44px] rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
             >
-              {guardandoSerie ? "Creando..." : "Crear serie"}
+              {guardandoSerie
+                ? "Guardando..."
+                : editandoSerieId
+                  ? "Guardar cambios"
+                  : "Crear serie"}
             </button>
           </div>
         </form>

@@ -30,6 +30,24 @@ export const VisibilidadMaterialSchema = z.enum([
 
 export type VisibilidadMaterialDto = z.infer<typeof VisibilidadMaterialSchema>;
 
+export const AlcanceMaterialSchema = z.enum([
+  "GLOBAL_IGLESIA",
+  "CELULAS",
+  "MINISTERIO",
+  "CLASE_ESCUELA_BIBLICA"
+]);
+
+export type AlcanceMaterialDto = z.infer<typeof AlcanceMaterialSchema>;
+
+export const EstadoPublicacionMaterialSchema = z.enum([
+  "BORRADOR",
+  "PUBLICADO"
+]);
+
+export type EstadoPublicacionMaterialDto = z.infer<
+  typeof EstadoPublicacionMaterialSchema
+>;
+
 export const CrearSerieMaterialSchema = z.object({
   titulo: z
     .string({ required_error: "Ingresá el título de la serie." })
@@ -49,7 +67,7 @@ export type ActualizarSerieMaterialDto = z.infer<
   typeof ActualizarSerieMaterialSchema
 >;
 
-export const CrearMaterialSchema = z.object({
+const MaterialBaseSchema = z.object({
   titulo: z
     .string({ required_error: "Ingresá el título del material." })
     .trim()
@@ -57,10 +75,14 @@ export const CrearMaterialSchema = z.object({
     .max(180),
   descripcion: z.string().trim().max(4000).nullable().optional(),
   tipo: TipoMaterialSchema.optional().default("GUIA_CELULA"),
+  tipoPersonalizado: z.string().trim().max(80).nullable().optional(),
   formato: FormatoMaterialSchema.optional(),
   visibilidad: VisibilidadMaterialSchema.optional().default(
     "SOLO_LIDERES_CELULA"
   ),
+  alcance: AlcanceMaterialSchema.optional().default("CELULAS"),
+  estadoPublicacion:
+    EstadoPublicacionMaterialSchema.optional().default("PUBLICADO"),
   serieId: z.string().trim().min(1).nullable().optional(),
   ordenEnSerie: z.coerce.number().int().min(0).max(9999).optional().default(0),
   etiquetas: z.array(z.string().trim().min(1).max(48)).max(20).optional(),
@@ -71,12 +93,43 @@ export const CrearMaterialSchema = z.object({
     .max(2000)
     .nullable()
     .optional(),
-  eventoId: z.string().trim().min(1).nullable().optional()
+  eventoId: z.string().trim().min(1).nullable().optional(),
+  celulaIds: z.array(z.string().trim().min(1)).max(100).optional(),
+  ministerioId: z.string().trim().min(1).nullable().optional(),
+  claseEscuelaBiblicaId: z.string().trim().min(1).nullable().optional()
 });
+
+export const CrearMaterialSchema = MaterialBaseSchema.superRefine(
+  (data, ctx) => {
+    if (
+      data.tipo === "OTRO" &&
+      (!data.tipoPersonalizado || data.tipoPersonalizado.trim().length < 2)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["tipoPersonalizado"],
+        message: "Indicá qué tipo de recurso es (mínimo 2 caracteres)."
+      });
+    }
+  }
+);
 
 export type CrearMaterialDto = z.infer<typeof CrearMaterialSchema>;
 
-export const ActualizarMaterialSchema = CrearMaterialSchema.partial();
+export const ActualizarMaterialSchema = MaterialBaseSchema.partial().superRefine(
+  (data, ctx) => {
+    if (
+      data.tipo === "OTRO" &&
+      (!data.tipoPersonalizado || data.tipoPersonalizado.trim().length < 2)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["tipoPersonalizado"],
+        message: "Indicá qué tipo de recurso es (mínimo 2 caracteres)."
+      });
+    }
+  }
+);
 
 export type ActualizarMaterialDto = z.infer<typeof ActualizarMaterialSchema>;
 
@@ -98,8 +151,11 @@ export interface MaterialItemDto {
   titulo: string;
   descripcion: string | null;
   tipo: TipoMaterialDto;
+  tipoPersonalizado: string | null;
   formato: FormatoMaterialDto;
   visibilidad: VisibilidadMaterialDto;
+  alcance: AlcanceMaterialDto;
+  estadoPublicacion: EstadoPublicacionMaterialDto;
   etiquetas: string[];
   storagePath: string | null;
   urlExterna: string | null;
@@ -110,6 +166,12 @@ export interface MaterialItemDto {
   eventoId: string | null;
   eventoTitulo: string | null;
   eventoFecha: string | null;
+  ministerioId: string | null;
+  ministerioNombre: string | null;
+  claseEscuelaBiblicaId: string | null;
+  claseEscuelaBiblicaNombre: string | null;
+  celulas: Array<{ id: string; nombre: string }>;
+  encuentrosCount: number;
   createdAt: string;
   updatedAt: string;
 }

@@ -27,10 +27,12 @@ import {
   ActualizarMaterialSchema,
   ActualizarSerieMaterialDto,
   ActualizarSerieMaterialSchema,
+  AlcanceMaterialDto,
   CrearMaterialDto,
   CrearMaterialSchema,
   CrearSerieMaterialDto,
   CrearSerieMaterialSchema,
+  EstadoPublicacionMaterialDto,
   FormatoMaterialDto,
   MaterialItemDto,
   RolSistema,
@@ -98,8 +100,11 @@ interface MaterialRow {
   titulo: string;
   descripcion: string | null;
   tipo: TipoMaterialDto;
+  tipo_personalizado: string | null;
   formato: FormatoMaterialDto;
   visibilidad: VisibilidadMaterialDto;
+  alcance: AlcanceMaterialDto;
+  estado_publicacion: EstadoPublicacionMaterialDto;
   etiquetas: string[] | null;
   storage_path: string | null;
   url_externa: string | null;
@@ -109,6 +114,12 @@ interface MaterialRow {
   evento_id: string | null;
   evento_titulo: string | null;
   evento_fecha: Date | null;
+  ministerio_id: string | null;
+  ministerio_nombre: string | null;
+  clase_escuela_biblica_id: string | null;
+  clase_escuela_biblica_nombre: string | null;
+  clase_ministerio_id: string | null;
+  encuentros_count?: bigint | number;
   created_at: Date;
   updated_at: Date;
 }
@@ -121,25 +132,36 @@ function normalizarTextoBusqueda(txt: string): string {
     .trim();
 }
 
-function normalizarEtiquetas(raw: unknown): string[] {
+function normalizarListaStrings(raw: unknown, max = 50): string[] {
   let arr: string[] = [];
   if (Array.isArray(raw)) {
-    arr = raw.map((x) => String(x));
+    arr = raw.map((x) => String(x).trim()).filter(Boolean);
   } else if (typeof raw === "string") {
     const trimmed = raw.trim();
     if (trimmed.startsWith("[")) {
       try {
         const parsed = JSON.parse(trimmed) as unknown;
         if (Array.isArray(parsed)) {
-          arr = parsed.map((x) => String(x));
+          arr = parsed.map((x) => String(x).trim()).filter(Boolean);
         }
       } catch {
-        arr = trimmed.split(",");
+        arr = trimmed
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
       }
     } else if (trimmed.length > 0) {
-      arr = trimmed.split(",");
+      arr = trimmed
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
     }
   }
+  return Array.from(new Set(arr)).slice(0, max);
+}
+
+function normalizarEtiquetas(raw: unknown): string[] {
+  const arr = normalizarListaStrings(raw, 20);
   const vistas = new Set<string>();
   const resultado: string[] = [];
   for (const item of arr) {
@@ -148,13 +170,18 @@ function normalizarEtiquetas(raw: unknown): string[] {
       vistas.add(limpia);
       resultado.push(limpia);
     }
-    if (resultado.length >= 20) break;
   }
   return resultado;
 }
 
 function validarConZod<T>(
-  schema: { safeParse: (d: unknown) => { success: boolean; data?: T; error?: { issues: Array<{ message: string }> } } },
+  schema: {
+    safeParse: (d: unknown) => {
+      success: boolean;
+      data?: T;
+      error?: { issues: Array<{ message: string }> };
+    };
+  },
   data: unknown
 ): T {
   const res = schema.safeParse(data);
@@ -182,7 +209,6 @@ async function obtenerVisibilidadesPermitidas(
     return ["PUBLICO_IGLESIA", "SOLO_LIDERES_CELULA"];
   }
 
-  // Verificar si el usuario es Encargado de alguna célula activa
   if (usuario.personaId && usuario.iglesiaId) {
     const encRows = await prisma.$queryRaw<Array<{ id: string }>>`
       SELECT ic.id
@@ -211,6 +237,33 @@ function puedeGestionarBiblioteca(usuario: AuthenticatedUser): boolean {
   );
 }
 
+async function obtenerCelulasAccesiblesIds(
+  prisma: PrismaService,
+  usuario: AuthenticatedUser
+): Promise<Set<string> | null> {
+  if (
+    usuario.rol === RolSistema.ADMIN_PASTOR ||
+    usuario.rol === RolSistema.PASTOR_ANCIANO
+  ) {
+    return null; // Acceso a todas las células de la iglesia
+  }
+
+  if (!usuario.personaId || !usuario.iglesiaId) {
+    return new Set();
+  }
+
+  const rows = await prisma.$queryRaw<Array<{ celula_id: string }>>`
+    SELECT DISTINCT ic.celula_id
+    FROM integrantes_celula ic
+    INNER JOIN celulas c ON c.id = ic.celula_id
+    WHERE ic.persona_id = ${usuario.personaId}
+      AND ic.activo = true
+      AND c.iglesia_id = ${usuario.iglesiaId}
+      AND c.activa = true
+  `;
+  return new Set(rows.map((r) => r.celula_id));
+}
+
 @ApiTags("Biblioteca de Materiales — Series")
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
@@ -223,13 +276,15 @@ export class SeriesMaterialController {
   @Get()
   @ApiOperation({ summary: "Listar series de materiales de la iglesia" })
   public async listar(
-    @CurrentUser() usuario: AuthenticatedUser
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("soloActivas") soloActivas?: string
   ): Promise<{ total: number; items: SerieMaterialDto[] }> {
     const iglesiaId = usuario.iglesiaId!;
     const visibilidades = await obtenerVisibilidadesPermitidas(
       this.prisma,
       usuario
     );
+    const filtrarActivas = soloActivas === "true" || soloActivas === "1";
 
     const rows = await this.prisma.$queryRaw<SerieRow[]>`
       SELECT
@@ -250,6 +305,7 @@ export class SeriesMaterialController {
         ), 0)::int AS total_materiales
       FROM series_material s
       WHERE s.iglesia_id = ${iglesiaId}
+        AND (${!filtrarActivas} OR s.activa = true)
       ORDER BY s.activa DESC, s.orden ASC, s.titulo ASC
     `;
 
@@ -315,7 +371,7 @@ export class SeriesMaterialController {
     RolSistema.PASTOR_ANCIANO,
     RolSistema.LIDER_MINISTERIO
   )
-  @ApiOperation({ summary: "Actualizar una serie de materiales" })
+  @ApiOperation({ summary: "Actualizar o archivar una serie de materiales" })
   public async actualizar(
     @CurrentUser() usuario: AuthenticatedUser,
     @Param("id") id: string,
@@ -360,7 +416,9 @@ export class SeriesMaterialController {
         createdAt: actual.created_at.toISOString(),
         updatedAt: ahora.toISOString()
       },
-      mensaje: "Serie actualizada correctamente."
+      mensaje: activa
+        ? "Serie actualizada correctamente."
+        : "Serie archivada correctamente."
     };
   }
 
@@ -400,6 +458,25 @@ export class MaterialesController {
   private async hidratarMateriales(
     rows: MaterialRow[]
   ): Promise<MaterialItemDto[]> {
+    if (rows.length === 0) return [];
+    const ids = rows.map((r) => r.id);
+    const celulaRows = await this.prisma.$queryRaw<
+      Array<{ material_id: string; celula_id: string; celula_nombre: string }>
+    >`
+      SELECT mc.material_id, mc.celula_id, c.nombre AS celula_nombre
+      FROM materiales_celula mc
+      INNER JOIN celulas c ON c.id = mc.celula_id
+      WHERE mc.material_id = ANY(${ids}::text[])
+      ORDER BY c.nombre ASC
+    `;
+
+    const mapaCelulas = new Map<string, Array<{ id: string; nombre: string }>>();
+    for (const cr of celulaRows) {
+      const lista = mapaCelulas.get(cr.material_id) ?? [];
+      lista.push({ id: cr.celula_id, nombre: cr.celula_nombre });
+      mapaCelulas.set(cr.material_id, lista);
+    }
+
     return Promise.all(
       rows.map(async (r) => {
         const urlDescarga = r.storage_path
@@ -413,8 +490,11 @@ export class MaterialesController {
           titulo: r.titulo,
           descripcion: r.descripcion,
           tipo: r.tipo,
+          tipoPersonalizado: r.tipo_personalizado ?? null,
           formato: r.formato,
           visibilidad: r.visibilidad,
+          alcance: r.alcance,
+          estadoPublicacion: r.estado_publicacion,
           etiquetas: Array.isArray(r.etiquetas) ? r.etiquetas : [],
           storagePath: r.storage_path,
           urlExterna: r.url_externa,
@@ -425,11 +505,33 @@ export class MaterialesController {
           eventoId: r.evento_id,
           eventoTitulo: r.evento_titulo,
           eventoFecha: r.evento_fecha ? r.evento_fecha.toISOString() : null,
+          ministerioId: r.ministerio_id ?? null,
+          ministerioNombre: r.ministerio_nombre ?? null,
+          claseEscuelaBiblicaId: r.clase_escuela_biblica_id ?? null,
+          claseEscuelaBiblicaNombre: r.clase_escuela_biblica_nombre ?? null,
+          celulas: mapaCelulas.get(r.id) ?? [],
+          encuentrosCount: Number(r.encuentros_count ?? 0),
           createdAt: r.created_at.toISOString(),
           updatedAt: r.updated_at.toISOString()
         };
       })
     );
+  }
+
+  private async sincronizarCelulasMaterial(
+    materialId: string,
+    celulaIds: string[]
+  ): Promise<void> {
+    await this.prisma.$executeRaw`
+      DELETE FROM materiales_celula WHERE material_id = ${materialId}
+    `;
+    for (const cId of celulaIds) {
+      await this.prisma.$executeRaw`
+        INSERT INTO materiales_celula (id, material_id, celula_id)
+        VALUES (${randomUUID()}, ${materialId}, ${cId})
+        ON CONFLICT (material_id, celula_id) DO NOTHING
+      `;
+    }
   }
 
   @Get("etiquetas")
@@ -456,9 +558,96 @@ export class MaterialesController {
     return { etiquetas: rows.map((r) => r.etiqueta).filter(Boolean) };
   }
 
+  @Get("eventos-disponibles")
+  @ApiOperation({
+    summary:
+      "Listar eventos/clases de Agenda visibles para el usuario (para vincular en mini-calendario)"
+  })
+  public async listarEventosDisponibles(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("ministerioId") ministerioId?: string
+  ): Promise<{
+    items: Array<{
+      id: string;
+      titulo: string;
+      fechaInicio: string;
+      lugar: string;
+      ministerioId: string | null;
+      ministerioNombre: string | null;
+    }>;
+  }> {
+    const iglesiaId = usuario.iglesiaId!;
+    const esAdmin =
+      usuario.rol === RolSistema.ADMIN_PASTOR ||
+      usuario.rol === RolSistema.PASTOR_ANCIANO;
+
+    let ministeriosUsuarioIds: string[] = [];
+    if (!esAdmin && usuario.personaId) {
+      const mins = await this.prisma.$queryRaw<Array<{ ministerio_id: string }>>`
+        SELECT DISTINCT ministerio_id
+        FROM asignaciones_ministerio
+        WHERE persona_id = ${usuario.personaId} AND activa = true
+      `;
+      ministeriosUsuarioIds = mins.map((m) => m.ministerio_id);
+    }
+
+    const desde = new Date();
+    desde.setDate(desde.getDate() - 45);
+    const hasta = new Date();
+    hasta.setDate(hasta.getDate() + 120);
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        titulo: string;
+        fecha_inicio: Date;
+        lugar: string;
+        ministerio_id: string | null;
+        ministerio_nombre: string | null;
+      }>
+    >`
+      SELECT
+        ra.id,
+        ra.titulo,
+        ra.fecha_inicio,
+        ra.lugar,
+        ra.ministerio_id,
+        min.nombre AS ministerio_nombre
+      FROM reuniones_agenda ra
+      LEFT JOIN ministerios min ON min.id = ra.ministerio_id
+      WHERE ra.iglesia_id = ${iglesiaId}
+        AND ra.estado <> 'CANCELADA'
+        AND ra.fecha_inicio >= ${desde}
+        AND ra.fecha_inicio <= ${hasta}
+      ORDER BY ra.fecha_inicio ASC
+      LIMIT 250
+    `;
+
+    const filtrados = rows.filter((r) => {
+      if (ministerioId && r.ministerio_id !== ministerioId) {
+        return false;
+      }
+      if (esAdmin) return true;
+      if (!r.ministerio_id) return true;
+      return ministeriosUsuarioIds.includes(r.ministerio_id);
+    });
+
+    return {
+      items: filtrados.map((r) => ({
+        id: r.id,
+        titulo: r.titulo,
+        fechaInicio: r.fecha_inicio.toISOString(),
+        lugar: r.lugar,
+        ministerioId: r.ministerio_id,
+        ministerioNombre: r.ministerio_nombre
+      }))
+    };
+  }
+
   @Get()
   @ApiOperation({
-    summary: "Listar materiales de la biblioteca filtrados por rol y criterios"
+    summary:
+      "Listar materiales de la biblioteca con aislamiento estricto por contexto y rol"
   })
   public async listar(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -467,13 +656,19 @@ export class MaterialesController {
     @Query("serieId") serieId?: string,
     @Query("etiqueta") etiqueta?: string,
     @Query("eventoId") eventoId?: string,
-    @Query("soloEscuelaBiblica") soloEscuelaBiblica?: string
+    @Query("alcance") alcance?: string,
+    @Query("celulaId") celulaId?: string,
+    @Query("ministerioId") ministerioId?: string,
+    @Query("claseEscuelaBiblicaId") claseEscuelaBiblicaId?: string,
+    @Query("estadoPublicacion") estadoPublicacion?: string,
+    @Query("contexto") contexto?: "celulas" | "ministerio" | "clase"
   ): Promise<{ total: number; items: MaterialItemDto[]; puedeGestionar: boolean }> {
     const iglesiaId = usuario.iglesiaId!;
     const visibilidades = await obtenerVisibilidadesPermitidas(
       this.prisma,
       usuario
     );
+    const puedeGest = puedeGestionarBiblioteca(usuario);
 
     const rows = await this.prisma.$queryRaw<MaterialRow[]>`
       SELECT
@@ -484,8 +679,11 @@ export class MaterialesController {
         m.titulo,
         m.descripcion,
         m.tipo::text AS tipo,
+        m.tipo_personalizado,
         m.formato::text AS formato,
         m.visibilidad::text AS visibilidad,
+        m.alcance::text AS alcance,
+        m.estado_publicacion::text AS estado_publicacion,
         m.etiquetas,
         m.storage_path,
         m.url_externa,
@@ -495,25 +693,119 @@ export class MaterialesController {
         m.evento_id,
         ra.titulo AS evento_titulo,
         ra.fecha_inicio AS evento_fecha,
+        m.ministerio_id,
+        min.nombre AS ministerio_nombre,
+        m.clase_escuela_biblica_id,
+        sub.nombre AS clase_escuela_biblica_nombre,
+        sub.ministerio_id AS clase_ministerio_id,
+        COALESCE((SELECT COUNT(*) FROM encuentros_celula ec WHERE ec.material_id = m.id), 0)::int AS encuentros_count,
         m.created_at,
         m.updated_at
       FROM materiales m
       LEFT JOIN series_material s ON s.id = m.serie_id
       LEFT JOIN reuniones_agenda ra ON ra.id = m.evento_id
+      LEFT JOIN ministerios min ON min.id = m.ministerio_id
+      LEFT JOIN subgrupos_ministerio sub ON sub.id = m.clase_escuela_biblica_id
       WHERE m.iglesia_id = ${iglesiaId}
         AND m.visibilidad::text = ANY(${visibilidades}::text[])
       ORDER BY m.orden_en_serie ASC, m.created_at DESC
     `;
 
+    // Mapa de células por material para aislamiento en contexto "celulas" y filtro por celulaId
+    const matIds = rows.map((r) => r.id);
+    const celulaLinks =
+      matIds.length > 0
+        ? await this.prisma.$queryRaw<
+            Array<{ material_id: string; celula_id: string }>
+          >`
+            SELECT material_id, celula_id
+            FROM materiales_celula
+            WHERE material_id = ANY(${matIds}::text[])
+          `
+        : [];
+    const mapaMatCelulas = new Map<string, Set<string>>();
+    for (const l of celulaLinks) {
+      const set = mapaMatCelulas.get(l.material_id) ?? new Set<string>();
+      set.add(l.celula_id);
+      mapaMatCelulas.set(l.material_id, set);
+    }
+
+    const celulasUsuario =
+      contexto === "celulas" || celulaId
+        ? await obtenerCelulasAccesiblesIds(this.prisma, usuario)
+        : null;
+
     const qNorm = q ? normalizarTextoBusqueda(q) : "";
     const etiquetaNorm = etiqueta ? etiqueta.trim().toLowerCase() : "";
-    const soloEb = soloEscuelaBiblica === "true" || soloEscuelaBiblica === "1";
 
     const filtrados = rows.filter((r) => {
+      // Estado de publicación: no gestores solo ven PUBLICADO
+      if (!puedeGest && r.estado_publicacion !== "PUBLICADO") {
+        return false;
+      }
+      if (estadoPublicacion && r.estado_publicacion !== estadoPublicacion) {
+        return false;
+      }
+
+      // Reglas estrictas de contexto
+      if (contexto === "clase" || (claseEscuelaBiblicaId && contexto !== "ministerio")) {
+        // Solo materiales propios de esa clase de Escuela Bíblica
+        if (
+          !claseEscuelaBiblicaId ||
+          r.clase_escuela_biblica_id !== claseEscuelaBiblicaId
+        ) {
+          return false;
+        }
+      } else if (contexto === "ministerio" || ministerioId) {
+        const minObjetivo = ministerioId;
+        if (minObjetivo) {
+          const perteneceMinisterio =
+            r.ministerio_id === minObjetivo ||
+            r.clase_ministerio_id === minObjetivo;
+          if (!perteneceMinisterio) return false;
+        }
+        if (
+          claseEscuelaBiblicaId &&
+          r.clase_escuela_biblica_id !== claseEscuelaBiblicaId
+        ) {
+          return false;
+        }
+      } else if (contexto === "celulas") {
+        // Nunca incluir materiales exclusivos de Escuela Bíblica o de otro ministerio
+        if (
+          r.alcance === "CLASE_ESCUELA_BIBLICA" ||
+          r.alcance === "MINISTERIO"
+        ) {
+          return false;
+        }
+        if (r.alcance === "GLOBAL_IGLESIA") {
+          if (
+            r.tipo !== "GUIA_CELULA" &&
+            r.tipo !== "DISCIPULADO" &&
+            r.tipo !== "ESTUDIO_BIBLICO"
+          ) {
+            return false;
+          }
+        } else if (r.alcance === "CELULAS") {
+          const celsMat = mapaMatCelulas.get(r.id);
+          if (celulaId) {
+            if (!celsMat?.has(celulaId)) return false;
+          } else if (celulasUsuario !== null && celsMat && celsMat.size > 0) {
+            const tieneAcceso = Array.from(celsMat).some((id) =>
+              celulasUsuario.has(id)
+            );
+            if (!tieneAcceso) return false;
+          }
+        }
+      }
+
+      if (alcance && r.alcance !== alcance) return false;
+      if (celulaId && contexto !== "celulas") {
+        if (!mapaMatCelulas.get(r.id)?.has(celulaId)) return false;
+      }
       if (tipo && r.tipo !== tipo) return false;
       if (serieId && r.serie_id !== serieId) return false;
       if (eventoId && r.evento_id !== eventoId) return false;
-      if (soloEb && !r.evento_id && r.tipo !== "ESCUELA_BIBLICA") return false;
       if (etiquetaNorm) {
         const tags = Array.isArray(r.etiquetas) ? r.etiquetas : [];
         if (!tags.some((t) => t.toLowerCase() === etiquetaNorm)) return false;
@@ -523,11 +815,13 @@ export class MaterialesController {
         const descN = normalizarTextoBusqueda(r.descripcion ?? "");
         const tagsN = normalizarTextoBusqueda((r.etiquetas ?? []).join(" "));
         const serieN = normalizarTextoBusqueda(r.serie_titulo ?? "");
+        const tipoPersN = normalizarTextoBusqueda(r.tipo_personalizado ?? "");
         if (
           !tituloN.includes(qNorm) &&
           !descN.includes(qNorm) &&
           !tagsN.includes(qNorm) &&
-          !serieN.includes(qNorm)
+          !serieN.includes(qNorm) &&
+          !tipoPersN.includes(qNorm)
         ) {
           return false;
         }
@@ -539,7 +833,7 @@ export class MaterialesController {
     return {
       total: items.length,
       items,
-      puedeGestionar: puedeGestionarBiblioteca(usuario)
+      puedeGestionar: puedeGest
     };
   }
 
@@ -624,6 +918,7 @@ export class MaterialesController {
   ): Promise<{ material: MaterialItemDto; mensaje: string }> {
     const iglesiaId = usuario.iglesiaId!;
     const etiquetasNorm = normalizarEtiquetas(rawBody?.etiquetas);
+    const celulaIdsNorm = normalizarListaStrings(rawBody?.celulaIds, 100);
 
     const parsedBody = {
       titulo: rawBody?.titulo,
@@ -633,8 +928,15 @@ export class MaterialesController {
           ? rawBody.descripcion
           : null,
       tipo: rawBody?.tipo || "GUIA_CELULA",
+      tipoPersonalizado:
+        typeof rawBody?.tipoPersonalizado === "string" &&
+        rawBody.tipoPersonalizado.trim().length > 0
+          ? rawBody.tipoPersonalizado.trim()
+          : null,
       formato: rawBody?.formato || undefined,
       visibilidad: rawBody?.visibilidad || "SOLO_LIDERES_CELULA",
+      alcance: rawBody?.alcance || "CELULAS",
+      estadoPublicacion: rawBody?.estadoPublicacion || "PUBLICADO",
       serieId:
         typeof rawBody?.serieId === "string" && rawBody.serieId.trim().length > 0
           ? rawBody.serieId.trim()
@@ -650,6 +952,17 @@ export class MaterialesController {
         typeof rawBody?.eventoId === "string" &&
         rawBody.eventoId.trim().length > 0
           ? rawBody.eventoId.trim()
+          : null,
+      celulaIds: celulaIdsNorm,
+      ministerioId:
+        typeof rawBody?.ministerioId === "string" &&
+        rawBody.ministerioId.trim().length > 0
+          ? rawBody.ministerioId.trim()
+          : null,
+      claseEscuelaBiblicaId:
+        typeof rawBody?.claseEscuelaBiblicaId === "string" &&
+        rawBody.claseEscuelaBiblicaId.trim().length > 0
+          ? rawBody.claseEscuelaBiblicaId.trim()
           : null
     };
 
@@ -695,11 +1008,16 @@ export class MaterialesController {
     }
 
     const ahora = new Date();
+    const tipoPersFinal =
+      dto.tipo === "OTRO" ? (dto.tipoPersonalizado?.trim() || null) : null;
+
     await this.prisma.$executeRaw`
       INSERT INTO materiales (
-        id, iglesia_id, serie_id, titulo, descripcion, tipo, formato, visibilidad,
-        etiquetas, storage_path, url_externa, tamano_bytes, orden_en_serie,
-        creado_por_id, evento_id, created_at, updated_at
+        id, iglesia_id, serie_id, titulo, descripcion, tipo, tipo_personalizado,
+        formato, visibilidad, alcance, estado_publicacion, etiquetas,
+        storage_path, url_externa, tamano_bytes, orden_en_serie,
+        creado_por_id, evento_id, ministerio_id, clase_escuela_biblica_id,
+        created_at, updated_at
       ) VALUES (
         ${materialId},
         ${iglesiaId},
@@ -707,8 +1025,11 @@ export class MaterialesController {
         ${dto.titulo},
         ${dto.descripcion ?? null},
         ${dto.tipo}::"TipoMaterial",
+        ${tipoPersFinal},
         ${formatoFinal}::"FormatoMaterial",
         ${dto.visibilidad}::"VisibilidadMaterial",
+        ${dto.alcance}::"AlcanceMaterial",
+        ${dto.estadoPublicacion}::"EstadoPublicacionMaterial",
         ${etiquetasNorm}::text[],
         ${storagePath},
         ${dto.urlExterna ?? null},
@@ -716,22 +1037,36 @@ export class MaterialesController {
         ${dto.ordenEnSerie ?? 0},
         ${usuario.userId},
         ${dto.eventoId ?? null},
+        ${dto.alcance === "MINISTERIO" ? (dto.ministerioId ?? null) : null},
+        ${dto.alcance === "CLASE_ESCUELA_BIBLICA" ? (dto.claseEscuelaBiblicaId ?? null) : null},
         ${ahora},
         ${ahora}
       )
     `;
 
+    if (dto.alcance === "CELULAS" && celulaIdsNorm.length > 0) {
+      await this.sincronizarCelulasMaterial(materialId, celulaIdsNorm);
+    }
+
     const rows = await this.prisma.$queryRaw<MaterialRow[]>`
       SELECT
         m.id, m.iglesia_id, m.serie_id, s.titulo AS serie_titulo,
-        m.titulo, m.descripcion, m.tipo::text AS tipo, m.formato::text AS formato,
-        m.visibilidad::text AS visibilidad, m.etiquetas, m.storage_path,
-        m.url_externa, m.tamano_bytes, m.orden_en_serie, m.creado_por_id,
-        m.evento_id, ra.titulo AS evento_titulo, ra.fecha_inicio AS evento_fecha,
+        m.titulo, m.descripcion, m.tipo::text AS tipo, m.tipo_personalizado,
+        m.formato::text AS formato, m.visibilidad::text AS visibilidad,
+        m.alcance::text AS alcance, m.estado_publicacion::text AS estado_publicacion,
+        m.etiquetas, m.storage_path, m.url_externa, m.tamano_bytes,
+        m.orden_en_serie, m.creado_por_id, m.evento_id,
+        ra.titulo AS evento_titulo, ra.fecha_inicio AS evento_fecha,
+        m.ministerio_id, min.nombre AS ministerio_nombre,
+        m.clase_escuela_biblica_id, sub.nombre AS clase_escuela_biblica_nombre,
+        sub.ministerio_id AS clase_ministerio_id,
+        0::int AS encuentros_count,
         m.created_at, m.updated_at
       FROM materiales m
       LEFT JOIN series_material s ON s.id = m.serie_id
       LEFT JOIN reuniones_agenda ra ON ra.id = m.evento_id
+      LEFT JOIN ministerios min ON min.id = m.ministerio_id
+      LEFT JOIN subgrupos_ministerio sub ON sub.id = m.clase_escuela_biblica_id
       WHERE m.id = ${materialId}
       LIMIT 1
     `;
@@ -749,7 +1084,7 @@ export class MaterialesController {
     RolSistema.PASTOR_ANCIANO,
     RolSistema.LIDER_MINISTERIO
   )
-  @ApiOperation({ summary: "Editar metadatos o asociaciones de un material" })
+  @ApiOperation({ summary: "Editar metadatos o alcance de un material" })
   public async actualizar(
     @CurrentUser() usuario: AuthenticatedUser,
     @Param("id") id: string,
@@ -759,10 +1094,16 @@ export class MaterialesController {
     const rows = await this.prisma.$queryRaw<MaterialRow[]>`
       SELECT
         m.id, m.iglesia_id, m.serie_id, NULL::text AS serie_titulo,
-        m.titulo, m.descripcion, m.tipo::text AS tipo, m.formato::text AS formato,
-        m.visibilidad::text AS visibilidad, m.etiquetas, m.storage_path,
-        m.url_externa, m.tamano_bytes, m.orden_en_serie, m.creado_por_id,
-        m.evento_id, NULL::text AS evento_titulo, NULL::timestamp AS evento_fecha,
+        m.titulo, m.descripcion, m.tipo::text AS tipo, m.tipo_personalizado,
+        m.formato::text AS formato, m.visibilidad::text AS visibilidad,
+        m.alcance::text AS alcance, m.estado_publicacion::text AS estado_publicacion,
+        m.etiquetas, m.storage_path, m.url_externa, m.tamano_bytes,
+        m.orden_en_serie, m.creado_por_id, m.evento_id,
+        NULL::text AS evento_titulo, NULL::timestamp AS evento_fecha,
+        m.ministerio_id, NULL::text AS ministerio_nombre,
+        m.clase_escuela_biblica_id, NULL::text AS clase_escuela_biblica_nombre,
+        NULL::text AS clase_ministerio_id,
+        0::int AS encuentros_count,
         m.created_at, m.updated_at
       FROM materiales m
       WHERE m.id = ${id} AND m.iglesia_id = ${iglesiaId}
@@ -787,13 +1128,44 @@ export class MaterialesController {
     const descripcion =
       dto.descripcion !== undefined ? dto.descripcion : actual.descripcion;
     const tipo = dto.tipo ?? actual.tipo;
+    const tipoPersonalizado =
+      tipo === "OTRO"
+        ? (dto.tipoPersonalizado !== undefined
+            ? dto.tipoPersonalizado?.trim() || null
+            : actual.tipo_personalizado)
+        : null;
+    if (tipo === "OTRO" && (!tipoPersonalizado || tipoPersonalizado.length < 2)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: "Indicá qué tipo de recurso es (mínimo 2 caracteres)."
+      });
+    }
     const visibilidad = dto.visibilidad ?? actual.visibilidad;
+    const alcance = dto.alcance ?? actual.alcance;
+    const estadoPublicacion =
+      dto.estadoPublicacion ?? actual.estado_publicacion;
     const serieId = dto.serieId !== undefined ? dto.serieId : actual.serie_id;
     const ordenEnSerie = dto.ordenEnSerie ?? actual.orden_en_serie;
     const urlExterna =
-      dto.urlExterna !== undefined ? dto.urlExterna : actual.url_externa;
+      actual.storage_path
+        ? actual.url_externa
+        : dto.urlExterna !== undefined
+          ? dto.urlExterna
+          : actual.url_externa;
     const eventoId =
       dto.eventoId !== undefined ? dto.eventoId : actual.evento_id;
+    const ministerioId =
+      alcance === "MINISTERIO"
+        ? dto.ministerioId !== undefined
+          ? dto.ministerioId
+          : actual.ministerio_id
+        : null;
+    const claseEscuelaBiblicaId =
+      alcance === "CLASE_ESCUELA_BIBLICA"
+        ? dto.claseEscuelaBiblicaId !== undefined
+          ? dto.claseEscuelaBiblicaId
+          : actual.clase_escuela_biblica_id
+        : null;
     const ahora = new Date();
 
     await this.prisma.$executeRaw`
@@ -802,27 +1174,49 @@ export class MaterialesController {
         titulo = ${titulo},
         descripcion = ${descripcion},
         tipo = ${tipo}::"TipoMaterial",
+        tipo_personalizado = ${tipoPersonalizado},
         visibilidad = ${visibilidad}::"VisibilidadMaterial",
+        alcance = ${alcance}::"AlcanceMaterial",
+        estado_publicacion = ${estadoPublicacion}::"EstadoPublicacionMaterial",
         serie_id = ${serieId},
         orden_en_serie = ${ordenEnSerie},
         etiquetas = ${etiquetasFinal}::text[],
         url_externa = ${urlExterna},
         evento_id = ${eventoId},
+        ministerio_id = ${ministerioId},
+        clase_escuela_biblica_id = ${claseEscuelaBiblicaId},
         updated_at = ${ahora}
       WHERE id = ${id} AND iglesia_id = ${iglesiaId}
     `;
 
+    if (alcance !== "CELULAS") {
+      await this.sincronizarCelulasMaterial(id, []);
+    } else if (body.celulaIds !== undefined) {
+      await this.sincronizarCelulasMaterial(
+        id,
+        normalizarListaStrings(body.celulaIds, 100)
+      );
+    }
+
     const updatedRows = await this.prisma.$queryRaw<MaterialRow[]>`
       SELECT
         m.id, m.iglesia_id, m.serie_id, s.titulo AS serie_titulo,
-        m.titulo, m.descripcion, m.tipo::text AS tipo, m.formato::text AS formato,
-        m.visibilidad::text AS visibilidad, m.etiquetas, m.storage_path,
-        m.url_externa, m.tamano_bytes, m.orden_en_serie, m.creado_por_id,
-        m.evento_id, ra.titulo AS evento_titulo, ra.fecha_inicio AS evento_fecha,
+        m.titulo, m.descripcion, m.tipo::text AS tipo, m.tipo_personalizado,
+        m.formato::text AS formato, m.visibilidad::text AS visibilidad,
+        m.alcance::text AS alcance, m.estado_publicacion::text AS estado_publicacion,
+        m.etiquetas, m.storage_path, m.url_externa, m.tamano_bytes,
+        m.orden_en_serie, m.creado_por_id, m.evento_id,
+        ra.titulo AS evento_titulo, ra.fecha_inicio AS evento_fecha,
+        m.ministerio_id, min.nombre AS ministerio_nombre,
+        m.clase_escuela_biblica_id, sub.nombre AS clase_escuela_biblica_nombre,
+        sub.ministerio_id AS clase_ministerio_id,
+        COALESCE((SELECT COUNT(*) FROM encuentros_celula ec WHERE ec.material_id = m.id), 0)::int AS encuentros_count,
         m.created_at, m.updated_at
       FROM materiales m
       LEFT JOIN series_material s ON s.id = m.serie_id
       LEFT JOIN reuniones_agenda ra ON ra.id = m.evento_id
+      LEFT JOIN ministerios min ON min.id = m.ministerio_id
+      LEFT JOIN subgrupos_ministerio sub ON sub.id = m.clase_escuela_biblica_id
       WHERE m.id = ${id}
       LIMIT 1
     `;
