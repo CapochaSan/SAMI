@@ -931,23 +931,28 @@ if (cargando || !usuario) {
         </main>
       </div>
 
-      {/* FAB flotante contextual esquina inferior derecha (oculto en Agenda móvil para no duplicar "+ Agendar") */}
-      <button
-        type="button"
-        onClick={() => {
-          setModoAcciones(fabConfig.modo);
-          setAccionesAbiertas(true);
-        }}
-        aria-label={fabConfig.ariaLabel}
-        className={`fixed bottom-[calc(5.125rem+env(safe-area-inset-bottom))] right-3.5 z-30 min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-md transition active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#004657] print:hidden lg:bottom-6 lg:right-6 lg:h-12 ${
-          fabConfig.ocultarEnMobile || mobileHeaderOverride?.ocultarFabMobile
-            ? "hidden lg:inline-flex"
-            : "inline-flex"
-        }`}
-      >
-        <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
-        <span>{fabConfig.label}</span>
-      </button>
+      {/* FAB flotante contextual esquina inferior derecha (oculto en Consejería sin permisos pastorales y en Agenda móvil) */}
+      {!(
+        (pathname === "/consejeria" || pathname.startsWith("/consejeria/")) &&
+        !usuario?.esAncianoOPastor
+      ) ? (
+        <button
+          type="button"
+          onClick={() => {
+            setModoAcciones(fabConfig.modo);
+            setAccionesAbiertas(true);
+          }}
+          aria-label={fabConfig.ariaLabel}
+          className={`fixed bottom-[calc(5.125rem+env(safe-area-inset-bottom))] right-3.5 z-30 min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-md transition active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#004657] print:hidden lg:bottom-6 lg:right-6 lg:h-12 ${
+            fabConfig.ocultarEnMobile || mobileHeaderOverride?.ocultarFabMobile
+              ? "hidden lg:inline-flex"
+              : "inline-flex"
+          }`}
+        >
+          <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>{fabConfig.label}</span>
+        </button>
+      ) : null}
 
       {/* Bottom Tab Bar móvil (< 1024px): 5 opciones (Inicio · Ministerios · Agenda · Células · Más) */}
       <nav

@@ -20,6 +20,33 @@ interface WidgetCatalogMeta {
   defaultVisible: boolean;
 }
 
+const CATEGORIA_WIDGET: Record<
+  WidgetDashboardIdDto,
+  "Pastoral" | "Agenda" | "Células" | "Equipo"
+> = {
+  EMBUDO: "Pastoral",
+  SEGUIMIENTOS: "Pastoral",
+  CUMPLEANOS: "Pastoral",
+  MINISTERIOS_FIJADOS: "Equipo",
+  PROXIMA_AGENDA: "Agenda",
+  MIS_TAREAS: "Equipo",
+  ACCESOS_RAPIDOS: "Equipo",
+  ASISTENCIA_CELULAS: "Células",
+  ESCUELA_BIBLICA: "Equipo",
+  ALERTAS_RECESOS: "Agenda",
+  SIN_SERVICIO: "Pastoral",
+  NUEVOS_VISITANTES_SEMANA: "Pastoral",
+  BAUTISMOS_RECIENTES: "Pastoral",
+  PROXIMOS_CUMPLEANOS_MINISTERIO: "Pastoral",
+  CELULAS_SIN_ENCARGADO: "Células",
+  ESPACIOS_RESERVADOS_HOY: "Agenda",
+  DISCIPULADO_EN_CURSO: "Pastoral",
+  MIS_CLASES_ESCUELA_BIBLICA: "Equipo",
+  RESUMEN_FAMILIAS: "Pastoral",
+  EQUIPOS_CON_VACANTES: "Equipo",
+  RECORDATORIOS_ACTAS_PENDIENTES: "Agenda"
+};
+
 const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
   {
     id: "EMBUDO",
@@ -485,9 +512,14 @@ export function WidgetsInicioGallery() {
               <div className="space-y-2">
                 <WidgetWireframe id={w.id} />
                 <div>
-                  <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                    {meta.titulo}
-                  </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                      {meta.titulo}
+                    </p>
+                    <span className="shrink-0 rounded-md bg-[#F2EFE9] px-1.5 py-0.5 text-[10px] font-semibold text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
+                      {CATEGORIA_WIDGET[w.id]}
+                    </span>
+                  </div>
                   <p className="line-clamp-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                     {meta.descripcion}
                   </p>
