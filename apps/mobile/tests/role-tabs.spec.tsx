@@ -13,7 +13,8 @@ function crearUsuario(rol: RolSistema): UsuarioPerfilDto {
     personaId: null,
     iglesiaId: "iglesia-rio-de-vida-rio-ii",
     proveedorAuth: "LOCAL",
-    estadoVinculacion: "ACTIVO_EN_IGLESIA"
+    estadoVinculacion: "ACTIVO_EN_IGLESIA",
+    avatarUrl: null,
   };
 }
 
