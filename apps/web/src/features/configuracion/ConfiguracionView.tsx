@@ -33,37 +33,11 @@ import {
   SAMI_THEMES,
   useTheme
 } from "../../shared/theme/ThemeProvider";
+import { AvatarCropModal } from "../../shared/ui/AvatarCropModal";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
 import { useAuth } from "../auth/AuthContext";
 import { WidgetsInicioGallery } from "./WidgetsInicioGallery";
-
-async function redimensionarAvatarAWebp(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const lado = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = lado;
-  canvas.height = lado;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    bitmap.close();
-    throw new Error("No pudimos inicializar el lienzo para procesar la imagen.");
-  }
-
-  const minDim = Math.min(bitmap.width, bitmap.height);
-  const sx = Math.max(0, (bitmap.width - minDim) / 2);
-  const sy = Math.max(0, (bitmap.height - minDim) / 2);
-  ctx.drawImage(bitmap, sx, sy, minDim, minDim, 0, 0, lado, lado);
-  bitmap.close();
-
-  const blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob((res) => resolve(res), "image/webp", 0.85);
-  });
-  if (!blob) {
-    throw new Error("No pudimos convertir la imagen a WebP.");
-  }
-  return blob;
-}
 
 const COLORES_PERSONALIZADOS_SUGERIDOS = [
   { hex: "#005A70", label: "Petróleo" },
@@ -1228,13 +1202,16 @@ export function ConfiguracionView() {
 function AvatarPerfilCard() {
   const { usuario, actualizarAvatarLocal } = useAuth();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [archivoParaRecortar, setArchivoParaRecortar] = useState<File | null>(
+    null
+  );
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mensajeOk, setMensajeOk] = useState<string | null>(null);
 
   if (!usuario) return null;
 
-  async function manejarSeleccionArchivo(e: ChangeEvent<HTMLInputElement>) {
+  function manejarSeleccionArchivo(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -1245,17 +1222,24 @@ function AvatarPerfilCard() {
       return;
     }
 
+    setError(null);
+    setMensajeOk(null);
+    setArchivoParaRecortar(file);
+  }
+
+  async function manejarConfirmarRecorte(webpBlob: Blob) {
     setProcesando(true);
     setError(null);
     setMensajeOk(null);
     try {
-      const webpBlob = await redimensionarAvatarAWebp(file);
       if (webpBlob.size > 2 * 1024 * 1024) {
         setError("La imagen procesada supera el límite de 2 MB.");
+        setArchivoParaRecortar(null);
         return;
       }
       const res = await samiWebApi.subirAvatarUsuario(webpBlob, "avatar.webp");
       actualizarAvatarLocal(res.avatarUrl);
+      setArchivoParaRecortar(null);
       setMensajeOk("Tu foto de perfil se actualizó correctamente.");
     } catch (err) {
       setError(
@@ -1265,6 +1249,7 @@ function AvatarPerfilCard() {
             ? err.message
             : "No pudimos subir tu foto de perfil."
       );
+      setArchivoParaRecortar(null);
     } finally {
       setProcesando(false);
     }
@@ -1309,7 +1294,7 @@ function AvatarPerfilCard() {
             ref={inputRef}
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => void manejarSeleccionArchivo(e)}
+            onChange={manejarSeleccionArchivo}
             className="hidden"
           />
           <button
@@ -1351,6 +1336,15 @@ function AvatarPerfilCard() {
           <span>{mensajeOk}</span>
         </p>
       ) : null}
+
+      <AvatarCropModal
+        file={archivoParaRecortar}
+        guardando={procesando}
+        onCancel={() => {
+          if (!procesando) setArchivoParaRecortar(null);
+        }}
+        onConfirm={manejarConfirmarRecorte}
+      />
     </div>
   );
 }
