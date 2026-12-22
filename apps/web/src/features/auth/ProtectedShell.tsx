@@ -735,7 +735,11 @@ if (cargando || !usuario) {
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-[#E6E3DC] pt-3 dark:border-[#2B2E2C]">
-            <div className="flex min-w-0 items-center gap-2.5">
+            <Link
+              href="/configuracion"
+              title="Ver mi perfil"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl p-1 transition hover:bg-[#EFECE6] dark:hover:bg-[#1C1E1D]"
+            >
               <UserAvatar usuario={usuario} size="sm" />
               <div className="min-w-0 leading-tight">
                 <p className="truncate text-[13px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -745,7 +749,7 @@ if (cargando || !usuario) {
                   {etiquetaRol(usuario.rol)}
                 </p>
               </div>
-            </div>
+            </Link>
 
             <button
               type="button"
