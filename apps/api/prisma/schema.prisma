@@ -178,6 +178,7 @@ model IglesiaRecord {
 
 model PersonaRecord {
   id                    String               @id @default(uuid())
+  dni                   String?              @unique @db.VarChar(20)
   nombre                String               @db.VarChar(100)
   apellido              String               @db.VarChar(100)
   telefonoNormalizado   String?              @map("telefono_normalizado") @db.VarChar(20)
