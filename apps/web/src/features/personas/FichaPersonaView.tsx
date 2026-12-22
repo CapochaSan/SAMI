@@ -7,6 +7,7 @@ import {
   Bell,
   BellOff,
   BookOpen,
+  Calendar,
   CheckCircle2,
   ClipboardList,
   ExternalLink,
@@ -243,6 +244,48 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       return true;
     });
   }, [persona?.seguimientosOperativos, busquedaSeg, filtroTipoSeg, filtroEstadoSeg]);
+
+  const participacionesEventos = useMemo(() => {
+    const lista = persona?.seguimientosOperativos ?? [];
+    return lista
+      .filter(
+        (seg) =>
+          seg.autorId === "INTEGRACION_SAAC" &&
+          (seg.nota.includes("[SAAC_EVENTO:") ||
+            seg.nota.startsWith("Participación registrada en evento SAAC:"))
+      )
+      .map((seg) => {
+        const raw = seg.nota
+          .replace(/^Participación registrada en evento SAAC:\s*/i, "")
+          .replace(/\s*\[SAAC_EVENTO:[^\]]+\]\s*$/, "")
+          .trim();
+        let eventoNombre = raw;
+        let rol: string | null = null;
+        let fechas: string | null = null;
+
+        const rolIdx = raw.indexOf("· Rol:");
+        let sinRol = raw;
+        if (rolIdx >= 0) {
+          rol = raw.slice(rolIdx + "· Rol:".length).trim() || null;
+          sinRol = raw.slice(0, rolIdx).trim();
+        }
+        const matchFechas = sinRol.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+        if (matchFechas) {
+          eventoNombre = (matchFechas[1] ?? "").trim();
+          fechas = (matchFechas[2] ?? "").trim() || null;
+        } else {
+          eventoNombre = sinRol;
+        }
+
+        return {
+          id: seg.id,
+          eventoNombre: eventoNombre || "Evento / Campamento",
+          fechas,
+          rol,
+          fechaRegistro: seg.fecha
+        };
+      });
+  }, [persona?.seguimientosOperativos]);
 
   const hayFiltrosSegActivos = Boolean(
     busquedaSeg.trim() ||
@@ -900,6 +943,59 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                 {formatearFecha(persona.fechaVisita)}
               </p>
             </div>
+          </section>
+
+          {/* Bloque 1b: Participación en Eventos y Campamentos (SAAC) */}
+          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF4F6] text-[#005A70] dark:bg-[#142D34] dark:text-[#67C6D4]">
+                  <Calendar aria-hidden="true" className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Participación en Eventos y Campamentos
+                  </h2>
+                  <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                    Historial sincronizado desde SAAC (campamentos y retiros).
+                  </p>
+                </div>
+              </div>
+              {participacionesEventos.length > 0 ? (
+                <span className="rounded-full bg-[#F5F3EE] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#57544D] dark:bg-[#242725] dark:text-[#C5C2BA]">
+                  {participacionesEventos.length}
+                </span>
+              ) : null}
+            </div>
+
+            {participacionesEventos.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#FAF9F6] px-4 py-3 text-sm text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#171918] dark:text-[#9E9B93]">
+                Aún no hay participaciones en eventos o campamentos registradas para esta persona.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#EEEBE4] rounded-xl border border-[#E6E3DC] bg-[#FAF9F6]/60 dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#171918]/60">
+                {participacionesEventos.map((part) => (
+                  <li
+                    key={part.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {part.eventoNombre}
+                      </p>
+                      <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                        {part.fechas ?? formatearFecha(part.fechaRegistro)}
+                      </p>
+                    </div>
+                    {part.rol ? (
+                      <span className="inline-flex items-center rounded-full bg-[#EAF4F6] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#142D34] dark:text-[#67C6D4]">
+                        {part.rol}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
           {/* Bloque 2: Ciclo de Vida y Estado */}
