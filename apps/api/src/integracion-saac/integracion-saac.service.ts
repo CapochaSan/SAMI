@@ -12,6 +12,7 @@ import {
   DetalleImportacionVisitanteSaac,
   ExportarPersonasSaacQuery,
   ExportarPersonasSaacResponse,
+  FiltroOpcionSaac,
   ImportarVisitantesSaacBody,
   ImportarVisitantesSaacResponse,
   PersonaExportadaSaacItem
@@ -164,6 +165,18 @@ export class IntegracionSaacService {
         telefonoNormalizado: true,
         email: true,
         estado: true,
+        asignacionesMinisterio: {
+          where: { activa: true },
+          select: {
+            ministerio: {
+              select: {
+                id: true,
+                nombre: true,
+                activo: true
+              }
+            }
+          }
+        },
         integrantesFamilia: {
           select: {
             rolFamiliar: true,
@@ -191,14 +204,48 @@ export class IntegracionSaacService {
       orderBy: [{ apellido: "asc" }, { nombre: "asc" }]
     });
 
+    const mapaCelulaPorPersona = new Map<string, FiltroOpcionSaac>();
+    if (typeof this.prisma.$queryRaw === "function") {
+      try {
+        const celRows = await this.prisma.$queryRaw<
+          Array<{
+            persona_id: string;
+            celula_id: string;
+            celula_nombre: string;
+          }>
+        >`
+          SELECT ic.persona_id, c.id AS celula_id, c.nombre AS celula_nombre
+          FROM integrantes_celula ic
+          INNER JOIN celulas c ON c.id = ic.celula_id
+          WHERE ic.activo = true AND c.activa = true
+          ORDER BY c.nombre ASC
+        `;
+        for (const cr of celRows) {
+          if (!mapaCelulaPorPersona.has(cr.persona_id)) {
+            mapaCelulaPorPersona.set(cr.persona_id, {
+              id: cr.celula_id,
+              nombre: cr.celula_nombre
+            });
+          }
+        }
+      } catch {
+        // Tolerar entornos sin tabla de células
+      }
+    }
+
     const omitidosSinDni = 0;
     const items: PersonaExportadaSaacItem[] = [];
     const ahora = new Date();
+    const ministeriosMap = new Map<string, FiltroOpcionSaac>();
+    const celulasMap = new Map<string, FiltroOpcionSaac>();
+    const estadosSet = new Set<string>();
 
     for (const p of registros) {
+      const edad = p.fechaNacimiento
+        ? calcularEdad(p.fechaNacimiento, ahora)
+        : null;
       if (filtros.edadMin !== undefined || filtros.edadMax !== undefined) {
-        if (!p.fechaNacimiento) continue;
-        const edad = calcularEdad(p.fechaNacimiento, ahora);
+        if (edad === null) continue;
         if (filtros.edadMin !== undefined && edad < filtros.edadMin) continue;
         if (filtros.edadMax !== undefined && edad > filtros.edadMax) continue;
       }
@@ -227,27 +274,56 @@ export class IntegracionSaacService {
         }
       }
 
+      const ministerios: FiltroOpcionSaac[] = (p.asignacionesMinisterio ?? [])
+        .map((a) => a.ministerio)
+        .filter((m) => m && m.activo)
+        .map((m) => ({ id: m.id, nombre: m.nombre }));
+
+      for (const m of ministerios) {
+        if (!ministeriosMap.has(m.id)) ministeriosMap.set(m.id, m);
+      }
+
+      const celula = mapaCelulaPorPersona.get(p.id) ?? null;
+      if (celula && !celulasMap.has(celula.id)) {
+        celulasMap.set(celula.id, celula);
+      }
+
+      const estadoEclesiastico = mapearEstadoEclesiastico(p.estado);
+      estadosSet.add(estadoEclesiastico);
+
       items.push({
         samiPersonaId: p.id,
         dni: dniNormalizado,
+        tieneDni: dniNormalizado !== null,
         nombreCompleto: `${p.apellido} ${p.nombre}`.trim(),
         fechaNacimiento: p.fechaNacimiento
           ? p.fechaNacimiento.toISOString().slice(0, 10)
           : null,
+        edad,
         sexo: normalizarSexoSaac(p.sexo),
         telefono: p.telefonoNormalizado ?? null,
         email: p.email ?? null,
         tutorNombre,
         tutorTelefono,
-        estadoEclesiastico: mapearEstadoEclesiastico(p.estado)
+        estadoEclesiastico,
+        ministerios,
+        celula
       });
     }
+
+    const sortByName = (a: FiltroOpcionSaac, b: FiltroOpcionSaac) =>
+      a.nombre.localeCompare(b.nombre, "es");
 
     return {
       iglesiaId,
       generadoEn: ahora.toISOString(),
       total: items.length,
       omitidosSinDni,
+      filtrosDisponibles: {
+        ministerios: Array.from(ministeriosMap.values()).sort(sortByName),
+        celulas: Array.from(celulasMap.values()).sort(sortByName),
+        estados: Array.from(estadosSet).sort((a, b) => a.localeCompare(b, "es"))
+      },
       items
     };
   }

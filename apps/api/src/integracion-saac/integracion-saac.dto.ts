@@ -8,17 +8,32 @@ export interface ExportarPersonasSaacQuery {
   iglesiaId?: string;
 }
 
+export interface FiltroOpcionSaac {
+  id: string;
+  nombre: string;
+}
+
 export interface PersonaExportadaSaacItem {
   samiPersonaId: string;
   dni: string | null;
+  tieneDni: boolean;
   nombreCompleto: string;
   fechaNacimiento: string | null;
+  edad: number | null;
   sexo: "M" | "F" | null;
   telefono: string | null;
   email: string | null;
   tutorNombre: string | null;
   tutorTelefono: string | null;
   estadoEclesiastico: string;
+  ministerios: FiltroOpcionSaac[];
+  celula: FiltroOpcionSaac | null;
+}
+
+export interface FiltrosDisponiblesSaac {
+  ministerios: FiltroOpcionSaac[];
+  celulas: FiltroOpcionSaac[];
+  estados: string[];
 }
 
 export interface ExportarPersonasSaacResponse {
@@ -26,6 +41,7 @@ export interface ExportarPersonasSaacResponse {
   generadoEn: string;
   total: number;
   omitidosSinDni: number;
+  filtrosDisponibles: FiltrosDisponiblesSaac;
   items: PersonaExportadaSaacItem[];
 }
 

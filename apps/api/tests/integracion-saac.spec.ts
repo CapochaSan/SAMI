@@ -145,9 +145,10 @@ describe("IntegracionSaacService", () => {
     expect(res.iglesiaId).toBe("iglesia-1");
     expect(res.total).toBe(2);
     expect(res.omitidosSinDni).toBe(0);
-    expect(res.items[0]).toEqual({
+    expect(res.items[0]).toMatchObject({
       samiPersonaId: "p1",
       dni: "51018253",
+      tieneDni: true,
       nombreCompleto: "Acosta Máximo Enrique",
       fechaNacimiento: "2011-05-14",
       sexo: "M",
@@ -155,9 +156,13 @@ describe("IntegracionSaacService", () => {
       email: null,
       tutorNombre: null,
       tutorTelefono: null,
-      estadoEclesiastico: "DISCIPULADO"
+      estadoEclesiastico: "DISCIPULADO",
+      ministerios: [],
+      celula: null
     });
     expect(res.items[1]?.dni).toBeNull();
+    expect(res.items[1]?.tieneDni).toBe(false);
+    expect(res.filtrosDisponibles.estados).toContain("DISCIPULADO");
   });
 
   it("importarVisitantes realiza matching en cascada y completa DNI al vincular", async () => {
