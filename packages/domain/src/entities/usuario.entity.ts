@@ -30,6 +30,7 @@ export interface UsuarioProps {
   rol: RolSistema;
   activo?: boolean;
   esAncianoOPastor?: boolean;
+  esSuperAdmin?: boolean;
   personaId?: string | null;
   iglesiaId?: string | null;
   proveedorAuth?: ProveedorAuth;
@@ -46,6 +47,7 @@ export class Usuario {
   private _rol: RolSistema;
   private _activo: boolean;
   private _esAncianoOPastor: boolean;
+  private _esSuperAdmin: boolean;
   private _personaId: string | null;
   private _iglesiaId: string | null;
   private _proveedorAuth: ProveedorAuth;
@@ -93,6 +95,7 @@ export class Usuario {
     this._rol = props.rol;
     this._activo = props.activo ?? true;
     this._esAncianoOPastor = props.esAncianoOPastor ?? false;
+    this._esSuperAdmin = props.esSuperAdmin ?? false;
     this._personaId = props.personaId?.trim() || null;
     this._iglesiaId = iglesiaNormalizada;
     this._proveedorAuth = proveedor;
@@ -126,6 +129,10 @@ export class Usuario {
 
   public get esAncianoOPastor(): boolean {
     return this._esAncianoOPastor;
+  }
+
+  public get esSuperAdmin(): boolean {
+    return this._esSuperAdmin;
   }
 
   public get personaId(): string | null {
@@ -200,6 +207,7 @@ export class Usuario {
     rol: RolSistema;
     personaId?: string | null;
     esAncianoOPastor?: boolean;
+  esSuperAdmin?: boolean;
   }): void {
     const idLimpio = params.iglesiaId.trim();
     if (!idLimpio) {

@@ -72,6 +72,7 @@ import { PermisosMinisterioService } from "../infrastructure/auth/permisos-minis
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
+import { AdminNotificacionesService } from "../infrastructure/notifications/admin-notificaciones.service";
 import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 
@@ -106,7 +107,10 @@ export class IglesiasController {
     private readonly auditoriaService?: AuditoriaSistemaService,
     @Optional()
     @Inject(TOKEN_SERVICE)
-    private readonly tokenService?: ITokenService
+    private readonly tokenService?: ITokenService,
+    @Optional()
+    @Inject(AdminNotificacionesService)
+    private readonly adminNotifService?: AdminNotificacionesService
   ) {}
 
   @Get("mi-alcance")
@@ -211,10 +215,29 @@ export class IglesiasController {
     @Body(new ZodValidationPipe(AceptarInvitacionSchema))
     body: AceptarInvitacionDto
   ): Promise<AuthResponseDto> {
-    return this.aceptarUseCase.ejecutar({
+    const res = await this.aceptarUseCase.ejecutar({
       actorUsuarioId: usuario.userId,
       token: body.token
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "INVITACION_CANJEADA",
+      entidad: "Invitacion",
+      resumen: `Aceptó invitación personal (${res.usuario.email}) con rol ${res.usuario.rol}`,
+      metadata: {
+        tipo: "INVITACION_PERSONAL",
+        iglesiaId: res.usuario.iglesiaId,
+        rolAsignado: res.usuario.rol,
+        email: res.usuario.email
+      }
+    });
+    this.adminNotifService?.notificarInvitacionCanjeadaEnSegundoPlano({
+      emailUsuario: res.usuario.email,
+      codigo: "Invitación personal",
+      iglesiaNombre: res.usuario.iglesiaId ?? "Iglesia vinculada",
+      rolAsignado: res.usuario.rol
+    });
+    return res;
   }
 
   @Get("invitaciones")
@@ -751,9 +774,31 @@ export class IglesiasController {
           estadoVinculacion: actualizado.estadoVinculacion as
             | "SIN_IGLESIA"
             | "PENDIENTE_APROBACION"
-            | "ACTIVO_EN_IGLESIA"
+            | "ACTIVO_EN_IGLESIA",
+          esSuperAdmin: actualizado.esSuperAdmin
         })
       : null;
+
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      accion: "INVITACION_CANJEADA",
+      entidad: "Invitacion",
+      entidadId: registro.id,
+      resumen: `Canjeó código ${codigoNorm} en ${registro.iglesia.nombre} (${actualizado.rol})`,
+      metadata: {
+        codigo: codigoNorm,
+        iglesiaId: registro.iglesiaId,
+        iglesiaNombre: registro.iglesia.nombre,
+        rolAsignado: actualizado.rol,
+        email: actualizado.email
+      }
+    });
+    this.adminNotifService?.notificarInvitacionCanjeadaEnSegundoPlano({
+      emailUsuario: actualizado.email,
+      codigo: codigoNorm,
+      iglesiaNombre: registro.iglesia.nombre,
+      rolAsignado: actualizado.rol
+    });
 
     return {
       ...(tokens
@@ -767,6 +812,7 @@ export class IglesiasController {
               rol: actualizado.rol as RolSistema,
               activo: actualizado.activo,
               esAncianoOPastor: actualizado.esAncianoOPastor,
+              esSuperAdmin: actualizado.esSuperAdmin,
               personaId: actualizado.personaId,
               iglesiaId: actualizado.iglesiaId,
               proveedorAuth: actualizado.proveedorAuth,

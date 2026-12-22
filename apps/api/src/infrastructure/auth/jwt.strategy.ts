@@ -10,6 +10,7 @@ export interface AuthenticatedUser {
   personaId: string | null;
   iglesiaId: string | null;
   estadoVinculacion: EstadoVinculacionDto;
+  esSuperAdmin: boolean;
 }
 
 @Injectable()
@@ -43,7 +44,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
       rol: payload.rol,
       personaId: payload.personaId ?? null,
       iglesiaId,
-      estadoVinculacion
+      estadoVinculacion,
+      esSuperAdmin: Boolean(payload.esSuperAdmin)
     };
   }
 }

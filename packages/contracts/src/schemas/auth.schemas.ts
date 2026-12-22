@@ -91,6 +91,7 @@ export const UsuarioPerfilSchema = z.object({
   rol: RolSistemaSchema,
   activo: z.boolean(),
   esAncianoOPastor: z.boolean().optional().default(false),
+  esSuperAdmin: z.boolean().optional().default(false),
   personaId: z.string().nullable(),
   iglesiaId: z.string().nullable().optional().default(null),
   proveedorAuth: ProveedorAuthSchema.optional().default("LOCAL"),
@@ -116,6 +117,7 @@ export interface JwtPayload {
   personaId: string | null;
   iglesiaId: string | null;
   estadoVinculacion: EstadoVinculacionDto;
+  esSuperAdmin?: boolean;
   tipo?: "access" | "refresh";
   iat?: number;
   exp?: number;

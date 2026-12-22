@@ -81,7 +81,8 @@ export class AceptarInvitacionUseCase
       rol: usuario.rol,
       personaId: usuario.personaId,
       iglesiaId: usuario.iglesiaId,
-      estadoVinculacion: usuario.estadoVinculacion
+      estadoVinculacion: usuario.estadoVinculacion,
+      esSuperAdmin: usuario.esSuperAdmin
     });
 
     return {
@@ -94,6 +95,7 @@ export class AceptarInvitacionUseCase
         rol: usuario.rol,
         activo: usuario.activo,
         esAncianoOPastor: usuario.esAncianoOPastor,
+        esSuperAdmin: usuario.esSuperAdmin,
         personaId: usuario.personaId,
         iglesiaId: usuario.iglesiaId,
         proveedorAuth: usuario.proveedorAuth,

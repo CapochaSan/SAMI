@@ -261,6 +261,7 @@ model UsuarioRecord {
   rol               RolSistemaDb
   activo                 Boolean             @default(true)
   esAncianoOPastor       Boolean             @default(false) @map("es_anciano_o_pastor")
+  esSuperAdmin           Boolean             @default(false) @map("es_super_admin")
   verTodosMinisterios    Boolean             @default(false) @map("ver_todos_ministerios")
   puedeModificarPersonas Boolean             @default(false) @map("puede_modificar_personas")
   verTodasCelulas        Boolean             @default(false) @map("ver_todas_celulas")
@@ -1168,8 +1169,10 @@ model MaterialCelulaRecord {
 model PreferenciaNotificacionAdmin {
   id                String   @id @default(uuid())
   usuarioId         String   @unique @map("usuario_id")
-  nuevoUsuarioEmail Boolean  @default(true) @map("nuevo_usuario_email")
-  nuevoUsuarioPush  Boolean  @default(true) @map("nuevo_usuario_push")
+  nuevoUsuarioEmail        Boolean  @default(true) @map("nuevo_usuario_email")
+  nuevoUsuarioPush         Boolean  @default(true) @map("nuevo_usuario_push")
+  invitacionCanjeadaEmail  Boolean  @default(true) @map("invitacion_canjeada_email")
+  invitacionCanjeadaPush   Boolean  @default(true) @map("invitacion_canjeada_push")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   usuario UsuarioRecord @relation(fields: [usuarioId], references: [id], onDelete: Cascade)

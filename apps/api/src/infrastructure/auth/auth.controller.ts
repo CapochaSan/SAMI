@@ -54,6 +54,7 @@ import { JwtAuthGuard } from "./jwt-auth.guard";
 import { AuthenticatedUser } from "./jwt.strategy";
 import { Roles } from "./roles.decorator";
 import { RolesGuard } from "./roles.guard";
+import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
 import { AdminNotificacionesService } from "../notifications/admin-notificaciones.service";
 
 @ApiTags("Autenticación y RBAC")
@@ -76,7 +77,10 @@ export class AuthController {
     private readonly usuarioRepository: IUsuarioRepository,
     @Optional()
     @Inject(AdminNotificacionesService)
-    private readonly adminNotifService?: AdminNotificacionesService
+    private readonly adminNotifService?: AdminNotificacionesService,
+    @Optional()
+    @Inject(AuditoriaSistemaService)
+    private readonly auditoriaService?: AuditoriaSistemaService
   ) {}
 
   @Post("login")
@@ -144,6 +148,14 @@ export class AuthController {
       email: res.usuario.email,
       metodo: "Correo y OTP"
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: res.usuario.id,
+      accion: "USUARIO_REGISTRADO",
+      entidad: "Usuario",
+      entidadId: res.usuario.id,
+      resumen: `Registro de cuenta con correo y OTP (${res.usuario.email})`,
+      metadata: { metodo: "Correo y OTP", email: res.usuario.email }
+    });
     return res;
   }
 
@@ -160,7 +172,7 @@ export class AuthController {
     const res = await this.autenticarGoogleUseCase.ejecutar({
       idToken: body.idToken
     });
-    if (this.adminNotifService) {
+    if (this.adminNotifService || this.auditoriaService) {
       void this.usuarioRepository
         .buscarPorId(res.usuario.id)
         .then((u) => {
@@ -169,6 +181,14 @@ export class AuthController {
               email: res.usuario.email,
               metodo: "Google",
               fecha: u.creadoEn
+            });
+            void this.auditoriaService?.registrar({
+              usuarioId: res.usuario.id,
+              accion: "USUARIO_REGISTRADO",
+              entidad: "Usuario",
+              entidadId: res.usuario.id,
+              resumen: `Registro inicial con Google (${res.usuario.email})`,
+              metadata: { metodo: "Google", email: res.usuario.email }
             });
           }
         })

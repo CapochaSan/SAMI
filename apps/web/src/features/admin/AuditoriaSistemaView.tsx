@@ -2,6 +2,7 @@
 
 import {
   ArrowUpRight,
+  Bell,
   ChevronDown,
   ChevronUp,
   Mail,
@@ -14,6 +15,8 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
+import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
+import { useAuth } from "../auth/AuthContext";
 
 interface AuditoriaItem {
   id: string;
@@ -89,6 +92,9 @@ function extraerCambios(
 }
 
 export function AuditoriaSistemaView() {
+  const { usuario } = useAuth();
+  const esSuperAdmin = Boolean(usuario?.esSuperAdmin);
+  const [subTab, setSubTab] = useState<"eventos" | "alertas">("eventos");
   const [items, setItems] = useState<AuditoriaItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -209,6 +215,22 @@ export function AuditoriaSistemaView() {
         </button>
       </header>
 
+      {esSuperAdmin ? (
+        <SubSectionTabs
+          items={[
+            { id: "eventos", label: "Registro de Eventos" },
+            { id: "alertas", label: "Alertas y Notificaciones" }
+          ]}
+          activeId={subTab}
+          onChange={(id) => setSubTab(id as "eventos" | "alertas")}
+          ariaLabel="Secciones de Auditoría del Sistema"
+        />
+      ) : null}
+
+      {esSuperAdmin && subTab === "alertas" ? (
+        <SuperAdminAlertasCard />
+      ) : (
+        <>
       {error ? (
         <div
           role="alert"
@@ -229,18 +251,18 @@ export function AuditoriaSistemaView() {
 
       {/* Barra de filtros compacta */}
       <section className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="relative lg:col-span-2">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="relative min-w-[220px] flex-1">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
             />
             <input
               type="text"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Buscar en el resumen de eventos..."
-              className="min-h-[44px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="h-10 w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-9 pr-3 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
           </div>
 
@@ -251,7 +273,7 @@ export function AuditoriaSistemaView() {
               setEntidad(e.target.value);
               setPage(1);
             }}
-            className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            className="h-10 min-w-[165px] rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
           >
             <option value="">Módulo: Todos</option>
             <option value="Usuario">Usuarios</option>
@@ -261,7 +283,7 @@ export function AuditoriaSistemaView() {
             <option value="Celula">Notificaciones</option>
           </select>
 
-          <div className="grid grid-cols-2 gap-2 lg:col-span-2">
+          <div className="flex items-end gap-2">
             <div>
               <label
                 htmlFor="auditoria-desde"
@@ -277,7 +299,7 @@ export function AuditoriaSistemaView() {
                   setDesde(e.target.value);
                   setPage(1);
                 }}
-                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="h-10 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
               />
             </div>
 
@@ -288,7 +310,7 @@ export function AuditoriaSistemaView() {
               >
                 Hasta
               </label>
-              <div className="flex gap-1.5">
+              <div className="flex items-center gap-1.5">
                 <input
                   id="auditoria-hasta"
                   type="date"
@@ -297,14 +319,14 @@ export function AuditoriaSistemaView() {
                     setHasta(e.target.value);
                     setPage(1);
                   }}
-                  className="min-h-[44px] w-full flex-1 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  className="h-10 rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-2.5 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                 />
                 {hayFiltros ? (
                   <button
                     type="button"
                     onClick={limpiarFiltros}
                     aria-label="Limpiar filtros"
-                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    className="inline-flex h-10 shrink-0 items-center justify-center rounded-xl border border-[#E6E3DC] bg-[#F5F3EE] px-3 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -563,6 +585,194 @@ export function AuditoriaSistemaView() {
           </>
         )}
       </section>
+        </>
+      )}
     </div>
+  );
+}
+
+type CampoPreferenciaAdmin =
+  | "nuevoUsuarioEmail"
+  | "nuevoUsuarioPush"
+  | "invitacionCanjeadaEmail"
+  | "invitacionCanjeadaPush";
+
+interface PreferenciasAdminState {
+  nuevoUsuarioEmail: boolean;
+  nuevoUsuarioPush: boolean;
+  invitacionCanjeadaEmail: boolean;
+  invitacionCanjeadaPush: boolean;
+}
+
+const EVENTOS_ALERTA: Array<{
+  id: string;
+  titulo: string;
+  descripcion: string;
+  campoEmail: CampoPreferenciaAdmin;
+  campoPush: CampoPreferenciaAdmin;
+}> = [
+  {
+    id: "nuevo-usuario",
+    titulo: "Nuevo usuario registrado",
+    descripcion:
+      "Notifica cuando alguien crea una cuenta nueva con Google, correo/OTP o alta administrativa.",
+    campoEmail: "nuevoUsuarioEmail",
+    campoPush: "nuevoUsuarioPush"
+  },
+  {
+    id: "invitacion-canjeada",
+    titulo: "Código de invitación canjeado",
+    descripcion:
+      "Notifica cuando un usuario se vincula a una iglesia usando un código de taller (RIO-XXXX) o invitación personal.",
+    campoEmail: "invitacionCanjeadaEmail",
+    campoPush: "invitacionCanjeadaPush"
+  }
+];
+
+function SuperAdminAlertasCard() {
+  const { usuario } = useAuth();
+  const [prefs, setPrefs] = useState<PreferenciasAdminState | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!usuario?.esSuperAdmin) return;
+    let activo = true;
+    void samiWebApi
+      .obtenerPreferenciasNotifAdmin()
+      .then((res) => {
+        if (activo) setPrefs(res);
+      })
+      .catch(() => {
+        if (activo) {
+          setPrefs({
+            nuevoUsuarioEmail: true,
+            nuevoUsuarioPush: true,
+            invitacionCanjeadaEmail: true,
+            invitacionCanjeadaPush: true
+          });
+        }
+      });
+    return () => {
+      activo = false;
+    };
+  }, [usuario?.esSuperAdmin]);
+
+  if (!usuario?.esSuperAdmin) return null;
+
+  async function alternar(campo: CampoPreferenciaAdmin) {
+    if (!prefs || guardando) return;
+    const next: PreferenciasAdminState = { ...prefs, [campo]: !prefs[campo] };
+    setPrefs(next);
+    setGuardando(true);
+    setError(null);
+    try {
+      const saved = await samiWebApi.guardarPreferenciasNotifAdmin(next);
+      setPrefs(saved);
+    } catch (err) {
+      setPrefs(prefs);
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos guardar tus preferencias de alertas."
+      );
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+      <div className="flex items-start gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F2F4] text-[#005A70] dark:bg-[#0F2A30] dark:text-[#67C6D4]">
+          <Bell className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+            Alertas de Super Administrador
+          </h2>
+          <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+            Configurá de forma independiente qué eventos de plataforma querés
+            recibir por correo electrónico o notificación Web Push.
+          </p>
+        </div>
+      </div>
+
+      {error ? (
+        <p className="rounded-xl bg-[#FDECEC] px-3.5 py-2.5 text-xs font-semibold text-[#B91C1C]">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="grid gap-3 md:grid-cols-2">
+        {EVENTOS_ALERTA.map((ev) => (
+          <div
+            key={ev.id}
+            className="flex flex-col justify-between gap-3 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0]/60 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/60"
+          >
+            <div>
+              <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                {ev.titulo}
+              </p>
+              <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                {ev.descripcion}
+              </p>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-[#E6E3DC] bg-white p-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              {(
+                [
+                  {
+                    campo: ev.campoEmail,
+                    etiqueta: "Correo electrónico",
+                    sr: `Recibir correo para ${ev.titulo}`
+                  },
+                  {
+                    campo: ev.campoPush,
+                    etiqueta: "Notificación Web Push",
+                    sr: `Recibir Web Push para ${ev.titulo}`
+                  }
+                ] as const
+              ).map((canal, idx) => {
+                const activo = Boolean(prefs?.[canal.campo]);
+                return (
+                  <div
+                    key={canal.campo}
+                    className={`flex items-center justify-between gap-3 ${
+                      idx > 0
+                        ? "border-t border-[#EFECE6] pt-2 dark:border-[#2B2E2C]"
+                        : ""
+                    }`}
+                  >
+                    <span className="text-xs font-medium text-[#57534E] dark:text-[#C8C4BC]">
+                      {canal.etiqueta}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={activo}
+                      disabled={!prefs || guardando}
+                      onClick={() => void alternar(canal.campo)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition disabled:opacity-50 ${
+                        activo
+                          ? "bg-[#005A70]"
+                          : "bg-[#D6D3CB] dark:bg-[#3A3D3B]"
+                      }`}
+                    >
+                      <span className="sr-only">{canal.sr}</span>
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                          activo ? "translate-x-6" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

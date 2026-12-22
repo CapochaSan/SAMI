@@ -35,6 +35,7 @@ import {
   EstadoPersonaDto,
   FrecuenciaCelulaDto,
   IntegranteCelulaDto,
+  MaterialItemDto,
   MinisterioWebItemDto,
   PersonaListaItemDto,
   RolEnCelulaDto,
@@ -47,6 +48,7 @@ import {
   HighlightedText
 } from "../../shared/ui/HighlightedText";
 import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
+import { MaterialBibliotecaCombobox } from "./MaterialBibliotecaCombobox";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
@@ -107,9 +109,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   const [encLugar, setEncLugar] = useState("");
   const [encNotas, setEncNotas] = useState("");
   const [encMaterialId, setEncMaterialId] = useState("");
-  const [materialesBib, setMaterialesBib] = useState<
-    Array<{ id: string; titulo: string; formato: string }>
-  >([]);
+  const [materialesBib, setMaterialesBib] = useState<MaterialItemDto[]>([]);
   const [guardandoEnc, setGuardandoEnc] = useState(false);
 
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
@@ -449,15 +449,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     if (!modalCrearEnc) return;
     void samiWebApi
       .listarMateriales()
-      .then((res) =>
-        setMaterialesBib(
-          res.items.map((m) => ({
-            id: m.id,
-            titulo: m.titulo,
-            formato: m.formato
-          }))
-        )
-      )
+      .then((res) => setMaterialesBib(res.items))
       .catch(() => setMaterialesBib([]));
   }, [modalCrearEnc]);
 
@@ -1294,19 +1286,13 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                 >
                   Material utilizado (opcional)
                 </label>
-                <select
+                <MaterialBibliotecaCombobox
                   id="det-enc-material"
                   value={encMaterialId}
-                  onChange={(e) => setEncMaterialId(e.target.value)}
-                  className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                >
-                  <option value="">Ninguno</option>
-                  {materialesBib.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.titulo} ({m.formato})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setEncMaterialId}
+                  materiales={materialesBib}
+                  celulaId={celula.id}
+                />
               </div>
               <div>
                 <label

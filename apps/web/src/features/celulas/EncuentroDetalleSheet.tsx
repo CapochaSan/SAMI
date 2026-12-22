@@ -16,8 +16,12 @@ import {
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
-import { EncuentroCelulaDetalleDto } from "../../shared/contracts";
+import {
+  EncuentroCelulaDetalleDto,
+  MaterialItemDto
+} from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { MaterialBibliotecaCombobox } from "./MaterialBibliotecaCombobox";
 
 interface AsistenciaEditable {
   personaId: string;
@@ -52,9 +56,7 @@ export function EncuentroDetalleSheet({
   const [lugar, setLugar] = useState("");
   const [notasGenerales, setNotasGenerales] = useState("");
   const [materialId, setMaterialId] = useState("");
-  const [materialesBib, setMaterialesBib] = useState<
-    Array<{ id: string; titulo: string; formato: string }>
-  >([]);
+  const [materialesBib, setMaterialesBib] = useState<MaterialItemDto[]>([]);
   const [asistencias, setAsistencias] = useState<AsistenciaEditable[]>([]);
   const [tabModal, setTabModal] = useState<"datos" | "asistencia">("datos");
   const [busquedaAsistencia, setBusquedaAsistencia] = useState("");
@@ -89,15 +91,7 @@ export function EncuentroDetalleSheet({
         setMaterialId(res.materialId ?? "");
         void samiWebApi
           .listarMateriales()
-          .then((matRes) =>
-            setMaterialesBib(
-              matRes.items.map((m) => ({
-                id: m.id,
-                titulo: m.titulo,
-                formato: m.formato
-              }))
-            )
-          )
+          .then((matRes) => setMaterialesBib(matRes.items))
           .catch(() => setMaterialesBib([]));
         setAsistencias(
           res.asistencias.map((a) => ({
@@ -371,20 +365,14 @@ export function EncuentroDetalleSheet({
                 >
                   Material utilizado (Biblioteca)
                 </label>
-                <select
+                <MaterialBibliotecaCombobox
                   id="enc-det-material"
                   disabled={!puedeGestionar}
                   value={materialId}
-                  onChange={(e) => setMaterialId(e.target.value)}
-                  className="box-border min-h-[44px] w-full max-w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none disabled:opacity-75 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                >
-                  <option value="">Ninguno</option>
-                  {materialesBib.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.titulo} ({m.formato})
-                    </option>
-                  ))}
-                </select>
+                  onChange={setMaterialId}
+                  materiales={materialesBib}
+                  celulaId={detalle?.celulaId}
+                />
               </div>
 
               <div>

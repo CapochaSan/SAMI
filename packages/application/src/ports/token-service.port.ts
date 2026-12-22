@@ -7,6 +7,7 @@ export interface TokenPayload {
   personaId: string | null;
   iglesiaId?: string | null;
   estadoVinculacion?: EstadoVinculacion;
+  esSuperAdmin?: boolean;
 }
 
 export interface ParTokens {

@@ -776,7 +776,8 @@ export class AgendaPublicaIcsController {
       rol: usuarioRow.rol as unknown as RolSistema,
       personaId: usuarioRow.personaId,
       iglesiaId: usuarioRow.iglesiaId,
-      estadoVinculacion: "ACTIVO_EN_IGLESIA"
+      estadoVinculacion: "ACTIVO_EN_IGLESIA",
+      esSuperAdmin: false
     };
 
     const alcance =

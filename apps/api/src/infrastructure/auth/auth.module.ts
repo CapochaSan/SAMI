@@ -19,6 +19,7 @@ import {
   IInvitacionIglesiaRepository,
   IPersonaRepository
 } from "@sami/domain";
+import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
 import { AdminNotificacionesService } from "../notifications/admin-notificaciones.service";
 import { PushNotificationService } from "../notifications/push-notification.service";
 import { SmtpEmailNotificationStrategy } from "../notifications/smtp-email-notification.strategy";
@@ -48,6 +49,7 @@ import { JwtAuthGuard } from "./jwt-auth.guard";
 import { JwtStrategy } from "./jwt.strategy";
 import { NestJwtTokenService } from "./nest-jwt-token.service";
 import { RolesGuard } from "./roles.guard";
+import { SuperAdminGuard } from "./super-admin.guard";
 
 @Module({
   imports: [
@@ -59,7 +61,9 @@ import { RolesGuard } from "./roles.guard";
     JwtStrategy,
     JwtAuthGuard,
     RolesGuard,
+    SuperAdminGuard,
     IglesiaActivaGuard,
+    AuditoriaSistemaService,
     SmtpEmailNotificationStrategy,
     PushNotificationService,
     AdminNotificacionesService,
@@ -193,6 +197,7 @@ import { RolesGuard } from "./roles.guard";
   exports: [
     JwtAuthGuard,
     RolesGuard,
+    SuperAdminGuard,
     IglesiaActivaGuard,
     USUARIO_REPOSITORY,
     PERSONA_REPOSITORY,
@@ -205,7 +210,8 @@ import { RolesGuard } from "./roles.guard";
     NOTIFICATION_STRATEGY,
     SmtpEmailNotificationStrategy,
     PushNotificationService,
-    AdminNotificacionesService
+    AdminNotificacionesService,
+    AuditoriaSistemaService
   ]
 })
 export class AuthModule {}

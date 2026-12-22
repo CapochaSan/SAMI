@@ -56,6 +56,7 @@ export class NestJwtTokenService implements ITokenService {
       personaId: payload.personaId,
       iglesiaId,
       estadoVinculacion,
+      esSuperAdmin: Boolean(payload.esSuperAdmin),
       tipo: "access"
     };
 
@@ -66,6 +67,7 @@ export class NestJwtTokenService implements ITokenService {
       personaId: payload.personaId,
       iglesiaId,
       estadoVinculacion,
+      esSuperAdmin: Boolean(payload.esSuperAdmin),
       tipo: "refresh"
     };
 
@@ -108,7 +110,8 @@ export class NestJwtTokenService implements ITokenService {
         rol: decodificado.rol,
         personaId: decodificado.personaId,
         iglesiaId: decodificado.iglesiaId ?? null,
-        estadoVinculacion: decodificado.estadoVinculacion
+        estadoVinculacion: decodificado.estadoVinculacion,
+        esSuperAdmin: Boolean(decodificado.esSuperAdmin)
       };
     } catch {
       throw new CredencialesInvalidasError(

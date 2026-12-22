@@ -2621,6 +2621,8 @@ export const samiWebApi = {
   obtenerPreferenciasNotifAdmin(): Promise<{
     nuevoUsuarioEmail: boolean;
     nuevoUsuarioPush: boolean;
+    invitacionCanjeadaEmail: boolean;
+    invitacionCanjeadaPush: boolean;
   }> {
     return webApiRequest("/admin/notificaciones/preferencias", {
       method: "GET",
@@ -2632,9 +2634,13 @@ export const samiWebApi = {
   guardarPreferenciasNotifAdmin(payload: {
     nuevoUsuarioEmail?: boolean;
     nuevoUsuarioPush?: boolean;
+    invitacionCanjeadaEmail?: boolean;
+    invitacionCanjeadaPush?: boolean;
   }): Promise<{
     nuevoUsuarioEmail: boolean;
     nuevoUsuarioPush: boolean;
+    invitacionCanjeadaEmail: boolean;
+    invitacionCanjeadaPush: boolean;
   }> {
     return webApiRequest("/admin/notificaciones/preferencias", {
       method: "PATCH",

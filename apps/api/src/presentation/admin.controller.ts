@@ -18,6 +18,7 @@ import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
+import { SoloSuperAdmin, SuperAdminGuard } from "../infrastructure/auth/super-admin.guard";
 import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
 import {
   AdminNotificacionesService,
@@ -80,8 +81,8 @@ export class AdminController {
 
 @ApiTags("Alertas Exclusivas de Super Administrador")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(RolSistema.ADMIN_SISTEMA)
+@UseGuards(JwtAuthGuard, SuperAdminGuard)
+@SoloSuperAdmin()
 @Controller("admin/notificaciones")
 export class AdminNotificacionesController {
   constructor(
@@ -92,7 +93,7 @@ export class AdminNotificacionesController {
   @Get("preferencias")
   @ApiOperation({
     summary:
-      "Obtener preferencias de alertas de Super Administrador (solo ADMIN_SISTEMA)"
+      "Obtener preferencias de alertas de Super Administrador (solo esSuperAdmin)"
   })
   public async obtenerPreferencias(
     @CurrentUser() usuario: AuthenticatedUser
