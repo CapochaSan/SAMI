@@ -3,6 +3,7 @@
 import {
   Ban,
   BellPlus,
+  BookOpen,
   CalendarClock,
   CalendarDays,
   Check,
@@ -237,6 +238,10 @@ export function AgendaWorkspace({
 
   // Modal: Detalle de Reunión de Equipo / Evento (Reprogramar, Cancelar, CRUD de Notas)
   const [reunionActivaId, setReunionActivaId] = useState<string | null>(null);
+  const [tabReunion, setTabReunion] = useState<
+    "reprogramar" | "materiales" | "notas"
+  >("reprogramar");
+  const [materialesReunionCount, setMaterialesReunionCount] = useState(0);
   const [editReuFecha, setEditReuFecha] = useState("");
   const [editReuLugar, setEditReuLugar] = useState("");
   const [editReuMotivo, setEditReuMotivo] = useState("");
@@ -293,6 +298,11 @@ export function AgendaWorkspace({
     if (!reunionActivaId || !data) return null;
     return data.reuniones.find((r) => r.id === reunionActivaId) ?? null;
   }, [reunionActivaId, data]);
+
+  useEffect(() => {
+    setTabReunion("reprogramar");
+    setMaterialesReunionCount(0);
+  }, [reunionActivaId]);
 
   useEffect(() => {
     if (reunionActiva) {
@@ -2979,7 +2989,7 @@ export function AgendaWorkspace({
       </BottomSheet>
 
       {/* ==================================================================
-          MODAL 5: DETALLE DE REUNIÓN (MOVER FECHA, CANCELAR, CRUD DE NOTAS)
+          MODAL 5: DETALLE DE REUNIÓN (3 PESTAÑAS: REPROGRAMAR, MATERIALES, NOTAS)
          ================================================================== */}
       <BottomSheet
         open={Boolean(reunionActiva)}
@@ -2989,106 +2999,163 @@ export function AgendaWorkspace({
             ? `${formatearFechaHoraLegible(reunionActiva.fechaInicio)}${reunionActiva.lugar ? ` · ${reunionActiva.lugar}` : ""}`
             : undefined
         }
+        maxWidthClass="lg:max-w-2xl"
         onClose={() => setReunionActivaId(null)}
       >
         {reunionActiva ? (
-          <div className="space-y-5">
-            {/* Sección Reprogramar / Cancelar */}
-            {puedeGestionarMinisterio(reunionActiva.ministerioId) ? (
-              <form
-                onSubmit={(e) => void manejarReprogramarReunion(e)}
-                className="space-y-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]"
-              >
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                  Mover fecha / horario o cambiar estado
-                </p>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <input
-                    type="datetime-local"
-                    required
-                    value={editReuFecha}
-                    onChange={(e) => setEditReuFecha(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Lugar"
-                    value={editReuLugar}
-                    onChange={(e) => setEditReuLugar(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                  />
-                </div>
-                <input
-                  type="text"
-                  placeholder="Motivo del cambio o cancelación (opcional)"
-                  value={editReuMotivo}
-                  onChange={(e) => setEditReuMotivo(e.target.value)}
-                  className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="submit"
-                    disabled={guardandoReu}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
-                  >
-                    <CalendarClock className="h-3.5 w-3.5" />
-                    <span>Guardar nueva fecha/hora</span>
-                  </button>
-
-                  {reunionActiva.estado !== "CANCELADA" ? (
-                    <button
-                      type="button"
-                      disabled={guardandoReu}
-                      onClick={() =>
-                        void manejarCambiarEstadoReunion("CANCELADA")
-                      }
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#FDECEC] px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FAD7D7]"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      <span>Cancelar reunión</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={guardandoReu}
-                      onClick={() =>
-                        void manejarCambiarEstadoReunion("PROGRAMADA")
-                      }
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#E6F2F4] px-3 text-xs font-semibold text-[#005A70]"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      <span>Reactivar</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    disabled={guardandoReu}
-                    onClick={() => void manejarEliminarReunion(reunionActiva.id)}
-                    className="ml-auto inline-flex min-h-[38px] items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Eliminar evento</span>
-                  </button>
-                </div>
-              </form>
-            ) : null}
-
-            {/* Sección Materiales de esta clase (Biblioteca) */}
-            <MaterialesClasePanel
-              eventoId={reunionActiva.id}
-              puedeGestionar={puedeGestionarMinisterio(
-                reunionActiva.ministerioId
-              )}
+          <div>
+            <SubSectionTabs
+              ariaLabel="Secciones de la reunión"
+              activeId={tabReunion}
+              onChange={setTabReunion}
+              accentColor={colorAcento}
+              items={[
+                {
+                  id: "reprogramar",
+                  label: "Reprogramar / Estado",
+                  Icon: CalendarClock
+                },
+                {
+                  id: "materiales",
+                  label: "Materiales",
+                  count: materialesReunionCount,
+                  Icon: BookOpen
+                },
+                {
+                  id: "notas",
+                  label: "Notas y Actas",
+                  count: reunionActiva.notas.length,
+                  Icon: FileText
+                }
+              ]}
             />
 
-            {/* Sección Notas / Actas de la Reunión */}
-            <div className="space-y-3">
-              <h4 className="flex items-center gap-1.5 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                <FileText className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                <span>Notas y Actas de Equipo ({reunionActiva.notas.length})</span>
-              </h4>
+            {/* Pestaña 1: Reprogramar / Estado */}
+            <div className={tabReunion === "reprogramar" ? "block" : "hidden"}>
+              {puedeGestionarMinisterio(reunionActiva.ministerioId) ? (
+                <form
+                  onSubmit={(e) => void manejarReprogramarReunion(e)}
+                  className="space-y-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]"
+                >
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                    Mover fecha / horario o cambiar estado
+                  </p>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      type="datetime-local"
+                      required
+                      value={editReuFecha}
+                      onChange={(e) => setEditReuFecha(e.target.value)}
+                      className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Lugar"
+                      value={editReuLugar}
+                      onChange={(e) => setEditReuLugar(e.target.value)}
+                      className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Motivo del cambio o cancelación (opcional)"
+                    value={editReuMotivo}
+                    onChange={(e) => setEditReuMotivo(e.target.value)}
+                    className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  />
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={guardandoReu}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
+                    >
+                      <CalendarClock className="h-3.5 w-3.5" />
+                      <span>Guardar nueva fecha/hora</span>
+                    </button>
 
+                    {reunionActiva.estado !== "CANCELADA" ? (
+                      <button
+                        type="button"
+                        disabled={guardandoReu}
+                        onClick={() =>
+                          void manejarCambiarEstadoReunion("CANCELADA")
+                        }
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#FDECEC] px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FAD7D7]"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        <span>Cancelar reunión</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={guardandoReu}
+                        onClick={() =>
+                          void manejarCambiarEstadoReunion("PROGRAMADA")
+                        }
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#E6F2F4] px-3 text-xs font-semibold text-[#005A70]"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Reactivar</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={guardandoReu}
+                      onClick={() => void manejarEliminarReunion(reunionActiva.id)}
+                      className="ml-auto inline-flex min-h-[38px] items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#B91C1C] hover:bg-[#FDECEC]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Eliminar evento</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="space-y-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-4 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]">
+                  <p>
+                    <span className="font-semibold">Estado:</span>{" "}
+                    {reunionActiva.estado === "CANCELADA"
+                      ? "Cancelada"
+                      : reunionActiva.estado === "REPROGRAMADA"
+                        ? "Reprogramada"
+                        : "Programada"}
+                  </p>
+                  <p>
+                    <span className="font-semibold">Fecha y horario:</span>{" "}
+                    {formatearFechaHoraLegible(reunionActiva.fechaInicio)}
+                  </p>
+                  {reunionActiva.lugar ? (
+                    <p>
+                      <span className="font-semibold">Lugar:</span>{" "}
+                      {reunionActiva.lugar}
+                    </p>
+                  ) : null}
+                  {reunionActiva.motivoCambio ? (
+                    <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      Motivo: {reunionActiva.motivoCambio}
+                    </p>
+                  ) : null}
+                </div>
+              )}
+            </div>
+
+            {/* Pestaña 2: Materiales (N) */}
+            <div className={tabReunion === "materiales" ? "block" : "hidden"}>
+              <MaterialesClasePanel
+                eventoId={reunionActiva.id}
+                puedeGestionar={puedeGestionarMinisterio(
+                  reunionActiva.ministerioId
+                )}
+                onCountChange={setMaterialesReunionCount}
+              />
+            </div>
+
+            {/* Pestaña 3: Notas y Actas (N) */}
+            <div
+              className={
+                tabReunion === "notas" ? "block space-y-3" : "hidden"
+              }
+            >
               {puedeGestionarMinisterio(reunionActiva.ministerioId) ? (
                 <form
                   onSubmit={(e) => void manejarGuardarNota(e)}
@@ -3148,7 +3215,7 @@ export function AgendaWorkspace({
                   Todavía no hay notas cargadas en esta reunión.
                 </p>
               ) : (
-                <div className="max-h-[260px] space-y-2.5 overflow-y-auto pr-1">
+                <div className="max-h-[280px] space-y-2.5 overflow-y-auto pr-1">
                   {reunionActiva.notas.map((n) => (
                     <article
                       key={n.id}

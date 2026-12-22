@@ -182,6 +182,7 @@ export function BibliotecaMaterialesTab({
     setCargando(true);
     setError(null);
     try {
+      const minActivo = ministerioIdFijo || undefined;
       const [resMat, resSeries, resTags] = await Promise.all([
         samiWebApi.listarMateriales({
           contexto,
@@ -199,8 +200,12 @@ export function BibliotecaMaterialesTab({
                 ? filtroClaseId
                 : undefined
         }),
-        samiWebApi.listarSeriesMaterial().catch(() => ({ total: 0, items: [] })),
-        samiWebApi.listarEtiquetasMaterial().catch(() => ({ etiquetas: [] }))
+        samiWebApi
+          .listarSeriesMaterial(undefined, minActivo)
+          .catch(() => ({ total: 0, items: [] })),
+        samiWebApi
+          .listarEtiquetasMaterial(minActivo)
+          .catch(() => ({ etiquetas: [] }))
       ]);
       setMateriales(resMat.items);
       setPuedeGestionar(Boolean(resMat.puedeGestionar));

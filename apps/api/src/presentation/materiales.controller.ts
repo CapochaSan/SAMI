@@ -277,7 +277,8 @@ export class SeriesMaterialController {
   @ApiOperation({ summary: "Listar series de materiales de la iglesia" })
   public async listar(
     @CurrentUser() usuario: AuthenticatedUser,
-    @Query("soloActivas") soloActivas?: string
+    @Query("soloActivas") soloActivas?: string,
+    @Query("ministerioId") ministerioId?: string
   ): Promise<{ total: number; items: SerieMaterialDto[] }> {
     const iglesiaId = usuario.iglesiaId!;
     const visibilidades = await obtenerVisibilidadesPermitidas(
@@ -285,6 +286,7 @@ export class SeriesMaterialController {
       usuario
     );
     const filtrarActivas = soloActivas === "true" || soloActivas === "1";
+    const ministerioIdNorm = ministerioId?.trim() || null;
 
     const rows = await this.prisma.$queryRaw<SerieRow[]>`
       SELECT
@@ -299,13 +301,32 @@ export class SeriesMaterialController {
         COALESCE((
           SELECT COUNT(*)
           FROM materiales m
+          LEFT JOIN subgrupos_ministerio sub ON sub.id = m.clase_escuela_biblica_id
           WHERE m.serie_id = s.id
             AND m.iglesia_id = ${iglesiaId}
             AND m.visibilidad::text = ANY(${visibilidades}::text[])
+            AND (${ministerioIdNorm === null} OR m.ministerio_id = ${ministerioIdNorm} OR sub.ministerio_id = ${ministerioIdNorm})
         ), 0)::int AS total_materiales
       FROM series_material s
       WHERE s.iglesia_id = ${iglesiaId}
         AND (${!filtrarActivas} OR s.activa = true)
+        AND (
+          ${ministerioIdNorm === null}
+          OR EXISTS (
+            SELECT 1
+            FROM materiales m
+            LEFT JOIN subgrupos_ministerio sub ON sub.id = m.clase_escuela_biblica_id
+            WHERE m.serie_id = s.id
+              AND m.iglesia_id = ${iglesiaId}
+              AND (m.ministerio_id = ${ministerioIdNorm} OR sub.ministerio_id = ${ministerioIdNorm})
+          )
+          OR NOT EXISTS (
+            SELECT 1
+            FROM materiales m2
+            WHERE m2.serie_id = s.id
+              AND m2.iglesia_id = ${iglesiaId}
+          )
+        )
       ORDER BY s.activa DESC, s.orden ASC, s.titulo ASC
     `;
 
@@ -539,19 +560,23 @@ export class MaterialesController {
     summary: "Listar etiquetas únicas existentes para autocompletado"
   })
   public async listarEtiquetas(
-    @CurrentUser() usuario: AuthenticatedUser
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("ministerioId") ministerioId?: string
   ): Promise<{ etiquetas: string[] }> {
     const iglesiaId = usuario.iglesiaId!;
     const visibilidades = await obtenerVisibilidadesPermitidas(
       this.prisma,
       usuario
     );
+    const ministerioIdNorm = ministerioId?.trim() || null;
 
     const rows = await this.prisma.$queryRaw<Array<{ etiqueta: string }>>`
       SELECT DISTINCT UNNEST(m.etiquetas) AS etiqueta
       FROM materiales m
+      LEFT JOIN subgrupos_ministerio sub ON sub.id = m.clase_escuela_biblica_id
       WHERE m.iglesia_id = ${iglesiaId}
         AND m.visibilidad::text = ANY(${visibilidades}::text[])
+        AND (${ministerioIdNorm === null} OR m.ministerio_id = ${ministerioIdNorm} OR sub.ministerio_id = ${ministerioIdNorm})
       ORDER BY etiqueta ASC
     `;
 

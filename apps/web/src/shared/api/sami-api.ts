@@ -2461,12 +2461,18 @@ export const samiWebApi = {
     });
   },
 
-  listarSeriesMaterial(soloActivas?: boolean): Promise<{
+  listarSeriesMaterial(
+    soloActivas?: boolean,
+    ministerioId?: string
+  ): Promise<{
     total: number;
     items: import("../contracts").SerieMaterialDto[];
   }> {
-    const qs = soloActivas ? "?soloActivas=true" : "";
-    return webApiRequest(`/series-material${qs}`, {
+    const params = new URLSearchParams();
+    if (soloActivas) params.set("soloActivas", "true");
+    if (ministerioId) params.set("ministerioId", ministerioId);
+    const qs = params.toString();
+    return webApiRequest(`/series-material${qs ? `?${qs}` : ""}`, {
       method: "GET",
       requireAuth: true
     });
@@ -2508,8 +2514,13 @@ export const samiWebApi = {
     });
   },
 
-  listarEtiquetasMaterial(): Promise<{ etiquetas: string[] }> {
-    return webApiRequest("/materiales/etiquetas", {
+  listarEtiquetasMaterial(
+    ministerioId?: string
+  ): Promise<{ etiquetas: string[] }> {
+    const qs = ministerioId
+      ? `?ministerioId=${encodeURIComponent(ministerioId)}`
+      : "";
+    return webApiRequest(`/materiales/etiquetas${qs}`, {
       method: "GET",
       requireAuth: true
     });
