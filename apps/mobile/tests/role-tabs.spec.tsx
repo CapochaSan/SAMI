@@ -10,6 +10,7 @@ function crearUsuario(rol: RolSistema): UsuarioPerfilDto {
     rol,
     activo: true,
     esAncianoOPastor: rol === RolSistema.ADMIN_PASTOR,
+    esSuperAdmin: false,
     personaId: null,
     iglesiaId: "iglesia-rio-de-vida-rio-ii",
     proveedorAuth: "LOCAL",

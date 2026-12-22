@@ -14,6 +14,7 @@ function crearUsuarioPastor(): UsuarioPerfilDto {
     rol: RolSistema.ADMIN_PASTOR,
     activo: true,
     esAncianoOPastor: true,
+    esSuperAdmin: false,
     personaId: null,
     iglesiaId: "iglesia-rio-de-vida-rio-ii",
     proveedorAuth: "LOCAL",
