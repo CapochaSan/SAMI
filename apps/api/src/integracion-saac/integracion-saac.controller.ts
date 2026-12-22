@@ -15,8 +15,10 @@ import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import {
   ExportarPersonasSaacResponse,
   ImportarVisitantesSaacResponse,
+  RegistrarParticipacionesSaacResponse,
   parseExportarPersonasQuery,
-  parseImportarVisitantesBody
+  parseImportarVisitantesBody,
+  parseRegistrarParticipacionesBody
 } from "./integracion-saac.dto";
 import { IntegracionSaacGuard } from "./integracion-saac.guard";
 import { IntegracionSaacService } from "./integracion-saac.service";
@@ -69,5 +71,19 @@ export class IntegracionSaacController {
   ): Promise<ImportarVisitantesSaacResponse> {
     const payload = parseImportarVisitantesBody(body);
     return this.integracionService.importarVisitantes(payload);
+  }
+
+  @Post("participaciones")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Registrar participación post-campamento en SAMI (idempotente)",
+    description:
+      "Registra en el seguimiento operativo de cada persona su participación en el evento de SAAC y completa teléfono o fecha de nacimiento únicamente si estaban vacíos."
+  })
+  public async registrarParticipaciones(
+    @Body() body: Record<string, unknown>
+  ): Promise<RegistrarParticipacionesSaacResponse> {
+    const payload = parseRegistrarParticipacionesBody(body);
+    return this.integracionService.registrarParticipaciones(payload);
   }
 }

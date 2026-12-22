@@ -77,6 +77,33 @@ export interface ImportarVisitantesSaacResponse {
   detalle: DetalleImportacionVisitanteSaac[];
 }
 
+export interface ParticipacionSaacItemInput {
+  samiPersonaId: string;
+  rolEnEvento?: string | null;
+  telefono?: string | null;
+  fechaNacimiento?: string | null;
+}
+
+export interface RegistrarParticipacionesSaacBody {
+  eventoNombre: string;
+  fechaInicio?: string | null;
+  fechaFin?: string | null;
+  participantes: ParticipacionSaacItemInput[];
+}
+
+export interface DetalleParticipacionSaac {
+  samiPersonaId: string;
+  accion: "REGISTRADO" | "YA_REGISTRADO" | "NO_ENCONTRADO";
+}
+
+export interface RegistrarParticipacionesSaacResponse {
+  registrados: number;
+  yaRegistrados: number;
+  noEncontrados: number;
+  datosCompletados: number;
+  detalle: DetalleParticipacionSaac[];
+}
+
 function parseOptionalInt(
   value: unknown,
   fieldName: string
@@ -204,4 +231,84 @@ export function parseImportarVisitantesBody(
   });
 
   return { eventId, eventName, personas };
+}
+
+export function parseRegistrarParticipacionesBody(
+  body: Record<string, unknown>
+): RegistrarParticipacionesSaacBody {
+  if (!body || typeof body !== "object") {
+    throw new BadRequestException({
+      statusCode: 400,
+      message: "El cuerpo de la petición es inválido."
+    });
+  }
+
+  const eventoNombre =
+    typeof body["eventoNombre"] === "string"
+      ? body["eventoNombre"].trim().slice(0, 200)
+      : "";
+  if (!eventoNombre) {
+    throw new BadRequestException({
+      statusCode: 400,
+      message: "El campo eventoNombre es obligatorio."
+    });
+  }
+
+  const fechaInicio =
+    typeof body["fechaInicio"] === "string" && body["fechaInicio"].trim()
+      ? body["fechaInicio"].trim().slice(0, 32)
+      : null;
+  const fechaFin =
+    typeof body["fechaFin"] === "string" && body["fechaFin"].trim()
+      ? body["fechaFin"].trim().slice(0, 32)
+      : null;
+
+  const participantesRaw = body["participantes"];
+  if (!Array.isArray(participantesRaw) || participantesRaw.length > 2000) {
+    throw new BadRequestException({
+      statusCode: 400,
+      message:
+        "El campo participantes debe ser un arreglo de hasta 2000 elementos."
+    });
+  }
+
+  const participantes: ParticipacionSaacItemInput[] = participantesRaw.map(
+    (item, idx) => {
+      if (!item || typeof item !== "object") {
+        throw new BadRequestException({
+          statusCode: 400,
+          message: `participantes[${idx}] debe ser un objeto.`
+        });
+      }
+      const obj = item as Record<string, unknown>;
+      const samiPersonaId =
+        typeof obj["samiPersonaId"] === "string"
+          ? obj["samiPersonaId"].trim()
+          : "";
+      if (!samiPersonaId) {
+        throw new BadRequestException({
+          statusCode: 400,
+          message: `participantes[${idx}].samiPersonaId es obligatorio.`
+        });
+      }
+      return {
+        samiPersonaId,
+        rolEnEvento:
+          typeof obj["rolEnEvento"] === "string" && obj["rolEnEvento"].trim()
+            ? obj["rolEnEvento"].trim().slice(0, 50)
+            : null,
+        telefono:
+          typeof obj["telefono"] === "string" && obj["telefono"].trim()
+            ? obj["telefono"].trim()
+            : null,
+        fechaNacimiento:
+          typeof obj["fechaNacimiento"] === "string" &&
+          obj["fechaNacimiento"].trim()
+            ? obj["fechaNacimiento"].trim()
+            : null
+      };
+    }
+  );
+
+  return { eventoNombre, fechaInicio, fechaFin, participantes };
 }

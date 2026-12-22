@@ -10,12 +10,15 @@ import {
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 import {
   DetalleImportacionVisitanteSaac,
+  DetalleParticipacionSaac,
   ExportarPersonasSaacQuery,
   ExportarPersonasSaacResponse,
   FiltroOpcionSaac,
   ImportarVisitantesSaacBody,
   ImportarVisitantesSaacResponse,
-  PersonaExportadaSaacItem
+  PersonaExportadaSaacItem,
+  RegistrarParticipacionesSaacBody,
+  RegistrarParticipacionesSaacResponse
 } from "./integracion-saac.dto";
 
 export function normalizarNombreTokens(raw: string): string {
@@ -508,6 +511,154 @@ export class IntegracionSaacService {
       yaExistianPorDni,
       vinculados,
       omitidos,
+      detalle
+    };
+  }
+
+  public async registrarParticipaciones(
+    payload: RegistrarParticipacionesSaacBody
+  ): Promise<RegistrarParticipacionesSaacResponse> {
+    const detalle: DetalleParticipacionSaac[] = [];
+    let registrados = 0;
+    let yaRegistrados = 0;
+    let noEncontrados = 0;
+    let datosCompletados = 0;
+
+    if (payload.participantes.length === 0) {
+      return {
+        registrados,
+        yaRegistrados,
+        noEncontrados,
+        datosCompletados,
+        detalle
+      };
+    }
+
+    const ids = Array.from(
+      new Set(payload.participantes.map((p) => p.samiPersonaId))
+    );
+
+    const personasDb =
+      typeof this.prisma.personaRecord.findMany === "function"
+        ? await this.prisma.personaRecord.findMany({
+            where: { id: { in: ids }, eliminado: false },
+            select: {
+              id: true,
+              telefonoNormalizado: true,
+              fechaNacimiento: true
+            }
+          })
+        : [];
+
+    const personasMap = new Map(personasDb.map((p) => [p.id, p]));
+    const marker = `[SAAC_EVENTO:${payload.eventoNombre}]`;
+
+    const seguimientosExistentes =
+      this.prisma.seguimientoOperativo &&
+      typeof this.prisma.seguimientoOperativo.findMany === "function"
+        ? await this.prisma.seguimientoOperativo.findMany({
+            where: {
+              personaId: { in: ids },
+              autorId: "INTEGRACION_SAAC",
+              nota: { contains: marker }
+            },
+            select: { personaId: true }
+          })
+        : [];
+
+    const yaRegistradosSet = new Set(
+      seguimientosExistentes.map((s) => s.personaId)
+    );
+    const procesadosEnLote = new Set<string>();
+
+    const rangoFechas =
+      payload.fechaInicio && payload.fechaFin
+        ? ` (${payload.fechaInicio} al ${payload.fechaFin})`
+        : payload.fechaInicio
+          ? ` (${payload.fechaInicio})`
+          : "";
+    const ahora = new Date();
+
+    for (const item of payload.participantes) {
+      if (procesadosEnLote.has(item.samiPersonaId)) {
+        continue;
+      }
+      procesadosEnLote.add(item.samiPersonaId);
+
+      const persona = personasMap.get(item.samiPersonaId);
+      if (!persona) {
+        noEncontrados += 1;
+        detalle.push({
+          samiPersonaId: item.samiPersonaId,
+          accion: "NO_ENCONTRADO"
+        });
+        continue;
+      }
+
+      const datosActualizar: Prisma.PersonaRecordUpdateInput = {};
+      const telefonoNorm = normalizarTelefono(item.telefono);
+      const fechaNac = parsearFechaNacimiento(item.fechaNacimiento);
+
+      if (!persona.telefonoNormalizado && telefonoNorm) {
+        datosActualizar.telefonoNormalizado = telefonoNorm;
+        persona.telefonoNormalizado = telefonoNorm;
+      }
+      if (!persona.fechaNacimiento && fechaNac) {
+        datosActualizar.fechaNacimiento = fechaNac;
+        persona.fechaNacimiento = fechaNac;
+      }
+
+      if (
+        Object.keys(datosActualizar).length > 0 &&
+        typeof this.prisma.personaRecord.update === "function"
+      ) {
+        await this.prisma.personaRecord.update({
+          where: { id: persona.id },
+          data: datosActualizar
+        });
+        datosCompletados += 1;
+      }
+
+      if (yaRegistradosSet.has(persona.id)) {
+        yaRegistrados += 1;
+        detalle.push({
+          samiPersonaId: persona.id,
+          accion: "YA_REGISTRADO"
+        });
+        continue;
+      }
+
+      const rolTexto = item.rolEnEvento ? ` · Rol: ${item.rolEnEvento}` : "";
+      if (
+        this.prisma.seguimientoOperativo &&
+        typeof this.prisma.seguimientoOperativo.create === "function"
+      ) {
+        await this.prisma.seguimientoOperativo.create({
+          data: {
+            personaId: persona.id,
+            tipo: TipoSeguimientoDb.ACTUALIZACION_DATOS,
+            estadoTarea: EstadoTareaSeguimientoDb.COMPLETADA,
+            fecha: ahora,
+            fechaCompletado: ahora,
+            autorId: "INTEGRACION_SAAC",
+            nota: `Participación registrada en evento SAAC: ${payload.eventoNombre}${rangoFechas}${rolTexto} ${marker}`
+          }
+        });
+      }
+
+      yaRegistradosSet.add(persona.id);
+      registrados += 1;
+      detalle.push({
+        samiPersonaId: persona.id,
+        accion: "REGISTRADO"
+      });
+    }
+
+    return {
+      registrados,
+      yaRegistrados,
+      noEncontrados,
+      datosCompletados,
       detalle
     };
   }

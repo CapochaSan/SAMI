@@ -228,4 +228,70 @@ describe("IntegracionSaacService", () => {
     expect(updateMock).toHaveBeenCalledTimes(1);
     expect(createMock).toHaveBeenCalledTimes(1);
   });
+
+  it("registrarParticipaciones es idempotente y completa telefono/fechaNacimiento solo si estaban vacíos", async () => {
+    const updateMock = vi.fn().mockResolvedValue({});
+    const createSegMock = vi.fn().mockResolvedValue({});
+
+    const prismaMock = {
+      personaRecord: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: "p-nuevo",
+            telefonoNormalizado: null,
+            fechaNacimiento: null
+          },
+          {
+            id: "p-existente",
+            telefonoNormalizado: "+5493572999999",
+            fechaNacimiento: new Date("2000-05-05")
+          }
+        ]),
+        update: updateMock
+      },
+      seguimientoOperativo: {
+        findMany: vi.fn().mockResolvedValue([{ personaId: "p-existente" }]),
+        create: createSegMock
+      }
+    };
+
+    const service = new IntegracionSaacService(prismaMock as never);
+    const res = await service.registrarParticipaciones({
+      eventoNombre: "Campa ADOS RDV 2026",
+      fechaInicio: "2026-01-10",
+      fechaFin: "2026-01-14",
+      participantes: [
+        {
+          samiPersonaId: "p-nuevo",
+          rolEnEvento: "ACAMPANTE",
+          telefono: "3572111222",
+          fechaNacimiento: "2008-03-15"
+        },
+        {
+          samiPersonaId: "p-existente",
+          rolEnEvento: "PROFE",
+          telefono: "3572000000",
+          fechaNacimiento: "1990-01-01"
+        },
+        {
+          samiPersonaId: "p-faltante",
+          rolEnEvento: "ACAMPANTE"
+        }
+      ]
+    });
+
+    expect(res.registrados).toBe(1);
+    expect(res.yaRegistrados).toBe(1);
+    expect(res.noEncontrados).toBe(1);
+    expect(res.datosCompletados).toBe(1);
+    expect(updateMock).toHaveBeenCalledTimes(1);
+    expect(updateMock).toHaveBeenCalledWith({
+      where: { id: "p-nuevo" },
+      data: {
+        telefonoNormalizado: "+5493572111222",
+        fechaNacimiento: new Date("2008-03-15T00:00:00.000Z")
+      }
+    });
+    expect(createSegMock).toHaveBeenCalledTimes(1);
+  });
 });
