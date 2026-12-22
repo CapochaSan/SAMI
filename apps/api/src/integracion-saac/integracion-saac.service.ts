@@ -337,8 +337,8 @@ export class IntegracionSaacService {
     const omitidos = 0;
     const detalle: DetalleImportacionVisitanteSaac[] = [];
 
-    // Preload active personas for normalized name fallback matching when needed
-    const candidatasNombre =
+    // Preload active personas once in memory to avoid N+1 queries during batch sync
+    const personasExistentes =
       typeof this.prisma.personaRecord.findMany === "function"
         ? await this.prisma.personaRecord.findMany({
             where: { eliminado: false },
@@ -354,8 +354,23 @@ export class IntegracionSaacService {
             }
           })
         : [];
-    const mapaPorNombre = new Map<string, (typeof candidatasNombre)[number]>();
-    for (const cand of candidatasNombre) {
+    type PersonaEnMemoria = {
+      id: string;
+      dni: string | null;
+      fechaNacimiento: Date | null;
+      sexo: SexoDb | null;
+      telefonoNormalizado: string | null;
+      estado: EstadoPersonaDb;
+    };
+    const mapaPorId = new Map<string, PersonaEnMemoria>();
+    const mapaPorDni = new Map<string, PersonaEnMemoria>();
+    const mapaPorNombre = new Map<string, PersonaEnMemoria>();
+    for (const cand of personasExistentes) {
+      mapaPorId.set(cand.id, cand);
+      const dniCand = normalizarDni(cand.dni);
+      if (dniCand && !mapaPorDni.has(dniCand)) {
+        mapaPorDni.set(dniCand, cand);
+      }
       const key = normalizarNombreTokens(`${cand.apellido} ${cand.nombre}`);
       if (key && !mapaPorNombre.has(key)) {
         mapaPorNombre.set(key, cand);
@@ -374,53 +389,23 @@ export class IntegracionSaacService {
             ? SexoDb.FEMENINO
             : null;
 
-      let existente: {
-        id: string;
-        dni: string | null;
-        fechaNacimiento: Date | null;
-        sexo: SexoDb | null;
-        telefonoNormalizado: string | null;
-        estado: EstadoPersonaDb;
-      } | null = null;
+      let existente: PersonaEnMemoria | null = null;
 
       if (item.accion !== "CREAR") {
         // 1. Buscar por samiPersonaId si viene informado
         if (item.samiPersonaId) {
-          existente = await this.prisma.personaRecord.findFirst({
-            where: { id: item.samiPersonaId, eliminado: false },
-            select: {
-              id: true,
-              dni: true,
-              fechaNacimiento: true,
-              sexo: true,
-              telefonoNormalizado: true,
-              estado: true
-            }
-          });
+          existente = mapaPorId.get(item.samiPersonaId) ?? null;
         }
 
         // 2. Buscar por DNI normalizado si viene informado
         if (!existente && dni) {
-          existente = await this.prisma.personaRecord.findFirst({
-            where: { dni },
-            select: {
-              id: true,
-              dni: true,
-              fechaNacimiento: true,
-              sexo: true,
-              telefonoNormalizado: true,
-              estado: true
-            }
-          });
+          existente = mapaPorDni.get(dni) ?? null;
         }
 
         // 3. Buscar por nombre completo normalizado (tolerando orden y tildes)
         if (!existente) {
           const nombreKey = normalizarNombreTokens(item.nombreCompleto);
-          const matchNombre = nombreKey ? mapaPorNombre.get(nombreKey) : undefined;
-          if (matchNombre) {
-            existente = matchNombre;
-          }
+          existente = nombreKey ? (mapaPorNombre.get(nombreKey) ?? null) : null;
         }
       }
 
@@ -428,15 +413,20 @@ export class IntegracionSaacService {
         const datosCompletar: Prisma.PersonaRecordUpdateInput = {};
         if (!existente.dni && dni) {
           datosCompletar.dni = dni;
+          existente.dni = dni;
+          mapaPorDni.set(dni, existente);
         }
         if (!existente.fechaNacimiento && fechaNacimiento) {
           datosCompletar.fechaNacimiento = fechaNacimiento;
+          existente.fechaNacimiento = fechaNacimiento;
         }
         if (!existente.sexo && sexoDb) {
           datosCompletar.sexo = sexoDb;
+          existente.sexo = sexoDb;
         }
         if (!existente.telefonoNormalizado && telefonoNormalizado) {
           datosCompletar.telefonoNormalizado = telefonoNormalizado;
+          existente.telefonoNormalizado = telefonoNormalizado;
         }
 
         if (
@@ -493,6 +483,17 @@ export class IntegracionSaacService {
         },
         select: { id: true }
       });
+
+      const nuevaEnMemoria: PersonaEnMemoria = {
+        id: creada.id,
+        dni,
+        fechaNacimiento,
+        sexo: sexoDb,
+        telefonoNormalizado,
+        estado: EstadoPersonaDb.VISITANTE_NUEVO
+      };
+      mapaPorId.set(creada.id, nuevaEnMemoria);
+      if (dni) mapaPorDni.set(dni, nuevaEnMemoria);
 
       creadosComoVisitante += 1;
       detalle.push({

@@ -172,6 +172,16 @@ describe("IntegracionSaacService", () => {
       personaRecord: {
         findMany: vi.fn().mockResolvedValue([
           {
+            id: "uuid-existente",
+            dni: "51018253",
+            nombre: "Máximo",
+            apellido: "Acosta",
+            fechaNacimiento: null,
+            sexo: null,
+            telefonoNormalizado: null,
+            estado: EstadoPersonaDb.MIEMBRO_BAUTIZADO
+          },
+          {
             id: "uuid-sin-dni",
             dni: null,
             nombre: "Lucia",
@@ -182,25 +192,6 @@ describe("IntegracionSaacService", () => {
             estado: EstadoPersonaDb.MIEMBRO_BAUTIZADO
           }
         ]),
-        findFirst: vi
-          .fn()
-          .mockResolvedValueOnce({
-            id: "uuid-existente",
-            dni: "51018253",
-            fechaNacimiento: null,
-            sexo: null,
-            telefonoNormalizado: null,
-            estado: EstadoPersonaDb.MIEMBRO_BAUTIZADO
-          })
-          .mockResolvedValueOnce({
-            id: "uuid-sin-dni",
-            dni: null,
-            fechaNacimiento: null,
-            sexo: null,
-            telefonoNormalizado: null,
-            estado: EstadoPersonaDb.MIEMBRO_BAUTIZADO
-          })
-          .mockResolvedValueOnce(null),
         update: updateMock,
         create: createMock
       }
