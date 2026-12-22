@@ -8,6 +8,7 @@ import {
   Check,
   ChevronRight,
   ChevronsUpDown,
+  ExternalLink,
   HelpCircle,
   Home,
   LayoutGrid,
@@ -732,6 +733,31 @@ if (cargando || !usuario) {
                 ? "Explorás datos de ejemplo sin modificar información real."
                 : "Sesión activa y protegida para tu equipo."}
             </p>
+          </div>
+
+          <div className="space-y-2 border-t border-[#E6E3DC] pt-3 dark:border-[#2B2E2C]">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const { ticket } = await samiWebApi.generarSsoSaacTicket();
+                  const baseUrl = (
+                    process.env.NEXT_PUBLIC_SAAC_URL || "http://localhost:5173"
+                  ).replace(/\/$/, "");
+                  window.open(
+                    `${baseUrl}/auth/sso?ticket=${encodeURIComponent(ticket)}`,
+                    "_blank",
+                    "noopener,noreferrer"
+                  );
+                } catch {
+                  // Ignore if offline or demo
+                }
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#D5E2D9] bg-[#F2F6F3] px-3 py-2 text-[12.5px] font-semibold text-[#1F5E4B] transition hover:bg-[#E7EFE9] dark:border-[#2A4035] dark:bg-[#17261F] dark:text-[#67C6D4] dark:hover:bg-[#1F3229]"
+            >
+              <span>Abrir SAAC (Campamentos)</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </button>
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-[#E6E3DC] pt-3 dark:border-[#2B2E2C]">

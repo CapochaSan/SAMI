@@ -1,4 +1,5 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import { randomBytes } from "crypto";
 import {
   EstadoPersonaDb,
   EstadoTareaSeguimientoDb,
@@ -7,6 +8,7 @@ import {
   SexoDb,
   TipoSeguimientoDb
 } from "@prisma/client";
+import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 import {
   DetalleImportacionVisitanteSaac,
@@ -14,11 +16,13 @@ import {
   ExportarPersonasSaacQuery,
   ExportarPersonasSaacResponse,
   FiltroOpcionSaac,
+  GenerarSsoTicketResponse,
   ImportarVisitantesSaacBody,
   ImportarVisitantesSaacResponse,
   PersonaExportadaSaacItem,
   RegistrarParticipacionesSaacBody,
-  RegistrarParticipacionesSaacResponse
+  RegistrarParticipacionesSaacResponse,
+  ValidarSsoTicketResponse
 } from "./integracion-saac.dto";
 
 export function normalizarNombreTokens(raw: string): string {
@@ -118,6 +122,17 @@ function parsearFechaNacimiento(raw: string | null | undefined): Date | null {
 
 @Injectable()
 export class IntegracionSaacService {
+  private readonly ssoTickets = new Map<
+    string,
+    {
+      email: string;
+      nombre: string;
+      samiPersonaId: string | null;
+      rol: string;
+      expiresAt: number;
+    }
+  >();
+
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   public async exportarPersonas(
@@ -660,6 +675,69 @@ export class IntegracionSaacService {
       noEncontrados,
       datosCompletados,
       detalle
+    };
+  }
+
+  public async generarSsoTicket(
+    user: AuthenticatedUser
+  ): Promise<GenerarSsoTicketResponse> {
+    const ahora = Date.now();
+    for (const [key, entry] of this.ssoTickets.entries()) {
+      if (entry.expiresAt <= ahora) {
+        this.ssoTickets.delete(key);
+      }
+    }
+
+    let nombre = user.email.split("@")[0] ?? "Usuario SAMI";
+    if (
+      user.personaId &&
+      typeof this.prisma?.personaRecord?.findUnique === "function"
+    ) {
+      try {
+        const persona = await this.prisma.personaRecord.findUnique({
+          where: { id: user.personaId },
+          select: { nombre: true, apellido: true }
+        });
+        if (persona) {
+          const full = `${persona.nombre} ${persona.apellido}`.trim();
+          if (full) nombre = full;
+        }
+      } catch {
+        // Fallback to email prefix
+      }
+    }
+
+    const ticket = randomBytes(32).toString("hex");
+    const ttlSeconds = 60;
+    this.ssoTickets.set(ticket, {
+      email: user.email,
+      nombre,
+      samiPersonaId: user.personaId ?? null,
+      rol: user.rol,
+      expiresAt: ahora + ttlSeconds * 1000
+    });
+
+    return { ticket, expiresInSeconds: ttlSeconds };
+  }
+
+  public validarSsoTicket(ticketRaw: string): ValidarSsoTicketResponse {
+    const ticket = (ticketRaw || "").trim();
+    if (!ticket) {
+      throw new UnauthorizedException("Ticket SSO requerido.");
+    }
+    const entry = this.ssoTickets.get(ticket);
+    this.ssoTickets.delete(ticket);
+
+    if (!entry || entry.expiresAt <= Date.now()) {
+      throw new UnauthorizedException("Ticket SSO inválido o expirado.");
+    }
+
+    return {
+      valid: true,
+      email: entry.email,
+      nombre: entry.nombre,
+      samiPersonaId: entry.samiPersonaId,
+      rol: entry.rol
     };
   }
 }

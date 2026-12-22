@@ -10,12 +10,15 @@ import {
   Req,
   UseGuards
 } from "@nestjs/common";
-import { ApiHeader, ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
+import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import {
   ExportarPersonasSaacResponse,
+  GenerarSsoTicketResponse,
   ImportarVisitantesSaacResponse,
   RegistrarParticipacionesSaacResponse,
+  ValidarSsoTicketResponse,
   parseExportarPersonasQuery,
   parseImportarVisitantesBody,
   parseRegistrarParticipacionesBody
@@ -29,7 +32,6 @@ import { IntegracionSaacService } from "./integracion-saac.service";
   required: false,
   description: "Clave compartida S2S entre SAMI y SAAC"
 })
-@UseGuards(IntegracionSaacGuard)
 @Controller("integracion/saac")
 export class IntegracionSaacController {
   constructor(
@@ -38,6 +40,7 @@ export class IntegracionSaacController {
   ) {}
 
   @Get("personas")
+  @UseGuards(IntegracionSaacGuard)
   @ApiOperation({
     summary: "Exportar candidatos desde SAMI hacia SAAC (Fase 1)",
     description:
@@ -60,6 +63,7 @@ export class IntegracionSaacController {
   }
 
   @Post("visitantes")
+  @UseGuards(IntegracionSaacGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "Importar acampantes nuevos desde SAAC como Visitantes en SAMI",
@@ -74,6 +78,7 @@ export class IntegracionSaacController {
   }
 
   @Post("participaciones")
+  @UseGuards(IntegracionSaacGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "Registrar participación post-campamento en SAMI (idempotente)",
@@ -85,5 +90,30 @@ export class IntegracionSaacController {
   ): Promise<RegistrarParticipacionesSaacResponse> {
     const payload = parseRegistrarParticipacionesBody(body);
     return this.integracionService.registrarParticipaciones(payload);
+  }
+
+  @Post("sso-ticket")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Generar ticket SSO de un solo uso para abrir SAAC (TTL 60s)"
+  })
+  public async generarSsoTicket(
+    @Req() req: { user: AuthenticatedUser }
+  ): Promise<GenerarSsoTicketResponse> {
+    return this.integracionService.generarSsoTicket(req.user);
+  }
+
+  @Post("sso-validate")
+  @UseGuards(IntegracionSaacGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Validar y consumir ticket SSO de un solo uso desde SAAC"
+  })
+  public validarSsoTicket(
+    @Body() body: { ticket?: string }
+  ): ValidarSsoTicketResponse {
+    return this.integracionService.validarSsoTicket(body?.ticket ?? "");
   }
 }

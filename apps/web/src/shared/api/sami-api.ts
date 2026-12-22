@@ -104,6 +104,15 @@ export interface PromoverMiembroWebPayload {
 }
 
 export const samiWebApi = {
+  generarSsoSaacTicket(): Promise<{ ticket: string; expiresInSeconds: number }> {
+    return webApiRequest<{ ticket: string; expiresInSeconds: number }>(
+      "/integracion/saac/sso-ticket",
+      {
+        method: "POST"
+      }
+    );
+  },
+
   login(payload: LoginRequestDto): Promise<AuthResponseDto> {
     return webApiRequest<AuthResponseDto>("/auth/login", {
       method: "POST",

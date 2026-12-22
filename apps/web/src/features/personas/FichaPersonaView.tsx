@@ -59,7 +59,12 @@ import { EstadoBadge } from "./estado-badge";
 import { GrupoFamiliarCard } from "./GrupoFamiliarCard";
 import { PromoverMiembroModal } from "./PromoverMiembroModal";
 
-type TabFichaPersona = "general" | "vinculos" | "consejeria" | "perfil";
+type TabFichaPersona =
+  | "general"
+  | "vinculos"
+  | "participaciones"
+  | "consejeria"
+  | "perfil";
 
 const ETIQUETA_TIPO_SEGUIMIENTO: Record<string, string> = {
   SEGUIMIENTO_INICIAL: "Seguimiento inicial de bienvenida",
@@ -129,6 +134,11 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tabActiva, setTabActiva] = useState<TabFichaPersona>("general");
+  const [busquedaPart, setBusquedaPart] = useState("");
+  const [filtroRolPart, setFiltroRolPart] = useState("TODOS");
+  const [filtroAnioPart, setFiltroAnioPart] = useState("TODOS");
+  const [paginaPart, setPaginaPart] = useState(1);
+  const [tamanoPaginaPart, setTamanoPaginaPart] = useState<10 | 20>(10);
 
   // Modales
   const [modalPromoverAbierto, setModalPromoverAbierto] = useState(false);
@@ -277,15 +287,59 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
           eventoNombre = sinRol;
         }
 
+        const yearMatch =
+          (fechas ?? "").match(/\b(20\d{2})\b/) ??
+          seg.fecha.match(/\b(20\d{2})\b/);
+
         return {
           id: seg.id,
           eventoNombre: eventoNombre || "Evento / Campamento",
           fechas,
           rol,
+          anio: yearMatch ? yearMatch[1]! : null,
           fechaRegistro: seg.fecha
         };
       });
   }, [persona?.seguimientosOperativos]);
+
+  const rolesParticipacionDisponibles = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of participacionesEventos) {
+      if (p.rol) set.add(p.rol.toUpperCase());
+    }
+    return Array.from(set).sort();
+  }, [participacionesEventos]);
+
+  const aniosParticipacionDisponibles = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of participacionesEventos) {
+      if (p.anio) set.add(p.anio);
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [participacionesEventos]);
+
+  const participacionesFiltradas = useMemo(() => {
+    const q = normalizarTexto(busquedaPart.trim());
+    return participacionesEventos.filter((p) => {
+      if (
+        filtroRolPart !== "TODOS" &&
+        (p.rol ?? "").toUpperCase() !== filtroRolPart
+      ) {
+        return false;
+      }
+      if (filtroAnioPart !== "TODOS" && p.anio !== filtroAnioPart) {
+        return false;
+      }
+      if (q && !normalizarTexto(p.eventoNombre).includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [participacionesEventos, busquedaPart, filtroRolPart, filtroAnioPart]);
+
+  useEffect(() => {
+    setPaginaPart(1);
+  }, [busquedaPart, filtroRolPart, filtroAnioPart, tamanoPaginaPart]);
 
   const hayFiltrosSegActivos = Boolean(
     busquedaSeg.trim() ||
@@ -704,6 +758,12 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       count: totalVinculos,
       Icon: Users
     },
+    {
+      id: "participaciones",
+      label: "Participaciones",
+      count: participacionesEventos.length,
+      Icon: Calendar
+    },
     ...(puedeVerConsejeria
       ? [
           {
@@ -943,59 +1003,6 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                 {formatearFecha(persona.fechaVisita)}
               </p>
             </div>
-          </section>
-
-          {/* Bloque 1b: Participación en Eventos y Campamentos (SAAC) */}
-          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF4F6] text-[#005A70] dark:bg-[#142D34] dark:text-[#67C6D4]">
-                  <Calendar aria-hidden="true" className="h-4 w-4" />
-                </span>
-                <div>
-                  <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                    Participación en Eventos y Campamentos
-                  </h2>
-                  <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
-                    Historial sincronizado desde SAAC (campamentos y retiros).
-                  </p>
-                </div>
-              </div>
-              {participacionesEventos.length > 0 ? (
-                <span className="rounded-full bg-[#F5F3EE] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#57544D] dark:bg-[#242725] dark:text-[#C5C2BA]">
-                  {participacionesEventos.length}
-                </span>
-              ) : null}
-            </div>
-
-            {participacionesEventos.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#FAF9F6] px-4 py-3 text-sm text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#171918] dark:text-[#9E9B93]">
-                Aún no hay participaciones en eventos o campamentos registradas para esta persona.
-              </p>
-            ) : (
-              <ul className="divide-y divide-[#EEEBE4] rounded-xl border border-[#E6E3DC] bg-[#FAF9F6]/60 dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#171918]/60">
-                {participacionesEventos.map((part) => (
-                  <li
-                    key={part.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {part.eventoNombre}
-                      </p>
-                      <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                        {part.fechas ?? formatearFecha(part.fechaRegistro)}
-                      </p>
-                    </div>
-                    {part.rol ? (
-                      <span className="inline-flex items-center rounded-full bg-[#EAF4F6] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#142D34] dark:text-[#67C6D4]">
-                        {part.rol}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
           </section>
 
           {/* Bloque 2: Ciclo de Vida y Estado */}
@@ -1640,6 +1647,173 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             ) : null}
           </section>
         </div>
+      ) : null}
+
+      {/* ============================================================
+          PESTAÑA: PARTICIPACIÓN EN EVENTOS Y CAMPAMENTOS
+      ============================================================ */}
+      {tabActiva === "participaciones" ? (
+        <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#EAF4F6] text-[#005A70] dark:bg-[#142D34] dark:text-[#67C6D4]">
+                <Calendar aria-hidden="true" className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Participación en Eventos y Campamentos
+                </h2>
+                <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+                  Historial sincronizado desde SAAC (campamentos, retiros y roles).
+                </p>
+              </div>
+            </div>
+            <span className="rounded-full bg-[#F5F3EE] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#57544D] dark:bg-[#242725] dark:text-[#C5C2BA]">
+              {participacionesFiltradas.length} registro
+              {participacionesFiltradas.length === 1 ? "" : "s"}
+            </span>
+          </div>
+
+          <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+            <div className="relative sm:col-span-6">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+              />
+              <input
+                type="text"
+                value={busquedaPart}
+                onChange={(e) => setBusquedaPart(e.target.value)}
+                placeholder="Buscar por nombre de evento..."
+                className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white pl-9 pr-3 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#171918] dark:text-[#F3F2EE]"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <select
+                aria-label="Filtrar por rol en el evento"
+                value={filtroRolPart}
+                onChange={(e) => setFiltroRolPart(e.target.value)}
+                className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#171918] dark:text-[#F3F2EE]"
+              >
+                <option value="TODOS">Todos los roles</option>
+                {rolesParticipacionDisponibles.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-3">
+              <select
+                aria-label="Filtrar por año"
+                value={filtroAnioPart}
+                onChange={(e) => setFiltroAnioPart(e.target.value)}
+                className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#171918] dark:text-[#F3F2EE]"
+              >
+                <option value="TODOS">Todos los años</option>
+                {aniosParticipacionDisponibles.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {participacionesFiltradas.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#FAF9F6] px-4 py-6 text-center text-sm text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#171918] dark:text-[#9E9B93]">
+              {participacionesEventos.length === 0
+                ? "Aún no hay participaciones en eventos o campamentos registradas para esta persona."
+                : "No se encontraron participaciones con los filtros seleccionados."}
+            </p>
+          ) : (
+            (() => {
+              const totalPart = participacionesFiltradas.length;
+              const totalPagPart = Math.max(
+                1,
+                Math.ceil(totalPart / tamanoPaginaPart)
+              );
+              const safePagPart = Math.min(paginaPart, totalPagPart);
+              const startPart = (safePagPart - 1) * tamanoPaginaPart;
+              const endPart = Math.min(totalPart, startPart + tamanoPaginaPart);
+              const visiblesPart = participacionesFiltradas.slice(
+                startPart,
+                endPart
+              );
+
+              return (
+                <>
+                  <ul className="divide-y divide-[#EEEBE4] rounded-xl border border-[#E6E3DC] bg-[#FAF9F6]/60 dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#171918]/60">
+                    {visiblesPart.map((part) => (
+                      <li
+                        key={part.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {part.eventoNombre}
+                          </p>
+                          <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                            {part.fechas ?? formatearFecha(part.fechaRegistro)}
+                          </p>
+                        </div>
+                        {part.rol ? (
+                          <span className="inline-flex items-center rounded-full bg-[#EAF4F6] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#142D34] dark:text-[#67C6D4]">
+                            {part.rol}
+                          </span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                    <div className="flex items-center gap-2">
+                      <span>
+                        Mostrando <strong>{startPart + 1}</strong>–
+                        <strong>{endPart}</strong> de{" "}
+                        <strong>{totalPart}</strong>
+                      </span>
+                      <select
+                        aria-label="Participaciones por página"
+                        value={tamanoPaginaPart}
+                        onChange={(e) =>
+                          setTamanoPaginaPart(Number(e.target.value) as 10 | 20)
+                        }
+                        className="h-8 rounded-lg border border-[#E6E3DC] bg-white px-2 text-xs font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#171918] dark:text-[#F3F2EE]"
+                      >
+                        <option value={10}>10 / pág</option>
+                        <option value={20}>20 / pág</option>
+                      </select>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={safePagPart <= 1}
+                        onClick={() => setPaginaPart((p) => Math.max(1, p - 1))}
+                        className="h-8 rounded-lg border border-[#E6E3DC] px-2.5 font-semibold text-[#1C1B18] disabled:opacity-40 dark:border-[#2B2E2C] dark:text-[#F3F2EE]"
+                      >
+                        Anterior
+                      </button>
+                      <span className="tabular-nums">
+                        Pág. {safePagPart} / {totalPagPart}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safePagPart >= totalPagPart}
+                        onClick={() =>
+                          setPaginaPart((p) => Math.min(totalPagPart, p + 1))
+                        }
+                        className="h-8 rounded-lg border border-[#E6E3DC] px-2.5 font-semibold text-[#1C1B18] disabled:opacity-40 dark:border-[#2B2E2C] dark:text-[#F3F2EE]"
+                      >
+                        Siguiente
+                      </button>
+                    </div>
+                  </div>
+                </>
+              );
+            })()
+          )}
+        </section>
       ) : null}
 
       {/* ============================================================

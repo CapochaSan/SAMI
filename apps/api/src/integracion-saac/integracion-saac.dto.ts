@@ -104,6 +104,19 @@ export interface RegistrarParticipacionesSaacResponse {
   detalle: DetalleParticipacionSaac[];
 }
 
+export interface GenerarSsoTicketResponse {
+  ticket: string;
+  expiresInSeconds: number;
+}
+
+export interface ValidarSsoTicketResponse {
+  valid: true;
+  email: string;
+  nombre: string;
+  samiPersonaId: string | null;
+  rol: string;
+}
+
 function parseOptionalInt(
   value: unknown,
   fieldName: string

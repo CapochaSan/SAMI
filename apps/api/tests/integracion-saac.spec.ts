@@ -294,4 +294,36 @@ describe("IntegracionSaacService", () => {
     });
     expect(createSegMock).toHaveBeenCalledTimes(1);
   });
+
+  it("generarSsoTicket y validarSsoTicket emiten un ticket de un solo uso", async () => {
+    const prismaMock = {
+      personaRecord: {
+        findUnique: vi.fn().mockResolvedValue({
+          nombre: "Santiago",
+          apellido: "Perez"
+        })
+      }
+    };
+    const service = new IntegracionSaacService(prismaMock as never);
+    const { ticket, expiresInSeconds } = await service.generarSsoTicket({
+      id: "usr-1",
+      email: "santi@rdv.org",
+      rol: "ADMIN_PASTOR" as never,
+      esAncianoOPastor: true,
+      esSuperAdmin: false,
+      personaId: "p-1",
+      iglesiaId: "iglesia-1"
+    });
+
+    expect(ticket).toBeTruthy();
+    expect(expiresInSeconds).toBe(60);
+
+    const validated = service.validarSsoTicket(ticket);
+    expect(validated.valid).toBe(true);
+    expect(validated.email).toBe("santi@rdv.org");
+    expect(validated.nombre).toBe("Santiago Perez");
+    expect(validated.samiPersonaId).toBe("p-1");
+
+    expect(() => service.validarSsoTicket(ticket)).toThrow();
+  });
 });
