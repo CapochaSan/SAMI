@@ -360,6 +360,7 @@ export interface PersonaListaItemDto {
   nombre: string;
   apellido: string;
   nombreCompleto: string;
+  dni?: string | null;
   telefono: string | null;
   email: string | null;
   fechaVisita: string | null;

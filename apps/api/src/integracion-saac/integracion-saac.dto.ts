@@ -10,7 +10,7 @@ export interface ExportarPersonasSaacQuery {
 
 export interface PersonaExportadaSaacItem {
   samiPersonaId: string;
-  dni: string;
+  dni: string | null;
   nombreCompleto: string;
   fechaNacimiento: string | null;
   sexo: "M" | "F" | null;
@@ -30,7 +30,9 @@ export interface ExportarPersonasSaacResponse {
 }
 
 export interface VisitanteSaacInput {
-  dni: string;
+  samiPersonaId?: string | null;
+  accion?: "VINCULAR" | "CREAR";
+  dni?: string | null;
   nombreCompleto: string;
   fechaNacimiento?: string | null;
   sexo?: string | null;
@@ -47,13 +49,14 @@ export interface ImportarVisitantesSaacBody {
 
 export interface DetalleImportacionVisitanteSaac {
   dni: string;
-  accion: "CREADO" | "EXISTENTE" | "OMITIDO";
+  accion: "CREADO" | "EXISTENTE" | "VINCULADO" | "OMITIDO";
   samiPersonaId: string | null;
 }
 
 export interface ImportarVisitantesSaacResponse {
   creadosComoVisitante: number;
   yaExistianPorDni: number;
+  vinculados: number;
   omitidos: number;
   detalle: DetalleImportacionVisitanteSaac[];
 }
@@ -139,6 +142,18 @@ export function parseImportarVisitantesBody(
     }
     const obj = item as Record<string, unknown>;
     const dni = typeof obj["dni"] === "string" ? obj["dni"].trim() : "";
+    const samiPersonaId =
+      typeof obj["samiPersonaId"] === "string" && obj["samiPersonaId"].trim()
+        ? obj["samiPersonaId"].trim()
+        : null;
+    const accionRaw =
+      typeof obj["accion"] === "string"
+        ? obj["accion"].trim().toUpperCase()
+        : "";
+    const accion =
+      accionRaw === "VINCULAR" || accionRaw === "CREAR"
+        ? (accionRaw as "VINCULAR" | "CREAR")
+        : undefined;
     const nombreCompleto =
       typeof obj["nombreCompleto"] === "string"
         ? obj["nombreCompleto"].trim()
@@ -150,6 +165,8 @@ export function parseImportarVisitantesBody(
       });
     }
     return {
+      samiPersonaId,
+      accion,
       dni,
       nombreCompleto: nombreCompleto.slice(0, 200),
       fechaNacimiento:

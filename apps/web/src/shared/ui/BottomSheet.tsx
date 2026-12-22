@@ -11,6 +11,7 @@ export interface BottomSheetProps {
   onClose: () => void;
   closeOnBackdropClick?: boolean;
   wide?: boolean;
+  maxWidthClass?: string;
   children: ReactNode;
 }
 
@@ -21,6 +22,7 @@ export function BottomSheet({
   onClose,
   closeOnBackdropClick = true,
   wide = false,
+  maxWidthClass,
   children
 }: BottomSheetProps) {
   const mouseDownEnBackdropRef = useRef(false);
@@ -69,7 +71,7 @@ export function BottomSheet({
     >
       <div
         className={`sami-animate-sheet max-h-[90vh] w-full overflow-x-hidden overflow-y-auto rounded-t-3xl border border-[#E6E3DC] bg-white p-6 shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D] lg:rounded-2xl lg:p-7 ${
-          wide ? "lg:max-w-3xl" : "lg:max-w-xl"
+          maxWidthClass ?? (wide ? "lg:max-w-3xl" : "lg:max-w-xl")
         }`}
       >
         <div

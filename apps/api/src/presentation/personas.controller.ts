@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -120,10 +121,15 @@ function unirListaCampos(campos: string[]): string {
   return `${primeros} y ${ultimo}`;
 }
 
-function serializarPersona(persona: Persona, incluirDisciplina = false) {
+function serializarPersona(
+  persona: Persona,
+  incluirDisciplina = false,
+  dni: string | null = null
+) {
   const rango = persona.rangoEtario;
   return {
     id: persona.id,
+    dni,
     nombre: persona.nombre,
     apellido: persona.apellido,
     nombreCompleto: persona.nombreCompleto,
@@ -739,8 +745,21 @@ export class PersonasController {
         esEncargadoDeMinisterio || esEncargadoDeCelula;
     }
 
+    let dniPersona: string | null = null;
+    if (typeof this.prisma?.personaRecord?.findUnique === "function") {
+      try {
+        const dniRow = await this.prisma.personaRecord.findUnique({
+          where: { id: persona.id },
+          select: { dni: true }
+        });
+        dniPersona = dniRow?.dni ?? null;
+      } catch {
+        // Tolerar entornos sin columna dni
+      }
+    }
+
     return {
-      ...serializarPersona(persona, verDisciplina),
+      ...serializarPersona(persona, verDisciplina, dniPersona),
       puedeVerHistorialOperativo,
       discipuladorNombre: discipulador?.nombreCompleto ?? null,
       estaSirviendo,
@@ -810,10 +829,35 @@ export class PersonasController {
       datos
     });
 
+    if (
+      datos.dni !== undefined &&
+      typeof this.prisma?.personaRecord?.update === "function"
+    ) {
+      if (datos.dni !== null) {
+        const duplicado = await this.prisma.personaRecord.findFirst({
+          where: { dni: datos.dni, id: { not: personaId } },
+          select: { id: true, nombre: true, apellido: true }
+        });
+        if (duplicado) {
+          throw new BadRequestException({
+            statusCode: 400,
+            message: `Ya existe otra persona registrada con ese DNI (${duplicado.apellido} ${duplicado.nombre}).`
+          });
+        }
+      }
+      await this.prisma.personaRecord.update({
+        where: { id: personaId },
+        data: { dni: datos.dni }
+      });
+    }
+
     const cambios: Array<{ campo: string; antes: string; despues: string }> =
       [];
     if (previa) {
       const comparaciones: Array<[string, unknown, unknown]> = [];
+      if (datos.dni !== undefined) {
+        comparaciones.push(["DNI", previa.dni, datos.dni]);
+      }
       if (datos.nombre !== undefined) {
         comparaciones.push(["Nombre", previa.nombre, datos.nombre]);
       }

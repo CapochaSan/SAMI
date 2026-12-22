@@ -114,6 +114,13 @@ function formatearFecha(iso: string | null): string {
   });
 }
 
+function formatearDni(dni?: string | null): string {
+  if (!dni) return "No registrado";
+  const digits = dni.replace(/\D/g, "");
+  if (!digits) return "No registrado";
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
 export function FichaPersonaView({ personaId }: { personaId: string }) {
   const { usuario } = useAuth();
   const router = useRouter();
@@ -832,6 +839,12 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             </div>
 
             <div className="grid grid-cols-1 gap-x-8 gap-y-3 text-base text-[#6E6B63] sm:grid-cols-2 dark:text-[#9E9B93]">
+              <p className="tabular-nums">
+                <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  DNI:
+                </strong>{" "}
+                {formatearDni(persona.dni)}
+              </p>
               <p className="tabular-nums">
                 <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                   Teléfono:

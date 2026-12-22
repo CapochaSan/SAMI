@@ -235,6 +235,22 @@ export const ActualizarPersonaSchema = z.object({
     .min(1, "Por favor, ingresá el apellido.")
     .max(100, "El apellido no puede superar los 100 caracteres.")
     .optional(),
+  dni: z
+    .union([z.null(), z.literal(""), z.string().trim()])
+    .optional()
+    .transform((val) => {
+      if (val === undefined) return undefined;
+      if (val === null || val === "") return null;
+      const digits = val.replace(/\D/g, "");
+      return digits.length > 0 ? digits : null;
+    })
+    .refine(
+      (val) =>
+        val === undefined ||
+        val === null ||
+        (val.length >= 6 && val.length <= 12),
+      { message: "El DNI debe tener entre 6 y 12 dígitos." }
+    ),
   telefono: TelefonoOpcionalInputSchema,
   email: EmailOpcionalInputSchema,
   fechaNacimiento: z

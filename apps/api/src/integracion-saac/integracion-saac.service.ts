@@ -17,6 +17,18 @@ import {
   PersonaExportadaSaacItem
 } from "./integracion-saac.dto";
 
+export function normalizarNombreTokens(raw: string): string {
+  const sinTildes = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[,.;:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!sinTildes) return "";
+  return sinTildes.split(" ").filter(Boolean).sort().join(" ");
+}
+
 export function normalizarDni(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const soloDigitos = raw.replace(/\D/g, "");
@@ -179,7 +191,7 @@ export class IntegracionSaacService {
       orderBy: [{ apellido: "asc" }, { nombre: "asc" }]
     });
 
-    let omitidosSinDni = 0;
+    const omitidosSinDni = 0;
     const items: PersonaExportadaSaacItem[] = [];
     const ahora = new Date();
 
@@ -192,10 +204,6 @@ export class IntegracionSaacService {
       }
 
       const dniNormalizado = normalizarDni(p.dni);
-      if (!dniNormalizado) {
-        omitidosSinDni += 1;
-        continue;
-      }
 
       let tutorNombre: string | null = null;
       let tutorTelefono: string | null = null;
@@ -249,37 +257,37 @@ export class IntegracionSaacService {
   ): Promise<ImportarVisitantesSaacResponse> {
     let creadosComoVisitante = 0;
     let yaExistianPorDni = 0;
-    let omitidos = 0;
+    let vinculados = 0;
+    const omitidos = 0;
     const detalle: DetalleImportacionVisitanteSaac[] = [];
+
+    // Preload active personas for normalized name fallback matching when needed
+    const candidatasNombre =
+      typeof this.prisma.personaRecord.findMany === "function"
+        ? await this.prisma.personaRecord.findMany({
+            where: { eliminado: false },
+            select: {
+              id: true,
+              dni: true,
+              nombre: true,
+              apellido: true,
+              fechaNacimiento: true,
+              sexo: true,
+              telefonoNormalizado: true,
+              estado: true
+            }
+          })
+        : [];
+    const mapaPorNombre = new Map<string, (typeof candidatasNombre)[number]>();
+    for (const cand of candidatasNombre) {
+      const key = normalizarNombreTokens(`${cand.apellido} ${cand.nombre}`);
+      if (key && !mapaPorNombre.has(key)) {
+        mapaPorNombre.set(key, cand);
+      }
+    }
 
     for (const item of payload.personas) {
       const dni = normalizarDni(item.dni);
-      if (!dni) {
-        omitidos += 1;
-        detalle.push({
-          dni: item.dni ?? "",
-          accion: "OMITIDO",
-          samiPersonaId: null
-        });
-        continue;
-      }
-
-      const existente = await this.prisma.personaRecord.findFirst({
-        where: { dni },
-        select: { id: true, estado: true }
-      });
-
-      if (existente) {
-        yaExistianPorDni += 1;
-        detalle.push({
-          dni,
-          accion: "EXISTENTE",
-          samiPersonaId: existente.id
-        });
-        continue;
-      }
-
-      const { nombre, apellido } = separarNombreCompleto(item.nombreCompleto);
       const telefonoNormalizado = normalizarTelefono(item.telefono);
       const fechaNacimiento = parsearFechaNacimiento(item.fechaNacimiento);
       const sexoNorm = normalizarSexoSaac(item.sexo);
@@ -290,6 +298,97 @@ export class IntegracionSaacService {
             ? SexoDb.FEMENINO
             : null;
 
+      let existente: {
+        id: string;
+        dni: string | null;
+        fechaNacimiento: Date | null;
+        sexo: SexoDb | null;
+        telefonoNormalizado: string | null;
+        estado: EstadoPersonaDb;
+      } | null = null;
+
+      if (item.accion !== "CREAR") {
+        // 1. Buscar por samiPersonaId si viene informado
+        if (item.samiPersonaId) {
+          existente = await this.prisma.personaRecord.findFirst({
+            where: { id: item.samiPersonaId, eliminado: false },
+            select: {
+              id: true,
+              dni: true,
+              fechaNacimiento: true,
+              sexo: true,
+              telefonoNormalizado: true,
+              estado: true
+            }
+          });
+        }
+
+        // 2. Buscar por DNI normalizado si viene informado
+        if (!existente && dni) {
+          existente = await this.prisma.personaRecord.findFirst({
+            where: { dni },
+            select: {
+              id: true,
+              dni: true,
+              fechaNacimiento: true,
+              sexo: true,
+              telefonoNormalizado: true,
+              estado: true
+            }
+          });
+        }
+
+        // 3. Buscar por nombre completo normalizado (tolerando orden y tildes)
+        if (!existente) {
+          const nombreKey = normalizarNombreTokens(item.nombreCompleto);
+          const matchNombre = nombreKey ? mapaPorNombre.get(nombreKey) : undefined;
+          if (matchNombre) {
+            existente = matchNombre;
+          }
+        }
+      }
+
+      if (existente) {
+        const datosCompletar: Prisma.PersonaRecordUpdateInput = {};
+        if (!existente.dni && dni) {
+          datosCompletar.dni = dni;
+        }
+        if (!existente.fechaNacimiento && fechaNacimiento) {
+          datosCompletar.fechaNacimiento = fechaNacimiento;
+        }
+        if (!existente.sexo && sexoDb) {
+          datosCompletar.sexo = sexoDb;
+        }
+        if (!existente.telefonoNormalizado && telefonoNormalizado) {
+          datosCompletar.telefonoNormalizado = telefonoNormalizado;
+        }
+
+        if (
+          Object.keys(datosCompletar).length > 0 &&
+          typeof this.prisma.personaRecord.update === "function"
+        ) {
+          await this.prisma.personaRecord.update({
+            where: { id: existente.id },
+            data: datosCompletar
+          });
+          vinculados += 1;
+          detalle.push({
+            dni: dni ?? "",
+            accion: "VINCULADO",
+            samiPersonaId: existente.id
+          });
+        } else {
+          yaExistianPorDni += 1;
+          detalle.push({
+            dni: dni ?? "",
+            accion: "EXISTENTE",
+            samiPersonaId: existente.id
+          });
+        }
+        continue;
+      }
+
+      const { nombre, apellido } = separarNombreCompleto(item.nombreCompleto);
       const ahora = new Date();
       const origenTexto = payload.eventName
         ? `${payload.eventName} (${payload.eventId})`
@@ -321,7 +420,7 @@ export class IntegracionSaacService {
 
       creadosComoVisitante += 1;
       detalle.push({
-        dni,
+        dni: dni ?? "",
         accion: "CREADO",
         samiPersonaId: creada.id
       });
@@ -330,6 +429,7 @@ export class IntegracionSaacService {
     return {
       creadosComoVisitante,
       yaExistianPorDni,
+      vinculados,
       omitidos,
       detalle
     };

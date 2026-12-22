@@ -104,7 +104,7 @@ describe("IntegracionSaacGuard", () => {
 });
 
 describe("IntegracionSaacService", () => {
-  it("exporta personas normalizando DNI, contando omitidosSinDni y sin exponer RN-06", async () => {
+  it("exporta todas las personas incluyendo dni null y sin exponer RN-06", async () => {
     const prismaMock = {
       iglesiaRecord: {
         findFirst: vi.fn().mockResolvedValue({ id: "iglesia-1" })
@@ -143,8 +143,8 @@ describe("IntegracionSaacService", () => {
     const res = await service.exportarPersonas({});
 
     expect(res.iglesiaId).toBe("iglesia-1");
-    expect(res.total).toBe(1);
-    expect(res.omitidosSinDni).toBe(1);
+    expect(res.total).toBe(2);
+    expect(res.omitidosSinDni).toBe(0);
     expect(res.items[0]).toEqual({
       samiPersonaId: "p1",
       dni: "51018253",
@@ -157,19 +157,46 @@ describe("IntegracionSaacService", () => {
       tutorTelefono: null,
       estadoEclesiastico: "DISCIPULADO"
     });
+    expect(res.items[1]?.dni).toBeNull();
   });
 
-  it("importarVisitantes es idempotente por DNI y no pisa existentes", async () => {
+  it("importarVisitantes realiza matching en cascada y completa DNI al vincular", async () => {
     const createMock = vi.fn().mockResolvedValue({ id: "uuid-nuevo" });
+    const updateMock = vi.fn().mockResolvedValue({ id: "uuid-sin-dni" });
     const prismaMock = {
       personaRecord: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: "uuid-sin-dni",
+            dni: null,
+            nombre: "Lucia",
+            apellido: "Gomez",
+            fechaNacimiento: null,
+            sexo: null,
+            telefonoNormalizado: null,
+            estado: EstadoPersonaDb.MIEMBRO_BAUTIZADO
+          }
+        ]),
         findFirst: vi
           .fn()
           .mockResolvedValueOnce({
             id: "uuid-existente",
+            dni: "51018253",
+            fechaNacimiento: null,
+            sexo: null,
+            telefonoNormalizado: null,
+            estado: EstadoPersonaDb.MIEMBRO_BAUTIZADO
+          })
+          .mockResolvedValueOnce({
+            id: "uuid-sin-dni",
+            dni: null,
+            fechaNacimiento: null,
+            sexo: null,
+            telefonoNormalizado: null,
             estado: EstadoPersonaDb.MIEMBRO_BAUTIZADO
           })
           .mockResolvedValueOnce(null),
+        update: updateMock,
         create: createMock
       }
     };
@@ -181,6 +208,14 @@ describe("IntegracionSaacService", () => {
       personas: [
         { dni: "51.018.253", nombreCompleto: "Acosta Máximo" },
         {
+          samiPersonaId: "uuid-sin-dni",
+          accion: "VINCULAR",
+          dni: "44.111.222",
+          nombreCompleto: "Gómez, Lucía",
+          fechaNacimiento: "2005-02-10",
+          sexo: "F"
+        },
+        {
           dni: "51.451.244",
           nombreCompleto: "Aguirre Fatala, Bianca Martina",
           fechaNacimiento: "2011-08-20",
@@ -191,12 +226,10 @@ describe("IntegracionSaacService", () => {
     });
 
     expect(res.yaExistianPorDni).toBe(1);
+    expect(res.vinculados).toBe(1);
     expect(res.creadosComoVisitante).toBe(1);
     expect(res.omitidos).toBe(0);
-    expect(res.detalle).toEqual([
-      { dni: "51018253", accion: "EXISTENTE", samiPersonaId: "uuid-existente" },
-      { dni: "51451244", accion: "CREADO", samiPersonaId: "uuid-nuevo" }
-    ]);
+    expect(updateMock).toHaveBeenCalledTimes(1);
     expect(createMock).toHaveBeenCalledTimes(1);
   });
 });

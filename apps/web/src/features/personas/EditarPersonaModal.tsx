@@ -25,6 +25,9 @@ function isoAInputDate(iso: string | null): string {
   return d.toISOString().slice(0, 10);
 }
 
+const INPUT_CLASS =
+  "h-11 w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]";
+
 export function EditarPersonaModal({
   abierto,
   persona,
@@ -33,6 +36,7 @@ export function EditarPersonaModal({
 }: EditarPersonaModalProps) {
   const [nombre, setNombre] = useState(persona.nombre);
   const [apellido, setApellido] = useState(persona.apellido);
+  const [dni, setDni] = useState(persona.dni ?? "");
   const [telefono, setTelefono] = useState(persona.telefono ?? "");
   const [email, setEmail] = useState(persona.email ?? "");
   const [fechaNacimiento, setFechaNacimiento] = useState(
@@ -60,6 +64,7 @@ export function EditarPersonaModal({
     if (abierto) {
       setNombre(persona.nombre);
       setApellido(persona.apellido);
+      setDni(persona.dni ?? "");
       setTelefono(persona.telefono ?? "");
       setEmail(persona.email ?? "");
       setFechaNacimiento(isoAInputDate(persona.fechaNacimiento));
@@ -78,9 +83,16 @@ export function EditarPersonaModal({
     e.preventDefault();
     setError(null);
 
+    const dniSoloDigitos = dni.replace(/\D/g, "");
+    if (dni.trim().length > 0 && (dniSoloDigitos.length < 6 || dniSoloDigitos.length > 12)) {
+      setError("El DNI debe tener entre 6 y 12 dígitos.");
+      return;
+    }
+
     const payloadCrudo = {
       nombre: nombre.trim(),
       apellido: apellido.trim(),
+      dni: dniSoloDigitos.length > 0 ? dniSoloDigitos : null,
       telefono: telefono.trim().length > 0 ? telefono.trim() : null,
       email: email.trim().length > 0 ? email.trim() : null,
       fechaNacimiento: fechaNacimiento
@@ -134,19 +146,20 @@ export function EditarPersonaModal({
       subtitle={`Actualizá los datos de ${persona.nombreCompleto}.`}
       onClose={onCerrar}
       closeOnBackdropClick={false}
+      maxWidthClass="lg:max-w-2xl"
     >
       {error ? (
         <div
           role="alert"
-          className="mb-4 rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
+          className="mb-4 rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-sm font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
         >
           {error}
         </div>
       ) : null}
 
       <form onSubmit={(e) => void manejarSubmit(e)} className="space-y-4">
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <div>
+        <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+          <div className="flex flex-col justify-end">
             <label
               htmlFor="edit-nombre"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -159,11 +172,11 @@ export function EditarPersonaModal({
               required
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className={INPUT_CLASS}
             />
           </div>
 
-          <div>
+          <div className="flex flex-col justify-end">
             <label
               htmlFor="edit-apellido"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -176,13 +189,31 @@ export function EditarPersonaModal({
               required
               value={apellido}
               onChange={(e) => setApellido(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className={INPUT_CLASS}
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <div>
+        <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
+          <div className="flex flex-col justify-end">
+            <label
+              htmlFor="edit-dni"
+              className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            >
+              DNI (opcional)
+            </label>
+            <input
+              id="edit-dni"
+              type="text"
+              inputMode="numeric"
+              value={dni}
+              onChange={(e) => setDni(e.target.value.replace(/[^\d.\s]/g, ""))}
+              placeholder="Ej. 51018253"
+              className={`${INPUT_CLASS} tabular-nums`}
+            />
+          </div>
+
+          <div className="flex flex-col justify-end">
             <label
               htmlFor="edit-telefono"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -194,12 +225,12 @@ export function EditarPersonaModal({
               type="tel"
               value={telefono}
               onChange={(e) => setTelefono(e.target.value)}
-              placeholder="Ej. +54 9 351 555-1234 (vacío si no tiene)"
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              placeholder="Ej. +54 9 351 555-1234"
+              className={`${INPUT_CLASS} tabular-nums`}
             />
           </div>
 
-          <div>
+          <div className="flex flex-col justify-end">
             <label
               htmlFor="edit-email"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -212,13 +243,13 @@ export function EditarPersonaModal({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="persona@ejemplo.com"
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className={INPUT_CLASS}
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-          <div>
+        <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
+          <div className="flex flex-col justify-end">
             <label
               htmlFor="edit-fecha-nac"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -230,11 +261,11 @@ export function EditarPersonaModal({
               type="date"
               value={fechaNacimiento}
               onChange={(e) => setFechaNacimiento(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className={`${INPUT_CLASS} tabular-nums`}
             />
           </div>
 
-          <div>
+          <div className="flex flex-col justify-end">
             <label
               htmlFor="edit-sexo"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -245,7 +276,7 @@ export function EditarPersonaModal({
               id="edit-sexo"
               value={sexo}
               onChange={(e) => setSexo(e.target.value as SexoDto | "")}
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className={INPUT_CLASS}
             >
               <option value="">Sin especificar</option>
               <option value="MASCULINO">Masculino</option>
@@ -253,7 +284,7 @@ export function EditarPersonaModal({
             </select>
           </div>
 
-          <div>
+          <div className="flex flex-col justify-end">
             <label
               htmlFor="edit-estado-civil"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -266,7 +297,7 @@ export function EditarPersonaModal({
               onChange={(e) =>
                 setEstadoCivil(e.target.value as EstadoCivilDto | "")
               }
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className={INPUT_CLASS}
             >
               <option value="">Sin especificar</option>
               <option value="SOLTERO">Soltero/a</option>
@@ -278,9 +309,9 @@ export function EditarPersonaModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
           <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="mb-1.5 flex min-h-[24px] items-center justify-between gap-2">
               <label
                 htmlFor="edit-fecha-visita"
                 className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -302,7 +333,7 @@ export function EditarPersonaModal({
               type="date"
               value={fechaVisita}
               onChange={(e) => setFechaVisita(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className={`${INPUT_CLASS} tabular-nums`}
             />
             <p className="mt-1 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
               Podés dejarla vacía para miembros antiguos sin fecha registrada.
@@ -310,7 +341,7 @@ export function EditarPersonaModal({
           </div>
 
           <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="mb-1.5 flex min-h-[24px] items-center justify-between gap-2">
               <label
                 htmlFor="edit-fecha-bautismo"
                 className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -332,13 +363,13 @@ export function EditarPersonaModal({
               type="date"
               value={fechaBautismo}
               onChange={(e) => setFechaBautismo(e.target.value)}
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-3.5 text-base tabular-nums text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className={`${INPUT_CLASS} tabular-nums`}
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <div>
+        <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+          <div className="flex flex-col justify-end">
             <label
               htmlFor="edit-barrio-zona"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -351,11 +382,11 @@ export function EditarPersonaModal({
               value={barrioZona}
               onChange={(e) => setBarrioZona(e.target.value)}
               placeholder="Ej. Centro, Barrio Norte, Pilar"
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className={INPUT_CLASS}
             />
           </div>
 
-          <div>
+          <div className="flex flex-col justify-end">
             <label
               htmlFor="edit-iglesia-origen"
               className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -368,7 +399,7 @@ export function EditarPersonaModal({
               value={iglesiaOrigen}
               onChange={(e) => setIglesiaOrigen(e.target.value)}
               placeholder="Ej. Iglesia Cristiana Evangélica Río de Vida"
-              className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+              className={INPUT_CLASS}
             />
           </div>
         </div>
@@ -386,7 +417,7 @@ export function EditarPersonaModal({
             value={nota}
             onChange={(e) => setNota(e.target.value)}
             placeholder="Ej. Actualizó teléfono y fecha de cumpleaños"
-            className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] px-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:focus:border-[#33A1A6] dark:focus:bg-[#1C1E1D]"
+            className={INPUT_CLASS}
           />
         </div>
 
@@ -395,14 +426,14 @@ export function EditarPersonaModal({
             type="button"
             onClick={onCerrar}
             disabled={guardando}
-            className="min-h-[48px] rounded-xl bg-[#F5F3EE] px-5 text-base font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            className="h-11 rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={guardando}
-            className="min-h-[48px] rounded-xl bg-[#005A70] px-6 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+            className="h-11 rounded-xl bg-[#005A70] px-6 text-sm font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
           >
             {guardando ? "Guardando cambios..." : "Guardar Cambios"}
           </button>
