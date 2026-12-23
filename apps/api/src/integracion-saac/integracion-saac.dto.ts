@@ -115,6 +115,7 @@ export interface ValidarSsoTicketResponse {
   nombre: string;
   samiPersonaId: string | null;
   rol: string;
+  avatarUrl: string | null;
 }
 
 function parseOptionalInt(

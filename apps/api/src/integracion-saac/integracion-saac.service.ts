@@ -129,6 +129,7 @@ export class IntegracionSaacService {
       nombre: string;
       samiPersonaId: string | null;
       rol: string;
+      avatarUrl: string | null;
       expiresAt: number;
     }
   >();
@@ -689,6 +690,21 @@ export class IntegracionSaacService {
     }
 
     let nombre = user.email.split("@")[0] ?? "Usuario SAMI";
+    let avatarUrl: string | null = null;
+    if (
+      user.email &&
+      typeof this.prisma?.usuarioRecord?.findUnique === "function"
+    ) {
+      try {
+        const usrRow = await this.prisma.usuarioRecord.findUnique({
+          where: { email: user.email },
+          select: { avatarUrl: true }
+        });
+        avatarUrl = usrRow?.avatarUrl ?? null;
+      } catch {
+        // Ignore
+      }
+    }
     if (
       user.personaId &&
       typeof this.prisma?.personaRecord?.findUnique === "function"
@@ -714,6 +730,7 @@ export class IntegracionSaacService {
       nombre,
       samiPersonaId: user.personaId ?? null,
       rol: user.rol,
+      avatarUrl,
       expiresAt: ahora + ttlSeconds * 1000
     });
 
@@ -737,7 +754,8 @@ export class IntegracionSaacService {
       email: entry.email,
       nombre: entry.nombre,
       samiPersonaId: entry.samiPersonaId,
-      rol: entry.rol
+      rol: entry.rol,
+      avatarUrl: entry.avatarUrl
     };
   }
 }
