@@ -544,7 +544,7 @@ export function DashboardView() {
   return (
     <div className="space-y-3 pb-4 sm:space-y-6 sm:pb-6">
       {/* Encabezado compacto estilo SAAC */}
-      <header className="flex items-center justify-between gap-2">
+      <header className="hidden items-center justify-between gap-2 md:flex">
         <div className="min-w-0">
           <h1 className="truncate text-[19px] font-semibold tracking-tight text-[#1C1B18] sm:text-[22px] dark:text-[#F3F2EE]">
             {esVistaGlobal ? "Inicio" : "Mi Panel"}

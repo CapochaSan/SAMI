@@ -76,8 +76,12 @@ const ETIQUETA_FRECUENCIA: Record<FrecuenciaCelulaDto, string> = {
 const COLORES_CELULA = [
   "#005A70",
   "#147A7D",
+  "#1F5E4B",
   "#2F6F4E",
+  "#4D7C0F",
   "#B45309",
+  "#C85A32",
+  "#9A3412",
   "#7C3AED",
   "#BE185D",
   "#334155"
@@ -1787,27 +1791,50 @@ export function CelulasView() {
       <BottomSheet
         open={modalCrear}
         title="Nueva Célula"
+        stickyLayout
+        maxHeightClass="max-h-[88dvh]"
         closeOnBackdropClick={false}
         onClose={() => setModalCrear(false)}
+        footer={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setModalCrear(false)}
+              className="h-11 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 text-[14px] font-medium text-[var(--text)] transition hover:opacity-85"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="form-nueva-celula"
+              disabled={guardando}
+              className="inline-flex h-11 flex-[2] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-5 text-[14px] font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+            >
+              <Check className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>{guardando ? "Creando..." : "Crear Célula"}</span>
+            </button>
+          </div>
+        }
       >
         <form
+          id="form-nueva-celula"
           onSubmit={(e) => void manejarCrearCelula(e)}
-          className="space-y-4"
+          className="space-y-3.5"
         >
           {errorModal ? (
             <div
               role="alert"
-              className="rounded-xl bg-[#FDECEC] p-3 text-sm font-medium text-[#B91C1C]"
+              className="rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3 text-sm font-medium text-[#B91C1C]"
             >
               {errorModal}
             </div>
           ) : null}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="cel-nombre"
-                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                className="mb-1 block text-sm font-semibold text-[var(--text)]"
               >
                 Nombre de la célula *
               </label>
@@ -1819,14 +1846,14 @@ export function CelulasView() {
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Ingresá un nombre"
-                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="cel-ministerio"
-                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                className="mb-1 block text-sm font-semibold text-[var(--text)]"
               >
                 Ministerio asociado (opcional)
               </label>
@@ -1834,7 +1861,7 @@ export function CelulasView() {
                 id="cel-ministerio"
                 value={ministerioId}
                 onChange={(e) => setMinisterioId(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
               >
                 <option value="">Ninguno (independiente)</option>
                 {ministerios.map((m) => (
@@ -1846,11 +1873,11 @@ export function CelulasView() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0">
               <label
                 htmlFor="cel-dia"
-                className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                className="mb-1 block text-xs font-semibold text-[var(--text)]"
               >
                 Día
               </label>
@@ -1858,7 +1885,7 @@ export function CelulasView() {
                 id="cel-dia"
                 value={diaSemana}
                 onChange={(e) => setDiaSemana(e.target.value)}
-                className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
               >
                 <option value="">A definir</option>
                 {DIAS_SEMANA.map((d, idx) => (
@@ -1869,26 +1896,10 @@ export function CelulasView() {
               </select>
             </div>
 
-            <div>
-              <label
-                htmlFor="cel-hora"
-                className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-              >
-                Horario
-              </label>
-              <input
-                id="cel-hora"
-                type="time"
-                value={horario}
-                onChange={(e) => setHorario(e.target.value)}
-                className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2 text-sm tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              />
-            </div>
-
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="cel-frecuencia"
-                className="mb-1 block text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                className="mb-1 block text-xs font-semibold text-[var(--text)]"
               >
                 Período
               </label>
@@ -1898,7 +1909,7 @@ export function CelulasView() {
                 onChange={(e) =>
                   setFrecuencia(e.target.value as FrecuenciaCelulaDto)
                 }
-                className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
               >
                 <option value="SEMANAL">Semanal</option>
                 <option value="QUINCENAL">Quincenal</option>
@@ -1907,99 +1918,151 @@ export function CelulasView() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="cel-lugar"
-                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-              >
-                Lugar / dirección (opcional)
-              </label>
-              <input
-                id="cel-lugar"
-                type="text"
-                value={lugar}
-                onChange={(e) => setLugar(e.target.value)}
-                placeholder="Casa anfitriona, salón, etc."
-                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              />
-            </div>
+          <div className="min-w-0 overflow-hidden">
+            <label
+              htmlFor="cel-hora"
+              className="mb-1 block text-xs font-semibold text-[var(--text)]"
+            >
+              Horario
+            </label>
+            <input
+              id="cel-hora"
+              type="time"
+              value={horario}
+              onChange={(e) => setHorario(e.target.value)}
+              className="ios-time-input rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+            />
+          </div>
 
-            <div>
-              <span className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                Color identificador
-              </span>
-              <div className="flex items-center gap-2 pt-1.5">
-                {COLORES_CELULA.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    onClick={() => setColorAcento(col)}
-                    aria-label={`Color ${col}`}
-                    style={{ backgroundColor: col }}
-                    className={`h-7 w-7 rounded-full transition ${
-                      colorAcento === col
-                        ? "ring-2 ring-[#1C1B18] ring-offset-2 dark:ring-white"
-                        : "opacity-75 hover:opacity-100"
+          <div className="min-w-0">
+            <label
+              htmlFor="cel-lugar"
+              className="mb-1 block text-sm font-semibold text-[var(--text)]"
+            >
+              Lugar / dirección (opcional)
+            </label>
+            <input
+              id="cel-lugar"
+              type="text"
+              value={lugar}
+              onChange={(e) => setLugar(e.target.value)}
+              placeholder="Casa anfitriona, salón, etc."
+              className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-sm font-semibold text-[var(--text)]">
+              Color identificador
+            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {COLORES_CELULA.map((col) => (
+                <button
+                  key={col}
+                  type="button"
+                  onClick={() => setColorAcento(col)}
+                  aria-label={`Color ${col}`}
+                  aria-pressed={colorAcento === col}
+                  style={{ backgroundColor: col }}
+                  className={`h-8 w-8 rounded-full transition ${
+                    colorAcento === col
+                      ? "ring-2 ring-[#1C1B18] ring-offset-2 dark:ring-white dark:ring-offset-[#1C1E1D]"
+                      : "opacity-80 hover:opacity-100"
+                  }`}
+                />
+              ))}
+              {(() => {
+                const esCustom = !COLORES_CELULA.includes(colorAcento);
+                return (
+                  <div
+                    style={esCustom ? { backgroundColor: colorAcento } : undefined}
+                    className={`relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border ${
+                      esCustom
+                        ? "border-transparent ring-2 ring-[#1C1B18] ring-offset-2 dark:ring-white dark:ring-offset-[#1C1E1D]"
+                        : "border-dashed border-[var(--text-muted)] bg-[var(--surface-soft)] text-[var(--text)]"
                     }`}
-                  />
-                ))}
-              </div>
+                  >
+                    <Plus
+                      className={`h-4 w-4 ${esCustom ? "text-white drop-shadow" : ""}`}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="color"
+                      value={colorAcento}
+                      onChange={(e) => setColorAcento(e.target.value)}
+                      aria-label="Elegir color personalizado"
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    />
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+            <label
+              htmlFor="cel-buscar-enc"
+              className="mb-1 block text-sm font-semibold text-[var(--text)]"
+            >
               Encargados de célula ({encargadosIds.length} seleccionados)
             </label>
             <input
+              id="cel-buscar-enc"
               type="text"
               value={busquedaEncargado}
               onChange={(e) => setBusquedaEncargado(e.target.value)}
               placeholder="Buscar encargado por nombre o apellido..."
-              className="mb-2 min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-[#F2EFE9] px-3 text-sm text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="mb-2 h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)] focus:border-[#005A70] focus:bg-[var(--surface)] focus:outline-none"
             />
-            <div className="max-h-36 divide-y divide-[#EFECE6] overflow-y-auto rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-              {candidatosEncargado.map((p) => {
-                const checked = encargadosIds.includes(p.id);
-                return (
-                  <label
-                    key={p.id}
-                    className={`flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm ${
-                      checked ? "bg-[#E6F2F4]/60 dark:bg-[#005A70]/20" : ""
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleEncargado(p.id)}
-                      className="h-4 w-4 rounded accent-[#005A70]"
-                    />
-                    <span className="truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-                      {p.nombreCompleto}
-                    </span>
-                  </label>
-                );
-              })}
+            {encargadosIds.length > 0 ? (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {encargadosIds.map((id) => {
+                  const per = personas.find((p) => p.id === id);
+                  if (!per) return null;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => toggleEncargado(id)}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#005A70]/30 bg-[#E6F2F4] px-2 text-[12px] font-medium text-[#005A70] dark:border-[#67C6D4]/30 dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
+                    >
+                      <span className="max-w-[160px] truncate">{per.nombreCompleto}</span>
+                      <X className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <div className="max-h-[168px] divide-y divide-[var(--border)] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+              {candidatosEncargado.length === 0 ? (
+                <p className="px-3 py-3 text-center text-[13px] text-[var(--text-muted)]">
+                  No se encontraron personas con ese nombre.
+                </p>
+              ) : (
+                candidatosEncargado.map((p) => {
+                  const checked = encargadosIds.includes(p.id);
+                  return (
+                    <label
+                      key={p.id}
+                      className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 px-3 py-2 text-[14px] ${
+                        checked ? "bg-[#E6F2F4]/60 dark:bg-[#005A70]/20" : ""
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleEncargado(p.id)}
+                        className="h-4 w-4 shrink-0 rounded accent-[#005A70]"
+                      />
+                      <span className="truncate font-medium text-[var(--text)]">
+                        {p.nombreCompleto}
+                      </span>
+                    </label>
+                  );
+                })
+              )}
             </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setModalCrear(false)}
-              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-4 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={guardando}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
-            >
-              <Check className="h-4 w-4" aria-hidden="true" />
-              <span>{guardando ? "Creando..." : "Crear Célula"}</span>
-            </button>
           </div>
         </form>
       </BottomSheet>

@@ -21,6 +21,7 @@ import {
   Settings,
   ShieldCheck,
   Sun,
+  Tent,
   Users,
   UsersRound
 } from "lucide-react";
@@ -329,6 +330,26 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const [buscadorAbierto, setBuscadorAbierto] = useState(false);
   const [menuMasAbierto, setMenuMasAbierto] = useState(false);
   const [switcherAbierto, setSwitcherAbierto] = useState(false);
+  const [abriendoSaac, setAbriendoSaac] = useState(false);
+
+  const abrirSaacConSso = useCallback(async () => {
+    setAbriendoSaac(true);
+    try {
+      const { ticket } = await samiWebApi.generarSsoSaacTicket();
+      const baseUrl = (
+        process.env.NEXT_PUBLIC_SAAC_URL || "https://saac-gules.vercel.app"
+      ).replace(/\/$/, "");
+      const url = `${baseUrl}/auth/sso?ticket=${encodeURIComponent(ticket)}`;
+      const opened = window.open(url, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        window.location.assign(url);
+      }
+    } catch {
+      // Ignore if offline or demo
+    } finally {
+      setAbriendoSaac(false);
+    }
+  }, []);
 
   // Estado optimista de navegación para feedback 0ms + skeleton semitransparente
   const [pendingNav, setPendingNav] = useState<{
@@ -749,24 +770,14 @@ if (cargando || !usuario) {
           <div className="space-y-2 border-t border-[#E6E3DC] pt-3 dark:border-[#2B2E2C]">
             <button
               type="button"
-              onClick={async () => {
-                try {
-                  const { ticket } = await samiWebApi.generarSsoSaacTicket();
-                  const baseUrl = (
-                    process.env.NEXT_PUBLIC_SAAC_URL || "http://localhost:5173"
-                  ).replace(/\/$/, "");
-                  window.open(
-                    `${baseUrl}/auth/sso?ticket=${encodeURIComponent(ticket)}`,
-                    "_blank",
-                    "noopener,noreferrer"
-                  );
-                } catch {
-                  // Ignore if offline or demo
-                }
-              }}
-              className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#D5E2D9] bg-[#F2F6F3] px-3 py-2 text-[12.5px] font-semibold text-[#1F5E4B] transition hover:bg-[#E7EFE9] dark:border-[#2A4035] dark:bg-[#17261F] dark:text-[#67C6D4] dark:hover:bg-[#1F3229]"
+              disabled={abriendoSaac}
+              onClick={() => void abrirSaacConSso()}
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#D5E2D9] bg-[#F2F6F3] px-3 py-2 text-[12.5px] font-semibold text-[#1F5E4B] transition hover:bg-[#E7EFE9] disabled:opacity-60 dark:border-[#2A4035] dark:bg-[#17261F] dark:text-[#67C6D4] dark:hover:bg-[#1F3229]"
             >
-              <span>Abrir SAAC (Campamentos)</span>
+              <span className="flex items-center gap-2 truncate">
+                <Tent className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span className="truncate">Abrir SAAC (Campamentos)</span>
+              </span>
               <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </button>
           </div>
@@ -1166,6 +1177,33 @@ if (cargando || !usuario) {
                 </Link>
               );
             })}
+            <button
+              type="button"
+              disabled={abriendoSaac}
+              onClick={() => {
+                setMenuMasAbierto(false);
+                void abrirSaacConSso();
+              }}
+              className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left text-base font-semibold text-[#1F5E4B] transition hover:bg-[#F2F6F3] disabled:opacity-60 dark:text-[#67C6D4] dark:hover:bg-[#17261F]"
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E7EFE9] text-[#1F5E4B] dark:bg-[#17261F] dark:text-[#67C6D4]"
+                >
+                  <Tent className="h-4 w-4" strokeWidth={1.75} />
+                </span>
+                <span className="truncate">Abrir SAAC (Campamentos)</span>
+                <span className="shrink-0 rounded-full border border-[#D5E2D9] bg-[#F2F6F3] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#1F5E4B] dark:border-[#2A4035] dark:bg-[#17261F] dark:text-[#67C6D4]">
+                  SSO
+                </span>
+              </span>
+              <ExternalLink
+                className="h-4 w-4 shrink-0 text-[#78746C]"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
             <button
               type="button"
               onClick={toggleTheme}

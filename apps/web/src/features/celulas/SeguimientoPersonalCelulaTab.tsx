@@ -15,6 +15,10 @@ import {
 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { ActionBottomSheet } from "../../components/mobile/ActionBottomSheet";
+import {
+  UserSearchPicker,
+  mapUsuarioToPickerOption
+} from "../../components/mobile/UserSearchPicker";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -793,24 +797,17 @@ export function SeguimientoPersonalCelulaTab({
           <div>
             <label
               htmlFor="comp-user"
-              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              className="mb-1 block text-sm font-semibold text-[var(--text)]"
             >
               Usuario destinatario *
             </label>
-            <select
+            <UserSearchPicker
               id="comp-user"
-              required
+              options={usuariosActivos.map(mapUsuarioToPickerOption)}
               value={destinatarioId}
-              onChange={(e) => setDestinatarioId(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              <option value="">Seleccioná un usuario</option>
-              {usuariosActivos.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.email}
-                </option>
-              ))}
-            </select>
+              onChange={setDestinatarioId}
+              placeholder="Buscar por nombre o correo..."
+            />
           </div>
 
           <div>

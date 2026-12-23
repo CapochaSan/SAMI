@@ -489,20 +489,38 @@ html.dark .sami-skeleton-block::after {
   backdrop-filter: blur(12px);
 }
 
-.ios-date-input {
+.ios-date-input,
+.ios-time-input {
   -webkit-appearance: none;
   appearance: none;
-  display: block;
+  display: flex;
+  align-items: center;
   width: 100%;
   min-width: 0;
   max-width: 100%;
+  height: 44px;
   min-height: 44px;
+  padding: 0 12px;
   box-sizing: border-box;
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
+  text-align: left;
 }
 
-.ios-date-input::-webkit-date-and-time-value {
+.ios-date-input::-webkit-date-and-time-value,
+.ios-time-input::-webkit-date-and-time-value {
   text-align: left;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  min-height: 100%;
+}
+
+.ios-date-input::-webkit-calendar-picker-indicator,
+.ios-time-input::-webkit-calendar-picker-indicator {
+  opacity: 0.65;
+  margin-left: auto;
 }
 
 /* Impresión / Exportación PDF visual exacta estilo SAAC */

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Lock, Mail, User, UserPlus } from "lucide-react";
+import { ArrowLeft, ExternalLink, Lock, Mail, Tent, User, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -177,6 +177,13 @@ export function LoginView() {
         }
       });
 
+      const availableWidth = Math.floor(
+        contenedor.parentElement?.getBoundingClientRect().width ||
+          contenedor.getBoundingClientRect().width ||
+          280
+      );
+      const buttonWidth = Math.max(200, Math.min(340, availableWidth));
+
       contenedor.innerHTML = "";
       gsi.renderButton(contenedor, {
         theme: "outline",
@@ -184,7 +191,7 @@ export function LoginView() {
         shape: "pill",
         text: "continue_with",
         locale: "es",
-        width: 340
+        width: buttonWidth
       });
       setGoogleListo(true);
     };
@@ -487,7 +494,7 @@ export function LoginView() {
               {googleClientId ? (
                 <div
                   ref={googleBtnRef}
-                  className={`flex min-h-[44px] w-full items-center justify-center ${
+                  className={`flex min-h-[44px] w-full max-w-full items-center justify-center overflow-hidden ${
                     googleListo ? "" : "hidden"
                   }`}
                 />
@@ -509,6 +516,19 @@ export function LoginView() {
                   <span>Iniciar sesión con Google</span>
                 </button>
               ) : null}
+            </div>
+
+            <div className="border-t border-[var(--border)] pt-3.5">
+              <a
+                href="https://saac-gules.vercel.app"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/50 px-4 text-[14px] font-medium text-[var(--text)] transition hover:bg-[var(--surface-soft)]"
+              >
+                <Tent className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Ir a SAAC (Campamentos)</span>
+                <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-70" strokeWidth={1.75} aria-hidden="true" />
+              </a>
             </div>
           </div>
         ) : modo === "registro_email" ? (

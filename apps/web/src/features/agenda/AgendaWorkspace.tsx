@@ -17,6 +17,7 @@ import {
   FileText,
   Filter,
   MapPin,
+  MoreHorizontal,
   Pencil,
   Plus,
   Repeat,
@@ -55,6 +56,9 @@ import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { SkeletonCalendar } from "../../shared/ui/Skeleton";
 import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
+import { ActionBottomSheet } from "../../components/mobile/ActionBottomSheet";
+import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
+import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { SincronizarIcsModal } from "./SincronizarIcsModal";
 import {
@@ -199,6 +203,12 @@ export function AgendaWorkspace({
   const [modalRecesosAbierto, setModalRecesosAbierto] = useState(false);
   const [modalIcsAbierto, setModalIcsAbierto] = useState(false);
   const [menuConfigurarAbierto, setMenuConfigurarAbierto] = useState(false);
+  const [configSheetMobileAbierto, setConfigSheetMobileAbierto] = useState(false);
+  const [filtrosHorariosAbierto, setFiltrosHorariosAbierto] = useState(false);
+  const [cronMenuMobile, setCronMenuMobile] = useState<{
+    cron: CronogramaActividadDto;
+    esGeneral: boolean;
+  } | null>(null);
   const menuConfigRef = useRef<HTMLDivElement | null>(null);
   const [editRecesoId, setEditRecesoId] = useState<string | null>(null);
   const [recesoTitulo, setRecesoTitulo] = useState("");
@@ -220,8 +230,10 @@ export function AgendaWorkspace({
   const [evtTipo, setEvtTipo] = useState<TipoEventoAgendaDto>("REUNION_EQUIPO");
   const [evtMinisterioId, setEvtMinisterioId] = useState(ministerioId ?? "");
   const [evtTitulo, setEvtTitulo] = useState("");
-  const [evtFechaInicio, setEvtFechaInicio] = useState("");
-  const [evtFechaFin, setEvtFechaFin] = useState("");
+  const [evtFechaInicioDate, setEvtFechaInicioDate] = useState("");
+  const [evtFechaInicioTime, setEvtFechaInicioTime] = useState("20:00");
+  const [evtFechaFinDate, setEvtFechaFinDate] = useState("");
+  const [evtFechaFinTime, setEvtFechaFinTime] = useState("23:59");
   const [evtLugar, setEvtLugar] = useState("");
   const [evtEspacioId, setEvtEspacioId] = useState<string>("OTRO_LIBRE");
   const [evtDescripcion, setEvtDescripcion] = useState("");
@@ -243,7 +255,8 @@ export function AgendaWorkspace({
     "reprogramar" | "materiales" | "notas"
   >("reprogramar");
   const [materialesReunionCount, setMaterialesReunionCount] = useState(0);
-  const [editReuFecha, setEditReuFecha] = useState("");
+  const [editReuFechaDate, setEditReuFechaDate] = useState("");
+  const [editReuFechaTime, setEditReuFechaTime] = useState("20:00");
   const [editReuLugar, setEditReuLugar] = useState("");
   const [editReuMotivo, setEditReuMotivo] = useState("");
   const [guardandoReu, setGuardandoReu] = useState(false);
@@ -307,7 +320,10 @@ export function AgendaWorkspace({
 
   useEffect(() => {
     if (reunionActiva) {
-      setEditReuFecha(formatearDatetimeLocalInput(reunionActiva.fechaInicio));
+      const localDt = formatearDatetimeLocalInput(reunionActiva.fechaInicio);
+      const [dPart = "", tPart = "20:00"] = localDt.split("T");
+      setEditReuFechaDate(dPart);
+      setEditReuFechaTime(tPart.slice(0, 5) || "20:00");
       setEditReuLugar(reunionActiva.lugar);
       setEditReuMotivo(reunionActiva.motivoCambio ?? "");
     }
@@ -608,10 +624,10 @@ export function AgendaWorkspace({
         : (ministerioId ?? "")
     );
     setEvtTitulo(opts?.titulo ?? "");
-    setEvtFechaInicio(`${fechaBase}T${horaBase}`);
-    setEvtFechaFin(
-      opts?.tipo === "SUSPENSION_GLOBAL" ? `${fechaBase}T23:59` : ""
-    );
+    setEvtFechaInicioDate(fechaBase);
+    setEvtFechaInicioTime(horaBase);
+    setEvtFechaFinDate(opts?.tipo === "SUSPENSION_GLOBAL" ? fechaBase : "");
+    setEvtFechaFinTime("23:59");
     setEvtLugar(opts?.lugar ?? "");
     setEvtEspacioId("OTRO_LIBRE");
     setEvtDescripcion("");
@@ -641,8 +657,10 @@ export function AgendaWorkspace({
       tipo: evtTipo,
       titulo: evtTitulo,
       descripcion: evtDescripcion,
-      fechaInicio: new Date(evtFechaInicio).toISOString(),
-      fechaFin: evtFechaFin ? new Date(evtFechaFin).toISOString() : null,
+      fechaInicio: new Date(`${evtFechaInicioDate}T${evtFechaInicioTime || "20:00"}`).toISOString(),
+      fechaFin: evtFechaFinDate
+        ? new Date(`${evtFechaFinDate}T${evtFechaFinTime || "23:59"}`).toISOString()
+        : null,
       lugar: esEspacioComunEvt ? "" : evtLugar,
       espacioComunId: esEspacioComunEvt ? evtEspacioId : null,
       lugarLibre: esEspacioComunEvt ? "" : evtLugar,
@@ -683,7 +701,7 @@ export function AgendaWorkspace({
     setGuardandoReu(true);
     try {
       const res = await samiWebApi.actualizarReunionAgenda(reunionActiva.id, {
-        fechaInicio: new Date(editReuFecha).toISOString(),
+        fechaInicio: new Date(`${editReuFechaDate}T${editReuFechaTime || "20:00"}`).toISOString(),
         lugar: editReuLugar,
         motivoCambio: editReuMotivo.trim() || null
       });
@@ -963,10 +981,11 @@ export function AgendaWorkspace({
         ariaLabel="Secciones de agenda"
         accentColor={colorAcento}
         disableViewportLock={!esVistaGlobal}
+        hideHeaderSlotOnMobile={esVistaGlobal && !confirmacion && !error}
         headerSlot={
-          <div className="space-y-3 pb-1 md:space-y-4 md:pb-2">
-      {/* Cabecera limpia: título + 2 controles alineados a la derecha */}
-      <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
+          <div className={confirmacion || error || !esVistaGlobal ? "space-y-3 pb-1 md:space-y-4 md:pb-2" : "hidden md:block md:space-y-4 md:pb-2"}>
+      {/* Cabecera limpia: oculta en mobile para evitar recorte arriba de tabs */}
+      <div className={`flex-col justify-between gap-2.5 sm:flex-row sm:items-center ${esVistaGlobal ? "hidden md:flex" : "flex"}`}>
         <div className={esVistaGlobal ? "hidden md:block" : ""}>
           <h2 className="flex items-center gap-2 text-[18px] font-semibold tracking-tight text-[#1C1B18] sm:text-[19px] dark:text-[#F3F2EE]">
             <CalendarDays
@@ -1164,33 +1183,35 @@ export function AgendaWorkspace({
             icon: <CalendarDays className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />,
             render: () => (
       <div className="space-y-4">
-      {/* Calendario Mensual Interactivo (Móvil estilo Apple/Google + Escritorio grilla completa) */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 sm:mb-4">
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => cambiarMes(-1)}
-              aria-label="Mes anterior"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] transition active:bg-[#EAE6DE] [@media(hover:hover)]:hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] sm:h-10 sm:w-10"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <h3 className="min-w-[136px] text-center text-[15.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE] sm:min-w-[180px] sm:text-base">
-              {nombreMesAnio(anio, mes)}
-            </h3>
-            <button
-              type="button"
-              onClick={() => cambiarMes(1)}
-              aria-label="Mes siguiente"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] transition active:bg-[#EAE6DE] [@media(hover:hover)]:hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] sm:h-10 sm:w-10"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+      {/* Calendario Mensual Interactivo (Móvil compacto estilo Apple/Google + Escritorio grilla completa) */}
+      <section className="rounded-xl border border-[#E6E3DC] bg-white p-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:rounded-2xl md:p-5 md:shadow-saac">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 md:mb-4">
+          <div className="flex w-full items-center justify-between gap-1.5 md:w-auto md:justify-start md:gap-2">
+            <div className="flex items-center gap-1 md:gap-2">
+              <button
+                type="button"
+                onClick={() => cambiarMes(-1)}
+                aria-label="Mes anterior"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] transition active:bg-[#EAE6DE] [@media(hover:hover)]:hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] md:h-10 md:w-10"
+              >
+                <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+              <h3 className="min-w-[140px] text-center text-[15px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE] md:min-w-[180px] md:text-base">
+                {nombreMesAnio(anio, mes)}
+              </h3>
+              <button
+                type="button"
+                onClick={() => cambiarMes(1)}
+                aria-label="Mes siguiente"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] transition active:bg-[#EAE6DE] [@media(hover:hover)]:hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] md:h-10 md:w-10"
+              >
+                <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </div>
             <button
               type="button"
               onClick={irAHoy}
-              className="ml-0.5 inline-flex h-11 items-center rounded-xl border border-[#E6E3DC] px-3 text-[13px] font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#F3F2EE] dark:hover:bg-[#242725] sm:ml-1 sm:h-10"
+              className="inline-flex h-9 items-center rounded-xl border border-[#E6E3DC] px-2.5 text-[13px] font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:text-[#F3F2EE] dark:hover:bg-[#242725] md:ml-1 md:h-10 md:px-3"
             >
               Hoy
             </button>
@@ -1198,11 +1219,11 @@ export function AgendaWorkspace({
 
           <div className="flex w-full flex-nowrap items-center justify-between gap-1.5 md:w-auto lg:flex-nowrap">
             {/* Switcher Mes / Agenda exclusivo móvil */}
-            <div className="inline-flex shrink-0 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-0.5 dark:border-[#2B2E2C] dark:bg-[#242725] md:hidden">
+            <div className="inline-flex h-9 shrink-0 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-0.5 dark:border-[#2B2E2C] dark:bg-[#242725] md:hidden">
               <button
                 type="button"
                 onClick={() => setModoMobile("mes")}
-                className={`min-h-[38px] rounded-lg px-2.5 py-1 text-[13px] font-semibold transition ${
+                className={`rounded-lg px-2.5 text-[13px] font-semibold transition ${
                   modoMobile === "mes"
                     ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
                     : "text-[#6E6B63] dark:text-[#9E9B93]"
@@ -1213,7 +1234,7 @@ export function AgendaWorkspace({
               <button
                 type="button"
                 onClick={() => setModoMobile("lista")}
-                className={`min-h-[38px] rounded-lg px-2.5 py-1 text-[13px] font-semibold transition ${
+                className={`rounded-lg px-2.5 text-[13px] font-semibold transition ${
                   modoMobile === "lista"
                     ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
                     : "text-[#6E6B63] dark:text-[#9E9B93]"
@@ -1230,7 +1251,7 @@ export function AgendaWorkspace({
                   aria-haspopup="dialog"
                   aria-expanded={popoverFiltroAbierto}
                   onClick={() => setPopoverFiltroAbierto((v) => !v)}
-                  className="inline-flex min-h-[42px] w-full shrink-0 items-center justify-between gap-1.5 whitespace-nowrap rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-[13px] font-medium text-[#1C1B18] transition hover:bg-[#EFECE6] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] md:min-h-[40px] md:w-auto"
+                  className="inline-flex h-9 w-full shrink-0 items-center justify-between gap-1.5 whitespace-nowrap rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 text-[13px] font-medium text-[#1C1B18] transition hover:bg-[#EFECE6] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] md:min-h-[40px] md:w-auto md:px-3"
                 >
                   <span className="inline-flex items-center gap-1.5 truncate">
                     <Filter
@@ -1377,22 +1398,31 @@ export function AgendaWorkspace({
                   : "Ocultar rutina fija"
               }
               onClick={() => setOcultarRutinaFija((v) => !v)}
-              className={`inline-flex min-h-[42px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-[13px] font-semibold transition md:min-h-[40px] md:px-3 ${
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border text-[13px] font-semibold transition md:h-auto md:min-h-[40px] md:w-auto md:px-3 ${
                 ocultarRutinaFija
                   ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
                   : "border-[#E6E3DC] bg-[#F7F5F0] text-[#57534E] hover:bg-[#EFECE6] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#C8C4BC]"
               }`}
             >
               {ocultarRutinaFija ? (
-                <EyeOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <EyeOff className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               ) : (
-                <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Eye className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               )}
               <span className="hidden whitespace-nowrap md:inline">
                 {ocultarRutinaFija
                   ? "Solo eventos especiales"
                   : "Ocultar rutina fija"}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setConfigSheetMobileAbierto(true)}
+              aria-label="Configurar agenda"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] text-[#57534E] transition active:bg-[#EFECE6] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#C8C4BC] md:hidden"
+            >
+              <Settings className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -1409,15 +1439,15 @@ export function AgendaWorkspace({
                ============================================================ */}
             <div className="md:hidden">
               {modoMobile === "mes" ? (
-                <div className="space-y-4">
-                  {/* Mini-grilla mensual con puntos de color */}
+                <div className="space-y-2.5">
+                  {/* Mini-grilla mensual compacta con puntos de color */}
                   <div>
-                    <div className="mb-1.5 grid grid-cols-7 text-center text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
+                    <div className="mb-1 grid grid-cols-7 text-center text-[10.5px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
                       {DIAS_SEMANA_CORTOS.map((d) => (
                         <div key={d}>{d.slice(0, 2)}</div>
                       ))}
                     </div>
-                    <div className="grid grid-cols-7 gap-y-1">
+                    <div className="grid grid-cols-7 gap-y-0.5">
                       {grilla.map((celda) => {
                         const items = ocurrenciasPorFecha.get(celda.fecha) ?? [];
                         const seleccionado =
@@ -1430,7 +1460,7 @@ export function AgendaWorkspace({
                             onClick={() =>
                               setFechaSeleccionadaMobile(celda.fecha)
                             }
-                            className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl py-1.5 transition ${
+                            className={`flex h-9 flex-col items-center justify-center rounded-xl py-0.5 transition ${
                               !celda.esMesActual ? "opacity-35" : ""
                             }`}
                           >
@@ -1440,9 +1470,9 @@ export function AgendaWorkspace({
                                   ? { backgroundColor: colorAcento }
                                   : undefined
                               }
-                              className={`flex h-8 w-8 items-center justify-center rounded-full text-[13.5px] font-semibold tabular-nums transition ${
+                              className={`flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-semibold tabular-nums transition ${
                                 seleccionado
-                                  ? "text-white shadow-sm"
+                                  ? "text-white"
                                   : celda.esHoy
                                     ? "bg-[#E6F2F4] text-[#005A70] ring-1 ring-[#005A70]/40 dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
                                     : "text-[#1C1B18] dark:text-[#F3F2EE]"
@@ -1450,7 +1480,7 @@ export function AgendaWorkspace({
                             >
                               {celda.diaNumero}
                             </span>
-                            <span className="mt-1 flex h-1.5 items-center justify-center gap-0.5">
+                            <span className="mt-0.5 flex h-1 items-center justify-center gap-0.5">
                               {puntos.map((oc) => (
                                 <span
                                   key={oc.clave}
@@ -1459,7 +1489,7 @@ export function AgendaWorkspace({
                                       ? "#B91C1C"
                                       : oc.colorAcento || colorAcento
                                   }}
-                                  className="h-1.5 w-1.5 rounded-full"
+                                  className="h-1 w-1 rounded-full"
                                 />
                               ))}
                             </span>
@@ -1488,9 +1518,9 @@ export function AgendaWorkspace({
                       ocurrenciasPorFecha.get(fechaSeleccionadaMobile) ?? [];
 
                     return (
-                      <div className="border-t border-[#EFECE6] pt-3.5 dark:border-[#2B2E2C]">
-                        <div className="mb-2.5 flex items-center justify-between gap-2">
-                          <h4 className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                      <div className="border-t border-[#EFECE6] pt-2.5 dark:border-[#2B2E2C]">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <h4 className="truncate text-[14px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                             {etiquetaDia}
                           </h4>
                           {puedeGestionar ? (
@@ -1503,9 +1533,9 @@ export function AgendaWorkspace({
                                 })
                               }
                               style={{ backgroundColor: colorAcento }}
-                              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-[13.5px] font-semibold text-white shadow-sm transition active:scale-[0.98]"
+                              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl px-3 text-[13px] font-semibold text-white transition active:scale-[0.98]"
                             >
-                              <Plus className="h-4 w-4" aria-hidden="true" />
+                              <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                               <span>Agendar</span>
                             </button>
                           ) : null}
@@ -1949,13 +1979,13 @@ export function AgendaWorkspace({
       /* Pestaña Horarios y reglas: Reuniones Generales + Horarios Fijos */
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Tarjeta A: Reuniones Generales de la Iglesia (y suscripciones) */}
-        <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+        <section className="rounded-xl border border-[#E6E3DC] bg-white p-3.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:rounded-2xl md:p-5 md:shadow-saac">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="truncate text-[15px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE] md:text-base">
                 Reuniones Generales de la Iglesia
               </h3>
-              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+              <p className="hidden text-xs text-[#6E6B63] dark:text-[#9E9B93] md:block">
                 {esVistaGlobal
                   ? "Cultos y encuentros generales a los que los ministerios pueden suscribirse."
                   : "Suscribí este ministerio a los servicios generales que acompaña (ej. Música, Ujieres)."}
@@ -1965,9 +1995,9 @@ export function AgendaWorkspace({
               <button
                 type="button"
                 onClick={() => abrirNuevoCronograma(true)}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Nueva</span>
               </button>
             ) : null}
@@ -2003,7 +2033,7 @@ export function AgendaWorkspace({
                         "20:00"
                       )
                     }
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#1C1B18] border border-[#E6E3DC] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>+ Estudio y Oración (Mié 20:00)</span>
@@ -2012,138 +2042,220 @@ export function AgendaWorkspace({
               ) : null}
             </div>
           ) : (
-            <div className="space-y-2.5">
-              {cronogramasGenerales.map((cg) => {
-                const miSuscripcion = ministerioId
-                  ? cg.suscripciones.find((s) => s.ministerioId === ministerioId)
-                  : undefined;
+            <>
+              {/* Mobile compact 2-line divide-y list */}
+              <div className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] md:hidden">
+                {cronogramasGenerales.map((cg) => {
+                  const tieneAcciones = puedeGestionar;
+                  return (
+                    <div key={cg.id} className="px-3.5 py-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: colorAcento }}
+                            />
+                            <p className="truncate text-[15px] font-semibold text-[var(--text)]">
+                              {cg.titulo}
+                            </p>
+                          </div>
+                          <p className="mt-0.5 text-[12px] leading-snug tabular-nums text-[var(--text-muted)]">
+                            {formatearReglaCronograma(cg)}
+                            {cg.lugar ? ` · ${cg.lugar}` : ""}
+                          </p>
+                        </div>
 
-                return (
-                  <div
-                    key={cg.id}
-                    className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                          {cg.titulo}
-                        </p>
-                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                          <Clock className="h-3.5 w-3.5" />
-                          <span>{formatearReglaCronograma(cg)}</span>
-                          {cg.lugar ? <span>· {cg.lugar}</span> : null}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {ministerioId && puedeGestionar ? (
-                          miSuscripcion ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void manejarDesuscribir(cg.id, ministerioId)
-                              }
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E6F2F4] px-2.5 text-xs font-semibold text-[#005A70] hover:bg-[#FDECEC] hover:text-[#B91C1C] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              <span>Suscripto · Quitar</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCronParaSuscribir(cg);
-                                setSubMinisterioId(ministerioId);
-                                setSubRolServicio("");
-                              }}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#005A70] px-2.5 text-xs font-semibold text-white hover:bg-[#004657]"
-                            >
-                              <BellPlus className="h-3.5 w-3.5" />
-                              <span>Suscribir ministerio</span>
-                            </button>
-                          )
-                        ) : esVistaGlobal && puedeGestionar ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCronParaSuscribir(cg);
-                                setSubMinisterioId(ministerios[0]?.id ?? "");
-                                setSubRolServicio("");
-                              }}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-semibold text-[#005A70] border border-[#E6E3DC] hover:bg-[#E6F2F4] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
-                            >
-                              <BellPlus className="h-3.5 w-3.5" />
-                              <span>Suscribir equipo</span>
-                            </button>
-                            {esAdmin ? (
-                              <button
-                                type="button"
-                                title="Quitar reunión general"
-                                onClick={() =>
-                                  void manejarEliminarCronograma(cg.id)
-                                }
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            ) : null}
-                          </>
+                        {tieneAcciones ? (
+                          <button
+                            type="button"
+                            aria-label={`Acciones de ${cg.titulo}`}
+                            onClick={() =>
+                              setCronMenuMobile({ cron: cg, esGeneral: true })
+                            }
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)]"
+                          >
+                            <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
+                          </button>
                         ) : null}
                       </div>
-                    </div>
 
-                    {/* Equipos suscriptos a esta reunión general */}
-                    {cg.suscripciones.length > 0 ? (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {cg.suscripciones.map((s) => (
-                          <span
-                            key={s.id}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E3DC] bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                          >
+                      {cg.suscripciones.length > 0 ? (
+                        <div
+                          data-no-swipe="true"
+                          className="mt-2 flex touch-pan-x items-center gap-1.5 overflow-x-auto overscroll-x-contain no-scrollbar"
+                        >
+                          {cg.suscripciones.map((s) => (
                             <span
-                              className="h-2 w-2 rounded-full"
-                              style={{ backgroundColor: s.ministerioColor }}
-                            />
-                            <span>
-                              {formatearEtiquetaSuscripcion(
-                                s.ministerioNombre,
-                                s.rolServicio
-                              )}
+                              key={s.id}
+                              className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface-soft)] px-2 text-[11px] font-medium text-[var(--text)]"
+                            >
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: s.ministerioColor }}
+                              />
+                              <span>
+                                {formatearEtiquetaSuscripcion(
+                                  s.ministerioNombre,
+                                  s.rolServicio
+                                )}
+                              </span>
+                              {esVistaGlobal && puedeGestionar ? (
+                                <button
+                                  type="button"
+                                  aria-label={`Quitar ${s.ministerioNombre}`}
+                                  onClick={() =>
+                                    void manejarDesuscribir(cg.id, s.ministerioId)
+                                  }
+                                  className="ml-0.5 text-[var(--text-muted)] hover:text-[#B91C1C]"
+                                >
+                                  ×
+                                </button>
+                              ) : null}
                             </span>
-                            {esVistaGlobal && puedeGestionar ? (
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop cards preserved */}
+              <div className="hidden space-y-2.5 md:block">
+                {cronogramasGenerales.map((cg) => {
+                  const miSuscripcion = ministerioId
+                    ? cg.suscripciones.find((s) => s.ministerioId === ministerioId)
+                    : undefined;
+
+                  return (
+                    <div
+                      key={cg.id}
+                      className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {cg.titulo}
+                          </p>
+                          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                            <Clock className="h-3.5 w-3.5" />
+                            <span>{formatearReglaCronograma(cg)}</span>
+                            {cg.lugar ? <span>· {cg.lugar}</span> : null}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          {ministerioId && puedeGestionar ? (
+                            miSuscripcion ? (
                               <button
                                 type="button"
-                                title="Quitar suscripción"
                                 onClick={() =>
-                                  void manejarDesuscribir(cg.id, s.ministerioId)
+                                  void manejarDesuscribir(cg.id, ministerioId)
                                 }
-                                className="ml-0.5 text-[#78746C] hover:text-[#B91C1C]"
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E6F2F4] px-2.5 text-xs font-semibold text-[#005A70] hover:bg-[#FDECEC] hover:text-[#B91C1C] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
                               >
-                                ×
+                                <Check className="h-3.5 w-3.5" />
+                                <span>Suscripto · Quitar</span>
                               </button>
-                            ) : null}
-                          </span>
-                        ))}
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCronParaSuscribir(cg);
+                                  setSubMinisterioId(ministerioId);
+                                  setSubRolServicio("");
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#005A70] px-2.5 text-xs font-semibold text-white hover:bg-[#004657]"
+                              >
+                                <BellPlus className="h-3.5 w-3.5" />
+                                <span>Suscribir ministerio</span>
+                              </button>
+                            )
+                          ) : esVistaGlobal && puedeGestionar ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCronParaSuscribir(cg);
+                                  setSubMinisterioId(ministerios[0]?.id ?? "");
+                                  setSubRolServicio("");
+                                }}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
+                              >
+                                <BellPlus className="h-3.5 w-3.5" />
+                                <span>Suscribir equipo</span>
+                              </button>
+                              {esAdmin ? (
+                                <button
+                                  type="button"
+                                  title="Quitar reunión general"
+                                  onClick={() =>
+                                    void manejarEliminarCronograma(cg.id)
+                                  }
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              ) : null}
+                            </>
+                          ) : null}
+                        </div>
                       </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
+
+                      {/* Equipos suscriptos a esta reunión general */}
+                      {cg.suscripciones.length > 0 ? (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {cg.suscripciones.map((s) => (
+                            <span
+                              key={s.id}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E3DC] bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                            >
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: s.ministerioColor }}
+                              />
+                              <span>
+                                {formatearEtiquetaSuscripcion(
+                                  s.ministerioNombre,
+                                  s.rolServicio
+                                )}
+                              </span>
+                              {esVistaGlobal && puedeGestionar ? (
+                                <button
+                                  type="button"
+                                  title="Quitar suscripción"
+                                  onClick={() =>
+                                    void manejarDesuscribir(cg.id, s.ministerioId)
+                                  }
+                                  className="ml-0.5 text-[#78746C] hover:text-[#B91C1C]"
+                                >
+                                  ×
+                                </button>
+                              ) : null}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </section>
 
         {/* Tarjeta B: Horarios Fijos de Ministerios (múltiples horarios semanales o mensuales) */}
-        <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+        <section className="rounded-xl border border-[#E6E3DC] bg-white p-3.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:rounded-2xl md:p-5 md:shadow-saac">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="truncate text-[15px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE] md:text-base">
                 {esVistaGlobal
                   ? "Horarios Fijos por Ministerio"
                   : "Horarios Fijos de este Ministerio"}
               </h3>
-              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+              <p className="hidden text-xs text-[#6E6B63] dark:text-[#9E9B93] md:block">
                 Podés cargar varios horarios semanales o mensuales (ej. ensayos los
                 martes y actividad los viernes o 3er viernes del mes).
               </p>
@@ -2152,10 +2264,11 @@ export function AgendaWorkspace({
               <button
                 type="button"
                 onClick={() => abrirNuevoCronograma(false)}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
               >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Agregar horario</span>
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span className="md:hidden">Agregar</span>
+                <span className="hidden md:inline">Agregar horario</span>
               </button>
             ) : null}
           </div>
@@ -2167,7 +2280,23 @@ export function AgendaWorkspace({
             </p>
           ) : (
             <div className="space-y-3">
-              <div className="flex flex-col gap-2 sm:flex-row">
+              {/* Mobile CompactFilterBar */}
+              <div className="md:hidden">
+                <CompactFilterBar
+                  searchValue={busquedaHorariosFijos}
+                  onSearchChange={setBusquedaHorariosFijos}
+                  searchPlaceholder="Buscar por nombre, día o lugar..."
+                  filterCount={filtroMinHorariosFijos ? 1 : 0}
+                  onOpenFilters={
+                    esVistaGlobal && ministerios.length > 0
+                      ? () => setFiltrosHorariosAbierto(true)
+                      : undefined
+                  }
+                />
+              </div>
+
+              {/* Desktop inline filters */}
+              <div className="hidden flex-col gap-2 md:flex sm:flex-row">
                 <div className="relative flex-1">
                   <Search
                     aria-hidden="true"
@@ -2213,61 +2342,126 @@ export function AgendaWorkspace({
                   </button>
                 </div>
               ) : (
-                <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1">
-                  {cronogramasPropiosFiltrados.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-start justify-between gap-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3 dark:border-[#2B2E2C] dark:bg-[#242725]"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: c.ministerioColor }}
-                      />
-                      <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {c.titulo}
-                      </p>
-                      {esVistaGlobal && c.ministerioNombre ? (
-                        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#6E6B63] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
-                          {c.ministerioNombre}
-                        </span>
-                      ) : null}
-                      {c.visibilidad === "SOLO_MINISTERIO" ? (
-                        <span className="rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
-                          Solo ministerio
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                      {formatearReglaCronograma(c)}
-                      {c.lugar ? ` · ${c.lugar}` : ""}
-                    </p>
+                <>
+                  {/* Mobile compact 2-line divide-y list */}
+                  <div className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] md:hidden">
+                    {cronogramasPropiosFiltrados.map((c) => {
+                      const tieneChips =
+                        (esVistaGlobal && Boolean(c.ministerioNombre)) ||
+                        c.visibilidad === "SOLO_MINISTERIO";
+                      return (
+                        <div key={c.id} className="px-3.5 py-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  aria-hidden="true"
+                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                  style={{ backgroundColor: c.ministerioColor }}
+                                />
+                                <p className="truncate text-[15px] font-semibold text-[var(--text)]">
+                                  {c.titulo}
+                                </p>
+                              </div>
+                              <p className="mt-0.5 text-[12px] leading-snug tabular-nums text-[var(--text-muted)]">
+                                {formatearReglaCronograma(c)}
+                                {c.lugar ? ` · ${c.lugar}` : ""}
+                              </p>
+                            </div>
+
+                            {puedeGestionarMinisterio(c.ministerioId) ? (
+                              <button
+                                type="button"
+                                aria-label={`Acciones de ${c.titulo}`}
+                                onClick={() =>
+                                  setCronMenuMobile({ cron: c, esGeneral: false })
+                                }
+                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)]"
+                              >
+                                <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
+                              </button>
+                            ) : null}
+                          </div>
+
+                          {tieneChips ? (
+                            <div
+                              data-no-swipe="true"
+                              className="mt-2 flex touch-pan-x items-center gap-1.5 overflow-x-auto overscroll-x-contain no-scrollbar"
+                            >
+                              {esVistaGlobal && c.ministerioNombre ? (
+                                <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface-soft)] px-2 text-[11px] font-medium text-[var(--text)]">
+                                  {c.ministerioNombre}
+                                </span>
+                              ) : null}
+                              {c.visibilidad === "SOLO_MINISTERIO" ? (
+                                <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-md border border-amber-300/70 bg-amber-50 px-2 text-[11px] font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/35 dark:text-amber-300">
+                                  Solo ministerio
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
                   </div>
 
-                  {puedeGestionarMinisterio(c.ministerioId) ? (
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        title="Editar horario"
-                        onClick={() => abrirEditarCronograma(c)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#57534E] hover:bg-white dark:text-[#C8C4BC] dark:hover:bg-[#1C1E1D]"
+                  {/* Desktop cards preserved */}
+                  <div className="hidden max-h-[260px] space-y-2 overflow-y-auto pr-1 md:block">
+                    {cronogramasPropiosFiltrados.map((c) => (
+                      <div
+                        key={c.id}
+                        className="flex items-start justify-between gap-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3 dark:border-[#2B2E2C] dark:bg-[#242725]"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Quitar horario"
-                        onClick={() => void manejarEliminarCronograma(c.id)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-              ))}
-                </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: c.ministerioColor }}
+                            />
+                            <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              {c.titulo}
+                            </p>
+                            {esVistaGlobal && c.ministerioNombre ? (
+                              <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#6E6B63] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
+                                {c.ministerioNombre}
+                              </span>
+                            ) : null}
+                            {c.visibilidad === "SOLO_MINISTERIO" ? (
+                              <span className="rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
+                                Solo ministerio
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                            {formatearReglaCronograma(c)}
+                            {c.lugar ? ` · ${c.lugar}` : ""}
+                          </p>
+                        </div>
+
+                        {puedeGestionarMinisterio(c.ministerioId) ? (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              title="Editar horario"
+                              onClick={() => abrirEditarCronograma(c)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#57534E] hover:bg-white dark:text-[#C8C4BC] dark:hover:bg-[#1C1E1D]"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Quitar horario"
+                              onClick={() => void manejarEliminarCronograma(c.id)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -2739,30 +2933,52 @@ export function AgendaWorkspace({
          ================================================================== */}
       <BottomSheet
         open={modalEventoAbierto}
+        stickyLayout
+        maxHeightClass="max-h-[90dvh]"
         title={
           evtTipo === "SUSPENSION_GLOBAL"
-            ? "Suspensión Global de Actividades"
+            ? "Suspensión global"
             : evtTipo === "REPROGRAMACION"
-              ? "Reprogramar Actividad a Nueva Fecha"
+              ? "Reprogramar actividad"
               : evtTipo === "SUSPENSION"
-                ? "Suspender Fecha Puntual"
-                : "Agendar Reunión de Equipo o Actividad Especial"
+                ? "Suspender fecha"
+                : "Agendar evento"
         }
         subtitle={
           evtTipo === "SUSPENSION_GLOBAL"
-            ? "Suspende las actividades regulares de todos los ministerios durante el rango elegido (ej. Finde Aniversario)."
-            : "Quedará visible en el calendario con espacio para notas y actas."
+            ? "Suspende las actividades regulares en el rango elegido."
+            : "Visible en el calendario con notas y actas."
         }
         onClose={() => setModalEventoAbierto(false)}
+        footer={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setModalEventoAbierto(false)}
+              className="h-11 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 text-[14px] font-medium text-[var(--text)] transition hover:opacity-85"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="form-agendar-evento"
+              disabled={guardandoEvt}
+              className="h-11 flex-[2] rounded-xl bg-[#005A70] px-5 text-[14px] font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+            >
+              {guardandoEvt ? "Guardando..." : "Guardar en Agenda"}
+            </button>
+          </div>
+        }
       >
         <form
+          id="form-agendar-evento"
           onSubmit={(e) => void manejarGuardarEvento(e)}
-          className="space-y-4"
+          className="space-y-3"
         >
           {errorEvt ? (
             <div
               role="alert"
-              className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]"
+              className="rounded-xl border border-[#F3C6C6] bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]"
             >
               {errorEvt}
             </div>
@@ -2773,10 +2989,10 @@ export function AgendaWorkspace({
               <button
                 type="button"
                 onClick={() => setEvtTipo("REUNION_EQUIPO")}
-                className={`min-h-[42px] rounded-xl border text-sm font-semibold ${
+                className={`h-11 rounded-xl border px-2 text-[13px] font-semibold transition ${
                   evtTipo === "REUNION_EQUIPO"
                     ? "border-[#005A70] bg-[#005A70] text-white"
-                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    : "border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)]"
                 }`}
               >
                 Reunión de Equipo
@@ -2784,10 +3000,10 @@ export function AgendaWorkspace({
               <button
                 type="button"
                 onClick={() => setEvtTipo("ACTIVIDAD_ESPECIAL")}
-                className={`min-h-[42px] rounded-xl border text-sm font-semibold ${
+                className={`h-11 rounded-xl border px-2 text-[13px] font-semibold transition ${
                   evtTipo === "ACTIVIDAD_ESPECIAL"
                     ? "border-[#005A70] bg-[#005A70] text-white"
-                    : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    : "border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)]"
                 }`}
               >
                 Actividad Especial
@@ -2796,18 +3012,18 @@ export function AgendaWorkspace({
           ) : null}
 
           {esVistaGlobal && evtTipo !== "SUSPENSION_GLOBAL" && !evtCronOrigenId ? (
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="evt-min"
-                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                className="mb-1 block text-sm font-semibold text-[var(--text)]"
               >
-                Ministerio (opcional · vacío = general)
+                Ministerio (opcional)
               </label>
               <select
                 id="evt-min"
                 value={evtMinisterioId}
                 onChange={(e) => setEvtMinisterioId(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
               >
                 <option value="">Iglesia General</option>
                 {ministerios.map((m) => (
@@ -2819,10 +3035,10 @@ export function AgendaWorkspace({
             </div>
           ) : null}
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="evt-titulo"
-              className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+              className="mb-1 block text-sm font-semibold text-[var(--text)]"
             >
               Título *
             </label>
@@ -2830,109 +3046,142 @@ export function AgendaWorkspace({
               id="evt-titulo"
               type="text"
               required
-              placeholder="Ej. Reunión mensual de líderes / Finde Aniversario"
+              placeholder="Ej. Reunión mensual de líderes"
               value={evtTitulo}
               onChange={(e) => setEvtTitulo(e.target.value)}
-              className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-4 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0 overflow-hidden">
               <label
-                htmlFor="evt-inicio"
-                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                htmlFor="evt-inicio-date"
+                className="mb-1 block text-sm font-semibold text-[var(--text)]"
               >
-                {evtTipo === "REPROGRAMACION"
-                  ? "Nueva fecha y horario *"
-                  : "Fecha y horario *"}
+                {evtTipo === "REPROGRAMACION" ? "Nueva fecha *" : "Fecha *"}
               </label>
               <input
-                id="evt-inicio"
-                type="datetime-local"
+                id="evt-inicio-date"
+                type="date"
                 required
-                value={evtFechaInicio}
-                onChange={(e) => setEvtFechaInicio(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base tabular-nums text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                value={evtFechaInicioDate}
+                onChange={(e) => setEvtFechaInicioDate(e.target.value)}
+                className="ios-date-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
               />
             </div>
 
-            {evtTipo === "SUSPENSION_GLOBAL" ? (
-              <div>
+            <div className="min-w-0 overflow-hidden">
+              <label
+                htmlFor="evt-inicio-time"
+                className="mb-1 block text-sm font-semibold text-[var(--text)]"
+              >
+                Hora *
+              </label>
+              <input
+                id="evt-inicio-time"
+                type="time"
+                required
+                value={evtFechaInicioTime}
+                onChange={(e) => setEvtFechaInicioTime(e.target.value)}
+                className="ios-time-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {evtTipo === "SUSPENSION_GLOBAL" ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0 overflow-hidden">
                 <label
-                  htmlFor="evt-fin"
-                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                  htmlFor="evt-fin-date"
+                  className="mb-1 block text-sm font-semibold text-[var(--text)]"
                 >
-                  Hasta fecha y hora (ej. fin del finde)
+                  Hasta fecha
                 </label>
                 <input
-                  id="evt-fin"
-                  type="datetime-local"
-                  value={evtFechaFin}
-                  onChange={(e) => setEvtFechaFin(e.target.value)}
-                  className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base tabular-nums text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  id="evt-fin-date"
+                  type="date"
+                  value={evtFechaFinDate}
+                  onChange={(e) => setEvtFechaFinDate(e.target.value)}
+                  className="ios-date-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
                 />
               </div>
-            ) : (
-              <div className="space-y-2">
+
+              <div className="min-w-0 overflow-hidden">
                 <label
-                  htmlFor="evt-espacio"
-                  className="block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                  htmlFor="evt-fin-time"
+                  className="mb-1 block text-sm font-semibold text-[var(--text)]"
                 >
-                  Espacio / Lugar
+                  Hasta hora
                 </label>
-                <select
-                  id="evt-espacio"
-                  value={evtEspacioId}
-                  onChange={(e) => setEvtEspacioId(e.target.value)}
-                  className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                >
-                  {(data?.espaciosComunes ?? []).map((esp) => (
-                    <option key={esp.id} value={esp.id}>
-                      {esp.nombre}
-                      {esp.capacidad ? ` (${esp.capacidad} pers.)` : ""}
-                    </option>
-                  ))}
-                  <option value="OTRO_LIBRE">Otro (lugar libre)</option>
-                </select>
-                {evtEspacioId === "OTRO_LIBRE" ? (
-                  <input
-                    id="evt-lugar"
-                    type="text"
-                    placeholder="Ej. Salón anexo / Casa de líderes"
-                    value={evtLugar}
-                    onChange={(e) => setEvtLugar(e.target.value)}
-                    className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3.5 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  />
-                ) : null}
+                <input
+                  id="evt-fin-time"
+                  type="time"
+                  value={evtFechaFinTime}
+                  onChange={(e) => setEvtFechaFinTime(e.target.value)}
+                  className="ios-time-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+                />
               </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="min-w-0 space-y-2">
+              <label
+                htmlFor="evt-espacio"
+                className="block text-sm font-semibold text-[var(--text)]"
+              >
+                Espacio / Lugar
+              </label>
+              <select
+                id="evt-espacio"
+                value={evtEspacioId}
+                onChange={(e) => setEvtEspacioId(e.target.value)}
+                className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+              >
+                {(data?.espaciosComunes ?? []).map((esp) => (
+                  <option key={esp.id} value={esp.id}>
+                    {esp.nombre}
+                    {esp.capacidad ? ` (${esp.capacidad} pers.)` : ""}
+                  </option>
+                ))}
+                <option value="OTRO_LIBRE">Otro (lugar libre)</option>
+              </select>
+              {evtEspacioId === "OTRO_LIBRE" ? (
+                <input
+                  id="evt-lugar"
+                  type="text"
+                  placeholder="Ej. Salón anexo / Casa de líderes"
+                  value={evtLugar}
+                  onChange={(e) => setEvtLugar(e.target.value)}
+                  className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+                />
+              ) : null}
+            </div>
+          )}
 
           {evtTipo === "REPROGRAMACION" ||
           evtTipo === "SUSPENSION" ||
           evtTipo === "SUSPENSION_GLOBAL" ? (
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="evt-motivo"
-                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                className="mb-1 block text-sm font-semibold text-[var(--text)]"
               >
                 Motivo del cambio o suspensión
               </label>
               <input
                 id="evt-motivo"
                 type="text"
-                placeholder="Ej. Se cede el salón a Matrimonios / Finde Aniversario"
+                placeholder="Ej. Se cede el salón a Matrimonios"
                 value={evtMotivo}
                 onChange={(e) => setEvtMotivo(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-4 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
               />
             </div>
           ) : (
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="evt-desc"
-                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                className="mb-1 block text-sm font-semibold text-[var(--text)]"
               >
                 Temario o descripción breve (opcional)
               </label>
@@ -2941,16 +3190,16 @@ export function AgendaWorkspace({
                 rows={2}
                 value={evtDescripcion}
                 onChange={(e) => setEvtDescripcion(e.target.value)}
-                className="w-full rounded-xl bg-[#F2EFE9] p-3 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
               />
             </div>
           )}
 
           {evtTipo !== "SUSPENSION_GLOBAL" ? (
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="evt-visibilidad"
-                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                className="mb-1 block text-sm font-semibold text-[var(--text)]"
               >
                 Visibilidad en calendario
               </label>
@@ -2960,7 +3209,7 @@ export function AgendaWorkspace({
                 onChange={(e) =>
                   setEvtVisibilidad(e.target.value as VisibilidadAgendaDto)
                 }
-                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
               >
                 <option value="PUBLICO_CONGREGACION">
                   Visible en agenda general y otros ministerios
@@ -2971,23 +3220,6 @@ export function AgendaWorkspace({
               </select>
             </div>
           ) : null}
-
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={() => setModalEventoAbierto(false)}
-              className="min-h-[44px] rounded-xl bg-[#F5F3EE] px-5 text-sm font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={guardandoEvt}
-              className="min-h-[44px] rounded-xl bg-[#005A70] px-6 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-60"
-            >
-              {guardandoEvt ? "Guardando..." : "Guardar en Agenda"}
-            </button>
-          </div>
         </form>
       </BottomSheet>
 
@@ -3043,22 +3275,35 @@ export function AgendaWorkspace({
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
                     Mover fecha / horario o cambiar estado
                   </p>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <input
-                      type="datetime-local"
-                      required
-                      value={editReuFecha}
-                      onChange={(e) => setEditReuFecha(e.target.value)}
-                      className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Lugar"
-                      value={editReuLugar}
-                      onChange={(e) => setEditReuLugar(e.target.value)}
-                      className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                    />
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="min-w-0 overflow-hidden">
+                      <input
+                        type="date"
+                        required
+                        aria-label="Nueva fecha"
+                        value={editReuFechaDate}
+                        onChange={(e) => setEditReuFechaDate(e.target.value)}
+                        className="ios-date-input rounded-xl border border-[#E6E3DC] bg-white text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                      />
+                    </div>
+                    <div className="min-w-0 overflow-hidden">
+                      <input
+                        type="time"
+                        required
+                        aria-label="Nueva hora"
+                        value={editReuFechaTime}
+                        onChange={(e) => setEditReuFechaTime(e.target.value)}
+                        className="ios-time-input rounded-xl border border-[#E6E3DC] bg-white text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                      />
+                    </div>
                   </div>
+                  <input
+                    type="text"
+                    placeholder="Lugar"
+                    value={editReuLugar}
+                    onChange={(e) => setEditReuLugar(e.target.value)}
+                    className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  />
                   <input
                     type="text"
                     placeholder="Motivo del cambio o cancelación (opcional)"
@@ -3596,6 +3841,206 @@ export function AgendaWorkspace({
           })()}
         </div>
       </BottomSheet>
+      <ActionBottomSheet
+        open={configSheetMobileAbierto}
+        title="Configurar agenda"
+        onClose={() => setConfigSheetMobileAbierto(false)}
+        actions={[
+          ...(puedeGestionar
+            ? [
+                {
+                  id: "cfg-cron",
+                  label: "Nuevo horario / culto fijo",
+                  description: "Definir actividad semanal o mensual",
+                  icon: Repeat,
+                  tone: "accent" as const,
+                  onClick: () => abrirNuevoCronograma(esVistaGlobal && esAdmin)
+                },
+                {
+                  id: "cfg-recesos",
+                  label: `Recesos (${data?.periodosReceso?.length ?? 0})`,
+                  description: "Vacaciones y fechas omitidas",
+                  icon: CalendarClock,
+                  tone: "accent" as const,
+                  onClick: () => {
+                    setRecesoTitulo("");
+                    setRecesoMinisterioId(ministerioId ?? "");
+                    setRecesoFechaInicio("");
+                    setRecesoFechaFin("");
+                    setErrorReceso(null);
+                    setModalRecesosAbierto(true);
+                  }
+                }
+              ]
+            : []),
+          ...(puedeGestionar && esAdmin
+            ? [
+                {
+                  id: "cfg-espacios",
+                  label: `Espacios (${data?.espaciosComunes?.length ?? 0})`,
+                  description: "Salones y lugares compartidos",
+                  icon: MapPin,
+                  tone: "accent" as const,
+                  onClick: () => {
+                    setNuevoEspacioNombre("");
+                    setNuevoEspacioCap("");
+                    setErrorEspacio(null);
+                    setModalEspaciosAbierto(true);
+                  }
+                },
+                {
+                  id: "cfg-susp",
+                  label: "Suspensión global",
+                  description: "Suspender actividades regulares",
+                  icon: Ban,
+                  tone: "danger" as const,
+                  onClick: () =>
+                    abrirNuevoEvento({
+                      tipo: "SUSPENSION_GLOBAL",
+                      titulo: "Actividades suspendidas (Evento Especial)"
+                    })
+                }
+              ]
+            : []),
+          {
+            id: "cfg-ics",
+            label: "Sincronizar calendario (.ics)",
+            description: "Exportar a Google o Apple Calendar",
+            icon: CalendarDays,
+            tone: "accent" as const,
+            onClick: () => setModalIcsAbierto(true)
+          }
+        ]}
+      />
+
+      <FilterBottomSheet
+        open={filtrosHorariosAbierto}
+        title="Filtrar horarios fijos"
+        resultCount={cronogramasPropiosFiltrados.length}
+        onClear={() => setFiltroMinHorariosFijos("")}
+        onClose={() => setFiltrosHorariosAbierto(false)}
+      >
+        <div>
+          <label
+            htmlFor="mob-horarios-min"
+            className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+          >
+            Ministerio
+          </label>
+          <select
+            id="mob-horarios-min"
+            value={filtroMinHorariosFijos}
+            onChange={(e) => setFiltroMinHorariosFijos(e.target.value)}
+            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[16px] text-[var(--text)]"
+          >
+            <option value="">Todos los ministerios</option>
+            {ministerios.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+      </FilterBottomSheet>
+
+      <ActionBottomSheet
+        open={cronMenuMobile !== null}
+        title={cronMenuMobile?.cron.titulo ?? "Horario"}
+        subtitle={
+          cronMenuMobile
+            ? formatearReglaCronograma(cronMenuMobile.cron)
+            : undefined
+        }
+        onClose={() => setCronMenuMobile(null)}
+        actions={
+          cronMenuMobile
+            ? cronMenuMobile.esGeneral
+              ? [
+                  ...(ministerioId && puedeGestionar
+                    ? cronMenuMobile.cron.suscripciones.some(
+                        (s) => s.ministerioId === ministerioId
+                      )
+                      ? [
+                          {
+                            id: "unsuscribir",
+                            label: "Quitar suscripción",
+                            icon: XCircle,
+                            tone: "danger" as const,
+                            onClick: () =>
+                              void manejarDesuscribir(
+                                cronMenuMobile.cron.id,
+                                ministerioId
+                              )
+                          }
+                        ]
+                      : [
+                          {
+                            id: "suscribir-min",
+                            label: "Suscribir ministerio",
+                            icon: BellPlus,
+                            tone: "accent" as const,
+                            onClick: () => {
+                              setCronParaSuscribir(cronMenuMobile.cron);
+                              setSubMinisterioId(ministerioId);
+                              setSubRolServicio("");
+                            }
+                          }
+                        ]
+                    : [
+                        {
+                          id: "suscribir-eq",
+                          label: "Suscribir equipo",
+                          icon: BellPlus,
+                          tone: "accent" as const,
+                          onClick: () => {
+                            setCronParaSuscribir(cronMenuMobile.cron);
+                            setSubMinisterioId(ministerios[0]?.id ?? "");
+                            setSubRolServicio("");
+                          }
+                        }
+                      ]),
+                  ...(esAdmin
+                    ? [
+                        {
+                          id: "editar-gen",
+                          label: "Editar horario",
+                          icon: Pencil,
+                          onClick: () =>
+                            abrirEditarCronograma(cronMenuMobile.cron)
+                        },
+                        {
+                          id: "eliminar-gen",
+                          label: "Eliminar",
+                          icon: Trash2,
+                          tone: "danger" as const,
+                          onClick: () =>
+                            void manejarEliminarCronograma(
+                              cronMenuMobile.cron.id
+                            )
+                        }
+                      ]
+                    : [])
+                ]
+              : [
+                  {
+                    id: "editar-hor",
+                    label: "Editar horario",
+                    icon: Pencil,
+                    onClick: () => abrirEditarCronograma(cronMenuMobile.cron)
+                  },
+                  {
+                    id: "eliminar-hor",
+                    label: "Eliminar",
+                    icon: Trash2,
+                    tone: "danger" as const,
+                    onClick: () =>
+                      void manejarEliminarCronograma(cronMenuMobile.cron.id)
+                  }
+                ]
+            : []
+        }
+      />
+
       <SincronizarIcsModal
         open={modalIcsAbierto}
         onClose={() => setModalIcsAbierto(false)}

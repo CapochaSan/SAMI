@@ -1,7 +1,11 @@
 "use client";
 
-import { KeyRound, Search } from "lucide-react";
+import { KeyRound } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  UserSearchPicker,
+  mapUsuarioToPickerOption
+} from "../../components/mobile/UserSearchPicker";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -11,7 +15,6 @@ import {
   UsuarioActivoItemDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
-import { normalizarTextoConsejeria } from "./categoria-consejeria";
 
 export interface CompartirConsejeriaModalProps {
   abierto: boolean;
@@ -34,7 +37,6 @@ export function CompartirConsejeriaModal({
   onCerrar,
   onCompartido
 }: CompartirConsejeriaModalProps) {
-  const [busqueda, setBusqueda] = useState("");
   const [destinatarioId, setDestinatarioId] = useState("");
   const [motivo, setMotivo] = useState("");
   const [incluirFuturasNotas, setIncluirFuturasNotas] = useState(false);
@@ -77,7 +79,6 @@ export function CompartirConsejeriaModal({
 
   useEffect(() => {
     if (abierto) {
-      setBusqueda("");
       setDestinatarioId("");
       setMotivo("");
       setIncluirFuturasNotas(false);
@@ -86,7 +87,6 @@ export function CompartirConsejeriaModal({
   }, [abierto]);
 
   const destinatariosPermitidos = useMemo(() => {
-    const q = normalizarTextoConsejeria(busqueda.trim());
     return usuariosActivos.filter((u) => {
       if (u.id === autorUsuarioId) return false;
       if (
@@ -95,13 +95,9 @@ export function CompartirConsejeriaModal({
       ) {
         return false;
       }
-      if (!q) return true;
-      return (
-        normalizarTextoConsejeria(u.email).includes(q) ||
-        normalizarTextoConsejeria(u.rol).includes(q)
-      );
+      return true;
     });
-  }, [usuariosActivos, autorUsuarioId, busqueda]);
+  }, [usuariosActivos, autorUsuarioId]);
 
   async function manejarSubmit(e: FormEvent) {
     e.preventDefault();
@@ -167,44 +163,17 @@ export function CompartirConsejeriaModal({
         <div>
           <label
             htmlFor="compartir-buscar-dest"
-            className="mb-1.5 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+            className="mb-1.5 block text-sm font-semibold text-[var(--text)]"
           >
             Destinatario autorizado (Pastor/Anciano o Líder/Encargado) *
           </label>
-          <div className="relative">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
-            />
-            <input
-              id="compartir-buscar-dest"
-              type="text"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar usuario por correo..."
-              className="min-h-[46px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] pl-10 pr-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            />
-          </div>
-
-          <select
-            aria-label="Seleccionar destinatario"
+          <UserSearchPicker
+            id="compartir-buscar-dest"
+            options={destinatariosPermitidos.map(mapUsuarioToPickerOption)}
             value={destinatarioId}
-            onChange={(e) => setDestinatarioId(e.target.value)}
-            className="mt-2 min-h-[48px] w-full rounded-xl border border-[#E6E3DC] bg-white px-4 text-base text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-          >
-            <option value="">-- Seleccioná un destinatario activo --</option>
-            {destinatariosPermitidos.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.email} (
-                {u.rol === RolSistema.ADMIN_PASTOR
-                  ? u.esAncianoOPastor
-                    ? "Pastor / Anciano"
-                    : "Admin"
-                  : "Líder / Encargado"}
-                )
-              </option>
-            ))}
-          </select>
+            onChange={setDestinatarioId}
+            placeholder="Buscar por nombre o correo..."
+          />
         </div>
 
         {esMismaPersona ? (

@@ -29,6 +29,8 @@ export interface SwipeableTabPagerProps {
   ariaLabel?: string;
   /** Desactivar viewport-lock cuando el pager vive embebido dentro de otro scroll (ej. DetalleMinisterio) */
   disableViewportLock?: boolean;
+  /** Ocultar wrapper de headerSlot en mobile cuando los controles de cabecera viven solo en desktop */
+  hideHeaderSlotOnMobile?: boolean;
   className?: string;
 }
 
@@ -43,6 +45,7 @@ export function SwipeableTabPager({
   accentColor,
   ariaLabel = "Pestañas",
   disableViewportLock = false,
+  hideHeaderSlotOnMobile = false,
   className = ""
 }: SwipeableTabPagerProps) {
   const { setPagerModeMobile } = useMobileHeader();
@@ -380,7 +383,7 @@ export function SwipeableTabPager({
           : "h-[calc(100dvh-var(--mobile-header-h)-env(safe-area-inset-top))] overflow-hidden"
       } ${className}`}
     >
-      {headerSlot ? (
+      {headerSlot && !hideHeaderSlotOnMobile ? (
         <div className="shrink-0 bg-[var(--background)] px-3.5 pt-2.5">
           {headerSlot}
         </div>
@@ -408,7 +411,7 @@ export function SwipeableTabPager({
               className={`h-full w-full shrink-0 snap-start snap-always ${
                 disableViewportLock
                   ? "overflow-visible"
-                  : "overflow-y-auto overscroll-y-contain px-3.5 pt-3 pb-[calc(88px+env(safe-area-inset-bottom))]"
+                  : "overflow-y-auto overscroll-y-contain px-3.5 pt-3 pb-[calc(92px+env(safe-area-inset-bottom))]"
               }`}
             >
               {shouldRender ? tab.render() : null}
