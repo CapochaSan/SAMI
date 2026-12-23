@@ -9,6 +9,7 @@ import {
   Home,
   KeyRound,
   Lock,
+  MoreHorizontal,
   Plus,
   Search,
   Share2,
@@ -30,6 +31,8 @@ import {
   RolSistema,
   UsuarioActivoItemDto
 } from "../../shared/contracts";
+import { ActionBottomSheet } from "../../components/mobile/ActionBottomSheet";
+import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
 import { OdometerNumber } from "../../components/ui/OdometerNumber";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { SubSectionTabItem, SubSectionTabs } from "../../shared/ui/SubSectionTabs";
@@ -158,6 +161,8 @@ export function ConsejeriaView() {
   const [error, setError] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
   const [modalNuevaAbierto, setModalNuevaAbierto] = useState(false);
+  const [menuAccionesMobileAbierto, setMenuAccionesMobileAbierto] =
+    useState(false);
 
   const cargarBoveda = useCallback(async () => {
     setCargando(true);
@@ -441,20 +446,47 @@ export function ConsejeriaView() {
       : notasActivasFiltradas.length;
 
   return (
-    <div className="min-w-0 space-y-4 overflow-x-hidden pb-28 pt-2 sm:space-y-5 sm:pb-8 sm:pt-0">
-      <header className="flex scroll-mt-20 flex-col justify-between gap-3 sm:flex-row sm:items-center">
+    <div className="min-w-0 space-y-3 overflow-x-clip pb-4 pt-1 sm:space-y-5 sm:pb-8 sm:pt-0">
+      <header className="flex scroll-mt-20 flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
         <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] sm:block dark:text-[#F3F2EE]">
-              Consejería Confidencial
-            </h1>
-            <span
-              title="Cifrado AES-256-GCM activo · Sin caché local ni modo offline (RN-06)"
-              className="inline-flex cursor-help items-center gap-1 rounded-full border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 py-0.5 text-xs font-medium text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]"
-            >
-              <Lock className="h-3 w-3 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-              <span>Cifrado RN-06</span>
-            </span>
+          <div className="flex items-center justify-between gap-2 sm:flex-wrap sm:justify-start sm:gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] sm:block dark:text-[#F3F2EE]">
+                Consejería Confidencial
+              </h1>
+              <span
+                title="Cifrado AES-256-GCM activo · Sin caché local ni modo offline (RN-06)"
+                className="inline-flex cursor-help items-center gap-1 rounded-full border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 py-0.5 text-xs font-medium text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]"
+              >
+                <Lock className="h-3 w-3 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} aria-hidden="true" />
+                <span>Cifrado RN-06</span>
+              </span>
+            </div>
+
+            {puedeCrear ? (
+              <div className="flex items-center gap-1.5 md:hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotaInicialPersonaId(undefined);
+                    setNotaInicialProcesoId(undefined);
+                    setModalNuevaAbierto(true);
+                  }}
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-[13.5px] font-semibold text-white"
+                >
+                  <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
+                  <span>Nueva nota</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMenuAccionesMobileAbierto(true)}
+                  aria-label="Más acciones de Consejería"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+                >
+                  <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
           </div>
           <p className="mt-0.5 hidden text-[15px] text-[#6E6B63] sm:block dark:text-[#9E9B93]">
             Bóveda cifrada con secreto pastoral, procesos y compartición
@@ -463,7 +495,7 @@ export function ConsejeriaView() {
         </div>
 
         {puedeCrear ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="hidden flex-wrap items-center gap-2 md:flex">
             <button
               type="button"
               onClick={() => setModalSeguimientoAbierto(true)}
@@ -541,7 +573,43 @@ export function ConsejeriaView() {
       {/* Barra de búsqueda, origen y botón Filtros (N) en Activas y Archivo */}
       {tabActiva === "activas" || tabActiva === "archivo" ? (
         <div className="space-y-3">
-          <section className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          {/* Mobile (< md): 1 fila búsqueda + Filtros + chips horizontales */}
+          <div className="md:hidden">
+            <CompactFilterBar
+              searchValue={busqueda}
+              onSearchChange={setBusqueda}
+              searchPlaceholder="Buscar persona, título..."
+              searchAriaLabel="Buscar en notas de consejería"
+              filterCount={filtrosCount}
+              onOpenFilters={() => setFiltrosAbiertosMobile(true)}
+              chips={
+                tabActiva === "activas"
+                  ? [
+                      {
+                        id: "todas",
+                        label: `Todas (${misNotas.length + compartidasConmigo.length})`,
+                        active: origenActivas === "TODAS",
+                        onClick: () => setOrigenActivas("TODAS")
+                      },
+                      {
+                        id: "mias",
+                        label: `Mis notas (${misNotas.length})`,
+                        active: origenActivas === "MIS_NOTAS",
+                        onClick: () => setOrigenActivas("MIS_NOTAS")
+                      },
+                      {
+                        id: "compartidas",
+                        label: `Compartidas conmigo (${compartidasConmigo.length})`,
+                        active: origenActivas === "COMPARTIDAS_CONMIGO",
+                        onClick: () => setOrigenActivas("COMPARTIDAS_CONMIGO")
+                      }
+                    ]
+                  : undefined
+              }
+            />
+          </div>
+
+          <section className="hidden space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:block">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
               <div className="relative flex-1">
                 <Search
@@ -1467,6 +1535,28 @@ export function ConsejeriaView() {
           setConfirmacion(msg);
           void cargarBoveda();
         }}
+      />
+
+      <ActionBottomSheet
+        open={menuAccionesMobileAbierto}
+        title="Acciones de Consejería"
+        onClose={() => setMenuAccionesMobileAbierto(false)}
+        actions={[
+          {
+            id: "seg",
+            label: `Seguimiento (${suscriptasIds.size})`,
+            icon: UserCheck,
+            onClick: () => setModalSeguimientoAbierto(true)
+          },
+          {
+            id: "proc",
+            label: "Nuevo proceso",
+            icon: FolderKanban,
+            tone: "accent",
+            onClick: () =>
+              setProcesoModalState({ abierto: true, modo: "crear", proceso: null })
+          }
+        ]}
       />
     </div>
   );

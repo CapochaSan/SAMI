@@ -27,6 +27,10 @@ import {
   RolSistema,
   UsuarioActivoItemDto
 } from "../../shared/contracts";
+import {
+  ActionBottomSheet,
+  type ActionSheetItem
+} from "../../components/mobile/ActionBottomSheet";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import {
   CATEGORIAS_CONSEJERIA,
@@ -88,6 +92,7 @@ export function NotaConfidencialCard({
 }: NotaConfidencialCardProps) {
   const [contenidoVisible, setContenidoVisible] = useState(false);
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [mobileSheetAbierto, setMobileSheetAbierto] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [editando, setEditando] = useState(false);
   const [editTitulo, setEditTitulo] = useState(nota.tituloResumen ?? "");
@@ -320,12 +325,16 @@ export function NotaConfidencialCard({
       onClick={(e) => {
         if (nota.requiereAceptacionConfidencialidad) return;
         const target = e.target as HTMLElement;
-        if (target.closest("button, a, input, select, textarea, [role='menu']")) {
+        if (
+          target.closest(
+            "button, a, input, select, textarea, [role='menu'], [role='dialog']"
+          )
+        ) {
           return;
         }
         setContenidoVisible((prev) => !prev);
       }}
-      className={`rounded-2xl border bg-white p-5 shadow-saac transition sm:p-6 dark:bg-[#1C1E1D] ${
+      className={`rounded-xl border bg-white p-3.5 shadow-none transition md:rounded-2xl md:p-6 md:shadow-saac dark:bg-[#1C1E1D] ${
         !nota.requiereAceptacionConfidencialidad ? "cursor-pointer hover:border-[#C9C4B9] dark:hover:border-[#3A3E3B]" : ""
       } ${
         seleccionada
@@ -333,21 +342,21 @@ export function NotaConfidencialCard({
           : "border-[#E6E3DC] dark:border-[#2B2E2C]"
       }`}
     >
-      {/* Encabezado de la nota */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
+      {/* Encabezado de la nota: 2 bloques verticales en mobile (cero aplastamiento) */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="flex w-full min-w-0 flex-1 items-start gap-2.5 md:gap-3">
           {seleccionable && nota.esAutor && onToggleSeleccion ? (
             <input
               type="checkbox"
               checked={seleccionada}
               onChange={() => onToggleSeleccion(nota.notaId)}
               aria-label={`Seleccionar nota ${nota.tituloResumen || nota.personaNombreCompleto || ""}`}
-              className="mt-1 h-5 w-5 shrink-0 cursor-pointer accent-[#005A70]"
+              className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[#005A70] md:mt-1"
             />
           ) : null}
 
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                   catConfig?.claseBadge ??
@@ -358,7 +367,7 @@ export function NotaConfidencialCard({
               </span>
 
               {nota.esAutor ? (
-                <span className="rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#57534E] dark:bg-[#2A2D2B] dark:text-[#C8C4BC]">
+                <span className="rounded-full bg-[#F2EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#57534E] tabular-nums dark:bg-[#2A2D2B] dark:text-[#C8C4BC]">
                   Tu nota · {nota.accesosActivosCount} compartido(s)
                 </span>
               ) : (
@@ -374,19 +383,19 @@ export function NotaConfidencialCard({
               ) : null}
 
               {procesoAsociado ? (
-                <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                <span className="max-w-full truncate rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
                   Proceso: {procesoAsociado.titulo}
                 </span>
               ) : null}
             </div>
 
-            <h3 className="mt-2.5 text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+            <h3 className="break-words text-[16px] font-semibold leading-snug text-[#1C1B18] md:text-lg dark:text-[#F3F2EE]">
               {nota.requiereAceptacionConfidencialidad
                 ? "Nota confidencial compartida (pendiente de aceptación)"
                 : nota.tituloResumen || "Nota de acompañamiento confidencial"}
             </h3>
 
-            <p className="mt-0.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+            <p className="break-words text-[13px] leading-snug text-[#6E6B63] md:text-sm dark:text-[#9E9B93]">
               {mostrarNombrePersona &&
               procesoAsociado &&
               procesoAsociado.participantes.length > 1 ? (
@@ -428,23 +437,23 @@ export function NotaConfidencialCard({
           </div>
         </div>
 
-        {/* Acciones rápidas: Ver contenido + Menú único Gestionar */}
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Acciones rápidas: fila inferior horizontal en mobile / lateral en desktop */}
+        <div className="flex w-full items-center gap-2 border-t border-[var(--border)] pt-2.5 md:w-auto md:shrink-0 md:border-t-0 md:pt-0">
           {!nota.requiereAceptacionConfidencialidad ? (
             <button
               type="button"
               onClick={() => setContenidoVisible((prev) => !prev)}
               aria-expanded={contenidoVisible}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-[14px] font-medium text-[#1C1B18] transition hover:bg-[#EAE6DE] md:min-h-[40px] md:flex-initial md:rounded-xl md:text-xs md:font-semibold dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
             >
               {contenidoVisible ? (
                 <>
-                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  <EyeOff className="h-4 w-4 md:h-3.5 md:w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   <span>Ocultar</span>
                 </>
               ) : (
                 <>
-                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Eye className="h-4 w-4 md:h-3.5 md:w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   <span>Ver contenido</span>
                 </>
               )}
@@ -452,22 +461,34 @@ export function NotaConfidencialCard({
           ) : null}
 
           {nota.esAutor ? (
-            <div ref={menuRef} className="relative">
+            <>
+              {/* Móvil (< md): abre ActionBottomSheet */}
               <button
                 type="button"
-                aria-haspopup="menu"
-                aria-expanded={menuAbierto}
-                onClick={() => setMenuAbierto((prev) => !prev)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#005A70]/35 bg-white px-3.5 text-xs font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/60 dark:border-[#67C6D4]/40 dark:bg-[#1C1E1D] dark:text-[#7DD3DF] dark:hover:bg-[#005A70]/25"
+                onClick={() => setMobileSheetAbierto(true)}
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-[#005A70]/35 bg-white px-3.5 text-[14px] font-medium text-[#005A70] md:hidden dark:border-[#67C6D4]/40 dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
               >
                 <span>Gestionar</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform ${
-                    menuAbierto ? "rotate-180" : ""
-                  }`}
-                  aria-hidden="true"
-                />
+                <ChevronDown className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
+
+              {/* Desktop (>= md): menú desplegable intacto */}
+              <div ref={menuRef} className="relative hidden md:block">
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={menuAbierto}
+                  onClick={() => setMenuAbierto((prev) => !prev)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#005A70]/35 bg-white px-3.5 text-xs font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/60 dark:border-[#67C6D4]/40 dark:bg-[#1C1E1D] dark:text-[#7DD3DF] dark:hover:bg-[#005A70]/25"
+                >
+                  <span>Gestionar</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      menuAbierto ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
 
               {menuAbierto ? (
                 <div
@@ -578,7 +599,8 @@ export function NotaConfidencialCard({
                   </button>
                 </div>
               ) : null}
-            </div>
+              </div>
+            </>
           ) : null}
         </div>
       </div>
@@ -950,6 +972,71 @@ export function NotaConfidencialCard({
           </div>
         </div>
       </BottomSheet>
+      <ActionBottomSheet
+        open={mobileSheetAbierto}
+        title={nota.tituloResumen || "Gestionar nota"}
+        subtitle={
+          nota.personaNombreCompleto
+            ? `${nota.personaNombreCompleto}`
+            : undefined
+        }
+        onClose={() => setMobileSheetAbierto(false)}
+        actions={
+          [
+            ...(onSolicitarCompartirIndividual && !nota.archivada
+              ? [
+                  {
+                    id: "share",
+                    label: "Compartir",
+                    icon: Share2,
+                    tone: "accent" as const,
+                    onClick: () => onSolicitarCompartirIndividual(nota)
+                  }
+                ]
+              : []),
+            {
+              id: "acl",
+              label: mostrarAcl
+                ? "Ocultar Accesos"
+                : `Accesos (${accesosActivos.length})`,
+              icon: KeyRound,
+              onClick: () => setMostrarAcl((prev) => !prev)
+            },
+            {
+              id: "archive",
+              label: nota.archivada ? "Desarchivar" : "Archivar",
+              icon: nota.archivada ? ArchiveRestore : Archive,
+              disabled: archivando,
+              onClick: () => void manejarAlternarArchivo()
+            },
+            {
+              id: "audit",
+              label: mostrarAuditoria ? "Ocultar Auditoría" : "Ver Auditoría",
+              icon: ClipboardList,
+              onClick: () => void alternarAuditoria()
+            },
+            {
+              id: "edit",
+              label: "Editar",
+              icon: Pencil,
+              onClick: () => {
+                setEditTitulo(nota.tituloResumen ?? "");
+                setEditContenido(nota.contenido ?? "");
+                setEditCategoria(nota.categoria);
+                setEditProcesoId(nota.procesoId ?? "");
+                setEditando(true);
+              }
+            },
+            {
+              id: "delete",
+              label: "Eliminar",
+              icon: Trash2,
+              tone: "danger" as const,
+              onClick: () => setConfirmandoEliminar(true)
+            }
+          ] satisfies ActionSheetItem[]
+        }
+      />
     </article>
   );
 }

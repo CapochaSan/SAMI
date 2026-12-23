@@ -262,7 +262,7 @@ function configurarFabContextual(pathname: string): {
       label: "Visitante",
       ariaLabel: "Registrar nuevo visitante",
       modo: "visitante",
-      ocultarEnMobile: false
+      ocultarEnMobile: true
     };
   }
   return {

@@ -15,6 +15,7 @@ import {
   Layers,
   Link2,
   Loader2,
+  MoreHorizontal,
   Pencil,
   Plus,
   Search,
@@ -38,6 +39,7 @@ import {
   VisibilidadMaterialDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { ActionBottomSheet } from "../../components/mobile/ActionBottomSheet";
 import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
 import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
 import { SearchableCombobox } from "../../shared/ui/SearchableCombobox";
@@ -75,7 +77,14 @@ function iconoFormato(formato: FormatoMaterialDto) {
       return FileAudio;
     case "ENLACE_EXTERNO":
       return Link2;
+    default:
+      return FileText;
   }
+}
+
+function formatearEtiquetaSerie(titulo: string): string {
+  const limpio = titulo.trim().replace(/^serie\s*:\s*/i, "");
+  return `Serie: ${limpio}`;
 }
 
 function formatearTamano(bytes: number | null): string | null {
@@ -169,6 +178,10 @@ export function BibliotecaMaterialesTab({
   // Modal crear / editar serie
   const [modalSerieAbierto, setModalSerieAbierto] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [materialAccionMobile, setMaterialAccionMobile] =
+    useState<MaterialItemDto | null>(null);
+  const [materialDetalleMobile, setMaterialDetalleMobile] =
+    useState<MaterialItemDto | null>(null);
   const [editandoSerieId, setEditandoSerieId] = useState<string | null>(null);
   const [serieTitulo, setSerieTitulo] = useState("");
   const [serieDescripcion, setSerieDescripcion] = useState("");
@@ -603,7 +616,7 @@ export function BibliotecaMaterialesTab({
   );
 
   return (
-    <div className="space-y-3 md:space-y-4">
+    <div className="space-y-3 pt-1 md:space-y-4 md:pt-0">
       {/* Cabecera compacta en mobile (1 fila: segmented + botón + Subir) */}
       <div className="flex flex-wrap items-center justify-between gap-2 md:gap-2.5">
         <div className="hidden md:block">
@@ -880,7 +893,10 @@ export function BibliotecaMaterialesTab({
                   ? [
                       {
                         id: "m-serie",
-                        label: `Serie: ${series.find((s) => s.id === filtroSerieId)?.titulo ?? "Activa"}`,
+                        label: formatearEtiquetaSerie(
+                          series.find((s) => s.id === filtroSerieId)?.titulo ??
+                            "Activa"
+                        ),
                         active: true,
                         removable: true,
                         onClick: () => setFiltroSerieId("")
@@ -1203,7 +1219,79 @@ export function BibliotecaMaterialesTab({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <>
+              {/* Lista compacta móvil (< md): 2 líneas + 1 botón principal + ⋯ */}
+              <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)] md:hidden">
+                {materiales.map((m) => {
+                  const Icono = iconoFormato(m.formato);
+                  const tam = formatearTamano(m.tamanoBytes);
+                  const etiquetaTipo =
+                    m.tipo === "OTRO" && m.tipoPersonalizado
+                      ? m.tipoPersonalizado
+                      : (ETIQUETA_TIPO_MATERIAL[m.tipo] ?? m.tipo);
+                  const formatoCorto =
+                    m.formato === "ENLACE_EXTERNO" ? "Enlace" : m.formato;
+
+                  return (
+                    <div
+                      key={m.id}
+                      className="flex min-h-[68px] items-center justify-between gap-2.5 px-3.5 py-3"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setMaterialDetalleMobile(m)}
+                        className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                      >
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] text-[#005A70] dark:text-[#67C6D4]">
+                          <Icono className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 text-[15px] font-medium leading-snug text-[var(--text)]">
+                            {m.titulo}
+                          </p>
+                          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-[var(--text-muted)] tabular-nums">
+                            <span>
+                              {formatoCorto}
+                              {tam ? ` · ${tam}` : ""} · {etiquetaTipo}
+                            </span>
+                            {m.visibilidad !== "PUBLICO_IGLESIA" ? (
+                              <span className="rounded bg-[var(--surface-soft)] px-1.5 py-0.5 text-[11px] font-medium">
+                                {ETIQUETA_VISIBILIDAD[m.visibilidad]}
+                              </span>
+                            ) : null}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void manejarAbrirMaterial(m)}
+                          className="inline-flex h-10 items-center gap-1 rounded-lg bg-[#005A70] px-3 text-[13px] font-semibold text-white"
+                        >
+                          {m.urlExterna ? (
+                            <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                          )}
+                          <span>{m.urlExterna ? "Abrir" : "Descargar"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMaterialAccionMobile(m)}
+                          aria-label={`Más opciones para ${m.titulo}`}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+                        >
+                          <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Grilla desktop (>= md): intacta */}
+              <div className="hidden grid-cols-1 gap-3 sm:grid-cols-2 md:grid lg:grid-cols-3">
               {materiales.map((m) => {
                 const Icono = iconoFormato(m.formato);
                 const tam = formatearTamano(m.tamanoBytes);
@@ -1254,7 +1342,7 @@ export function BibliotecaMaterialesTab({
                         </h3>
                         {m.serieTitulo ? (
                           <p className="mt-0.5 text-xs font-medium text-[#005A70] dark:text-[#67C6D4]">
-                            Serie: {m.serieTitulo}
+                            {formatearEtiquetaSerie(m.serieTitulo)}
                             {m.ordenEnSerie > 0
                               ? ` · Lección ${m.ordenEnSerie}`
                               : ""}
@@ -1366,10 +1454,161 @@ export function BibliotecaMaterialesTab({
                   </article>
                 );
               })}
-            </div>
+              </div>
+            </>
           )}
         </>
       )}
+
+      <ActionBottomSheet
+        open={Boolean(materialAccionMobile)}
+        title={materialAccionMobile?.titulo ?? "Opciones de material"}
+        subtitle={
+          materialAccionMobile?.serieTitulo
+            ? formatearEtiquetaSerie(materialAccionMobile.serieTitulo)
+            : undefined
+        }
+        onClose={() => setMaterialAccionMobile(null)}
+        actions={
+          materialAccionMobile
+            ? [
+                ...(materialAccionMobile.formato === "PDF" ||
+                materialAccionMobile.formato === "IMAGEN"
+                  ? [
+                      {
+                        id: "preview",
+                        label: "Vista previa",
+                        icon: Eye,
+                        tone: "accent" as const,
+                        onClick: () => setPreviewMaterial(materialAccionMobile)
+                      }
+                    ]
+                  : []),
+                {
+                  id: "details",
+                  label: "Ver descripción y etiquetas",
+                  icon: BookOpen,
+                  onClick: () => setMaterialDetalleMobile(materialAccionMobile)
+                },
+                ...(puedeGestionar
+                  ? [
+                      {
+                        id: "edit",
+                        label: "Editar",
+                        icon: Pencil,
+                        onClick: () => abrirModalEditar(materialAccionMobile)
+                      },
+                      {
+                        id: "delete",
+                        label: "Eliminar",
+                        icon: Trash2,
+                        tone: "danger" as const,
+                        onClick: () => setMaterialAEliminar(materialAccionMobile)
+                      }
+                    ]
+                  : [])
+              ]
+            : []
+        }
+      />
+
+      <BottomSheet
+        open={Boolean(materialDetalleMobile)}
+        title={materialDetalleMobile?.titulo ?? "Detalle del material"}
+        subtitle={
+          materialDetalleMobile?.serieTitulo
+            ? `${formatearEtiquetaSerie(materialDetalleMobile.serieTitulo)}${
+                materialDetalleMobile.ordenEnSerie > 0
+                  ? ` · Lección ${materialDetalleMobile.ordenEnSerie}`
+                  : ""
+              }`
+            : undefined
+        }
+        onClose={() => setMaterialDetalleMobile(null)}
+      >
+        {materialDetalleMobile ? (
+          <div className="space-y-3 text-[14px]">
+            {materialDetalleMobile.descripcion ? (
+              <p className="leading-relaxed text-[var(--text)]">
+                {materialDetalleMobile.descripcion}
+              </p>
+            ) : (
+              <p className="text-[var(--text-muted)]">Sin descripción cargada.</p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[var(--text-muted)] tabular-nums">
+              <span className="rounded-md bg-[var(--surface-soft)] px-2 py-0.5 font-medium text-[var(--text)]">
+                {materialDetalleMobile.tipo === "OTRO" &&
+                materialDetalleMobile.tipoPersonalizado
+                  ? materialDetalleMobile.tipoPersonalizado
+                  : (ETIQUETA_TIPO_MATERIAL[materialDetalleMobile.tipo] ??
+                      materialDetalleMobile.tipo)}
+              </span>
+              <span>
+                {materialDetalleMobile.formato === "ENLACE_EXTERNO"
+                  ? "Enlace"
+                  : materialDetalleMobile.formato}
+                {formatearTamano(materialDetalleMobile.tamanoBytes)
+                  ? ` · ${formatearTamano(materialDetalleMobile.tamanoBytes)}`
+                  : ""}
+              </span>
+              <span>{ETIQUETA_VISIBILIDAD[materialDetalleMobile.visibilidad]}</span>
+            </div>
+
+            {materialDetalleMobile.celulas.length > 0 ? (
+              <p className="text-[13px] text-[var(--text-muted)]">
+                <strong className="text-[var(--text)]">Células:</strong>{" "}
+                {materialDetalleMobile.celulas.map((c) => c.nombre).join(", ")}
+              </p>
+            ) : null}
+
+            {materialDetalleMobile.eventoId && materialDetalleMobile.eventoTitulo ? (
+              <Link
+                href="/agenda"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--surface-soft)] px-3 py-1.5 text-[13px] font-semibold text-[#005A70] dark:text-[#67C6D4]"
+              >
+                <CalendarDays className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <span>Agenda: {materialDetalleMobile.eventoTitulo}</span>
+              </Link>
+            ) : null}
+
+            {materialDetalleMobile.etiquetas.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {materialDetalleMobile.etiquetas.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => {
+                      setFiltroEtiqueta((prev) => (prev === tag ? "" : tag));
+                      setMaterialDetalleMobile(null);
+                    }}
+                    className="rounded-full bg-[#F2EFE9] px-2.5 py-1 text-[12px] font-medium text-[#57534E] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => void manejarAbrirMaterial(materialDetalleMobile)}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-[14px] font-semibold text-white"
+              >
+                {materialDetalleMobile.urlExterna ? (
+                  <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                )}
+                <span>
+                  {materialDetalleMobile.urlExterna ? "Abrir enlace" : "Descargar"}
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </BottomSheet>
 
       {/* Visor rápido in-app */}
       <MaterialPreviewModal

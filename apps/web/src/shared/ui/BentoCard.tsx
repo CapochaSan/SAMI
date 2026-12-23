@@ -29,8 +29,10 @@ export function BentoCard({
 }: BentoCardProps) {
   return (
     <section
-      className={`rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] ${
-        compactMobile ? "p-3.5 sm:p-5" : "p-5 sm:p-6"
+      className={`border border-[#E6E3DC] bg-white dark:border-[#2B2E2C] dark:bg-[#1C1E1D] ${
+        compactMobile
+          ? "rounded-xl p-3.5 shadow-none md:rounded-2xl md:p-5 md:shadow-saac"
+          : "rounded-2xl p-5 shadow-saac sm:p-6"
       } ${className}`}
     >
       {title || action ? (

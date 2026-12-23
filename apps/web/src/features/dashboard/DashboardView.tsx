@@ -10,6 +10,8 @@ import {
   CalendarDays,
   Check,
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   GraduationCap,
   Mail,
   MessageCircle,
@@ -48,11 +50,11 @@ interface KpiEstadoConfig {
   titulo: string;
 }
 
-const KPIS_RECORRIDO: KpiEstadoConfig[] = [
-  { estado: "VISITANTE_NUEVO", titulo: "Visitantes" },
-  { estado: "ASISTENTE_RECURRENTE", titulo: "Recurrentes" },
-  { estado: "EN_DISCIPULADO", titulo: "Discipulado" },
-  { estado: "MIEMBRO_BAUTIZADO", titulo: "Miembros" }
+const KPIS_RECORRIDO: Array<KpiEstadoConfig & { corto: string }> = [
+  { estado: "VISITANTE_NUEVO", titulo: "Visitantes", corto: "Visit." },
+  { estado: "ASISTENTE_RECURRENTE", titulo: "Recurrentes", corto: "Recurr." },
+  { estado: "EN_DISCIPULADO", titulo: "Discipulado", corto: "Discip." },
+  { estado: "MIEMBRO_BAUTIZADO", titulo: "Miembros", corto: "Miemb." }
 ];
 
 const DEFAULT_WIDGETS_DASHBOARD: Array<{
@@ -191,6 +193,9 @@ export function DashboardView() {
     OcurrenciaCalendarioDto[]
   >([]);
   const [soloEspecialesAgenda, setSoloEspecialesAgenda] = useState(false);
+  const [embudoExpandidoMobile, setEmbudoExpandidoMobile] = useState(false);
+  const [mostrarTodosCumpleanosMobile, setMostrarTodosCumpleanosMobile] =
+    useState(false);
   const [completandoTareaId, setCompletandoTareaId] = useState<string | null>(
     null
   );
@@ -537,11 +542,11 @@ export function DashboardView() {
       : ministerios.slice(0, 6);
 
   return (
-    <div className="space-y-4 pb-24 sm:space-y-6 sm:pb-6">
+    <div className="space-y-3 pb-4 sm:space-y-6 sm:pb-6">
       {/* Encabezado compacto estilo SAAC */}
       <header className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="truncate text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+          <h1 className="truncate text-[19px] font-semibold tracking-tight text-[#1C1B18] sm:text-[22px] dark:text-[#F3F2EE]">
             {esVistaGlobal ? "Inicio" : "Mi Panel"}
           </h1>
           <p className="mt-0.5 hidden text-[15px] text-[#6E6B63] sm:block dark:text-[#9E9B93]">
@@ -591,85 +596,229 @@ export function DashboardView() {
             const compacto = w.compacto ?? true;
             if (w.id === "EMBUDO") {
               return (
-          <BentoCard
-            key="EMBUDO"
-            compactMobile={compacto}
-            className="w-full"
-            icon={<Users className="h-4 w-4" />}
-            title="Recorrido Congregacional"
-            subtitle="Distribución actual de personas activas según su vínculo en la iglesia"
-            action={
-              <Link
-                href="/personas"
-                aria-label="Ver directorio"
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-1.5 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
-              >
-                <span className="hidden sm:inline">Ver directorio</span>
-                <ArrowRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-              </Link>
-            }
-          >
-            <div className="flex flex-wrap items-end justify-between gap-2.5">
-              <div>
-                <p className="text-[13.5px] text-[#78746C] dark:text-[#9E9B93]">
-                  Personas activas acompañadas
-                </p>
-                <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                  <p className="text-[32px] font-bold leading-none tracking-tight text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
-                    <OdometerNumber value={totalActivos} />
-                  </p>
-                  <p className="text-[15px] font-medium text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
-                    <span>activas</span>
-                    <span className="mx-1.5 opacity-60" aria-hidden="true">
-                      ·
-                    </span>
-                    <Link
-                      href="/ministerios"
-                      className="font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
-                    >
-                      {totalSiervosUnicos}{" "}
-                      {totalSiervosUnicos === 1 ? "siervo" : "siervos"}
-                      {totalEncargadosUnicos > 0
-                        ? ` (${totalEncargadosUnicos} ${totalEncargadosUnicos === 1 ? "encargado" : "encargados"})`
-                        : ""}
-                    </Link>
-                  </p>
-                </div>
-              </div>
-              <span className="rounded-full bg-[#E6F2F4] px-3 py-1 text-[12.5px] font-semibold text-[#005A70] tabular-nums dark:bg-[#005A70]/30 dark:text-[#67C6D4]">
-                {porcentajeMembresia}% membresía oficial
-              </span>
-            </div>
+                <div key="EMBUDO" className="w-full">
+                  {/* Móvil (< md): widget compacto con micro-grilla 4 cols y expandible */}
+                  <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 md:hidden">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Users
+                          className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        <h2 className="truncate text-[15px] font-semibold text-[var(--text)]">
+                          Recorrido Congregacional
+                        </h2>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEmbudoExpandidoMobile((prev) => !prev)
+                          }
+                          aria-expanded={embudoExpandidoMobile}
+                          aria-label={
+                            embudoExpandidoMobile
+                              ? "Contraer detalle de recorrido"
+                              : "Expandir detalle de recorrido"
+                          }
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] transition active:bg-black/[0.04]"
+                        >
+                          {embudoExpandidoMobile ? (
+                            <ChevronUp
+                              className="h-4 w-4"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <ChevronDown
+                              className="h-4 w-4"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                        <Link
+                          href="/personas"
+                          aria-label="Ver directorio"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#005A70] transition active:bg-black/[0.04] dark:text-[#67C6D4]"
+                        >
+                          <ArrowRight
+                            className="h-4 w-4"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </div>
+                    </div>
 
-            {/* Barra de progreso en acento único #005A70 sobre pista #EAE6DE */}
-            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#EAE6DE] sm:mt-4 dark:bg-[#242725]">
-              <div
-                className="h-full rounded-full bg-[#005A70] transition-all"
-                style={{ width: `${Math.max(porcentajeMembresia, 6)}%` }}
-              />
-            </div>
+                    <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                      <div className="flex min-w-0 items-baseline gap-1.5">
+                        <span className="text-[22px] font-semibold leading-none tracking-tight text-[var(--text)] tabular-nums">
+                          <OdometerNumber value={totalActivos} />
+                        </span>
+                        <span className="truncate text-[13px] text-[var(--text-muted)] tabular-nums">
+                          activas · {totalSiervosUnicos}{" "}
+                          {totalSiervosUnicos === 1 ? "siervo" : "siervos"}
+                        </span>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]">
+                        {porcentajeMembresia}% membresía
+                      </span>
+                    </div>
 
-            {/* Sub-tarjetas arena suaves: grilla simétrica 2x2 en móvil y 4 columnas en pantallas amplias */}
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-4 sm:gap-2.5">
-              {KPIS_RECORRIDO.map((kpi) => {
-                const cantidad = resumen.embudo[kpi.estado];
-                return (
-                  <Link
-                    key={kpi.estado}
-                    href={`/personas?estado=${kpi.estado}`}
-                    className="rounded-xl bg-[#F5F3EE] p-2.5 transition [@media(hover:hover)]:hover:bg-[#EAE6DE] active:bg-[#EAE6DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70]/50 sm:p-3.5 dark:bg-[#242725] [@media(hover:hover)]:dark:hover:bg-[#2E312F]"
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#EAE6DE] dark:bg-[#242725]">
+                      <div
+                        className="h-full rounded-full bg-[#005A70] transition-all"
+                        style={{ width: `${Math.max(porcentajeMembresia, 6)}%` }}
+                      />
+                    </div>
+
+                    <div className="mt-2.5 grid grid-cols-4 divide-x divide-[var(--border)] overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--background)]/50">
+                      {KPIS_RECORRIDO.map((kpi) => {
+                        const cantidad = resumen.embudo[kpi.estado];
+                        return (
+                          <Link
+                            key={kpi.estado}
+                            href={`/personas?estado=${kpi.estado}`}
+                            className="px-1 py-2 text-center transition active:bg-black/[0.04]"
+                          >
+                            <p className="text-[15px] font-semibold leading-tight text-[var(--text)] tabular-nums">
+                              <OdometerNumber value={cantidad} />
+                            </p>
+                            <p className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                              {kpi.corto}
+                            </p>
+                          </Link>
+                        );
+                      })}
+                    </div>
+
+                    {embudoExpandidoMobile ? (
+                      <div className="mt-2.5 space-y-2 border-t border-[var(--border)] pt-2.5">
+                        <div className="flex items-center justify-between gap-2 text-[13px]">
+                          <span className="text-[var(--text-muted)]">
+                            Equipo en ministerios
+                          </span>
+                          <Link
+                            href="/ministerios"
+                            className="font-semibold text-[#005A70] tabular-nums hover:underline dark:text-[#67C6D4]"
+                          >
+                            {totalSiervosUnicos}{" "}
+                            {totalSiervosUnicos === 1 ? "siervo" : "siervos"}
+                            {totalEncargadosUnicos > 0
+                              ? ` (${totalEncargadosUnicos} ${totalEncargadosUnicos === 1 ? "encargado" : "encargados"})`
+                              : ""}
+                          </Link>
+                        </div>
+                        <div className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--background)]/40">
+                          {KPIS_RECORRIDO.map((kpi) => {
+                            const cantidad = resumen.embudo[kpi.estado];
+                            const pct =
+                              totalActivos > 0
+                                ? Math.round((cantidad / totalActivos) * 100)
+                                : 0;
+                            return (
+                              <Link
+                                key={kpi.estado}
+                                href={`/personas?estado=${kpi.estado}`}
+                                className="flex min-h-[40px] items-center justify-between gap-2 px-3 py-1.5 text-[13px]"
+                              >
+                                <span className="font-medium text-[var(--text)]">
+                                  {kpi.titulo}
+                                </span>
+                                <span className="tabular-nums text-[var(--text-muted)]">
+                                  <strong className="font-semibold text-[var(--text)]">
+                                    {cantidad}
+                                  </strong>{" "}
+                                  ({pct}%)
+                                </span>
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+                  </section>
+
+                  {/* Desktop (>= md): diseño original intacto */}
+                  <BentoCard
+                    compactMobile={compacto}
+                    className="hidden w-full md:block"
+                    icon={<Users className="h-4 w-4" />}
+                    title="Recorrido Congregacional"
+                    subtitle="Distribución actual de personas activas según su vínculo en la iglesia"
+                    action={
+                      <Link
+                        href="/personas"
+                        aria-label="Ver directorio"
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-1.5 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                      >
+                        <span className="hidden sm:inline">Ver directorio</span>
+                        <ArrowRight className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                      </Link>
+                    }
                   >
-                    <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#6E6B63] dark:text-[#9E9B93]">
-                      {kpi.titulo}
-                    </p>
-                    <p className="mt-0.5 text-[19px] font-bold leading-tight text-[#1C1B18] tabular-nums sm:mt-1.5 sm:text-[22px] dark:text-[#F3F2EE]">
-                      <OdometerNumber value={cantidad} />
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
-          </BentoCard>
+                    <div className="flex flex-wrap items-end justify-between gap-2.5">
+                      <div>
+                        <p className="text-[13.5px] text-[#78746C] dark:text-[#9E9B93]">
+                          Personas activas acompañadas
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                          <p className="text-[32px] font-bold leading-none tracking-tight text-[#1C1B18] tabular-nums dark:text-[#F3F2EE]">
+                            <OdometerNumber value={totalActivos} />
+                          </p>
+                          <p className="text-[15px] font-medium text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                            <span>activas</span>
+                            <span className="mx-1.5 opacity-60" aria-hidden="true">
+                              ·
+                            </span>
+                            <Link
+                              href="/ministerios"
+                              className="font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                            >
+                              {totalSiervosUnicos}{" "}
+                              {totalSiervosUnicos === 1 ? "siervo" : "siervos"}
+                              {totalEncargadosUnicos > 0
+                                ? ` (${totalEncargadosUnicos} ${totalEncargadosUnicos === 1 ? "encargado" : "encargados"})`
+                                : ""}
+                            </Link>
+                          </p>
+                        </div>
+                      </div>
+                      <span className="rounded-full bg-[#E6F2F4] px-3 py-1 text-[12.5px] font-semibold text-[#005A70] tabular-nums dark:bg-[#005A70]/30 dark:text-[#67C6D4]">
+                        {porcentajeMembresia}% membresía oficial
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#EAE6DE] sm:mt-4 dark:bg-[#242725]">
+                      <div
+                        className="h-full rounded-full bg-[#005A70] transition-all"
+                        style={{ width: `${Math.max(porcentajeMembresia, 6)}%` }}
+                      />
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-5 sm:grid-cols-4 sm:gap-2.5">
+                      {KPIS_RECORRIDO.map((kpi) => {
+                        const cantidad = resumen.embudo[kpi.estado];
+                        return (
+                          <Link
+                            key={kpi.estado}
+                            href={`/personas?estado=${kpi.estado}`}
+                            className="rounded-xl bg-[#F5F3EE] p-2.5 transition [@media(hover:hover)]:hover:bg-[#EAE6DE] active:bg-[#EAE6DE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70]/50 sm:p-3.5 dark:bg-[#242725] [@media(hover:hover)]:dark:hover:bg-[#2E312F]"
+                          >
+                            <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#6E6B63] dark:text-[#9E9B93]">
+                              {kpi.titulo}
+                            </p>
+                            <p className="mt-0.5 text-[19px] font-bold leading-tight text-[#1C1B18] tabular-nums sm:mt-1.5 sm:text-[22px] dark:text-[#F3F2EE]">
+                              <OdometerNumber value={cantidad} />
+                            </p>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </BentoCard>
+                </div>
               );
             }
 
@@ -819,121 +968,260 @@ export function DashboardView() {
             }
 
             if (w.id === "CUMPLEANOS") {
+              const cumpleanosVisiblesMobile = mostrarTodosCumpleanosMobile
+                ? resumen.cumpleanosDelMes
+                : resumen.cumpleanosDelMes.slice(0, 2);
               return (
-        <BentoCard
-          key="CUMPLEANOS"
-          compactMobile={compacto}
-          stackActionMobile
-          className="w-full"
-          icon={<Cake className="h-4 w-4" />}
-          title={`Cumpleaños de ${resumen.mesActualNombre}`}
-          subtitle={
-            esVistaGlobal
-              ? "Personas activas ordenadas por día del mes"
-              : "Cumpleaños de integrantes de tus ministerios"
-          }
-          action={
-            <div id="cumpleanos" className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#F2EFE9] px-2.5 py-1 text-[12px] font-semibold text-[#6E6B63] tabular-nums dark:bg-[#242725] dark:text-[#9E9B93]">
-                {resumen.cumpleanosDelMes.length} en este mes
-              </span>
-              {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
-                <button
-                  type="button"
-                  disabled={enviandoRecordatorio}
-                  onClick={() => void dispararRecordatorioAhora()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3 text-[13px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] disabled:opacity-60 dark:bg-[#242725] dark:text-[#F3F2EE]"
-                >
-                  <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>
-                    {enviandoRecordatorio ? "Enviando..." : "Notificar hoy"}
-                  </span>
-                </button>
-              ) : null}
-            </div>
-          }
-        >
-          {mensajeRecordatorio ? (
-            <div
-              role="status"
-              className="mb-3 rounded-xl bg-[#E6F2F4] px-4 py-3 text-sm font-medium text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]"
-            >
-              {mensajeRecordatorio}
-            </div>
-          ) : null}
-
-          {resumen.cumpleanosDelMes.length === 0 ? (
-            <div className="rounded-xl bg-[#F5F3EE] p-6 text-center text-[14.5px] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
-              No hay cumpleaños registrados con fecha de nacimiento para{" "}
-              {resumen.mesActualNombre}.
-            </div>
-          ) : (
-            <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-              {resumen.cumpleanosDelMes.map((persona) => {
-                const telefonoLimpio = persona.telefono?.trim() ?? "";
-                return (
-                  <div
-                    key={persona.personaId}
-                    className="flex items-center justify-between gap-2.5 py-3 first:pt-0 last:pb-0"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <div
-                        className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl font-bold tabular-nums ${
-                          persona.esHoy
-                            ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
-                            : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
-                        }`}
-                      >
-                        <span className="text-[16px] leading-none">
-                          {persona.diaDelMes}
-                        </span>
-                        <span className="text-[10px] uppercase">
-                          {resumen.mesActualNombre.slice(0, 3)}
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Link
-                            href={`/personas/${persona.personaId}`}
-                            className="break-words text-[16px] font-semibold leading-snug text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
-                          >
-                            {persona.nombreCompleto}
-                          </Link>
-                          {persona.esHoy ? (
-                            <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300">
-                              Hoy
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="mt-0.5 text-[13.5px] text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
-                          Cumple {persona.edadQueCumple} años
-                          {telefonoLimpio ? ` · ${telefonoLimpio}` : ""}
-                        </p>
-                      </div>
-                    </div>
-
-                    {telefonoLimpio ? (
-                      <a
-                        href={construirEnlaceSaludoWhatsApp(persona)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Saludar por WhatsApp a ${persona.nombreCompleto}`}
-                        className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E6F2F4] px-3 text-[13.5px] font-semibold text-[#005A70] transition active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#D5E9ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70]/50 dark:bg-[#005A70]/30 dark:text-[#7DD3DF] [@media(hover:hover)]:dark:hover:bg-[#005A70]/45"
-                      >
-                        <MessageCircle
-                          className="h-4 w-4 shrink-0"
+                <div key="CUMPLEANOS" className="w-full">
+                  {/* Móvil (< md): máx 2 visibles + "Ver todos (N)" */}
+                  <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 md:hidden">
+                    <div className="flex items-center justify-between gap-2 pb-2.5">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Cake
+                          className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                          strokeWidth={1.75}
                           aria-hidden="true"
                         />
-                        <span>Saludar</span>
-                      </a>
+                        <h2 className="truncate text-[15px] font-semibold text-[var(--text)]">
+                          Cumpleaños de {resumen.mesActualNombre}
+                        </h2>
+                        <span className="shrink-0 rounded-full bg-[#F2EFE9] px-2 py-0.5 text-[11.5px] font-semibold tabular-nums text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
+                          {resumen.cumpleanosDelMes.length}
+                        </span>
+                      </div>
+                      {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
+                        <button
+                          type="button"
+                          disabled={enviandoRecordatorio}
+                          onClick={() => void dispararRecordatorioAhora()}
+                          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-[var(--border)] bg-[#F5F3EE] px-2.5 text-[12px] font-semibold text-[#1C1B18] disabled:opacity-60 dark:bg-[#242725] dark:text-[#F3F2EE]"
+                        >
+                          <Mail className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                          <span>
+                            {enviandoRecordatorio ? "..." : "Notificar hoy"}
+                          </span>
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {mensajeRecordatorio ? (
+                      <div
+                        role="status"
+                        className="mb-2 rounded-lg bg-[#E6F2F4] px-3 py-2 text-[12.5px] font-medium text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]"
+                      >
+                        {mensajeRecordatorio}
+                      </div>
                     ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </BentoCard>
+
+                    {resumen.cumpleanosDelMes.length === 0 ? (
+                      <p className="border-t border-[var(--border)] pt-2.5 text-[13px] text-[var(--text-muted)]">
+                        No hay cumpleaños registrados en {resumen.mesActualNombre}.
+                      </p>
+                    ) : (
+                      <>
+                        <div>
+                          {cumpleanosVisiblesMobile.map((persona) => {
+                            const telefonoLimpio = persona.telefono?.trim() ?? "";
+                            return (
+                              <div
+                                key={persona.personaId}
+                                className="flex items-center justify-between gap-2.5 border-t border-[var(--border)] py-2.5"
+                              >
+                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                  <div
+                                    className={`w-10 shrink-0 rounded-lg py-1 text-center font-bold tabular-nums ${
+                                      persona.esHoy
+                                        ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
+                                        : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                                    }`}
+                                  >
+                                    <p className="text-[15px] leading-none">
+                                      {persona.diaDelMes}
+                                    </p>
+                                    <p className="mt-0.5 text-[10px] uppercase leading-none">
+                                      {resumen.mesActualNombre.slice(0, 3)}
+                                    </p>
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <Link
+                                        href={`/personas/${persona.personaId}`}
+                                        className="truncate text-[14.5px] font-medium text-[var(--text)]"
+                                      >
+                                        {persona.nombreCompleto}
+                                      </Link>
+                                      {persona.esHoy ? (
+                                        <span className="shrink-0 rounded-full bg-[#FEF3E6] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300">
+                                          Hoy
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                    <p className="text-[12px] text-[var(--text-muted)] tabular-nums">
+                                      Cumple {persona.edadQueCumple} años
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {telefonoLimpio ? (
+                                  <a
+                                    href={construirEnlaceSaludoWhatsApp(persona)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`Saludar por WhatsApp a ${persona.nombreCompleto}`}
+                                    className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#E6F2F4] px-3 text-[13px] font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                                  >
+                                    <MessageCircle
+                                      className="h-3.5 w-3.5 shrink-0"
+                                      strokeWidth={1.75}
+                                      aria-hidden="true"
+                                    />
+                                    <span>Saludar</span>
+                                  </a>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {resumen.cumpleanosDelMes.length > 2 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMostrarTodosCumpleanosMobile((prev) => !prev)
+                            }
+                            className="mt-0.5 flex min-h-[44px] w-full items-center justify-center gap-1 border-t border-[var(--border)] text-[13px] font-semibold text-[#005A70] dark:text-[#67C6D4]"
+                          >
+                            <span>
+                              {mostrarTodosCumpleanosMobile
+                                ? "Mostrar menos"
+                                : `Ver todos (${resumen.cumpleanosDelMes.length})`}
+                            </span>
+                            {mostrarTodosCumpleanosMobile ? (
+                              <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            )}
+                          </button>
+                        ) : null}
+                      </>
+                    )}
+                  </section>
+
+                  {/* Desktop (>= md): diseño original intacto */}
+                  <BentoCard
+                    compactMobile={compacto}
+                    stackActionMobile
+                    className="hidden w-full md:block"
+                    icon={<Cake className="h-4 w-4" />}
+                    title={`Cumpleaños de ${resumen.mesActualNombre}`}
+                    subtitle={
+                      esVistaGlobal
+                        ? "Personas activas ordenadas por día del mes"
+                        : "Cumpleaños de integrantes de tus ministerios"
+                    }
+                    action={
+                      <div id="cumpleanos" className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[#F2EFE9] px-2.5 py-1 text-[12px] font-semibold text-[#6E6B63] tabular-nums dark:bg-[#242725] dark:text-[#9E9B93]">
+                          {resumen.cumpleanosDelMes.length} en este mes
+                        </span>
+                        {usuario?.rol === RolSistema.ADMIN_PASTOR ? (
+                          <button
+                            type="button"
+                            disabled={enviandoRecordatorio}
+                            onClick={() => void dispararRecordatorioAhora()}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3 text-[13px] font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] disabled:opacity-60 dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          >
+                            <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              {enviandoRecordatorio ? "Enviando..." : "Notificar hoy"}
+                            </span>
+                          </button>
+                        ) : null}
+                      </div>
+                    }
+                  >
+                    {mensajeRecordatorio ? (
+                      <div
+                        role="status"
+                        className="mb-3 rounded-xl bg-[#E6F2F4] px-4 py-3 text-sm font-medium text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]"
+                      >
+                        {mensajeRecordatorio}
+                      </div>
+                    ) : null}
+
+                    {resumen.cumpleanosDelMes.length === 0 ? (
+                      <div className="rounded-xl bg-[#F5F3EE] p-6 text-center text-[14.5px] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
+                        No hay cumpleaños registrados con fecha de nacimiento para{" "}
+                        {resumen.mesActualNombre}.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                        {resumen.cumpleanosDelMes.map((persona) => {
+                          const telefonoLimpio = persona.telefono?.trim() ?? "";
+                          return (
+                            <div
+                              key={persona.personaId}
+                              className="flex items-center justify-between gap-2.5 py-3 first:pt-0 last:pb-0"
+                            >
+                              <div className="flex min-w-0 flex-1 items-center gap-3">
+                                <div
+                                  className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl font-bold tabular-nums ${
+                                    persona.esHoy
+                                      ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
+                                      : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
+                                  }`}
+                                >
+                                  <span className="text-[16px] leading-none">
+                                    {persona.diaDelMes}
+                                  </span>
+                                  <span className="text-[10px] uppercase">
+                                    {resumen.mesActualNombre.slice(0, 3)}
+                                  </span>
+                                </div>
+
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <Link
+                                      href={`/personas/${persona.personaId}`}
+                                      className="break-words text-[16px] font-semibold leading-snug text-[#1C1B18] hover:text-[#005A70] hover:underline dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
+                                    >
+                                      {persona.nombreCompleto}
+                                    </Link>
+                                    {persona.esHoy ? (
+                                      <span className="rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300">
+                                        Hoy
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <p className="mt-0.5 text-[13.5px] text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                                    Cumple {persona.edadQueCumple} años
+                                    {telefonoLimpio ? ` · ${telefonoLimpio}` : ""}
+                                  </p>
+                                </div>
+                              </div>
+
+                              {telefonoLimpio ? (
+                                <a
+                                  href={construirEnlaceSaludoWhatsApp(persona)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={`Saludar por WhatsApp a ${persona.nombreCompleto}`}
+                                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E6F2F4] px-3 text-[13.5px] font-semibold text-[#005A70] transition active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#D5E9ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70]/50 dark:bg-[#005A70]/30 dark:text-[#7DD3DF] [@media(hover:hover)]:dark:hover:bg-[#005A70]/45"
+                                >
+                                  <MessageCircle
+                                    className="h-4 w-4 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Saludar</span>
+                                </a>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </BentoCard>
+                </div>
               );
             }
 
@@ -1026,88 +1314,159 @@ export function DashboardView() {
             }
 
             if (w.id === "PROXIMA_AGENDA") {
-              const eventosMostrados = (
-                soloEspecialesAgenda
-                  ? proximosEventos.filter(
-                      (ev) =>
-                        !(
-                          ev.origen === "CRONOGRAMA" &&
-                          !ev.reunionId &&
-                          !ev.suspendido &&
-                          ev.tipo !== "REPROGRAMACION" &&
-                          ev.tipo !== "SUSPENSION_GLOBAL" &&
-                          ev.cantidadNotas === 0
-                        )
-                    )
-                  : proximosEventos
-              ).slice(0, 5);
+              const eventosFiltrados = soloEspecialesAgenda
+                ? proximosEventos.filter(
+                    (ev) =>
+                      !(
+                        ev.origen === "CRONOGRAMA" &&
+                        !ev.reunionId &&
+                        !ev.suspendido &&
+                        ev.tipo !== "REPROGRAMACION" &&
+                        ev.tipo !== "SUSPENSION_GLOBAL" &&
+                        ev.cantidadNotas === 0
+                      )
+                  )
+                : proximosEventos;
+              const eventosMostrados = eventosFiltrados.slice(0, 5);
+              const eventosMostradosMobile = eventosFiltrados.slice(0, 3);
               return (
-                <BentoCard
-                  key="PROXIMA_AGENDA"
-                  compactMobile={compacto}
-                  stackActionMobile
-                  className="w-full"
-                  icon={<CalendarDays className="h-4 w-4" />}
-                  title="Próxima Agenda"
-                  subtitle="Próximas actividades y reuniones en los próximos 14 días"
-                  action={
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        aria-pressed={soloEspecialesAgenda}
-                        onClick={toggleSoloEspecialesAgenda}
-                        className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-xs font-semibold transition ${
-                          soloEspecialesAgenda
-                            ? "border-[#005A70] bg-[#005A70] text-white dark:border-[#67C6D4] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-                            : "border-[#E6E3DC] bg-[#F7F5F0] text-[#6E6B63] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93] dark:hover:text-[#F3F2EE]"
-                        }`}
-                      >
-                        Solo especiales
-                      </button>
-                      <Link
-                        href="/agenda"
-                        className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
-                      >
-                        <span>Abrir agenda</span>
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    </div>
-                  }
-                >
-                  {eventosMostrados.length === 0 ? (
-                    <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                      {soloEspecialesAgenda
-                        ? "No hay eventos especiales programados para los próximos 14 días."
-                        : "No hay eventos programados para los próximos 14 días."}
-                    </p>
-                  ) : (
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {eventosMostrados.map((ev) => (
-                        <Link
-                          key={ev.clave}
-                          href="/agenda"
-                          className="flex flex-col justify-between rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3 transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                <div key="PROXIMA_AGENDA" className="w-full">
+                  {/* Móvil (< md): cabecera 1 fila + máx 3 filas de 2 líneas */}
+                  <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 md:hidden">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <CalendarDays
+                          className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        <h2 className="truncate text-[15px] font-semibold text-[var(--text)]">
+                          Próxima Agenda
+                        </h2>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          aria-pressed={soloEspecialesAgenda}
+                          onClick={toggleSoloEspecialesAgenda}
+                          className={`inline-flex h-8 items-center rounded-lg border px-2 text-[12px] font-semibold transition ${
+                            soloEspecialesAgenda
+                              ? "border-[#005A70] bg-[#005A70] text-white"
+                              : "border-[var(--border)] bg-[#F7F5F0] text-[var(--text-muted)] dark:bg-[#242725]"
+                          }`}
                         >
-                          <div className="space-y-0.5">
-                            <p className="text-xs font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
-                              {ev.fecha} · {ev.horaInicio}
-                            </p>
-                            <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                              {ev.titulo}
-                            </p>
-                          </div>
-                          {ev.ministerioNombre || ev.lugar ? (
-                            <p className="mt-1 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                              {[ev.ministerioNombre, ev.lugar]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </p>
-                          ) : null}
+                          Especiales
+                        </button>
+                        <Link
+                          href="/agenda"
+                          className="inline-flex items-center gap-0.5 text-[13px] font-semibold text-[#005A70] dark:text-[#67C6D4]"
+                        >
+                          <span>Ver</span>
+                          <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                         </Link>
-                      ))}
+                      </div>
                     </div>
-                  )}
-                </BentoCard>
+
+                    {eventosMostradosMobile.length === 0 ? (
+                      <p className="mt-2 border-t border-[var(--border)] pt-2.5 text-[13px] text-[var(--text-muted)]">
+                        {soloEspecialesAgenda
+                          ? "Sin eventos especiales en los próximos 14 días."
+                          : "Sin eventos programados en los próximos 14 días."}
+                      </p>
+                    ) : (
+                      <div className="mt-2 divide-y divide-[var(--border)] border-t border-[var(--border)]">
+                        {eventosMostradosMobile.map((ev) => (
+                          <Link
+                            key={ev.clave}
+                            href="/agenda"
+                            className="block py-2.5 transition active:bg-black/[0.02]"
+                          >
+                            <p className="truncate text-[14.5px] font-medium text-[var(--text)]">
+                              <span className="mr-1.5 text-[12px] font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
+                                {ev.fecha.slice(5)} · {ev.horaInicio}
+                              </span>
+                              <span>{ev.titulo}</span>
+                            </p>
+                            {ev.ministerioNombre || ev.lugar ? (
+                              <p className="mt-0.5 truncate text-[12.5px] text-[var(--text-muted)]">
+                                {[ev.ministerioNombre, ev.lugar]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            ) : null}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* Desktop (>= md): diseño original intacto */}
+                  <BentoCard
+                    compactMobile={compacto}
+                    stackActionMobile
+                    className="hidden w-full md:block"
+                    icon={<CalendarDays className="h-4 w-4" />}
+                    title="Próxima Agenda"
+                    subtitle="Próximas actividades y reuniones en los próximos 14 días"
+                    action={
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          aria-pressed={soloEspecialesAgenda}
+                          onClick={toggleSoloEspecialesAgenda}
+                          className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-xs font-semibold transition ${
+                            soloEspecialesAgenda
+                              ? "border-[#005A70] bg-[#005A70] text-white dark:border-[#67C6D4] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                              : "border-[#E6E3DC] bg-[#F7F5F0] text-[#6E6B63] hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93] dark:hover:text-[#F3F2EE]"
+                          }`}
+                        >
+                          Solo especiales
+                        </button>
+                        <Link
+                          href="/agenda"
+                          className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
+                        >
+                          <span>Abrir agenda</span>
+                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    }
+                  >
+                    {eventosMostrados.length === 0 ? (
+                      <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                        {soloEspecialesAgenda
+                          ? "No hay eventos especiales programados para los próximos 14 días."
+                          : "No hay eventos programados para los próximos 14 días."}
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {eventosMostrados.map((ev) => (
+                          <Link
+                            key={ev.clave}
+                            href="/agenda"
+                            className="flex flex-col justify-between rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3 transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                          >
+                            <div className="space-y-0.5">
+                              <p className="text-xs font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
+                                {ev.fecha} · {ev.horaInicio}
+                              </p>
+                              <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                                {ev.titulo}
+                              </p>
+                            </div>
+                            {ev.ministerioNombre || ev.lugar ? (
+                              <p className="mt-1 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                                {[ev.ministerioNombre, ev.lugar]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            ) : null}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </BentoCard>
+                </div>
               );
             }
 
@@ -1174,45 +1533,84 @@ export function DashboardView() {
 
             if (w.id === "ACCESOS_RAPIDOS") {
               return (
-                <BentoCard
-                  key="ACCESOS_RAPIDOS"
-                  compactMobile={compacto}
-                  className="w-full"
-                  icon={<Plus className="h-4 w-4" />}
-                  title="Accesos Rápidos"
-                  subtitle="Atajos frecuentes según tu rol"
-                >
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    <Link
-                      href="/personas?nuevo=1"
-                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white transition hover:bg-[#004657]"
-                    >
-                      <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>+ Visitante</span>
-                    </Link>
-                    <Link
-                      href="/agenda"
-                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                    >
-                      <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-                      <span>Agenda</span>
-                    </Link>
-                    <Link
-                      href="/celulas"
-                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                    >
-                      <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-                      <span>Células</span>
-                    </Link>
-                    <Link
-                      href="/personas"
-                      className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                    >
-                      <Search className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
-                      <span>Buscar</span>
-                    </Link>
-                  </div>
-                </BentoCard>
+                <div key="ACCESOS_RAPIDOS" className="w-full">
+                  {/* Móvil (< md): compacto sin ícono grande decorativo */}
+                  <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 md:hidden">
+                    <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                      Accesos Rápidos
+                    </h2>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Link
+                        href="/personas?nuevo=1"
+                        className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-[14px] font-semibold text-white transition active:scale-[0.98]"
+                      >
+                        <UserPlus className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Visitante</span>
+                      </Link>
+                      <Link
+                        href="/agenda"
+                        className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[#F7F5F0] px-3 text-[14px] font-semibold text-[var(--text)] dark:bg-[#242725]"
+                      >
+                        <CalendarDays className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Agenda</span>
+                      </Link>
+                      <Link
+                        href="/celulas"
+                        className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[#F7F5F0] px-3 text-[14px] font-semibold text-[var(--text)] dark:bg-[#242725]"
+                      >
+                        <BookOpen className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Células</span>
+                      </Link>
+                      <Link
+                        href="/personas"
+                        className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[#F7F5F0] px-3 text-[14px] font-semibold text-[var(--text)] dark:bg-[#242725]"
+                      >
+                        <Search className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Buscar</span>
+                      </Link>
+                    </div>
+                  </section>
+
+                  {/* Desktop (>= md): diseño original intacto */}
+                  <BentoCard
+                    compactMobile={compacto}
+                    className="hidden w-full md:block"
+                    icon={<Plus className="h-4 w-4" />}
+                    title="Accesos Rápidos"
+                    subtitle="Atajos frecuentes según tu rol"
+                  >
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <Link
+                        href="/personas?nuevo=1"
+                        className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white transition hover:bg-[#004657]"
+                      >
+                        <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>+ Visitante</span>
+                      </Link>
+                      <Link
+                        href="/agenda"
+                        className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      >
+                        <CalendarDays className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                        <span>Agenda</span>
+                      </Link>
+                      <Link
+                        href="/celulas"
+                        className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      >
+                        <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                        <span>Células</span>
+                      </Link>
+                      <Link
+                        href="/personas"
+                        className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      >
+                        <Search className="h-3.5 w-3.5 shrink-0 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+                        <span>Buscar</span>
+                      </Link>
+                    </div>
+                  </BentoCard>
+                </div>
               );
             }
 

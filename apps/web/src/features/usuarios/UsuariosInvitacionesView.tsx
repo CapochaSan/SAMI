@@ -11,6 +11,7 @@ import {
   KeyRound,
   Mail,
   MoreHorizontal,
+  Plus,
   Power,
   QrCode,
   RefreshCw,
@@ -48,6 +49,7 @@ import {
   UsuarioSinIglesiaDto,
   VigenciaCodigoUnionDto
 } from "../../shared/contracts";
+import { ActionBottomSheet } from "../../components/mobile/ActionBottomSheet";
 import {
   CompactFilterBar,
   type CompactFilterChip
@@ -231,6 +233,11 @@ export function UsuariosInvitacionesView() {
     useState<CodigoUnionIglesiaDto | null>(null);
   const [enlaceQrCopiado, setEnlaceQrCopiado] = useState(false);
   const [copiadoCodigoId, setCopiadoCodigoId] = useState<string | null>(null);
+  const [modalNuevoCodigoAbierto, setModalNuevoCodigoAbierto] = useState(false);
+  const [codigoAccionMobile, setCodigoAccionMobile] =
+    useState<CodigoUnionIglesiaDto | null>(null);
+  const [pageCodigos, setPageCodigos] = useState(1);
+  const PAGE_SIZE_CODIGOS = 10;
 
   const cargarPanel = useCallback(async () => {
     setCargando(true);
@@ -1485,9 +1492,36 @@ export function UsuariosInvitacionesView() {
             label: "Códigos temporales",
             badgeCount: codigosUnion.length,
             icon: <QrCode className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />,
-            render: () => (
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            render: () => {
+              const totalPagCodigos = Math.max(
+                1,
+                Math.ceil(codigosUnion.length / PAGE_SIZE_CODIGOS)
+              );
+              const pagCodigosActual = Math.min(pageCodigos, totalPagCodigos);
+              const startCod = (pagCodigosActual - 1) * PAGE_SIZE_CODIGOS;
+              const codigosPaginados = codigosUnion.slice(
+                startCod,
+                startCod + PAGE_SIZE_CODIGOS
+              );
+
+              return (
+      <section className="rounded-xl border border-[#E6E3DC] bg-white p-3.5 shadow-none sm:p-6 md:rounded-2xl md:p-5 md:shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        {/* Cabecera compacta móvil */}
+        <div className="mb-3 flex items-center justify-between gap-2 md:hidden">
+          <h2 className="truncate text-[15px] font-semibold tabular-nums text-[var(--text)]">
+            Códigos Temporales ({codigosUnion.length})
+          </h2>
+          <button
+            type="button"
+            onClick={() => setModalNuevoCodigoAbierto(true)}
+            className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-[#005A70] px-3.5 text-[13px] font-semibold text-white"
+          >
+            <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <span>Nuevo código</span>
+          </button>
+        </div>
+
+        <div className="mb-4 hidden flex-col justify-between gap-2 sm:flex-row sm:items-center md:flex">
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
               <QrCode className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
@@ -1521,7 +1555,7 @@ export function UsuariosInvitacionesView() {
               setGenerandoCodigo(false);
             }
           }}
-          className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/60"
+          className="mb-4 hidden flex-wrap items-end gap-3 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 md:flex dark:border-[#2B2E2C] dark:bg-[#242725]/60"
         >
           <div>
             <label
@@ -1588,8 +1622,95 @@ export function UsuariosInvitacionesView() {
             Todavía no generaste códigos de unión temporal.
           </p>
         ) : (
-          <div className="space-y-2.5">
-            {codigosUnion.map((c) => {
+          <>
+            {/* Lista compacta móvil (< md): 2 líneas + Copiar + ⋯ */}
+            <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)] md:hidden">
+              {codigosPaginados.map((c) => {
+                const expiraMs = new Date(c.expiraEn).getTime();
+                const vencido = expiraMs < Date.now();
+                const minutosRest = Math.max(
+                  0,
+                  Math.round((expiraMs - Date.now()) / 60000)
+                );
+                const estadoTxt = !c.activo
+                  ? "Revocado"
+                  : vencido
+                    ? "Vencido"
+                    : "Activo";
+                const expTxt = !c.activo
+                  ? "Revocado"
+                  : vencido
+                    ? "Expirado"
+                    : minutosRest >= 1440
+                      ? `Expira en ${Math.round(minutosRest / 1440)}d`
+                      : minutosRest >= 60
+                        ? `Expira en ${Math.round(minutosRest / 60)}h`
+                        : `Expira en ${minutosRest}m`;
+                const enlaceDirecto =
+                  typeof window !== "undefined"
+                    ? `${window.location.origin}/login?codigo=${c.codigo}`
+                    : `/login?codigo=${c.codigo}`;
+                const vigente = c.activo && !vencido;
+
+                return (
+                  <div
+                    key={c.id}
+                    className="flex min-h-[64px] items-center justify-between gap-2.5 px-3.5 py-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[15px] font-semibold tracking-wide tabular-nums text-[var(--text)]">
+                          {c.codigo}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            vigente
+                              ? "bg-[#ECFDF5] text-[#047857] dark:bg-emerald-950/50 dark:text-emerald-300"
+                              : "bg-[#FDECEC] text-[#B91C1C] dark:bg-red-950/50 dark:text-red-300"
+                          }`}
+                        >
+                          {estadoTxt}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-[12px] tabular-nums text-[var(--text-muted)]">
+                        Usos: {c.usosActuales} / {c.maxUsos ?? "∞"} · {expTxt}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(enlaceDirecto);
+                          setCopiadoCodigoId(c.id);
+                          setTimeout(() => setCopiadoCodigoId(null), 2000);
+                        }}
+                        className="inline-flex h-10 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[13px] font-medium text-[var(--text)]"
+                      >
+                        {copiadoCodigoId === c.id ? (
+                          <Check className="h-3.5 w-3.5 text-[#047857]" strokeWidth={1.75} aria-hidden="true" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        )}
+                        <span>{copiadoCodigoId === c.id ? "Copiado" : "Copiar"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCodigoAccionMobile(c)}
+                        aria-label={`Más opciones para código ${c.codigo}`}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+                      >
+                        <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Lista desktop (>= md): intacta */}
+            <div className="hidden space-y-2.5 md:block">
+            {codigosPaginados.map((c) => {
               const expiraMs = new Date(c.expiraEn).getTime();
               const vencido = expiraMs < Date.now();
               const minutosRest = Math.max(
@@ -1683,12 +1804,173 @@ export function UsuariosInvitacionesView() {
                 </div>
               );
             })}
-          </div>
+            </div>
+
+            {codigosUnion.length > PAGE_SIZE_CODIGOS ? (
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+                <span className="text-[12.5px] font-medium tabular-nums text-[var(--text-muted)]">
+                  {startCod + 1}–{Math.min(startCod + PAGE_SIZE_CODIGOS, codigosUnion.length)} de{" "}
+                  {codigosUnion.length}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={pagCodigosActual <= 1}
+                    onClick={() => setPageCodigos((p) => Math.max(1, p - 1))}
+                    className="min-h-[44px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] font-semibold text-[var(--text)] disabled:opacity-40"
+                  >
+                    Anterior
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pagCodigosActual >= totalPagCodigos}
+                    onClick={() =>
+                      setPageCodigos((p) => Math.min(totalPagCodigos, p + 1))
+                    }
+                    className="min-h-[44px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] font-semibold text-[var(--text)] disabled:opacity-40"
+                  >
+                    Siguiente
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </>
         )}
       </section>
-            )
+              );
+            }
           }
         ]}
+      />
+
+      {/* BottomSheet generador de código temporal (mobile) */}
+      <BottomSheet
+        open={modalNuevoCodigoAbierto}
+        title="Nuevo código temporal"
+        subtitle="Generá un código para que varios servidores se unan sin invitación individual."
+        onClose={() => setModalNuevoCodigoAbierto(false)}
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setGenerandoCodigo(true);
+            try {
+              await samiWebApi.crearCodigoUnion({
+                vigencia: cuVigencia,
+                maxUsos: cuMaxUsos.trim() ? Number(cuMaxUsos) : null,
+                requiereAprobacion: cuRequiereAprob
+              });
+              setCuMaxUsos("");
+              setModalNuevoCodigoAbierto(false);
+              await cargarPanel();
+            } catch (err) {
+              setErrorGeneral(
+                err instanceof ApiClientError
+                  ? err.message
+                  : "No pudimos generar el código de unión."
+              );
+            } finally {
+              setGenerandoCodigo(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label
+              htmlFor="cu-vigencia-mobile"
+              className="mb-1 block text-[13px] font-semibold text-[var(--text)]"
+            >
+              Vigencia
+            </label>
+            <select
+              id="cu-vigencia-mobile"
+              value={cuVigencia}
+              onChange={(e) =>
+                setCuVigencia(e.target.value as VigenciaCodigoUnionDto)
+              }
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] font-medium text-[var(--text)]"
+            >
+              <option value="2h">2 horas</option>
+              <option value="24h">24 horas</option>
+              <option value="7d">7 días</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="cu-max-usos-mobile"
+              className="mb-1 block text-[13px] font-semibold text-[var(--text)]"
+            >
+              Límite de usos (opcional)
+            </label>
+            <input
+              id="cu-max-usos-mobile"
+              type="number"
+              min={1}
+              max={1000}
+              placeholder="Ilimitado"
+              value={cuMaxUsos}
+              onChange={(e) => setCuMaxUsos(e.target.value)}
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] tabular-nums text-[var(--text)]"
+            />
+          </div>
+
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[14px] font-medium text-[var(--text)]">
+            <input
+              type="checkbox"
+              checked={cuRequiereAprob}
+              onChange={(e) => setCuRequiereAprob(e.target.checked)}
+              className="h-4 w-4 accent-[#005A70]"
+            />
+            <span>Requiere aprobación manual</span>
+          </label>
+
+          <button
+            type="submit"
+            disabled={generandoCodigo}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-[14px] font-semibold text-white disabled:opacity-60"
+          >
+            <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <span>{generandoCodigo ? "Generando..." : "Generar código"}</span>
+          </button>
+        </form>
+      </BottomSheet>
+
+      <ActionBottomSheet
+        open={Boolean(codigoAccionMobile)}
+        title={codigoAccionMobile?.codigo ?? "Opciones de código"}
+        onClose={() => setCodigoAccionMobile(null)}
+        actions={
+          codigoAccionMobile
+            ? [
+                {
+                  id: "qr",
+                  label: "Ampliar QR",
+                  icon: QrCode,
+                  tone: "accent",
+                  onClick: () => setCodigoQrAmpliado(codigoAccionMobile)
+                },
+                ...(codigoAccionMobile.activo
+                  ? [
+                      {
+                        id: "revoke",
+                        label: "Revocar código",
+                        icon: Trash2,
+                        tone: "danger" as const,
+                        onClick: () => {
+                          void (async () => {
+                            await samiWebApi.revocarCodigoUnion(
+                              codigoAccionMobile.id
+                            );
+                            await cargarPanel();
+                          })();
+                        }
+                      }
+                    ]
+                  : [])
+              ]
+            : []
+        }
       />
 
       <FilterBottomSheet
