@@ -38,6 +38,8 @@ import {
   VisibilidadMaterialDto
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
+import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
 import { SearchableCombobox } from "../../shared/ui/SearchableCombobox";
 import { SkeletonCard } from "../../shared/ui/Skeleton";
 import { MaterialPreviewModal } from "./MaterialPreviewModal";
@@ -166,6 +168,7 @@ export function BibliotecaMaterialesTab({
 
   // Modal crear / editar serie
   const [modalSerieAbierto, setModalSerieAbierto] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [editandoSerieId, setEditandoSerieId] = useState<string | null>(null);
   const [serieTitulo, setSerieTitulo] = useState("");
   const [serieDescripcion, setSerieDescripcion] = useState("");
@@ -573,6 +576,21 @@ export function BibliotecaMaterialesTab({
       filtroClaseId
   );
 
+  const filtrosSelectCount =
+    (filtroTipo ? 1 : 0) +
+    (filtroSerieId ? 1 : 0) +
+    (filtroEtiqueta ? 1 : 0) +
+    (filtroCelulaId ? 1 : 0) +
+    (filtroClaseId ? 1 : 0);
+
+  const limpiarFiltrosMateriales = () => {
+    setFiltroTipo("");
+    setFiltroSerieId("");
+    setFiltroEtiqueta("");
+    setFiltroCelulaId("");
+    setFiltroClaseId("");
+  };
+
   const sugerenciasEtiquetas = useMemo(
     () =>
       etiquetasExistentes.filter(
@@ -585,10 +603,10 @@ export function BibliotecaMaterialesTab({
   );
 
   return (
-    <div className="space-y-4">
-      {/* Cabecera */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div>
+    <div className="space-y-3 md:space-y-4">
+      {/* Cabecera compacta en mobile (1 fila: segmented + botón + Subir) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 md:gap-2.5">
+        <div className="hidden md:block">
           <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
             {contexto === "clase"
               ? "Material de esta clase"
@@ -605,22 +623,22 @@ export function BibliotecaMaterialesTab({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full items-center justify-between gap-2 md:w-auto md:flex-wrap">
           {contexto !== "clase" ? (
             <div
               role="tablist"
               aria-label="Subsecciones de biblioteca"
-              className="inline-flex rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-1 dark:border-[#2B2E2C] dark:bg-[#242725]"
+              className="inline-flex min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-1"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={subTab === "materiales"}
                 onClick={() => setSubTab("materiales")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`min-h-[36px] whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold tabular-nums transition md:min-h-0 md:px-3 md:py-1.5 ${
                   subTab === "materiales"
-                    ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                    : "text-[#6E6B63] dark:text-[#9E9B93]"
+                    ? "bg-[var(--surface)] text-[var(--text)] shadow-sm"
+                    : "text-[var(--text-muted)]"
                 }`}
               >
                 Materiales ({materiales.length})
@@ -630,10 +648,10 @@ export function BibliotecaMaterialesTab({
                 role="tab"
                 aria-selected={subTab === "series"}
                 onClick={() => setSubTab("series")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`min-h-[36px] whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold tabular-nums transition md:min-h-0 md:px-3 md:py-1.5 ${
                   subTab === "series"
-                    ? "bg-white text-[#1C1B18] shadow-sm dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                    : "text-[#6E6B63] dark:text-[#9E9B93]"
+                    ? "bg-[var(--surface)] text-[var(--text)] shadow-sm"
+                    : "text-[var(--text-muted)]"
                 }`}
               >
                 Series ({series.length})
@@ -652,19 +670,21 @@ export function BibliotecaMaterialesTab({
                     setSerieDescripcion("");
                     setModalSerieAbierto(true);
                   }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657]"
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white transition hover:bg-[#004657] md:min-h-[40px] md:px-4"
                 >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Nueva serie</span>
+                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="md:hidden">Nueva</span>
+                  <span className="hidden md:inline">Nueva serie</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={abrirModalNuevo}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657]"
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white transition hover:bg-[#004657] md:min-h-[40px] md:px-4"
                 >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Subir material</span>
+                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="md:hidden">Subir</span>
+                  <span className="hidden md:inline">Subir material</span>
                 </button>
               )}
             </>
@@ -833,7 +853,199 @@ export function BibliotecaMaterialesTab({
       ) : (
         /* SUB-TAB MATERIALES */
         <>
-          <div className="space-y-2.5 rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          {/* Mobile compact filter bar + FilterBottomSheet */}
+          <div className="md:hidden">
+            <CompactFilterBar
+              searchValue={busquedaRaw}
+              onSearchChange={setBusquedaRaw}
+              searchPlaceholder="Buscar material o tema..."
+              searchAriaLabel="Buscar en biblioteca de materiales"
+              filterCount={filtrosSelectCount}
+              onOpenFilters={() => setMobileFiltersOpen(true)}
+              chips={[
+                ...(filtroTipo
+                  ? [
+                      {
+                        id: "m-tipo",
+                        label:
+                          ETIQUETA_TIPO_MATERIAL[filtroTipo as TipoMaterialDto] ??
+                          filtroTipo,
+                        active: true,
+                        removable: true,
+                        onClick: () => setFiltroTipo("")
+                      }
+                    ]
+                  : []),
+                ...(filtroSerieId
+                  ? [
+                      {
+                        id: "m-serie",
+                        label: `Serie: ${series.find((s) => s.id === filtroSerieId)?.titulo ?? "Activa"}`,
+                        active: true,
+                        removable: true,
+                        onClick: () => setFiltroSerieId("")
+                      }
+                    ]
+                  : []),
+                ...(filtroEtiqueta
+                  ? [
+                      {
+                        id: "m-tag",
+                        label: `#${filtroEtiqueta}`,
+                        active: true,
+                        removable: true,
+                        onClick: () => setFiltroEtiqueta("")
+                      }
+                    ]
+                  : []),
+                ...(filtroCelulaId
+                  ? [
+                      {
+                        id: "m-cel",
+                        label:
+                          celulasDisponibles.find((c) => c.id === filtroCelulaId)
+                            ?.nombre ?? "Célula",
+                        active: true,
+                        removable: true,
+                        onClick: () => setFiltroCelulaId("")
+                      }
+                    ]
+                  : []),
+                ...(filtroClaseId
+                  ? [
+                      {
+                        id: "m-clase",
+                        label:
+                          subgruposMinisterio.find((sg) => sg.id === filtroClaseId)
+                            ?.nombre ?? "Clase",
+                        active: true,
+                        removable: true,
+                        onClick: () => setFiltroClaseId("")
+                      }
+                    ]
+                  : [])
+              ]}
+            />
+
+            <FilterBottomSheet
+              open={mobileFiltersOpen}
+              title="Filtrar materiales"
+              resultCount={materiales.length}
+              onClear={limpiarFiltrosMateriales}
+              onClose={() => setMobileFiltersOpen(false)}
+            >
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Tipo de material
+                </label>
+                <select
+                  aria-label="Filtrar por tipo de material"
+                  value={filtroTipo}
+                  onChange={(e) => setFiltroTipo(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+                >
+                  <option value="">Todos los tipos</option>
+                  {Object.entries(ETIQUETA_TIPO_MATERIAL).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {contexto !== "clase" && series.length > 0 ? (
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Serie
+                  </label>
+                  <select
+                    aria-label="Filtrar por serie"
+                    value={filtroSerieId}
+                    onChange={(e) => setFiltroSerieId(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+                  >
+                    <option value="">Todas las series</option>
+                    {seriesActivasPrimero.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.activa ? s.titulo : `${s.titulo} (Archivada)`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
+              {contexto === "celulas" && celulasDisponibles.length > 1 ? (
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Célula
+                  </label>
+                  <select
+                    aria-label="Filtrar por célula"
+                    value={filtroCelulaId}
+                    onChange={(e) => setFiltroCelulaId(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+                  >
+                    <option value="">Todas mis células</option>
+                    {celulasDisponibles.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
+              {contexto === "ministerio" && subgruposMinisterio.length > 0 ? (
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Clase o subdivisión
+                  </label>
+                  <select
+                    aria-label="Filtrar por clase o subdivisión"
+                    value={filtroClaseId}
+                    onChange={(e) => setFiltroClaseId(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+                  >
+                    <option value="">Todas las clases</option>
+                    {subgruposMinisterio.map((sg) => (
+                      <option key={sg.id} value={sg.id}>
+                        {sg.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
+              {etiquetasExistentes.length > 0 ? (
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    Etiquetas
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {etiquetasExistentes.map((tag) => {
+                      const activa = filtroEtiqueta === tag;
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setFiltroEtiqueta(activa ? "" : tag)}
+                          className={`min-h-[38px] rounded-full border px-3 text-[13px] font-medium transition ${
+                            activa
+                              ? "border-[#005A70] bg-[#005A70] text-white"
+                              : "border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)]"
+                          }`}
+                        >
+                          #{tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </FilterBottomSheet>
+          </div>
+
+          <div className="hidden space-y-2.5 rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:block">
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative min-w-[200px] flex-1">
                 <Search

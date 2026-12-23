@@ -13,6 +13,7 @@ export interface MobileHeaderSwitcherItem {
 
 export interface MobileHeaderBrandOverride {
   title: string;
+  badgeCount?: number | string | null;
   logoUrl?: string | null;
   colorAcento?: string | null;
   backHref?: string;
@@ -23,19 +24,26 @@ export interface MobileHeaderBrandOverride {
 interface MobileHeaderContextValue {
   override: MobileHeaderBrandOverride | null;
   setOverride: (val: MobileHeaderBrandOverride | null) => void;
+  pagerModeMobile: boolean;
+  setPagerModeMobile: (active: boolean) => void;
 }
 
 const MobileHeaderContext = createContext<MobileHeaderContextValue>({
   override: null,
-  setOverride: () => {}
+  setOverride: () => {},
+  pagerModeMobile: false,
+  setPagerModeMobile: () => {}
 });
 
 export function MobileHeaderProvider({ children }: { children: ReactNode }) {
   const [override, setOverride] = useState<MobileHeaderBrandOverride | null>(
     null
   );
+  const [pagerModeMobile, setPagerModeMobile] = useState(false);
   return (
-    <MobileHeaderContext.Provider value={{ override, setOverride }}>
+    <MobileHeaderContext.Provider
+      value={{ override, setOverride, pagerModeMobile, setPagerModeMobile }}
+    >
       {children}
     </MobileHeaderContext.Provider>
   );

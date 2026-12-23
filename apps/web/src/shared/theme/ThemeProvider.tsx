@@ -438,6 +438,13 @@ function aplicarTemaEnDom(
     root.style.setProperty("--sami-accent-hover", oscurecerHex(accent, 0.82));
     root.style.setProperty("--sami-accent-soft", hexARgbaSuave(accent, 0.14));
     root.style.setProperty("--sami-accent-text", oscuro ? "#F3F2EE" : accent);
+    root.style.setProperty("--background", bgFinal);
+    root.style.setProperty("--surface", oscuro ? mezclarHex(bgFinal, "#FFFFFF", 0.04) : "#FFFFFF");
+    root.style.setProperty("--surface-soft", surfaceSoftFinal);
+    root.style.setProperty("--border", borderFinal);
+    root.style.setProperty("--text", oscuro ? "#F3F2EE" : "#1C1B18");
+    root.style.setProperty("--text-muted", oscuro ? "#9E9B93" : "#6E6B63");
+    root.style.setProperty("--accent", oscuro ? "#67C6D4" : accent);
   } else {
     root.style.removeProperty("--sami-bg");
     root.style.removeProperty("--sami-bg-glass");
@@ -447,6 +454,38 @@ function aplicarTemaEnDom(
     root.style.removeProperty("--sami-accent-hover");
     root.style.removeProperty("--sami-accent-soft");
     root.style.removeProperty("--sami-accent-text");
+    root.style.removeProperty("--background");
+    root.style.removeProperty("--surface");
+    root.style.removeProperty("--surface-soft");
+    root.style.removeProperty("--border");
+    root.style.removeProperty("--text");
+    root.style.removeProperty("--text-muted");
+    root.style.removeProperty("--accent");
+  }
+
+  // Sincronizar <meta name="theme-color"> con el fondo del tema activo para Safari iOS / PWA
+  const presetMeta = SAMI_THEMES.find((t) => t.id === theme) ?? SAMI_THEMES[0]!;
+  let themeColor = presetMeta.preview.bg;
+  if (theme === "personalizado") {
+    const base =
+      CUSTOM_BASE_PRESETS.find((b) => b.id === custom.basePreset) ??
+      CUSTOM_BASE_PRESETS[0]!;
+    const tieneCustomBg = Boolean(
+      custom.customBg && /^#[0-9A-Fa-f]{6}$/.test(custom.customBg)
+    );
+    themeColor = tieneCustomBg ? custom.customBg! : base.bg;
+  }
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  if (metas.length > 0) {
+    metas.forEach((m) => {
+      m.removeAttribute("media");
+      m.setAttribute("content", themeColor);
+    });
+  } else {
+    const meta = document.createElement("meta");
+    meta.setAttribute("name", "theme-color");
+    meta.setAttribute("content", themeColor);
+    document.head.appendChild(meta);
   }
 }
 

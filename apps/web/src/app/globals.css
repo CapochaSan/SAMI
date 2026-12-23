@@ -46,6 +46,29 @@
   }
 }
 
+:root {
+  --mobile-header-h: 56px;
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --background: #f7f5f0;
+  --surface: #ffffff;
+  --surface-soft: #f2efe9;
+  --border: #e6e3dc;
+  --text: #1c1b18;
+  --text-muted: #6e6b63;
+  --accent: #005a70;
+}
+
+html.dark {
+  --background: #141514;
+  --surface: #1c1e1d;
+  --surface-soft: #242725;
+  --border: #2b2e2c;
+  --text: #f3f2ee;
+  --text-muted: #9e9b93;
+  --accent: #67c6d4;
+}
+
 /* ============================================================================
    Temas editoriales inspirados en los logos de Iglesia Río de Vida (Río II)
    ============================================================================ */
@@ -58,6 +81,13 @@ html[data-theme="turquesa"] {
   --sami-accent-hover: #0f6265;
   --sami-accent-soft: #ddf2f2;
   --sami-accent-text: #0f6265;
+  --background: #f1f7f7;
+  --surface: #ffffff;
+  --surface-soft: #e6f0f0;
+  --border: #d5e4e4;
+  --text: #142627;
+  --text-muted: #526868;
+  --accent: #147a7d;
 }
 
 html[data-theme="monocromo"] {
@@ -69,6 +99,13 @@ html[data-theme="monocromo"] {
   --sami-accent-hover: #27272a;
   --sami-accent-soft: #ebebea;
   --sami-accent-text: #18181b;
+  --background: #f5f5f4;
+  --surface: #ffffff;
+  --surface-soft: #ecece9;
+  --border: #e2e2df;
+  --text: #18181b;
+  --text-muted: #66666e;
+  --accent: #18181b;
 }
 
 html[data-theme="navidad"] {
@@ -80,6 +117,13 @@ html[data-theme="navidad"] {
   --sami-accent-hover: #104533;
   --sami-accent-soft: #e3f1eb;
   --sami-accent-text: #165b43;
+  --background: #faf7f2;
+  --surface: #ffffff;
+  --surface-soft: #f2ece1;
+  --border: #e7decb;
+  --text: #1c1b18;
+  --text-muted: #6b6559;
+  --accent: #165b43;
 }
 
 html[data-theme="turquesa"] body,
@@ -205,6 +249,16 @@ html[data-theme="personalizado"] .border-\[\#005A70\] {
 }
 
 /* Tema Oscuro Especial: Petróleo Profundo (Logo circular de noche) */
+html[data-theme="petroleo_noche"] {
+  --background: #0b1a1f;
+  --surface: #11252c;
+  --surface-soft: #17313a;
+  --border: #1f3d47;
+  --text: #ecf6f7;
+  --text-muted: #92b2b8;
+  --accent: #67d5dd;
+}
+
 html[data-theme="petroleo_noche"] body {
   background-color: #0b1a1f;
   color: #ecf6f7;
@@ -412,6 +466,43 @@ html.dark .sami-skeleton-block::after {
 ::view-transition-new(root) {
   z-index: 2;
   animation: sami-theme-wipe 450ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/* Utilidades móviles iOS / Safari */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.ios-header-safe {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding-top: var(--sat);
+  min-height: calc(var(--mobile-header-h) + var(--sat));
+  background-color: color-mix(in srgb, var(--background) 96%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.ios-date-input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+
+.ios-date-input::-webkit-date-and-time-value {
+  text-align: left;
 }
 
 /* Impresión / Exportación PDF visual exacta estilo SAAC */

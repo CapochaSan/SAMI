@@ -44,13 +44,17 @@ import {
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import {
+  ActionBottomSheet,
+  type ActionSheetItem
+} from "../../components/mobile/ActionBottomSheet";
+import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
+import {
   coincideTextoNormalizado,
   HighlightedText
 } from "../../shared/ui/HighlightedText";
 import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
 import { MaterialBibliotecaCombobox } from "./MaterialBibliotecaCombobox";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
-import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
 import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
 import { NuevaNotaConfidencialModal } from "../consejeria/NuevaNotaConfidencialModal";
@@ -161,6 +165,8 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
   const [eliminando, setEliminando] = useState(false);
   const [menuAccionesMobile, setMenuAccionesMobile] = useState(false);
+  const [selectedIntegranteMobile, setSelectedIntegranteMobile] =
+    useState<IntegranteCelulaDto | null>(null);
 
   const cargar = useCallback(
     async (silencioso = false) => {
@@ -216,10 +222,10 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
       title: celula.nombre,
       colorAcento: celula.colorAcento,
       backHref: "/celulas",
-      ocultarFabMobile: tab === "encuentros" || tab === "seguimiento"
+      ocultarFabMobile: true
     });
     return () => setMobileHeader(null);
-  }, [celula, tab, setMobileHeader]);
+  }, [celula, setMobileHeader]);
 
   const todosIntegrantes: IntegranteCelulaDto[] = useMemo(() => {
     if (!celula) return [];
@@ -645,8 +651,92 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     );
   }
 
-  return (
-    <div className="space-y-4">
+  const mobileCellActions: ActionSheetItem[] = [
+    ...(puedeGestionar
+      ? [
+          {
+            id: "cel-edit",
+            label: "Editar célula",
+            description: "Nombre, horario, lugar o ministerio",
+            icon: Pencil,
+            tone: "accent" as const,
+            onClick: abrirEditar
+          },
+          {
+            id: "cel-delete",
+            label: "Eliminar célula",
+            description: "Las personas del directorio no se borran",
+            icon: Trash2,
+            tone: "danger" as const,
+            onClick: () => setConfirmandoEliminar(true)
+          }
+        ]
+      : [])
+  ];
+
+  const mobileIntegranteActions: ActionSheetItem[] = selectedIntegranteMobile
+    ? [
+        {
+          id: "int-ficha",
+          label: "Ver ficha de persona",
+          icon: ArrowUpRight,
+          tone: "accent",
+          onClick: () => router.push(`/personas/${selectedIntegranteMobile.personaId}`)
+        },
+        ...(puedeGestionar
+          ? [
+              {
+                id: "int-rol",
+                label:
+                  selectedIntegranteMobile.rolEnCelula === "ENCARGADO"
+                    ? "Cambiar a Asistente"
+                    : "Promover a Encargado",
+                icon: Check,
+                onClick: () =>
+                  void manejarCambiarRol(
+                    selectedIntegranteMobile.personaId,
+                    selectedIntegranteMobile.rolEnCelula === "ENCARGADO"
+                      ? "ASISTENTE"
+                      : "ENCARGADO"
+                  )
+              }
+            ]
+          : []),
+        ...(usuario?.esAncianoOPastor
+          ? [
+              {
+                id: "int-nota",
+                label: "Nota confidencial (RN-06)",
+                description: "Registro pastoral privado en Consejería",
+                icon: Lock,
+                tone: "accent" as const,
+                onClick: () => {
+                  setNotaConfidencialPersona({
+                    id: selectedIntegranteMobile.personaId,
+                    nombre: selectedIntegranteMobile.nombreCompleto
+                  });
+                  setModalNotaConfidencialAbierto(true);
+                }
+              }
+            ]
+          : []),
+        ...(puedeGestionarIntegrantes
+          ? [
+              {
+                id: "int-remove",
+                label: "Quitar de la célula",
+                icon: UserMinus,
+                tone: "danger" as const,
+                onClick: () =>
+                  void manejarQuitar(selectedIntegranteMobile.personaId)
+              }
+            ]
+          : [])
+      ]
+    : [];
+
+  const cellHeaderSlot = (
+    <div className="space-y-2.5 md:space-y-4">
       <div className="hidden lg:block">
         <Link
           href="/celulas"
@@ -657,23 +747,24 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         </Link>
       </div>
 
-      {/* Tarjeta resumen de la célula */}
-      <section className="relative overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5">
+      {/* Resumen compacto en mobile / completo en desktop */}
+      <section className="relative overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 md:rounded-2xl md:p-5 md:shadow-saac">
         <span
           aria-hidden="true"
           style={{ backgroundColor: celula.colorAcento || "#005A70" }}
-          className="absolute left-0 right-0 top-0 h-1.5"
+          className="absolute left-0 right-0 top-0 h-1 md:h-1.5"
         />
 
-        <div className="flex flex-wrap items-start justify-between gap-3 pt-1">
+        <div className="flex flex-col gap-2.5 pt-0.5 md:flex-row md:flex-wrap md:items-start md:justify-between md:gap-3 md:pt-1">
           <div className="min-w-0">
             <h1 className="hidden text-[20px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE] lg:block">
               {celula.nombre}
             </h1>
 
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#F2EFE9] px-2.5 py-1 font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
-                <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+            {/* Metadata compacta y adaptable en mobile (sin recortar badges) */}
+            <div className="flex flex-wrap items-center gap-1.5 text-xs md:mt-1 md:gap-2">
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-[var(--surface-soft)] px-2.5 py-1 font-medium text-[var(--text)]">
+                <CalendarClock className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 <span>{formatearHorarioCelula(celula)}</span>
               </span>
 
@@ -684,16 +775,16 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                     backgroundColor: `${celula.ministerioColor || "#005A70"}1A`,
                     color: celula.ministerioColor || "#005A70"
                   }}
-                  className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold hover:underline"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 font-semibold hover:underline"
                 >
                   <span>{celula.ministerioNombre}</span>
-                  <ArrowUpRight className="h-3 w-3" />
+                  <ArrowUpRight className="h-3 w-3" strokeWidth={1.75} />
                 </Link>
               ) : null}
 
               {celula.lugar ? (
-                <span className="inline-flex items-center gap-1 text-[#6E6B63] dark:text-[#9E9B93]">
-                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[var(--text-muted)]">
+                  <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   <span>{celula.lugar}</span>
                 </span>
               ) : null}
@@ -702,8 +793,8 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
 
           {(puedeGestionar || puedeGestionarIntegrantes) ? (
             <>
-              {/* Fila compacta en mobile: + Sumar · Recordar · Menú ⋯ */}
-              <div className="relative flex flex-wrap items-center gap-2 sm:hidden">
+              {/* Fila compacta en mobile: Sumar · Recordar · ⋯ */}
+              <div className="flex items-center gap-2 md:hidden">
                 {puedeGestionarIntegrantes ? (
                   <button
                     type="button"
@@ -712,9 +803,9 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                       setBusquedaModal("");
                       setModalSumar(true);
                     }}
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-sm font-semibold text-white hover:bg-[#004657]"
+                    className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-[14px] font-semibold text-white"
                   >
-                    <UserPlus className="h-4 w-4" aria-hidden="true" />
+                    <UserPlus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                     <span>Sumar</span>
                   </button>
                 ) : null}
@@ -723,66 +814,32 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                     type="button"
                     disabled={enviandoRec || enCooldownRec}
                     onClick={() => void manejarEnviarRecordatorio()}
-                    title={
-                      enCooldownRec && horaRecordatorioHoy
-                        ? `Recordado hoy ${horaRecordatorioHoy} hs`
-                        : "Enviar recordatorio de asistencia a los encargados"
-                    }
-                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[13.5px] font-semibold text-[var(--text)] disabled:opacity-60"
                   >
-                    <BellRing className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-                    <span>
+                    <BellRing className="h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} />
+                    <span className="truncate">
                       {enviandoRec
                         ? "Enviando..."
                         : enCooldownRec && horaRecordatorioHoy
-                          ? `Recordado hoy ${horaRecordatorioHoy}`
+                          ? `Hoy ${horaRecordatorioHoy}`
                           : "Recordar"}
                     </span>
                   </button>
                 ) : null}
                 {puedeGestionar ? (
-                  <div className="relative ml-auto">
-                    <button
-                      type="button"
-                      aria-label="Más acciones de célula"
-                      aria-expanded={menuAccionesMobile}
-                      onClick={() => setMenuAccionesMobile((p) => !p)}
-                      className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                    >
-                      <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-                    </button>
-                    {menuAccionesMobile ? (
-                      <div className="absolute right-0 top-full z-30 mt-1.5 w-48 overflow-hidden rounded-xl border border-[#E6E3DC] bg-white py-1 shadow-lg dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuAccionesMobile(false);
-                            abrirEditar();
-                          }}
-                          className="flex min-h-[42px] w-full items-center gap-2 px-3.5 text-left text-sm font-semibold text-[#1C1B18] hover:bg-[#F5F3EE] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-                        >
-                          <Pencil className="h-4 w-4" aria-hidden="true" />
-                          <span>Editar célula</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuAccionesMobile(false);
-                            setConfirmandoEliminar(true);
-                          }}
-                          className="flex min-h-[42px] w-full items-center gap-2 px-3.5 text-left text-sm font-semibold text-[#B91C1C] hover:bg-[#FDECEC] dark:text-[#FCA5A5]"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          <span>Eliminar célula</span>
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
+                  <button
+                    type="button"
+                    aria-label="Más acciones de célula"
+                    onClick={() => setMenuAccionesMobile(true)}
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)]"
+                  >
+                    <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                  </button>
                 ) : null}
               </div>
 
               {/* Botones completos en escritorio */}
-              <div className="hidden flex-wrap items-center gap-1.5 sm:flex">
+              <div className="hidden flex-wrap items-center gap-1.5 md:flex">
               {puedeGestionar && esAdmin ? (
                 <button
                   type="button"
@@ -853,7 +910,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
               <button
                 type="button"
                 onClick={() => setConfirmandoEliminar(false)}
-                className="rounded-lg bg-white px-2.5 py-1 font-semibold text-[#1C1B18]"
+                className="min-h-[36px] rounded-lg bg-white px-3 py-1 font-semibold text-[#1C1B18]"
               >
                 Cancelar
               </button>
@@ -861,7 +918,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                 type="button"
                 disabled={eliminando}
                 onClick={() => void manejarEliminarCelula()}
-                className="rounded-lg bg-[#B91C1C] px-2.5 py-1 font-semibold text-white"
+                className="min-h-[36px] rounded-lg bg-[#B91C1C] px-3 py-1 font-semibold text-white"
               >
                 {eliminando ? "Eliminando..." : "Sí, eliminar"}
               </button>
@@ -888,46 +945,35 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
           {error}
         </div>
       ) : null}
+    </div>
+  );
 
-      {/* Subsecciones: Integrantes · Encuentros (si puedeVerEncuentros) · Notas */}
-      <SubSectionTabs<"integrantes" | "encuentros" | "seguimiento">
+  const activeCellTab = !puedeVerEncuentros && tab === "encuentros" ? "integrantes" : tab;
+
+  return (
+    <div>
+      <SwipeableTabPager
         ariaLabel="Subsecciones de la célula"
         accentColor={celula.colorAcento || "#005A70"}
-        activeId={!puedeVerEncuentros && tab === "encuentros" ? "integrantes" : tab}
-        onChange={setTab}
-        items={[
+        activeTabId={activeCellTab}
+        onTabChange={(id) =>
+          setTab(id as "integrantes" | "encuentros" | "seguimiento")
+        }
+        headerSlot={cellHeaderSlot}
+        tabs={[
           {
             id: "integrantes",
             label: "Integrantes",
-            count: todosIntegrantes.length,
-            Icon: Users
-          },
-          ...(puedeVerEncuentros
-            ? [
-                {
-                  id: "encuentros" as const,
-                  label: "Encuentros",
-                  count: encuentros.length,
-                  Icon: ClipboardCheck
-                }
-              ]
-            : []),
-          {
-            id: "seguimiento",
-            label: "Notas",
-            count: celula.seguimientos.length,
-            Icon: ClipboardList
-          }
-        ]}
-      />
-
-      {tab === "integrantes" ? (
-        <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <div className="border-b border-[#EFECE6] p-3.5 dark:border-[#2B2E2C]">
+            badgeCount: todosIntegrantes.length,
+            icon: <Users className="h-4 w-4" strokeWidth={1.75} />,
+            render: () => (
+        <section className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] md:rounded-2xl md:shadow-saac">
+          <div className="border-b border-[var(--border)] p-3 md:p-3.5">
             <div className="relative">
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                strokeWidth={1.75}
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
               />
               <input
                 type="text"
@@ -937,17 +983,96 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                   setPage(1);
                 }}
                 placeholder="Buscar integrante de la célula..."
-                className="min-h-[40px] w-full rounded-xl bg-[#F2EFE9] pl-9 pr-3 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="h-11 w-full rounded-xl bg-[var(--surface-soft)] pl-9 pr-3 text-[15px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:bg-[var(--surface)] focus:outline-none md:min-h-[40px] md:h-10 md:text-sm"
               />
             </div>
           </div>
 
           {integrantesFiltrados.length === 0 ? (
-            <p className="p-6 text-center text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+            <p className="p-6 text-center text-sm text-[var(--text-muted)]">
               Todavía no hay personas en esta célula.
             </p>
           ) : (
-            <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+            <>
+            {/* Mobile compact 2-line scan rows */}
+            <ul className="divide-y divide-[var(--border)] md:hidden">
+              {integrantesPaginados.map((i) => {
+                const digitos = (i.telefono ?? "").replace(/\D/g, "");
+                return (
+                  <li
+                    key={i.personaId}
+                    className="flex min-h-[68px] items-center justify-between gap-2.5 px-3.5 py-3"
+                  >
+                    <Link
+                      href={`/personas/${i.personaId}`}
+                      className="min-w-0 flex-1"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-[15px] font-medium text-[var(--text)]">
+                          <HighlightedText
+                            text={i.nombreCompleto}
+                            query={busquedaMiembros}
+                          />
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
+                            i.rolEnCelula === "ENCARGADO"
+                              ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                              : "bg-[var(--surface-soft)] text-[var(--text-muted)]"
+                          }`}
+                        >
+                          {i.rolEnCelula === "ENCARGADO"
+                            ? "Encargado"
+                            : "Asistente"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 flex items-center gap-1.5 truncate text-[13px] tabular-nums text-[var(--text-muted)]">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#005A70] dark:bg-[#67C6D4]" />
+                        <span className="truncate">
+                          {ETIQUETA_ESTADO_PERSONA[i.estado]}
+                          {" · "}
+                          {i.telefono || "Sin teléfono"}
+                          {i.edad !== null ? ` · ${i.edad} años` : ""}
+                        </span>
+                      </p>
+                    </Link>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      {digitos.length >= 6 ? (
+                        <a
+                          href={`https://wa.me/${digitos}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Escribir por WhatsApp a ${i.nombreCompleto}`}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[#005A70] active:scale-[0.96] dark:text-[#7DD3DF]"
+                        >
+                          <MessageCircle
+                            className="h-[18px] w-[18px]"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                        </a>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedIntegranteMobile(i)}
+                        aria-label={`Más opciones para ${i.nombreCompleto}`}
+                        className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] active:scale-[0.96]"
+                      >
+                        <MoreHorizontal
+                          className="h-[18px] w-[18px]"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Desktop rows preserved */}
+            <ul className="hidden divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:block">
               {integrantesPaginados.map((i) => {
                 const digitos = (i.telefono ?? "").replace(/\D/g, "");
                 return (
@@ -1064,6 +1189,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                 );
               })}
             </ul>
+            </>
           )}
 
           <PaginationBar
@@ -1076,7 +1202,16 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             onPageSizeChange={setPageSize}
           />
         </section>
-      ) : tab === "encuentros" && puedeVerEncuentros ? (
+            )
+          },
+          ...(puedeVerEncuentros
+            ? [
+                {
+                  id: "encuentros",
+                  label: "Encuentros",
+                  badgeCount: encuentros.length,
+                  icon: <ClipboardCheck className="h-4 w-4" strokeWidth={1.75} />,
+                  render: () => (
         <section className="space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="relative min-w-[200px] flex-1">
@@ -1241,7 +1376,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                     required
                     value={encFecha}
                     onChange={(e) => setEncFecha(e.target.value)}
-                    className="box-border block min-h-[46px] w-full max-w-full min-w-0 appearance-none rounded-xl border border-[#E6E3DC] bg-white px-3 text-base tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    className="ios-date-input min-h-[46px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                   />
                 </div>
                 <div>
@@ -1328,7 +1463,16 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             </form>
           </BottomSheet>
         </section>
-      ) : (
+                  )
+                }
+              ]
+            : []),
+          {
+            id: "seguimiento",
+            label: "Notas",
+            badgeCount: celula.seguimientos.length,
+            icon: <ClipboardList className="h-4 w-4" strokeWidth={1.75} />,
+            render: () => (
         <div className="space-y-4">
           {/* Registrar nota general del encuentro/juntada (solo si puedeGestionar) */}
           {puedeGestionar ? (
@@ -1449,7 +1593,29 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             )}
           </section>
         </div>
-      )}
+            )
+          }
+        ]}
+      />
+
+      <ActionBottomSheet
+        open={menuAccionesMobile}
+        title={celula.nombre}
+        actions={mobileCellActions}
+        onClose={() => setMenuAccionesMobile(false)}
+      />
+
+      <ActionBottomSheet
+        open={selectedIntegranteMobile !== null}
+        title={selectedIntegranteMobile?.nombreCompleto ?? "Integrante"}
+        subtitle={
+          selectedIntegranteMobile
+            ? `${selectedIntegranteMobile.rolEnCelula === "ENCARGADO" ? "Encargado" : "Asistente"} · ${ETIQUETA_ESTADO_PERSONA[selectedIntegranteMobile.estado]}`
+            : undefined
+        }
+        actions={mobileIntegranteActions}
+        onClose={() => setSelectedIntegranteMobile(null)}
+      />
 
       {/* Modal Sumar Integrantes */}
       <BottomSheet

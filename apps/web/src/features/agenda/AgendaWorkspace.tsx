@@ -55,6 +55,7 @@ import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { SkeletonCalendar } from "../../shared/ui/Skeleton";
 import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
+import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { SincronizarIcsModal } from "./SincronizarIcsModal";
 import {
   construirGrillaMes,
@@ -956,9 +957,17 @@ export function AgendaWorkspace({
 
   return (
     <div className="space-y-3 md:space-y-5">
+      <SwipeableTabPager
+        activeTabId={subTab}
+        onTabChange={(id) => cambiarSubTab(id as "calendario" | "horarios")}
+        ariaLabel="Secciones de agenda"
+        accentColor={colorAcento}
+        disableViewportLock={!esVistaGlobal}
+        headerSlot={
+          <div className="space-y-3 pb-1 md:space-y-4 md:pb-2">
       {/* Cabecera limpia: título + 2 controles alineados a la derecha */}
       <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
-        <div>
+        <div className={esVistaGlobal ? "hidden md:block" : ""}>
           <h2 className="flex items-center gap-2 text-[18px] font-semibold tracking-tight text-[#1C1B18] sm:text-[19px] dark:text-[#F3F2EE]">
             <CalendarDays
               className="h-5 w-5 shrink-0"
@@ -978,13 +987,13 @@ export function AgendaWorkspace({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className={puedeGestionar ? "grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end" : "flex items-center justify-end gap-2"}>
           {puedeGestionar ? (
             <button
               type="button"
               onClick={() => abrirNuevoEvento({ tipo: "REUNION_EQUIPO" })}
               style={{ backgroundColor: colorAcento }}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white transition hover:opacity-90 sm:w-auto"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Nuevo evento</span>
@@ -997,7 +1006,7 @@ export function AgendaWorkspace({
               aria-haspopup="menu"
               aria-expanded={menuConfigurarAbierto}
               onClick={() => setMenuConfigurarAbierto((v) => !v)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] sm:w-auto"
             >
               <Settings
                 className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
@@ -1118,23 +1127,6 @@ export function AgendaWorkspace({
         </div>
       </div>
 
-      {/* Pestañas unificadas (desktop y mobile): Calendario vs Horarios y reglas */}
-      <SubSectionTabs<"calendario" | "horarios">
-        ariaLabel="Secciones de agenda"
-        accentColor={colorAcento}
-        activeId={subTab}
-        onChange={cambiarSubTab}
-        items={[
-          { id: "calendario", label: "Calendario", Icon: CalendarDays },
-          {
-            id: "horarios",
-            label: "Horarios y reglas",
-            count: totalHorariosFijos,
-            Icon: Repeat
-          }
-        ]}
-      />
-
       {confirmacion ? (
         <div
           role="status"
@@ -1163,344 +1155,17 @@ export function AgendaWorkspace({
         </div>
       ) : null}
 
-      {/* Pestaña Horarios y reglas: Reuniones Generales + Horarios Fijos */}
-      <div
-        className={`grid-cols-1 gap-4 lg:grid-cols-2 ${
-          subTab === "horarios" ? "grid" : "hidden"
-        }`}
-      >
-        {/* Tarjeta A: Reuniones Generales de la Iglesia (y suscripciones) */}
-        <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                Reuniones Generales de la Iglesia
-              </h3>
-              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                {esVistaGlobal
-                  ? "Cultos y encuentros generales a los que los ministerios pueden suscribirse."
-                  : "Suscribí este ministerio a los servicios generales que acompaña (ej. Música, Ujieres)."}
-              </p>
-            </div>
-            {esVistaGlobal && esAdmin ? (
-              <button
-                type="button"
-                onClick={() => abrirNuevoCronograma(true)}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Nueva</span>
-              </button>
-            ) : null}
           </div>
-
-          {cronogramasGenerales.length === 0 ? (
-            <div className="space-y-3 rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
-              <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                Todavía no hay reuniones generales cargadas.
-              </p>
-              {esAdmin ? (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void crearPlantillaGeneralRapida(
-                        "Reunión General",
-                        0,
-                        "10:00"
-                      )
-                    }
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>+ Reunión General (Dom 10:00)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void crearPlantillaGeneralRapida(
-                        "Reunión de Estudio y Oración",
-                        3,
-                        "20:00"
-                      )
-                    }
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#1C1B18] border border-[#E6E3DC] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>+ Estudio y Oración (Mié 20:00)</span>
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {cronogramasGenerales.map((cg) => {
-                const miSuscripcion = ministerioId
-                  ? cg.suscripciones.find((s) => s.ministerioId === ministerioId)
-                  : undefined;
-
-                return (
-                  <div
-                    key={cg.id}
-                    className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                          {cg.titulo}
-                        </p>
-                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                          <Clock className="h-3.5 w-3.5" />
-                          <span>{formatearReglaCronograma(cg)}</span>
-                          {cg.lugar ? <span>· {cg.lugar}</span> : null}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {ministerioId && puedeGestionar ? (
-                          miSuscripcion ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void manejarDesuscribir(cg.id, ministerioId)
-                              }
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E6F2F4] px-2.5 text-xs font-semibold text-[#005A70] hover:bg-[#FDECEC] hover:text-[#B91C1C] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                              <span>Suscripto · Quitar</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCronParaSuscribir(cg);
-                                setSubMinisterioId(ministerioId);
-                                setSubRolServicio("");
-                              }}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#005A70] px-2.5 text-xs font-semibold text-white hover:bg-[#004657]"
-                            >
-                              <BellPlus className="h-3.5 w-3.5" />
-                              <span>Suscribir ministerio</span>
-                            </button>
-                          )
-                        ) : esVistaGlobal && puedeGestionar ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCronParaSuscribir(cg);
-                                setSubMinisterioId(ministerios[0]?.id ?? "");
-                                setSubRolServicio("");
-                              }}
-                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-semibold text-[#005A70] border border-[#E6E3DC] hover:bg-[#E6F2F4] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
-                            >
-                              <BellPlus className="h-3.5 w-3.5" />
-                              <span>Suscribir equipo</span>
-                            </button>
-                            {esAdmin ? (
-                              <button
-                                type="button"
-                                title="Quitar reunión general"
-                                onClick={() =>
-                                  void manejarEliminarCronograma(cg.id)
-                                }
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            ) : null}
-                          </>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {/* Equipos suscriptos a esta reunión general */}
-                    {cg.suscripciones.length > 0 ? (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {cg.suscripciones.map((s) => (
-                          <span
-                            key={s.id}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E3DC] bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-                          >
-                            <span
-                              className="h-2 w-2 rounded-full"
-                              style={{ backgroundColor: s.ministerioColor }}
-                            />
-                            <span>
-                              {formatearEtiquetaSuscripcion(
-                                s.ministerioNombre,
-                                s.rolServicio
-                              )}
-                            </span>
-                            {esVistaGlobal && puedeGestionar ? (
-                              <button
-                                type="button"
-                                title="Quitar suscripción"
-                                onClick={() =>
-                                  void manejarDesuscribir(cg.id, s.ministerioId)
-                                }
-                                className="ml-0.5 text-[#78746C] hover:text-[#B91C1C]"
-                              >
-                                ×
-                              </button>
-                            ) : null}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* Tarjeta B: Horarios Fijos de Ministerios (múltiples horarios semanales o mensuales) */}
-        <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                {esVistaGlobal
-                  ? "Horarios Fijos por Ministerio"
-                  : "Horarios Fijos de este Ministerio"}
-              </h3>
-              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                Podés cargar varios horarios semanales o mensuales (ej. ensayos los
-                martes y actividad los viernes o 3er viernes del mes).
-              </p>
-            </div>
-            {puedeGestionar ? (
-              <button
-                type="button"
-                onClick={() => abrirNuevoCronograma(false)}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Agregar horario</span>
-              </button>
-            ) : null}
-          </div>
-
-          {cronogramasPropios.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0] p-4 text-sm text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]">
-              Todavía no hay horarios fijos configurados. Tocá &ldquo;Agregar
-              horario&rdquo; para fijar un día semanal o mensual.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <div className="relative flex-1">
-                  <Search
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78746C]"
-                  />
-                  <input
-                    type="text"
-                    value={busquedaHorariosFijos}
-                    onChange={(e) => setBusquedaHorariosFijos(e.target.value)}
-                    placeholder="Buscar por nombre, día o lugar..."
-                    className="min-h-[38px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] pl-8 pr-3 text-xs text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  />
-                </div>
-                {esVistaGlobal && ministerios.length > 0 ? (
-                  <select
-                    aria-label="Filtrar horarios fijos por ministerio"
-                    value={filtroMinHorariosFijos}
-                    onChange={(e) => setFiltroMinHorariosFijos(e.target.value)}
-                    className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 text-xs font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  >
-                    <option value="">Todos los ministerios</option>
-                    {ministerios.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.nombre}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-              </div>
-
-              {cronogramasPropiosFiltrados.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0] p-4 text-center text-xs text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]">
-                  <p>No hay horarios fijos que coincidan con esa búsqueda.</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBusquedaHorariosFijos("");
-                      setFiltroMinHorariosFijos("");
-                    }}
-                    className="mt-2 font-semibold text-[#005A70] underline dark:text-[#7DD3DF]"
-                  >
-                    Limpiar filtros
-                  </button>
-                </div>
-              ) : (
-                <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1">
-                  {cronogramasPropiosFiltrados.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-start justify-between gap-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3 dark:border-[#2B2E2C] dark:bg-[#242725]"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: c.ministerioColor }}
-                      />
-                      <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {c.titulo}
-                      </p>
-                      {esVistaGlobal && c.ministerioNombre ? (
-                        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#6E6B63] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
-                          {c.ministerioNombre}
-                        </span>
-                      ) : null}
-                      {c.visibilidad === "SOLO_MINISTERIO" ? (
-                        <span className="rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
-                          Solo ministerio
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                      {formatearReglaCronograma(c)}
-                      {c.lugar ? ` · ${c.lugar}` : ""}
-                    </p>
-                  </div>
-
-                  {puedeGestionarMinisterio(c.ministerioId) ? (
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        title="Editar horario"
-                        onClick={() => abrirEditarCronograma(c)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#57534E] hover:bg-white dark:text-[#C8C4BC] dark:hover:bg-[#1C1E1D]"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        title="Quitar horario"
-                        onClick={() => void manejarEliminarCronograma(c.id)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-              ))}
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-      </div>
-
+        }
+        tabs={[
+          {
+            id: "calendario",
+            label: "Calendario",
+            icon: <CalendarDays className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />,
+            render: () => (
+      <div className="space-y-4">
       {/* Calendario Mensual Interactivo (Móvil estilo Apple/Google + Escritorio grilla completa) */}
-      <section
-        className={`rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5 ${
-          subTab === "calendario" ? "block" : "hidden"
-        }`}
-      >
+      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5 sm:mb-4">
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
@@ -2162,11 +1827,7 @@ export function AgendaWorkspace({
       </section>
 
       {/* Lista de Reuniones de Equipo, Especiales y Actas del Mes */}
-      <section
-        className={`rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] ${
-          subTab === "calendario" ? "block" : "hidden"
-        }`}
-      >
+      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -2275,6 +1936,348 @@ export function AgendaWorkspace({
           </div>
         )}
       </section>
+      </div>
+
+            )
+          },
+          {
+            id: "horarios",
+            label: "Horarios y reglas",
+            badgeCount: totalHorariosFijos,
+            icon: <Repeat className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />,
+            render: () => (
+      /* Pestaña Horarios y reglas: Reuniones Generales + Horarios Fijos */
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Tarjeta A: Reuniones Generales de la Iglesia (y suscripciones) */}
+        <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Reuniones Generales de la Iglesia
+              </h3>
+              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                {esVistaGlobal
+                  ? "Cultos y encuentros generales a los que los ministerios pueden suscribirse."
+                  : "Suscribí este ministerio a los servicios generales que acompaña (ej. Música, Ujieres)."}
+              </p>
+            </div>
+            {esVistaGlobal && esAdmin ? (
+              <button
+                type="button"
+                onClick={() => abrirNuevoCronograma(true)}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Nueva</span>
+              </button>
+            ) : null}
+          </div>
+
+          {cronogramasGenerales.length === 0 ? (
+            <div className="space-y-3 rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0] p-4 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                Todavía no hay reuniones generales cargadas.
+              </p>
+              {esAdmin ? (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void crearPlantillaGeneralRapida(
+                        "Reunión General",
+                        0,
+                        "10:00"
+                      )
+                    }
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>+ Reunión General (Dom 10:00)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void crearPlantillaGeneralRapida(
+                        "Reunión de Estudio y Oración",
+                        3,
+                        "20:00"
+                      )
+                    }
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#1C1B18] border border-[#E6E3DC] hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>+ Estudio y Oración (Mié 20:00)</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {cronogramasGenerales.map((cg) => {
+                const miSuscripcion = ministerioId
+                  ? cg.suscripciones.find((s) => s.ministerioId === ministerioId)
+                  : undefined;
+
+                return (
+                  <div
+                    key={cg.id}
+                    className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {cg.titulo}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>{formatearReglaCronograma(cg)}</span>
+                          {cg.lugar ? <span>· {cg.lugar}</span> : null}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {ministerioId && puedeGestionar ? (
+                          miSuscripcion ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void manejarDesuscribir(cg.id, ministerioId)
+                              }
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#E6F2F4] px-2.5 text-xs font-semibold text-[#005A70] hover:bg-[#FDECEC] hover:text-[#B91C1C] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Suscripto · Quitar</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCronParaSuscribir(cg);
+                                setSubMinisterioId(ministerioId);
+                                setSubRolServicio("");
+                              }}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#005A70] px-2.5 text-xs font-semibold text-white hover:bg-[#004657]"
+                            >
+                              <BellPlus className="h-3.5 w-3.5" />
+                              <span>Suscribir ministerio</span>
+                            </button>
+                          )
+                        ) : esVistaGlobal && puedeGestionar ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCronParaSuscribir(cg);
+                                setSubMinisterioId(ministerios[0]?.id ?? "");
+                                setSubRolServicio("");
+                              }}
+                              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-white px-2.5 text-xs font-semibold text-[#005A70] border border-[#E6E3DC] hover:bg-[#E6F2F4] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
+                            >
+                              <BellPlus className="h-3.5 w-3.5" />
+                              <span>Suscribir equipo</span>
+                            </button>
+                            {esAdmin ? (
+                              <button
+                                type="button"
+                                title="Quitar reunión general"
+                                onClick={() =>
+                                  void manejarEliminarCronograma(cg.id)
+                                }
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {/* Equipos suscriptos a esta reunión general */}
+                    {cg.suscripciones.length > 0 ? (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {cg.suscripciones.map((s) => (
+                          <span
+                            key={s.id}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[#E6E3DC] bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: s.ministerioColor }}
+                            />
+                            <span>
+                              {formatearEtiquetaSuscripcion(
+                                s.ministerioNombre,
+                                s.rolServicio
+                              )}
+                            </span>
+                            {esVistaGlobal && puedeGestionar ? (
+                              <button
+                                type="button"
+                                title="Quitar suscripción"
+                                onClick={() =>
+                                  void manejarDesuscribir(cg.id, s.ministerioId)
+                                }
+                                className="ml-0.5 text-[#78746C] hover:text-[#B91C1C]"
+                              >
+                                ×
+                              </button>
+                            ) : null}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Tarjeta B: Horarios Fijos de Ministerios (múltiples horarios semanales o mensuales) */}
+        <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                {esVistaGlobal
+                  ? "Horarios Fijos por Ministerio"
+                  : "Horarios Fijos de este Ministerio"}
+              </h3>
+              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                Podés cargar varios horarios semanales o mensuales (ej. ensayos los
+                martes y actividad los viernes o 3er viernes del mes).
+              </p>
+            </div>
+            {puedeGestionar ? (
+              <button
+                type="button"
+                onClick={() => abrirNuevoCronograma(false)}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#F5F3EE] px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Agregar horario</span>
+              </button>
+            ) : null}
+          </div>
+
+          {cronogramasPropios.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0] p-4 text-sm text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]">
+              Todavía no hay horarios fijos configurados. Tocá &ldquo;Agregar
+              horario&rdquo; para fijar un día semanal o mensual.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="relative flex-1">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78746C]"
+                  />
+                  <input
+                    type="text"
+                    value={busquedaHorariosFijos}
+                    onChange={(e) => setBusquedaHorariosFijos(e.target.value)}
+                    placeholder="Buscar por nombre, día o lugar..."
+                    className="min-h-[38px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] pl-8 pr-3 text-xs text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                </div>
+                {esVistaGlobal && ministerios.length > 0 ? (
+                  <select
+                    aria-label="Filtrar horarios fijos por ministerio"
+                    value={filtroMinHorariosFijos}
+                    onChange={(e) => setFiltroMinHorariosFijos(e.target.value)}
+                    className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 text-xs font-medium text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  >
+                    <option value="">Todos los ministerios</option>
+                    {ministerios.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nombre}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+              </div>
+
+              {cronogramasPropiosFiltrados.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0] p-4 text-center text-xs text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]">
+                  <p>No hay horarios fijos que coincidan con esa búsqueda.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBusquedaHorariosFijos("");
+                      setFiltroMinHorariosFijos("");
+                    }}
+                    className="mt-2 font-semibold text-[#005A70] underline dark:text-[#7DD3DF]"
+                  >
+                    Limpiar filtros
+                  </button>
+                </div>
+              ) : (
+                <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1">
+                  {cronogramasPropiosFiltrados.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-start justify-between gap-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3 dark:border-[#2B2E2C] dark:bg-[#242725]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: c.ministerioColor }}
+                      />
+                      <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {c.titulo}
+                      </p>
+                      {esVistaGlobal && c.ministerioNombre ? (
+                        <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#6E6B63] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
+                          {c.ministerioNombre}
+                        </span>
+                      ) : null}
+                      {c.visibilidad === "SOLO_MINISTERIO" ? (
+                        <span className="rounded-full bg-[#FEF3E6] px-2 py-0.5 text-[11px] font-semibold text-[#B45309] dark:bg-[#B45309]/25 dark:text-[#FCD39D]">
+                          Solo ministerio
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      {formatearReglaCronograma(c)}
+                      {c.lugar ? ` · ${c.lugar}` : ""}
+                    </p>
+                  </div>
+
+                  {puedeGestionarMinisterio(c.ministerioId) ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        title="Editar horario"
+                        onClick={() => abrirEditarCronograma(c)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#57534E] hover:bg-white dark:text-[#C8C4BC] dark:hover:bg-[#1C1E1D]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Quitar horario"
+                        onClick={() => void manejarEliminarCronograma(c.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78746C] hover:bg-[#FDECEC] hover:text-[#B91C1C]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+
+            )
+          }
+        ]}
+      />
 
       {/* ==================================================================
           MODAL 1: CREAR / EDITAR HORARIO FIJO (SEMANAL O MENSUAL ORDINAL)
@@ -3472,7 +3475,7 @@ export function AgendaWorkspace({
                 aria-label="Inicio del receso"
                 value={recesoFechaInicio}
                 onChange={(e) => setRecesoFechaInicio(e.target.value)}
-                className="min-h-[42px] w-full rounded-xl bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                className="ios-date-input min-h-[42px] w-full rounded-xl bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
               />
               <input
                 type="date"
@@ -3480,7 +3483,7 @@ export function AgendaWorkspace({
                 aria-label="Fin del receso"
                 value={recesoFechaFin}
                 onChange={(e) => setRecesoFechaFin(e.target.value)}
-                className="min-h-[42px] w-full rounded-xl bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                className="ios-date-input min-h-[42px] w-full rounded-xl bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
               />
             </div>
 

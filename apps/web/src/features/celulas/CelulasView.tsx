@@ -34,11 +34,17 @@ import {
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import {
+  ActionBottomSheet,
+  type ActionSheetItem
+} from "../../components/mobile/ActionBottomSheet";
+import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
+import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
+import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
+import {
   coincideTextoNormalizado,
   HighlightedText
 } from "../../shared/ui/HighlightedText";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
-import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
 import { BibliotecaMaterialesTab } from "./BibliotecaMaterialesTab";
 import { EncuentroDetalleSheet } from "./EncuentroDetalleSheet";
@@ -158,6 +164,9 @@ export function CelulasView() {
   const [encuentroAbiertoId, setEncuentroAbiertoId] = useState<string | null>(
     null
   );
+  const [mobileCelFiltersOpen, setMobileCelFiltersOpen] = useState(false);
+  const [mobileEncFiltersOpen, setMobileEncFiltersOpen] = useState(false);
+  const [mobileEncActionsOpen, setMobileEncActionsOpen] = useState(false);
 
   // Modal Crear Encuentro
   const [modalCrearEncuentro, setModalCrearEncuentro] = useState(false);
@@ -630,8 +639,62 @@ export function CelulasView() {
     );
   }
 
-  return (
-    <div className="space-y-4">
+  const encFiltrosActivosCount =
+    (filtroCelulaEncuentro !== "TODAS" ? 1 : 0) +
+    (encDesde ? 1 : 0) +
+    (encHasta ? 1 : 0);
+
+  const encActionsMobile: ActionSheetItem[] = [
+    ...(encuentrosFiltrados.length > 0
+      ? [
+          {
+            id: "enc-pdf",
+            label: "Exportar PDF",
+            description: "Listado de encuentros y asistencia",
+            icon: Download,
+            tone: "accent" as const,
+            disabled: exportandoEnc,
+            onClick: () => void manejarExportarEncuentros("pdf")
+          },
+          {
+            id: "enc-csv",
+            label: "Exportar Excel (CSV)",
+            description: "Planilla descargable de encuentros",
+            icon: FileSpreadsheet,
+            tone: "accent" as const,
+            disabled: exportandoEnc,
+            onClick: () => void manejarExportarEncuentros("csv")
+          }
+        ]
+      : []),
+    ...(esAdmin && celulas.length > 0
+      ? [
+          {
+            id: "enc-remind",
+            label: "Recordar pendientes",
+            description: "Notificar células sin asistencia reciente",
+            icon: BellRing,
+            tone: "accent" as const,
+            onClick: () => void abrirModalRecordarPendientes()
+          }
+        ]
+      : [])
+  ];
+
+  const abrirNuevoEncuentroModal = () => {
+    setErrorEnc(null);
+    const celDef =
+      filtroCelulaEncuentro !== "TODAS"
+        ? celulasGestionables.find((c) => c.id === filtroCelulaEncuentro) ??
+          celulasGestionables[0]
+        : celulasGestionables[0];
+    setEncCelulaId(celDef?.id ?? "");
+    setEncLugar(celDef?.lugar ?? "");
+    setModalCrearEncuentro(true);
+  };
+
+  const celulasHeaderSlot = (
+    <div className="space-y-2 md:space-y-4">
       <header className="hidden items-center justify-between gap-3 lg:flex">
         <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
           <BookOpen className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]" />
@@ -665,38 +728,6 @@ export function CelulasView() {
         ) : null}
       </header>
 
-      {/* Subsecciones de Células (Móvil + Web) */}
-      <SubSectionTabs<SubSeccionCelulas>
-        ariaLabel="Subsecciones de células"
-        activeId={subSeccion}
-        onChange={setSubSeccion}
-        items={[
-          { id: "inicio", label: "Inicio", Icon: LayoutGrid },
-          {
-            id: "celulas",
-            label: "Células",
-            count: celulas.length,
-            Icon: BookOpen
-          },
-          {
-            id: "encuentros",
-            label: "Encuentros",
-            count: encuentros.length,
-            Icon: ClipboardCheck
-          },
-          {
-            id: "seguimiento",
-            label: "Seguimiento Personal",
-            Icon: Lock
-          },
-          {
-            id: "biblioteca",
-            label: "Biblioteca",
-            Icon: Library
-          }
-        ]}
-      />
-
       {confirmacion ? (
         <div
           role="status"
@@ -721,11 +752,22 @@ export function CelulasView() {
           {error}
         </div>
       ) : null}
+    </div>
+  );
 
-      {/* ================================================================ */}
-      {/* SUBSECCIÓN 1: INICIO (Resumen global de células asignadas)       */}
-      {/* ================================================================ */}
-      {subSeccion === "inicio" ? (
+  return (
+    <div>
+      <SwipeableTabPager
+        ariaLabel="Subsecciones de células"
+        activeTabId={subSeccion}
+        onTabChange={(id) => setSubSeccion(id as SubSeccionCelulas)}
+        headerSlot={celulasHeaderSlot}
+        tabs={[
+          {
+            id: "inicio",
+            label: "Inicio",
+            icon: <LayoutGrid className="h-4 w-4" strokeWidth={1.75} />,
+            render: () => (
         <div className="space-y-4">
           <section className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
             <button
@@ -849,14 +891,64 @@ export function CelulasView() {
             )}
           </section>
         </div>
-      ) : null}
+            )
+          },
+          {
+            id: "celulas",
+            label: "Células",
+            badgeCount: celulas.length,
+            icon: <BookOpen className="h-4 w-4" strokeWidth={1.75} />,
+            render: () => (
+        <div className="space-y-3 md:space-y-4">
+          {/* Mobile CompactFilterBar */}
+          <div className="md:hidden">
+            <CompactFilterBar
+              searchValue={busqueda}
+              onSearchChange={setBusqueda}
+              searchPlaceholder="Buscar célula o encargado..."
+              searchAriaLabel="Buscar células"
+              filterCount={filtroMinisterio !== "TODOS" ? 1 : 0}
+              onOpenFilters={
+                ministerios.length > 0
+                  ? () => setMobileCelFiltersOpen(true)
+                  : undefined
+              }
+              primaryAction={
+                puedeCrearCelula ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorModal(null);
+                      setModalCrear(true);
+                    }}
+                    className="inline-flex h-11 items-center gap-1 rounded-xl bg-[#005A70] px-3 text-[13.5px] font-semibold text-white"
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Nueva</span>
+                  </button>
+                ) : undefined
+              }
+              chips={
+                filtroMinisterio !== "TODOS"
+                  ? [
+                      {
+                        id: "cel-min-active",
+                        label:
+                          filtroMinisterio === "SIN_MINISTERIO"
+                            ? "Independientes"
+                            : (ministerios.find((m) => m.id === filtroMinisterio)
+                                ?.nombre ?? "Ministerio"),
+                        active: true,
+                        removable: true,
+                        onClick: () => setFiltroMinisterio("TODOS")
+                      }
+                    ]
+                  : undefined
+              }
+            />
+          </div>
 
-      {/* ================================================================ */}
-      {/* SUBSECCIÓN 2: CÉLULAS (Tarjetas)                                 */}
-      {/* ================================================================ */}
-      {subSeccion === "celulas" ? (
-        <div className="space-y-4">
-          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-4">
+          <section className="hidden rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:block sm:p-4">
             <div className="flex flex-col gap-2.5 sm:flex-row">
               <div className="relative flex-1">
                 <Search
@@ -1003,14 +1095,83 @@ export function CelulasView() {
             </div>
           )}
         </div>
-      ) : null}
+            )
+          },
+          {
+            id: "encuentros",
+            label: "Encuentros",
+            badgeCount: encuentros.length,
+            icon: <ClipboardCheck className="h-4 w-4" strokeWidth={1.75} />,
+            render: () => (
+        <div className="space-y-3 md:space-y-4">
+          {/* Mobile CompactFilterBar + single primary button */}
+          <div className="space-y-2 md:hidden">
+            {celulasGestionables.length > 0 ? (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={abrirNuevoEncuentroModal}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-[14px] font-semibold text-white"
+                >
+                  <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Nuevo encuentro</span>
+                </button>
+              </div>
+            ) : null}
+            <CompactFilterBar
+              searchValue={busquedaEncuentro}
+              onSearchChange={setBusquedaEncuentro}
+              searchPlaceholder="Tema, lugar, célula..."
+              searchAriaLabel="Buscar encuentros"
+              filterCount={encFiltrosActivosCount}
+              onOpenFilters={() => setMobileEncFiltersOpen(true)}
+              onOpenActions={
+                encActionsMobile.length > 0
+                  ? () => setMobileEncActionsOpen(true)
+                  : undefined
+              }
+              actionsAriaLabel="Acciones de encuentros"
+              chips={[
+                ...(filtroCelulaEncuentro !== "TODAS"
+                  ? [
+                      {
+                        id: "e-cel",
+                        label:
+                          celulas.find((c) => c.id === filtroCelulaEncuentro)
+                            ?.nombre ?? "Célula",
+                        active: true,
+                        removable: true,
+                        onClick: () => setFiltroCelulaEncuentro("TODAS")
+                      }
+                    ]
+                  : []),
+                ...(encDesde
+                  ? [
+                      {
+                        id: "e-desde",
+                        label: `Desde: ${encDesde}`,
+                        active: true,
+                        removable: true,
+                        onClick: () => setEncDesde("")
+                      }
+                    ]
+                  : []),
+                ...(encHasta
+                  ? [
+                      {
+                        id: "e-hasta",
+                        label: `Hasta: ${encHasta}`,
+                        active: true,
+                        removable: true,
+                        onClick: () => setEncHasta("")
+                      }
+                    ]
+                  : [])
+              ]}
+            />
+          </div>
 
-      {/* ================================================================ */}
-      {/* SUBSECCIÓN 3: ENCUENTROS (Filtros, paginación, exportar y abrir) */}
-      {/* ================================================================ */}
-      {subSeccion === "encuentros" ? (
-        <div className="space-y-4">
-          <section className="space-y-2.5 rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-4">
+          <section className="hidden space-y-2.5 rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:block sm:p-4">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[180px] flex-1">
                 <Search
@@ -1233,27 +1394,134 @@ export function CelulasView() {
             </div>
           )}
         </div>
-      ) : null}
+            )
+          },
+          {
+            id: "seguimiento",
+            label: "Seguimiento",
+            icon: <Lock className="h-4 w-4" strokeWidth={1.75} />,
+            render: () => <SeguimientoPersonalCelulaTab celulas={celulas} />
+          },
+          {
+            id: "biblioteca",
+            label: "Biblioteca",
+            icon: <Library className="h-4 w-4" strokeWidth={1.75} />,
+            render: () => (
+              <BibliotecaMaterialesTab
+                contexto="celulas"
+                celulasDisponibles={celulas.map((c) => ({
+                  id: c.id,
+                  nombre: c.nombre
+                }))}
+              />
+            )
+          }
+        ]}
+      />
 
-      {/* ================================================================ */}
-      {/* SUBSECCIÓN 4: SEGUIMIENTO PERSONAL (Privado y compartible)       */}
-      {/* ================================================================ */}
-      {subSeccion === "seguimiento" ? (
-        <SeguimientoPersonalCelulaTab celulas={celulas} />
-      ) : null}
+      {/* Mobile FilterBottomSheets & ActionBottomSheet */}
+      <FilterBottomSheet
+        open={mobileCelFiltersOpen}
+        title="Filtrar células"
+        resultCount={celulasFiltradas.length}
+        onClear={() => setFiltroMinisterio("TODOS")}
+        onClose={() => setMobileCelFiltersOpen(false)}
+      >
+        <div>
+          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Ministerio
+          </label>
+          <select
+            aria-label="Filtrar células por ministerio"
+            value={filtroMinisterio}
+            onChange={(e) => setFiltroMinisterio(e.target.value)}
+            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+          >
+            <option value="TODOS">Todos los ministerios</option>
+            <option value="SIN_MINISTERIO">
+              Independientes (sin ministerio)
+            </option>
+            {ministerios.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+      </FilterBottomSheet>
 
-      {/* ================================================================ */}
-      {/* SUBSECCIÓN 5: BIBLIOTECA DE MATERIALES                           */}
-      {/* ================================================================ */}
-      {subSeccion === "biblioteca" ? (
-        <BibliotecaMaterialesTab
-          contexto="celulas"
-          celulasDisponibles={celulas.map((c) => ({
-            id: c.id,
-            nombre: c.nombre
-          }))}
-        />
-      ) : null}
+      <FilterBottomSheet
+        open={mobileEncFiltersOpen}
+        title="Filtrar encuentros"
+        resultCount={encuentrosFiltrados.length}
+        onClear={() => {
+          setFiltroCelulaEncuentro("TODAS");
+          setEncDesde("");
+          setEncHasta("");
+        }}
+        onClose={() => setMobileEncFiltersOpen(false)}
+      >
+        {celulas.length > 1 ? (
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              Célula
+            </label>
+            <select
+              aria-label="Filtrar encuentros por célula"
+              value={filtroCelulaEncuentro}
+              onChange={(e) => setFiltroCelulaEncuentro(e.target.value)}
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+            >
+              <option value="TODAS">Todas las células</option>
+              {celulas.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="min-w-0">
+            <label
+              htmlFor="mob-enc-desde"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            >
+              Desde fecha
+            </label>
+            <input
+              id="mob-enc-desde"
+              type="date"
+              value={encDesde}
+              onChange={(e) => setEncDesde(e.target.value)}
+              className="ios-date-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+            />
+          </div>
+          <div className="min-w-0">
+            <label
+              htmlFor="mob-enc-hasta"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            >
+              Hasta fecha
+            </label>
+            <input
+              id="mob-enc-hasta"
+              type="date"
+              value={encHasta}
+              onChange={(e) => setEncHasta(e.target.value)}
+              className="ios-date-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+            />
+          </div>
+        </div>
+      </FilterBottomSheet>
+
+      <ActionBottomSheet
+        open={mobileEncActionsOpen}
+        title="Acciones de encuentros"
+        subtitle={`${encuentrosFiltrados.length} encuentro${encuentrosFiltrados.length === 1 ? "" : "s"} en la vista`}
+        actions={encActionsMobile}
+        onClose={() => setMobileEncActionsOpen(false)}
+      />
 
       {/* Sheet Detalle de Encuentro + Asistencia */}
       <EncuentroDetalleSheet
@@ -1332,7 +1600,7 @@ export function CelulasView() {
                 required
                 value={encFecha}
                 onChange={(e) => setEncFecha(e.target.value)}
-                className="box-border block min-h-[46px] w-full max-w-full min-w-0 appearance-none rounded-xl border border-[#E6E3DC] bg-white px-3 text-base tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                className="ios-date-input min-h-[46px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
               />
             </div>
           </div>

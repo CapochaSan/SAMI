@@ -4,6 +4,8 @@ import {
   BarChart3,
   BookOpen,
   Cake,
+  Calendar,
+  ChevronDown,
   Download,
   FileSpreadsheet,
   FileText,
@@ -38,8 +40,9 @@ import {
   TipoReporteExportableDto
 } from "../../shared/contracts";
 import { BentoCard } from "../../shared/ui/BentoCard";
+import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
+import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { SkeletonCard, SkeletonTable } from "../../shared/ui/Skeleton";
-import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
 import { ReporteCelulasTab } from "./ReporteCelulasTab";
 import { ReporteMinisteriosTab } from "./ReporteMinisteriosTab";
@@ -133,6 +136,7 @@ export function ReportesView() {
   const [hastaAplicado, setHastaAplicado] = useState("");
 
   const [exportandoId, setExportandoId] = useState<string | null>(null);
+  const [periodSheetOpen, setPeriodSheetOpen] = useState(false);
   const [mensajeExportacion, setMensajeExportacion] = useState<string | null>(
     null
   );
@@ -246,6 +250,48 @@ export function ReportesView() {
     setDesdeAplicado("");
     setHastaAplicado("");
   }
+
+  function aplicarPresetPeriodo(preset: "todo" | "mes" | "30d" | "3m" | "anio") {
+    const hoy = new Date();
+    const toIso = (d: Date) => d.toISOString().slice(0, 10);
+    if (preset === "todo") {
+      setDesde("");
+      setHasta("");
+      return;
+    }
+    if (preset === "mes") {
+      setDesde(toIso(new Date(hoy.getFullYear(), hoy.getMonth(), 1)));
+      setHasta(toIso(hoy));
+      return;
+    }
+    if (preset === "30d") {
+      const prev = new Date(hoy);
+      prev.setDate(prev.getDate() - 30);
+      setDesde(toIso(prev));
+      setHasta(toIso(hoy));
+      return;
+    }
+    if (preset === "3m") {
+      const prev = new Date(hoy);
+      prev.setMonth(prev.getMonth() - 3);
+      setDesde(toIso(prev));
+      setHasta(toIso(hoy));
+      return;
+    }
+    if (preset === "anio") {
+      setDesde(toIso(new Date(hoy.getFullYear(), 0, 1)));
+      setHasta(toIso(hoy));
+    }
+  }
+
+  const etiquetaPeriodo =
+    desdeAplicado && hastaAplicado
+      ? `${desdeAplicado.slice(5).replace("-", "/")} – ${hastaAplicado.slice(5).replace("-", "/")}`
+      : desdeAplicado
+        ? `Desde ${desdeAplicado}`
+        : hastaAplicado
+          ? `Hasta ${hastaAplicado}`
+          : "Todo el histórico";
 
   async function manejarExportarEjecutivoPdf() {
     if (!reporte) return;
@@ -423,7 +469,7 @@ export function ReportesView() {
         </div>
       </div>
 
-      <header className="flex flex-col justify-between gap-3 print:hidden sm:flex-row sm:items-end">
+      <header className="hidden flex-col justify-between gap-3 print:hidden md:flex sm:flex-row sm:items-end">
         <h1 className="hidden items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:flex">
           <BarChart3
             className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]"
@@ -448,7 +494,7 @@ export function ReportesView() {
               type="date"
               value={desde}
               onChange={(e) => setDesde(e.target.value)}
-              className="h-9 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] sm:h-10 sm:text-sm"
+              className="ios-date-input h-9 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] sm:min-h-0 sm:h-10 sm:w-auto sm:text-sm"
             />
           </div>
           <div>
@@ -463,7 +509,7 @@ export function ReportesView() {
               type="date"
               value={hasta}
               onChange={(e) => setHasta(e.target.value)}
-              className="h-9 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs tabular-nums text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] sm:h-10 sm:text-sm"
+              className="ios-date-input h-9 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] sm:min-h-0 sm:h-10 sm:w-auto sm:text-sm"
             />
           </div>
           <button
@@ -495,36 +541,163 @@ export function ReportesView() {
         </BentoCard>
       ) : (
         <div className="print:hidden">
-          <SubSectionTabs<TabReporte>
+          <SwipeableTabPager
             ariaLabel="Secciones de reportes"
-            activeId={tabActiva}
-            onChange={setTabActiva}
-            items={tabsDisponibles}
-          />
+            activeTabId={tabActiva}
+            onTabChange={(id) => setTabActiva(id as TabReporte)}
+            headerSlot={
+              <div className="flex items-center justify-between gap-2 pb-1 md:hidden">
+                <button
+                  type="button"
+                  onClick={() => setPeriodSheetOpen(true)}
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13.5px] font-medium tabular-nums text-[var(--text)] active:scale-[0.98]"
+                >
+                  <Calendar className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Período: {etiquetaPeriodo}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                </button>
+                {desdeAplicado || hastaAplicado ? (
+                  <button
+                    type="button"
+                    onClick={manejarLimpiarPeriodo}
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[12.5px] font-medium text-[var(--text)]"
+                  >
+                    <X className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Limpiar</span>
+                  </button>
+                ) : null}
+              </div>
+            }
+            tabs={tabsDisponibles.map((t) => {
+              const Icon = t.Icon;
+              return {
+                id: t.id,
+                label: t.label,
+                icon: <Icon className="h-4 w-4" strokeWidth={1.75} />,
+                render: () => {
+                  if (t.id === "ministerios" && puedeVerMinisterios) {
+                    return (
+                      <ReporteMinisteriosTab
+                        ministerios={ministeriosDisponibles}
+                        esAdmin={esAdmin}
+                        desde={desdeAplicado}
+                        hasta={hastaAplicado}
+                      />
+                    );
+                  }
+                  if (t.id === "celulas" && puedeVerCelulas) {
+                    return (
+                      <ReporteCelulasTab
+                        ministerios={ministeriosDisponibles}
+                        desde={desdeAplicado}
+                        hasta={hastaAplicado}
+                      />
+                    );
+                  }
+                  if (t.id === "general" && esAdmin) {
+                    return (
+                      <div className="space-y-4">
+      {/* Centro de Exportación Oficial — Lista compacta en mobile */}
+      <div className="space-y-2 print:hidden md:hidden">
+        <p className="px-0.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          Centro de exportación oficial
+        </p>
+        <div className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+          <button
+            type="button"
+            disabled={cargando || !reporte || exportandoId !== null}
+            onClick={() => void manejarExportarEjecutivoPdf()}
+            className="flex min-h-[48px] w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition active:bg-black/[0.03] disabled:opacity-50"
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <FileText className="h-[18px] w-[18px] shrink-0 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} aria-hidden="true" />
+              <span className="truncate text-[14.5px] font-medium text-[var(--text)]">
+                {exportandoId === "ejecutivo-pdf" ? "Generando PDF..." : "Informe Ejecutivo con Gráficos"}
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5">
+              <span className="rounded border border-[var(--border)] px-2 py-0.5 text-[11px] font-medium uppercase text-[var(--text-muted)]">
+                PDF
+              </span>
+              <Download className="h-[15px] w-[15px] text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={cargando || !reporte}
+            onClick={manejarExportarVistaPdf}
+            className="flex min-h-[48px] w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition active:bg-black/[0.03] disabled:opacity-50"
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <Printer className="h-[18px] w-[18px] shrink-0 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} aria-hidden="true" />
+              <span className="truncate text-[14.5px] font-medium text-[var(--text)]">
+                Imprimir Vista
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5">
+              <span className="rounded border border-[var(--border)] px-2 py-0.5 text-[11px] font-medium uppercase text-[var(--text-muted)]">
+                Imprimir
+              </span>
+              <Printer className="h-[15px] w-[15px] text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+            </span>
+          </button>
+
+          {BOTONES_EXPORTACION.map((btn) => {
+            const cargandoBtn = exportandoId === btn.id;
+            const labelLimpio = btn.label.replace(/\s*\((PDF|CSV)\)\s*$/i, "");
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                disabled={exportandoId !== null}
+                onClick={() => void manejarExportar(btn)}
+                className="flex min-h-[48px] w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition active:bg-black/[0.03] disabled:opacity-50"
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  {btn.tipo === "cumpleanos" ? (
+                    <Cake className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                  ) : btn.formato === "pdf" ? (
+                    <FileText className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                  ) : (
+                    <FileSpreadsheet className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                  )}
+                  <span className="truncate text-[14.5px] font-medium text-[var(--text)]">
+                    {cargandoBtn ? `Generando ${btn.formato.toUpperCase()}...` : labelLimpio}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <span className="rounded border border-[var(--border)] px-2 py-0.5 text-[11px] font-medium uppercase text-[var(--text-muted)]">
+                    {btn.formato.toUpperCase()}
+                  </span>
+                  <Download className="h-[15px] w-[15px] text-[var(--text-muted)]" strokeWidth={1.75} aria-hidden="true" />
+                </span>
+              </button>
+            );
+          })}
         </div>
-      )}
 
-      {tabActiva === "ministerios" && puedeVerMinisterios ? (
-        <ReporteMinisteriosTab
-          ministerios={ministeriosDisponibles}
-          esAdmin={esAdmin}
-          desde={desdeAplicado}
-          hasta={hastaAplicado}
-        />
-      ) : null}
+        {mensajeExportacion ? (
+          <div
+            role="status"
+            className="rounded-xl bg-[#E6F2F4] px-3.5 py-2.5 text-xs font-medium text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]"
+          >
+            {mensajeExportacion}
+          </div>
+        ) : null}
 
-      {tabActiva === "celulas" && puedeVerCelulas ? (
-        <ReporteCelulasTab
-          ministerios={ministeriosDisponibles}
-          desde={desdeAplicado}
-          hasta={hastaAplicado}
-        />
-      ) : null}
+        {errorExportacion ? (
+          <div
+            role="alert"
+            className="rounded-xl bg-[#FDECEC] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]"
+          >
+            {errorExportacion}
+          </div>
+        ) : null}
+      </div>
 
-      {tabActiva === "general" && esAdmin ? (
-        <>
-      {/* Centro de Exportación Oficial (1 clic) - estilo SAAC */}
-      <BentoCard className="print:hidden">
+      {/* Centro de Exportación Oficial (1 clic) - Desktop intacto */}
+      <BentoCard className="hidden print:hidden md:block">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
             CENTRO DE EXPORTACIÓN OFICIAL (1 CLIC)
@@ -1102,8 +1275,87 @@ export function ReportesView() {
           </div>
         </>
       )}
-        </>
-      ) : null}
+                      </div>
+                    );
+                  }
+                  return null;
+                }
+              };
+            })}
+          />
+        </div>
+      )}
+
+      <FilterBottomSheet
+        open={periodSheetOpen}
+        title="Período de análisis"
+        applyLabel="Aplicar período"
+        onClear={manejarLimpiarPeriodo}
+        onApply={() => {
+          setDesdeAplicado(desde);
+          setHastaAplicado(hasta);
+        }}
+        onClose={() => setPeriodSheetOpen(false)}
+      >
+        <div>
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Rangos rápidos
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: "todo", label: "Todo" },
+                { id: "mes", label: "Mes actual" },
+                { id: "30d", label: "Últimos 30 días" },
+                { id: "3m", label: "Últimos 3 meses" },
+                { id: "anio", label: "Año actual" }
+              ] as const
+            ).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => aplicarPresetPeriodo(p.id)}
+                className="min-h-[38px] rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[13px] font-medium text-[var(--text)] active:scale-[0.98]"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="min-w-0">
+            <label
+              htmlFor="mob-rep-desde"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            >
+              Desde
+            </label>
+            <input
+              id="mob-rep-desde"
+              type="date"
+              value={desde}
+              onChange={(e) => setDesde(e.target.value)}
+              className="ios-date-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+            />
+          </div>
+          <div className="min-w-0">
+            <label
+              htmlFor="mob-rep-hasta"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            >
+              Hasta
+            </label>
+            <input
+              id="mob-rep-hasta"
+              type="date"
+              value={hasta}
+              onChange={(e) => setHasta(e.target.value)}
+              className="ios-date-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+            />
+          </div>
+        </div>
+      </FilterBottomSheet>
     </div>
   );
 }

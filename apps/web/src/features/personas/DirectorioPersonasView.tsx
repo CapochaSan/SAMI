@@ -25,6 +25,12 @@ import {
 } from "../../shared/contracts";
 import { useAuth } from "../auth/AuthContext";
 import { useDebounce } from "../../shared/hooks/useDebounce";
+import {
+  ActionBottomSheet,
+  type ActionSheetItem
+} from "../../components/mobile/ActionBottomSheet";
+import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
+import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
 import {
   compareSortable,
@@ -66,6 +72,7 @@ function inicialesPersona(nombreCompleto: string): string {
 
 export function DirectorioPersonasView() {
   const { usuario } = useAuth();
+  const { setOverride: setMobileHeader } = useMobileHeader();
   const puedeImportar =
     usuario?.rol === RolSistema.ADMIN_PASTOR ||
     usuario?.rol === RolSistema.LIDER_MINISTERIO;
@@ -81,6 +88,7 @@ export function DirectorioPersonasView() {
   const [modalFiltrosAbierto, setModalFiltrosAbierto] = useState(false);
   const [modalImportarAbierto, setModalImportarAbierto] = useState(false);
   const [menuAccionesAbierto, setMenuAccionesAbierto] = useState(false);
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
   const menuAccionesRef = useRef<HTMLDivElement | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
@@ -287,6 +295,55 @@ export function DirectorioPersonasView() {
   const filtrosActivosCount = contarFiltrosAvanzadosActivos(filtros);
   const hayAlgunFiltro = Boolean(busqueda || filtrosActivosCount > 0);
 
+  // Mostrar título "Personas" + contador en el header superior mobile (sin duplicar <h1>)
+  useEffect(() => {
+    setMobileHeader({
+      title: "Personas",
+      badgeCount: cargando ? null : personasOrdenadas.length
+    });
+    return () => setMobileHeader(null);
+  }, [cargando, personasOrdenadas.length, setMobileHeader]);
+
+  const mobileExportActions: ActionSheetItem[] = [
+    {
+      id: "exp-pdf",
+      label: "Exportar PDF",
+      description: "Listado filtrado listo para imprimir",
+      icon: Download,
+      tone: "accent",
+      disabled: exportando || personasOrdenadas.length === 0,
+      onClick: () => void manejarExportarFiltradas("pdf")
+    },
+    {
+      id: "exp-csv",
+      label: "Exportar Excel (CSV)",
+      description: "Planilla descargable con los filtros actuales",
+      icon: FileSpreadsheet,
+      tone: "accent",
+      disabled: exportando || personasOrdenadas.length === 0,
+      onClick: () => void manejarExportarFiltradas("csv")
+    },
+    ...(puedeImportar
+      ? [
+          {
+            id: "imp-xlsx",
+            label: "Importar Excel",
+            description: "Alta o actualización por lote desde planilla",
+            icon: Upload,
+            tone: "accent" as const,
+            onClick: () => setModalImportarAbierto(true)
+          }
+        ]
+      : [])
+  ];
+
+  const isSirviendoActive =
+    filtros.estado === "MIEMBRO_BAUTIZADO" &&
+    filtros.filtroServicio === "SIRVIENDO";
+  const isSinServicioActive =
+    filtros.estado === "MIEMBRO_BAUTIZADO" &&
+    filtros.filtroServicio === "SIN_SERVICIO";
+
   function limpiarTodo() {
     setBusqueda("");
     setFiltros(FILTROS_PERSONA_VACIOS);
@@ -389,8 +446,8 @@ export function DirectorioPersonasView() {
   }
 
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2.5">
+    <div className="space-y-3 md:space-y-4">
+      <header className="hidden flex-wrap items-center justify-between gap-2.5 md:flex">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-[20px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:text-[22px]">
             Personas
@@ -493,8 +550,86 @@ export function DirectorioPersonasView() {
         ) : null}
       </header>
 
-      {/* Barra superior limpia con buscador + botón Filtros estilo SAAC */}
-      <section className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+      {/* Barra compacta mobile: buscador + Filtros + ⋯ + chips horizontales en 1 sola fila */}
+      <div className="md:hidden">
+        <CompactFilterBar
+          searchValue={busqueda}
+          onSearchChange={setBusqueda}
+          searchPlaceholder="Nombre, apellido o teléfono..."
+          searchAriaLabel="Buscar persona por nombre, apellido o teléfono"
+          filterCount={filtrosActivosCount}
+          onOpenFilters={() => setModalFiltrosAbierto(true)}
+          onOpenActions={
+            puedeImportar || personasOrdenadas.length > 0
+              ? () => setMobileActionsOpen(true)
+              : undefined
+          }
+          actionsAriaLabel="Exportar o importar personas"
+          chips={[
+            {
+              id: "chip-sirviendo",
+              label: "Miembros sirviendo",
+              active: isSirviendoActive,
+              onClick: () =>
+                setFiltros((prev) =>
+                  prev.estado === "MIEMBRO_BAUTIZADO" &&
+                  prev.filtroServicio === "SIRVIENDO"
+                    ? { ...prev, estado: "", filtroServicio: "" }
+                    : {
+                        ...prev,
+                        estado: "MIEMBRO_BAUTIZADO",
+                        filtroServicio: "SIRVIENDO"
+                      }
+                )
+            },
+            {
+              id: "chip-sin-servicio",
+              label: "Sin servicio activo",
+              active: isSinServicioActive,
+              onClick: () =>
+                setFiltros((prev) =>
+                  prev.estado === "MIEMBRO_BAUTIZADO" &&
+                  prev.filtroServicio === "SIN_SERVICIO"
+                    ? { ...prev, estado: "", filtroServicio: "" }
+                    : {
+                        ...prev,
+                        estado: "MIEMBRO_BAUTIZADO",
+                        filtroServicio: "SIN_SERVICIO"
+                      }
+                )
+            },
+            {
+              id: "chip-sin-disc",
+              label: "Sin discipulador",
+              active: Boolean(filtros.sinDiscipulador),
+              onClick: () =>
+                setFiltros((prev) => ({
+                  ...prev,
+                  sinDiscipulador: !prev.sinDiscipulador
+                }))
+            },
+            ...(hayAlgunFiltro
+              ? [
+                  {
+                    id: "chip-limpiar",
+                    label: "Limpiar",
+                    removable: true,
+                    onClick: limpiarTodo
+                  }
+                ]
+              : [])
+          ]}
+        />
+        {usandoBusquedaDifusa ? (
+          <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#005A70] dark:text-[#67C6D4]">
+            <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <span>Búsqueda inteligente activa.</span>
+          </p>
+        ) : null}
+      </div>
+
+      {/* Barra superior desktop con buscador + botón Filtros estilo SAAC */}
+      <section className="hidden space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:block">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <Search
@@ -611,6 +746,14 @@ export function DirectorioPersonasView() {
           </p>
         ) : null}
       </section>
+
+      <ActionBottomSheet
+        open={mobileActionsOpen}
+        title="Acciones del directorio"
+        subtitle={`${personasOrdenadas.length} persona${personasOrdenadas.length === 1 ? "" : "s"} en la vista actual`}
+        actions={mobileExportActions}
+        onClose={() => setMobileActionsOpen(false)}
+      />
 
       <ImportarLoteModal
         abierto={modalImportarAbierto}

@@ -48,6 +48,12 @@ import {
   UsuarioSinIglesiaDto,
   VigenciaCodigoUnionDto
 } from "../../shared/contracts";
+import {
+  CompactFilterBar,
+  type CompactFilterChip
+} from "../../components/mobile/CompactFilterBar";
+import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
+import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { coincideTextoNormalizado } from "../../shared/ui/HighlightedText";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
@@ -57,7 +63,6 @@ import {
   SortableHeader,
   SortState
 } from "../../shared/ui/SortableHeader";
-import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
 import { useAuth } from "../auth/AuthContext";
 
 interface UsuarioTablaItem {
@@ -150,6 +155,8 @@ export function UsuariosInvitacionesView() {
   const [personaVinculoFiltro, setPersonaVinculoFiltro] = useState<
     "" | "CON" | "SIN"
   >("");
+  const [filtrosUsuariosSheetAbierto, setFiltrosUsuariosSheetAbierto] =
+    useState(false);
   const [estadoInvitacionFiltro, setEstadoInvitacionFiltro] = useState<
     "" | "PENDIENTE" | "ACEPTADA" | "REVOCADA"
   >("");
@@ -448,6 +455,67 @@ export function UsuariosInvitacionesView() {
       personaVinculoFiltro
   );
 
+  const filtrosUsuariosSheetCount =
+    (estadoFiltro ? 1 : 0) +
+    (rolFiltro ? 1 : 0) +
+    (consejeriaFiltro ? 1 : 0) +
+    (personaVinculoFiltro ? 1 : 0);
+
+  const chipsUsuariosActivos = useMemo<CompactFilterChip[]>(() => {
+    const lista: CompactFilterChip[] = [];
+    if (estadoFiltro) {
+      lista.push({
+        id: "estado",
+        label: estadoFiltro === "ACTIVO" ? "Activos" : "Inactivos",
+        active: true,
+        removable: true,
+        onClick: () => {
+          setEstadoFiltro("");
+          setPageUsuarios(1);
+        }
+      });
+    }
+    if (rolFiltro) {
+      lista.push({
+        id: "rol",
+        label: ETIQUETA_ROL[rolFiltro] ?? rolFiltro,
+        active: true,
+        removable: true,
+        onClick: () => {
+          setRolFiltro("");
+          setPageUsuarios(1);
+        }
+      });
+    }
+    if (consejeriaFiltro) {
+      lista.push({
+        id: "consejeria",
+        label:
+          consejeriaFiltro === "CON" ? "Con Consejería" : "Sin Consejería",
+        active: true,
+        removable: true,
+        onClick: () => {
+          setConsejeriaFiltro("");
+          setPageUsuarios(1);
+        }
+      });
+    }
+    if (personaVinculoFiltro) {
+      lista.push({
+        id: "persona",
+        label:
+          personaVinculoFiltro === "CON" ? "Con persona" : "Sin persona",
+        active: true,
+        removable: true,
+        onClick: () => {
+          setPersonaVinculoFiltro("");
+          setPageUsuarios(1);
+        }
+      });
+    }
+    return lista;
+  }, [estadoFiltro, rolFiltro, consejeriaFiltro, personaVinculoFiltro]);
+
   function limpiarFiltrosUsuarios() {
     setBusqueda("");
     setBusquedaDebounced("");
@@ -707,102 +775,105 @@ export function UsuariosInvitacionesView() {
   }
 
   return (
-    <div className="space-y-5">
-      {/* Encabezado estilo SAAC */}
-      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] sm:block dark:text-[#F3F2EE]">
-            Administración de Usuarios e Invitaciones
-          </h1>
-          <p className="mt-0.5 hidden text-[15px] text-[#6E6B63] sm:block dark:text-[#9E9B93]">
-            {iglesiaNombre} · Gestión de cuentas, roles, claves y estado de
-            acceso.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setErrorForm(null);
-            setModalInvitarAbierto(true);
-          }}
-          className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657]"
-        >
-          <UserPlus aria-hidden="true" className="h-4 w-4" />
-          <span>Nuevo Usuario / Invitar</span>
-        </button>
-      </header>
-
-      {errorGeneral ? (
-        <div
-          role="alert"
-          className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
-        >
-          {errorGeneral}
-        </div>
-      ) : null}
-
-      {confirmacion ? (
-        <div
-          role="status"
-          className="space-y-2 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-4 text-sm text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-        >
-          <div className="flex items-start justify-between gap-3">
-            <p className="flex items-center gap-2 text-base font-semibold">
-              <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
-              <span>{confirmacion.mensaje}</span>
-            </p>
-            <button
-              type="button"
-              onClick={() => setConfirmacion(null)}
-              className="rounded-lg px-2 py-1 text-xs font-semibold hover:bg-white/50 dark:hover:bg-white/10"
-            >
-              Cerrar
-            </button>
-          </div>
-          {confirmacion.token ? (
-            <p className="break-all">
-              <strong>Código:</strong> <code>{confirmacion.token}</code>
-            </p>
-          ) : null}
-          {confirmacion.enlace ? (
-            <p className="break-all">
-              <strong>Enlace directo:</strong> <code>{confirmacion.enlace}</code>
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      <SubSectionTabs
-        activeId={tabActiva}
-        onChange={cambiarTab}
+    <div className="space-y-4 md:space-y-5">
+      <SwipeableTabPager
+        activeTabId={tabActiva}
+        onTabChange={(id) => cambiarTab(id as TabUsuarios)}
         ariaLabel="Secciones de administración de usuarios"
-        items={[
+        headerSlot={
+          <div className="space-y-3 pb-1 md:space-y-4 md:pb-2">
+            {/* Encabezado estilo SAAC */}
+            <header className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
+              <div className="hidden sm:block">
+                <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Administración de Usuarios e Invitaciones
+                </h1>
+                <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+                  {iglesiaNombre} · Gestión de cuentas, roles, claves y estado de
+                  acceso.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorForm(null);
+                  setModalInvitarAbierto(true);
+                }}
+                className="inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657] sm:min-h-[46px] sm:w-auto sm:px-5 sm:text-base"
+              >
+                <UserPlus aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
+                <span>Nuevo Usuario / Invitar</span>
+              </button>
+            </header>
+
+            {errorGeneral ? (
+              <div
+                role="alert"
+                className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-sm font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4] sm:p-4 sm:text-base"
+              >
+                {errorGeneral}
+              </div>
+            ) : null}
+
+            {confirmacion ? (
+              <div
+                role="status"
+                className="space-y-2 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-3.5 text-sm text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF] sm:p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="flex items-center gap-2 text-sm font-semibold sm:text-base">
+                    <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
+                    <span>{confirmacion.mensaje}</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmacion(null)}
+                    className="rounded-lg px-2 py-1 text-xs font-semibold hover:bg-white/50 dark:hover:bg-white/10"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+                {confirmacion.token ? (
+                  <p className="break-all">
+                    <strong>Código:</strong> <code>{confirmacion.token}</code>
+                  </p>
+                ) : null}
+                {confirmacion.enlace ? (
+                  <p className="break-all">
+                    <strong>Enlace directo:</strong> <code>{confirmacion.enlace}</code>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        }
+        tabs={[
           {
             id: "usuarios",
             label: "Usuarios",
-            count: usuarios.length,
-            Icon: UsersRound
-          },
-          {
-            id: "invitaciones",
-            label: "Invitaciones",
-            count: invitaciones.length,
-            Icon: Mail
-          },
-          {
-            id: "codigos",
-            label: "Códigos temporales",
-            count: codigosUnion.length,
-            Icon: QrCode
-          }
-        ]}
-      />
+            badgeCount: usuarios.length,
+            icon: <UsersRound className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />,
+            render: () => (
+              <div className="space-y-3 md:space-y-5">
+                {/* Barra compacta móvil (< md) */}
+                <div className="md:hidden">
+                  <CompactFilterBar
+                    searchValue={busqueda}
+                    onSearchChange={(val) => {
+                      setBusqueda(val);
+                      setPageUsuarios(1);
+                    }}
+                    searchPlaceholder="Buscar por correo o nombre..."
+                    searchAriaLabel="Buscar usuario por correo o nombre"
+                    filterCount={filtrosUsuariosSheetCount}
+                    onOpenFilters={() => setFiltrosUsuariosSheetAbierto(true)}
+                    chips={chipsUsuariosActivos.length > 0 ? chipsUsuariosActivos : undefined}
+                  />
+                </div>
 
-      {tabActiva === "usuarios" ? (
-        <>
-          {/* Barra de filtros combinables estilo SAAC */}
-          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                {/* Barra de filtros combinables estilo SAAC (desktop) */}
+                <section className="hidden rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:block">
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <div className="relative flex-1">
@@ -1211,11 +1282,15 @@ export function UsuariosInvitacionesView() {
           </>
         )}
       </section>
-        </>
-      ) : null}
-
-      {/* Tabla de Invitaciones */}
-      {tabActiva === "invitaciones" ? (
+              </div>
+            )
+          },
+          {
+            id: "invitaciones",
+            label: "Invitaciones",
+            badgeCount: invitaciones.length,
+            icon: <Mail className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />,
+            render: () => (
       <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
         <div className="flex flex-col justify-between gap-3 border-b border-[#EFECE6] px-5 py-4 sm:flex-row sm:items-center dark:border-[#2B2E2C]">
           <div>
@@ -1403,10 +1478,14 @@ export function UsuariosInvitacionesView() {
           </>
         )}
       </section>
-      ) : null}
-
-      {/* Sección: Código de Unión Temporal (Talleres / Onboarding Masivo) */}
-      {tabActiva === "codigos" ? (
+            )
+          },
+          {
+            id: "codigos",
+            label: "Códigos temporales",
+            badgeCount: codigosUnion.length,
+            icon: <QrCode className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />,
+            render: () => (
       <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
         <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div>
@@ -1607,7 +1686,121 @@ export function UsuariosInvitacionesView() {
           </div>
         )}
       </section>
-      ) : null}
+            )
+          }
+        ]}
+      />
+
+      <FilterBottomSheet
+        open={filtrosUsuariosSheetAbierto}
+        title="Filtrar usuarios"
+        subtitle="Combiná criterios para encontrar cuentas específicas."
+        resultCount={usuariosFiltrados.length}
+        onClose={() => setFiltrosUsuariosSheetAbierto(false)}
+        onClear={limpiarFiltrosUsuarios}
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="usuarios-sheet-estado"
+              className="block text-[13px] font-semibold text-[var(--text)]"
+            >
+              Estado de cuenta
+            </label>
+            <select
+              id="usuarios-sheet-estado"
+              value={estadoFiltro}
+              onChange={(e) => {
+                setEstadoFiltro(e.target.value as "" | "ACTIVO" | "INACTIVO");
+                setPageUsuarios(1);
+              }}
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3.5 text-[15px] font-medium text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+            >
+              <option value="">Todos</option>
+              <option value="ACTIVO">Activos</option>
+              <option value="INACTIVO">Inactivos</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="usuarios-sheet-rol"
+              className="block text-[13px] font-semibold text-[var(--text)]"
+            >
+              Rol
+            </label>
+            <select
+              id="usuarios-sheet-rol"
+              value={rolFiltro}
+              onChange={(e) => {
+                setRolFiltro(e.target.value);
+                setPageUsuarios(1);
+              }}
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3.5 text-[15px] font-medium text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+            >
+              <option value="">Todos los roles</option>
+              <option value={RolSistema.ADMIN_PASTOR}>
+                Pastor / Administrador
+              </option>
+              <option value={RolSistema.PASTOR_ANCIANO}>
+                Pastor / Anciano
+              </option>
+              <option value={RolSistema.ADMIN_SISTEMA}>
+                Administrador de Sistema
+              </option>
+              <option value={RolSistema.LIDER_MINISTERIO}>
+                Líder de Ministerio
+              </option>
+              <option value={RolSistema.SERVIDOR}>Servidor</option>
+              <option value={RolSistema.MIEMBRO}>Miembro</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="usuarios-sheet-consejeria"
+              className="block text-[13px] font-semibold text-[var(--text)]"
+            >
+              Permiso de Consejería
+            </label>
+            <select
+              id="usuarios-sheet-consejeria"
+              value={consejeriaFiltro}
+              onChange={(e) => {
+                setConsejeriaFiltro(e.target.value as "" | "CON" | "SIN");
+                setPageUsuarios(1);
+              }}
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3.5 text-[15px] font-medium text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+            >
+              <option value="">Todos</option>
+              <option value="CON">Con Consejería</option>
+              <option value="SIN">Sin Consejería</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="usuarios-sheet-persona"
+              className="block text-[13px] font-semibold text-[var(--text)]"
+            >
+              Vínculo con persona
+            </label>
+            <select
+              id="usuarios-sheet-persona"
+              value={personaVinculoFiltro}
+              onChange={(e) => {
+                setPersonaVinculoFiltro(e.target.value as "" | "CON" | "SIN");
+                setPageUsuarios(1);
+              }}
+              className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3.5 text-[15px] font-medium text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+            >
+              <option value="">Todos</option>
+              <option value="CON">Con persona asociada</option>
+              <option value="SIN">Sin persona asociada</option>
+            </select>
+          </div>
+        </div>
+      </FilterBottomSheet>
 
       <BottomSheet
         open={Boolean(codigoQrAmpliado)}

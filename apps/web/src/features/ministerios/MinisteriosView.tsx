@@ -617,7 +617,7 @@ export function MinisteriosView() {
           Ministerios y Equipos
         </h1>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           {esAdmin ? (
             <button
               type="button"
@@ -625,9 +625,9 @@ export function MinisteriosView() {
                 setErrorCrear(null);
                 setMostrarCrear(true);
               }}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[13.5px] font-semibold text-[var(--text)] transition hover:bg-[#EAE6DE] sm:min-h-[40px] sm:border-transparent sm:px-3.5 sm:text-sm"
             >
-              <span>+ Nuevo Ministerio</span>
+              <span className="truncate">+ Nuevo Ministerio</span>
             </button>
           ) : null}
 
@@ -638,9 +638,11 @@ export function MinisteriosView() {
                 setErrorAsignar(null);
                 setMostrarAsignar(true);
               }}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-sm font-semibold text-white transition hover:bg-[#004657]"
+              className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3 text-[13.5px] font-semibold text-white transition hover:bg-[#004657] sm:min-h-[40px] sm:px-3.5 sm:text-sm ${
+                !esAdmin ? "col-span-2" : ""
+              }`}
             >
-              <span>+ Asignar Integrante</span>
+              <span className="truncate">+ Asignar Integrante</span>
             </button>
           ) : null}
         </div>
@@ -679,11 +681,12 @@ export function MinisteriosView() {
         </div>
 
         {modoVista === "portales" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="relative w-full sm:w-56">
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+                strokeWidth={1.75}
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
               />
               <input
                 type="text"
@@ -691,7 +694,7 @@ export function MinisteriosView() {
                 onChange={(e) => setBusquedaMinisterio(e.target.value)}
                 placeholder="Buscar ministerio..."
                 aria-label="Buscar ministerio por nombre"
-                className="min-h-[42px] w-56 rounded-xl border border-[#E6E3DC] bg-white pl-9 pr-8 text-sm text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-8 text-[15px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[#005A70] focus:outline-none sm:h-[42px] sm:text-sm"
               />
               {busquedaMinisterio ? (
                 <button

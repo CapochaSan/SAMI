@@ -1211,7 +1211,7 @@ export function ConfiguracionView() {
           
         ) : null}
       </div>
-      <footer className="mt-8 border-t border-[#E6E3DC] pt-4 text-center text-[13px] text-[#78746C] dark:border-[#2B2E2C] dark:text-[#9E9B93]">
+      <footer className="mt-8 border-t border-[#E6E3DC] pb-6 pt-4 text-center text-[13px] text-[#78746C] dark:border-[#2B2E2C] dark:text-[#9E9B93]">
         <p className="font-medium">
           SAMI v{appVersion} · &ldquo;{appCodename}&rdquo;
         </p>

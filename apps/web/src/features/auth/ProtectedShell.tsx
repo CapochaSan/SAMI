@@ -50,6 +50,7 @@ import { NavidadSnowfall } from "../../shared/ui/NavidadSnowfall";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
 import { SectionTransitionSkeleton } from "../../shared/ui/SectionTransitionSkeleton";
+import { useScrollDirection } from "../../hooks/useScrollDirection";
 import { GlobalSearchModal } from "../busqueda/GlobalSearchModal";
 import { DemoTutorialBanner, useDemoMode } from "../demo/DemoModeContext";
 import { useAuth } from "./AuthContext";
@@ -226,11 +227,20 @@ function configurarFabContextual(pathname: string): {
     pathname.startsWith("/agenda/") ||
     pathname === "/ministerios" ||
     pathname.startsWith("/ministerios/") ||
+    pathname === "/celulas" ||
+    pathname.startsWith("/celulas/") ||
     pathname === "/usuarios" ||
     pathname.startsWith("/usuarios/") ||
+    pathname === "/reportes" ||
+    pathname.startsWith("/reportes/") ||
+    pathname === "/configuracion" ||
+    pathname.startsWith("/configuracion/") ||
+    pathname === "/ayuda" ||
+    pathname.startsWith("/ayuda/") ||
     pathname.startsWith("/admin/auditoria") ||
     pathname === "/consejeria" ||
-    pathname.startsWith("/consejeria/")
+    pathname.startsWith("/consejeria/") ||
+    pathname.startsWith("/personas/")
   ) {
     return {
       label: "Nuevo",
@@ -239,7 +249,7 @@ function configurarFabContextual(pathname: string): {
       ocultarEnMobile: true
     };
   }
-  if (pathname === "/personas" || pathname.startsWith("/personas/")) {
+  if (pathname === "/personas") {
     return {
       label: "Persona",
       ariaLabel: "Agregar persona",
@@ -259,7 +269,7 @@ function configurarFabContextual(pathname: string): {
     label: "Nuevo",
     ariaLabel: "Abrir acciones rápidas",
     modo: "menu",
-    ocultarEnMobile: false
+    ocultarEnMobile: true
   };
 }
 
@@ -297,9 +307,10 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const { usuario, cargando, logout } = useAuth();
   const { isDemoMode } = useDemoMode();
   const { isDark, toggleTheme } = useTheme();
-  const { override: mobileHeaderOverride } = useMobileHeader();
+  const { override: mobileHeaderOverride, pagerModeMobile } = useMobileHeader();
   const pathname = usePathname() || "/";
   const router = useRouter();
+  const scrollDir = useScrollDirection({ resetKey: pathname });
 
   const esRutaPublica = PUBLIC_PATHS.has(pathname);
 
@@ -336,7 +347,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const [desktopPillAnimated, setDesktopPillAnimated] = useState(false);
 
   // Indicador deslizante móvil (5 ítems: Inicio, Ministerios, Agenda, Células, Más)
-  const mobileNavRef = useRef<HTMLElement | null>(null);
+  const mobileNavRef = useRef<HTMLDivElement | null>(null);
   const mobileItemRefs = useRef<Record<string, HTMLElement | null>>({});
   const [mobilePill, setMobilePill] = useState<MobilePillMetrics>({
     left: 0,
@@ -791,9 +802,10 @@ if (cargando || !usuario) {
       </aside>
 
       {/* Columna principal */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Topbar contextual: en móvil muestra logo+SAMI solo en Inicio, logo del ministerio dentro de un ministerio, o título de sección */}
-        <header className="sticky top-0 z-20 flex h-[56px] items-center justify-between gap-2 border-b border-[#E6E3DC] bg-[#F7F5F0]/85 px-3.5 backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#141514]/85 lg:px-7">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
+        {/* Topbar contextual: absorbe safe-area-inset-top en iOS y nunca se mezcla con Dynamic Island */}
+        <header className="ios-header-safe flex flex-col justify-end border-b border-[var(--border)] px-3.5 print:hidden lg:top-0 lg:z-20 lg:h-[56px] lg:min-h-[56px] lg:flex-row lg:items-center lg:justify-between lg:gap-2 lg:bg-[#F7F5F0]/85 lg:px-7 lg:pt-0 lg:dark:bg-[#141514]/85">
+          <div className="flex h-[56px] w-full items-center justify-between gap-2 lg:h-auto">
           <div className="flex min-w-0 items-center gap-2">
             {/* Encabezado contextual móvil (< 1024px) */}
             <div className="flex min-w-0 items-center gap-2 lg:hidden">
@@ -803,23 +815,22 @@ if (cargando || !usuario) {
                     <Link
                       href={mobileHeaderOverride.backHref}
                       aria-label="Volver"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F2EFE9] text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-soft)] text-[var(--text)]"
                     >
-                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      <ArrowLeft className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                     </Link>
                   ) : null}
                   {mobileHeaderOverride.logoUrl ? (
                     <img
                       src={mobileHeaderOverride.logoUrl}
                       alt={`Logo de ${mobileHeaderOverride.title}`}
-                      className="h-8 w-8 shrink-0 rounded-lg border border-[#E6E3DC] bg-white object-cover dark:border-[#2B2E2C]"
+                      className="h-8 w-8 shrink-0 rounded-lg border border-[var(--border)] bg-white object-cover"
                     />
-                  ) : (
+                  ) : mobileHeaderOverride.colorAcento ? (
                     <span
                       aria-hidden="true"
                       style={{
-                        backgroundColor:
-                          mobileHeaderOverride.colorAcento || "#005A70"
+                        backgroundColor: mobileHeaderOverride.colorAcento
                       }}
                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
                     >
@@ -831,33 +842,42 @@ if (cargando || !usuario) {
                         .join("")
                         .toUpperCase()}
                     </span>
-                  )}
+                  ) : null}
                   {mobileHeaderOverride.switcherItems &&
                   mobileHeaderOverride.switcherItems.length > 1 ? (
                     <button
                       type="button"
                       onClick={() => setSwitcherAbierto(true)}
                       aria-label="Cambiar de ministerio"
-                      className="flex min-w-0 items-center gap-1 rounded-lg py-1 pr-1 text-left transition hover:bg-[#EFECE6]/70 dark:hover:bg-[#242725]"
+                      className="flex min-w-0 items-center gap-1 rounded-lg py-1 pr-1 text-left transition hover:bg-[var(--surface-soft)]"
                     >
-                      <span className="truncate text-[15.5px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                      <span className="truncate text-[16px] font-semibold tracking-tight text-[var(--text)]">
                         {mobileHeaderOverride.title}
                       </span>
                       <ChevronsUpDown
-                        className="h-4 w-4 shrink-0 text-[#6E6B63] dark:text-[#9E9B93]"
+                        className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
+                        strokeWidth={1.75}
                         aria-hidden="true"
                       />
                     </button>
                   ) : (
-                    <span className="truncate text-[15.5px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-                      {mobileHeaderOverride.title}
-                    </span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-[17px] font-semibold tracking-tight text-[var(--text)]">
+                        {mobileHeaderOverride.title}
+                      </span>
+                      {mobileHeaderOverride.badgeCount !== undefined &&
+                      mobileHeaderOverride.badgeCount !== null ? (
+                        <span className="inline-flex shrink-0 items-center rounded-full bg-[#E6F2F4] px-2 py-0.5 text-[12px] font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]">
+                          {mobileHeaderOverride.badgeCount}
+                        </span>
+                      ) : null}
+                    </div>
                   )}
                 </>
               ) : esInicio ? (
                 <BrandLogo variant="sidebar" />
               ) : (
-                <span className="truncate text-[17px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                <span className="truncate text-[17px] font-semibold tracking-tight text-[var(--text)]">
                   {tituloSeccionMobile(pathname)}
                 </span>
               )}
@@ -931,12 +951,19 @@ if (cargando || !usuario) {
               <span>{isDark ? "Claro" : "Oscuro"}</span>
             </button>
           </div>
+          </div>
         </header>
 
-        {/* Contenido principal con espacio inferior seguro para evitar solapamiento con FAB y Bottom Tab Bar */}
-        <main className="flex-1 px-3.5 py-4 pb-[calc(9.5rem+env(safe-area-inset-bottom))] print:p-0 print:pb-0 sm:px-6 lg:px-8 lg:py-7 lg:pb-24">
-          <div className="relative mx-auto min-h-[60vh] max-w-[1160px] print:max-w-none">
-            <div className="print:hidden">
+        {/* Contenido principal con espacio inferior seguro y soporte de viewport-lock para SwipeableTabPager */}
+        <main
+          className={`flex-1 print:p-0 print:pb-0 lg:px-8 lg:py-7 lg:pb-24 ${
+            pagerModeMobile
+              ? "max-md:overflow-hidden max-md:p-0 max-md:pb-0 md:px-6 md:pt-4 md:pb-[calc(88px+env(safe-area-inset-bottom))]"
+              : "px-4 pt-3 pb-[calc(112px+env(safe-area-inset-bottom))] md:px-6"
+          }`}
+        >
+          <div className="relative mx-auto max-w-[1160px] print:max-w-none md:min-h-[60vh]">
+            <div className={`print:hidden ${pagerModeMobile ? "max-md:hidden" : ""}`}>
               <DemoTutorialBanner />
             </div>
 
@@ -961,7 +988,7 @@ if (cargando || !usuario) {
         </main>
       </div>
 
-      {/* FAB flotante contextual esquina inferior derecha (oculto en Consejería sin permisos pastorales y en Agenda móvil) */}
+      {/* FAB flotante contextual: oculto en vistas de lectura/duplicadas y auto-ocultable al scrollear hacia abajo */}
       {!(
         (pathname === "/consejeria" || pathname.startsWith("/consejeria/")) &&
         !usuario?.esAncianoOPastor
@@ -973,23 +1000,34 @@ if (cargando || !usuario) {
             setAccionesAbiertas(true);
           }}
           aria-label={fabConfig.ariaLabel}
-          className={`fixed bottom-[calc(5.125rem+env(safe-area-inset-bottom))] right-3.5 z-30 min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-md transition active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#004657] print:hidden lg:bottom-6 lg:right-6 lg:h-12 ${
+          className={`fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-4 z-30 min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-sm transition-all duration-200 active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#004657] print:hidden lg:bottom-6 lg:right-6 lg:h-12 ${
             fabConfig.ocultarEnMobile || mobileHeaderOverride?.ocultarFabMobile
               ? "hidden lg:inline-flex"
               : "inline-flex"
+          } ${
+            scrollDir === "down" ||
+            accionesAbiertas ||
+            buscadorAbierto ||
+            menuMasAbierto ||
+            switcherAbierto
+              ? "max-lg:pointer-events-none max-lg:translate-y-24 max-lg:opacity-0"
+              : "max-lg:translate-y-0 max-lg:opacity-100"
           }`}
         >
-          <Plus className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <Plus className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>{fabConfig.label}</span>
         </button>
       ) : null}
 
-      {/* Bottom Tab Bar móvil (< 1024px): 5 opciones (Inicio · Ministerios · Agenda · Células · Más) */}
+      {/* Bottom Tab Bar móvil (< 1024px) anclada edge-to-edge para cero fuga de contenido */}
       <nav
-        ref={mobileNavRef}
         aria-label="Navegación móvil"
-        className="fixed bottom-[calc(0.625rem+env(safe-area-inset-bottom))] left-2.5 right-2.5 z-30 flex items-center justify-between gap-0.5 rounded-2xl border border-[#E6E3DC] bg-white/90 p-1 shadow-md backdrop-blur-md print:hidden dark:border-[#2B2E2C] dark:bg-[#1C1E1D]/90 lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)] backdrop-blur-md print:hidden lg:hidden"
       >
+        <div
+          ref={mobileNavRef}
+          className="relative flex items-center justify-between gap-0.5"
+        >
         <div
           aria-hidden="true"
           style={{
@@ -997,7 +1035,7 @@ if (cargando || !usuario) {
             width: `${mobilePill.width}px`,
             opacity: mobilePill.visible ? 1 : 0
           }}
-          className={`pointer-events-none absolute bottom-1 left-0 top-1 z-0 rounded-xl bg-[#005A70] ${
+          className={`pointer-events-none absolute bottom-0 left-0 top-0 z-0 rounded-xl bg-[#005A70] ${
             mobilePillAnimated
               ? "transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               : ""
@@ -1016,10 +1054,10 @@ if (cargando || !usuario) {
               href={item.href}
               prefetch={true}
               onClick={(e) => manejarClickNavegacion(e, item)}
-              className={`relative z-10 flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70] ${
+              className={`relative z-10 flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70] ${
                 activo
                   ? "text-white"
-                  : "text-[#6E6B63] hover:bg-[#F2EFE9]/70 dark:text-[#9E9B93] dark:hover:bg-[#242725]/70"
+                  : "text-[var(--text-muted)] hover:bg-[var(--surface-soft)]/70"
               }`}
             >
               <IconComp className="h-[18px] w-[18px] shrink-0" />
@@ -1030,7 +1068,7 @@ if (cargando || !usuario) {
           );
         })}
 
-        {/* 5ta pestaña: "Más" estilo Mercado Libre */}
+        {/* 5ta pestaña: "Más" */}
         <button
           type="button"
           ref={(node) => {
@@ -1041,15 +1079,16 @@ if (cargando || !usuario) {
             actualizarIndicadorMobile("__mas__");
           }}
           aria-expanded={menuMasAbierto}
-          className={`relative z-10 flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors duration-200 ${
+          className={`relative z-10 flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center rounded-xl px-1 py-1 text-[11px] font-semibold transition-colors duration-200 ${
             activeBottomKey === "__mas__"
               ? "text-white"
-              : "text-[#6E6B63] hover:bg-[#F2EFE9]/70 dark:text-[#9E9B93] dark:hover:bg-[#242725]/70"
+              : "text-[var(--text-muted)] hover:bg-[var(--surface-soft)]/70"
           }`}
         >
           <Menu className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
           <span className="mt-0.5 truncate">Más</span>
         </button>
+        </div>
       </nav>
 
       {/* Menú "Más" estilo Mercado Libre en móvil con TODAS las secciones del rol */}

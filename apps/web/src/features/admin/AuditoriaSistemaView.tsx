@@ -15,7 +15,10 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
-import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
+import { ActionBottomSheet } from "../../components/mobile/ActionBottomSheet";
+import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
+import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
+import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { useAuth } from "../auth/AuthContext";
 
 interface AuditoriaItem {
@@ -113,6 +116,8 @@ export function AuditoriaSistemaView() {
 
   const [enviandoDigest, setEnviandoDigest] = useState(false);
   const [digestMensaje, setDigestMensaje] = useState<string | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -180,57 +185,46 @@ export function AuditoriaSistemaView() {
     }
   }
 
-  return (
-    <div className="space-y-5">
-      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-            <ShieldCheck
-              className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]"
-              aria-hidden="true"
-            />
-            <span>Auditoría del Sistema</span>
-          </h1>
-          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            Trazabilidad operativa de cambios en cuentas, personas,
-            invitaciones, ministerios y recordatorios (sin datos RN-06).
-          </p>
-        </div>
+  const filtrosExtraCount =
+    (entidad ? 1 : 0) + (desde ? 1 : 0) + (hasta ? 1 : 0);
 
-        <button
-          type="button"
-          disabled={enviandoDigest}
-          onClick={() => void manejarEnviarDigestPrueba()}
-          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-        >
-          <Mail
-            className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+  const auditoriaHeaderSlot = (
+    <header className="hidden flex-col justify-between gap-3 md:flex sm:flex-row sm:items-center">
+      <div>
+        <h1 className="flex items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+          <ShieldCheck
+            className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]"
             aria-hidden="true"
           />
-          <span>
-            {enviandoDigest
-              ? "Enviando digest..."
-              : "Enviar digest semanal de prueba"}
-          </span>
-        </button>
-      </header>
+          <span>Auditoría del Sistema</span>
+        </h1>
+        <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
+          Trazabilidad operativa de cambios en cuentas, personas,
+          invitaciones, ministerios y recordatorios (sin datos RN-06).
+        </p>
+      </div>
 
-      {esSuperAdmin ? (
-        <SubSectionTabs
-          items={[
-            { id: "eventos", label: "Registro de Eventos" },
-            { id: "alertas", label: "Alertas y Notificaciones" }
-          ]}
-          activeId={subTab}
-          onChange={(id) => setSubTab(id as "eventos" | "alertas")}
-          ariaLabel="Secciones de Auditoría del Sistema"
+      <button
+        type="button"
+        disabled={enviandoDigest}
+        onClick={() => void manejarEnviarDigestPrueba()}
+        className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+      >
+        <Mail
+          className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+          aria-hidden="true"
         />
-      ) : null}
+        <span>
+          {enviandoDigest
+            ? "Enviando digest..."
+            : "Enviar digest semanal de prueba"}
+        </span>
+      </button>
+    </header>
+  );
 
-      {esSuperAdmin && subTab === "alertas" ? (
-        <SuperAdminAlertasCard />
-      ) : (
-        <>
+  const renderEventosPanel = () => (
+    <div className="space-y-3 md:space-y-5">
       {error ? (
         <div
           role="alert"
@@ -249,8 +243,66 @@ export function AuditoriaSistemaView() {
         </div>
       ) : null}
 
-      {/* Barra de filtros compacta */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+      {/* Mobile CompactFilterBar */}
+      <div className="md:hidden">
+        <CompactFilterBar
+          searchValue={q}
+          onSearchChange={setQ}
+          searchPlaceholder="Buscar en resumen de eventos..."
+          searchAriaLabel="Buscar eventos de auditoría"
+          filterCount={filtrosExtraCount}
+          onOpenFilters={() => setMobileFiltersOpen(true)}
+          onOpenActions={() => setMobileActionsOpen(true)}
+          actionsAriaLabel="Acciones de auditoría"
+          chips={[
+            ...(entidad
+              ? [
+                  {
+                    id: "aud-ent",
+                    label: `Módulo: ${entidad}`,
+                    active: true,
+                    removable: true,
+                    onClick: () => {
+                      setEntidad("");
+                      setPage(1);
+                    }
+                  }
+                ]
+              : []),
+            ...(desde
+              ? [
+                  {
+                    id: "aud-desde",
+                    label: `Desde: ${desde}`,
+                    active: true,
+                    removable: true,
+                    onClick: () => {
+                      setDesde("");
+                      setPage(1);
+                    }
+                  }
+                ]
+              : []),
+            ...(hasta
+              ? [
+                  {
+                    id: "aud-hasta",
+                    label: `Hasta: ${hasta}`,
+                    active: true,
+                    removable: true,
+                    onClick: () => {
+                      setHasta("");
+                      setPage(1);
+                    }
+                  }
+                ]
+              : [])
+          ]}
+        />
+      </div>
+
+      {/* Barra de filtros desktop */}
+      <section className="hidden rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:block">
         <div className="flex flex-wrap items-end gap-3">
           <div className="relative min-w-[220px] flex-1">
             <Search
@@ -585,8 +637,124 @@ export function AuditoriaSistemaView() {
           </>
         )}
       </section>
-        </>
+    </div>
+  );
+
+  return (
+    <div>
+      {esSuperAdmin ? (
+        <SwipeableTabPager
+          ariaLabel="Secciones de Auditoría del Sistema"
+          activeTabId={subTab}
+          onTabChange={(id) => setSubTab(id as "eventos" | "alertas")}
+          headerSlot={auditoriaHeaderSlot}
+          tabs={[
+            {
+              id: "eventos",
+              label: "Registro de Eventos",
+              render: renderEventosPanel
+            },
+            {
+              id: "alertas",
+              label: "Alertas y Notificaciones",
+              render: () => <SuperAdminAlertasCard />
+            }
+          ]}
+        />
+      ) : (
+        <div className="space-y-4">
+          {auditoriaHeaderSlot}
+          {renderEventosPanel()}
+        </div>
       )}
+
+      <FilterBottomSheet
+        open={mobileFiltersOpen}
+        title="Filtrar auditoría"
+        resultCount={total}
+        onClear={limpiarFiltros}
+        onClose={() => setMobileFiltersOpen(false)}
+      >
+        <div>
+          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Módulo
+          </label>
+          <select
+            aria-label="Filtrar por módulo"
+            value={entidad}
+            onChange={(e) => {
+              setEntidad(e.target.value);
+              setPage(1);
+            }}
+            className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+          >
+            <option value="">Módulo: Todos</option>
+            <option value="Usuario">Usuarios</option>
+            <option value="Persona">Personas</option>
+            <option value="Invitacion">Invitaciones</option>
+            <option value="Ministerio">Ministerios</option>
+            <option value="Celula">Notificaciones</option>
+          </select>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="min-w-0">
+            <label
+              htmlFor="mob-aud-desde"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            >
+              Desde
+            </label>
+            <input
+              id="mob-aud-desde"
+              type="date"
+              value={desde}
+              onChange={(e) => {
+                setDesde(e.target.value);
+                setPage(1);
+              }}
+              className="ios-date-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+            />
+          </div>
+          <div className="min-w-0">
+            <label
+              htmlFor="mob-aud-hasta"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            >
+              Hasta
+            </label>
+            <input
+              id="mob-aud-hasta"
+              type="date"
+              value={hasta}
+              onChange={(e) => {
+                setHasta(e.target.value);
+                setPage(1);
+              }}
+              className="ios-date-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[15px] text-[var(--text)]"
+            />
+          </div>
+        </div>
+      </FilterBottomSheet>
+
+      <ActionBottomSheet
+        open={mobileActionsOpen}
+        title="Acciones de auditoría"
+        actions={[
+          {
+            id: "aud-digest",
+            label: enviandoDigest
+              ? "Enviando digest..."
+              : "Enviar digest semanal de prueba",
+            description: "Envía el resumen operativo por correo al equipo",
+            icon: Mail,
+            tone: "accent",
+            disabled: enviandoDigest,
+            onClick: () => void manejarEnviarDigestPrueba()
+          }
+        ]}
+        onClose={() => setMobileActionsOpen(false)}
+      />
     </div>
   );
 }
