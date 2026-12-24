@@ -1,6 +1,7 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { AgendaService } from "../agenda/agenda.service";
+import { AuditoriaAlertasService } from "../audit/auditoria-alertas.service";
 import { NOTIFICATION_STRATEGY } from "../persistence/persistence.tokens";
 import { PrismaService } from "../prisma/prisma.service";
 import { SmtpEmailNotificationStrategy } from "./smtp-email-notification.strategy";
@@ -30,7 +31,10 @@ export class DigestSemanalService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AgendaService) private readonly agendaService: AgendaService,
     @Inject(NOTIFICATION_STRATEGY)
-    private readonly notifier: SmtpEmailNotificationStrategy
+    private readonly notifier: SmtpEmailNotificationStrategy,
+    @Optional()
+    @Inject(AuditoriaAlertasService)
+    private readonly auditoriaAlertasService?: AuditoriaAlertasService
   ) {}
 
   @Cron("0 8 * * 1", { timeZone: "America/Argentina/Cordoba" })
@@ -195,6 +199,16 @@ export class DigestSemanalService {
           `
         : [];
 
+    // 4. Eventos críticos de auditoría configurados como DIGEST (solo admins)
+    const esAdminDigest =
+      u.rol === "ADMIN_PASTOR" || u.rol === "ADMIN_SISTEMA";
+    const eventosAuditoriaDigest =
+      esAdminDigest && this.auditoriaAlertasService
+        ? await this.auditoriaAlertasService
+            .obtenerEventosParaDigest(u.id, hace7Dias)
+            .catch(() => [])
+        : [];
+
     const lineasTexto: string[] = [
       `Resumen semanal SAMI (${desde} al ${hasta})`,
       "",
@@ -233,6 +247,16 @@ export class DigestSemanalService {
       }
     }
 
+    if (eventosAuditoriaDigest.length > 0) {
+      lineasTexto.push(
+        "",
+        `• Eventos críticos de auditoría (${eventosAuditoriaDigest.length}):`
+      );
+      for (const ev of eventosAuditoriaDigest) {
+        lineasTexto.push(`  - [${ev.accion}] ${ev.resumen}`);
+      }
+    }
+
     lineasTexto.push(
       "",
       `Ir al panel: ${webUrl}/dashboard`,
@@ -266,6 +290,19 @@ export class DigestSemanalService {
             .map((c) => `<li>${escaparHtml(c.nombre)}</li>`)
             .join("")}</ul>`;
 
+    const htmlAuditoria =
+      eventosAuditoriaDigest.length > 0
+        ? `<div style="background:#FFFFFF;padding:16px;border-radius:12px;border:1px solid #E6E3DC;margin-bottom:18px;">
+          <h3 style="margin:0 0 6px;font-size:15px;">Eventos críticos de auditoría (${eventosAuditoriaDigest.length})</h3>
+          <ul style="padding-left:18px;margin:6px 0;">${eventosAuditoriaDigest
+            .map(
+              (ev) =>
+                `<li style="margin-bottom:4px;"><strong>${escaparHtml(ev.accion)}</strong> — ${escaparHtml(ev.resumen)}</li>`
+            )
+            .join("")}</ul>
+        </div>`
+        : "";
+
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;background:#F7F5F0;padding:24px;border-radius:16px;color:#1C1B18;">
         <h2 style="margin:0 0 6px;color:#005A70;">Tu semana en SAMI</h2>
@@ -282,6 +319,7 @@ export class DigestSemanalService {
           <h3 style="margin:0 0 6px;font-size:15px;">Células con asistencia pendiente (${celulasPendientes.length})</h3>
           ${htmlCelulas}
         </div>
+        ${htmlAuditoria}
         <a href="${webUrl}/dashboard" style="display:inline-block;background:#005A70;color:#FFFFFF;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:bold;font-size:14px;">Abrir SAMI</a>
         <p style="margin-top:16px;font-size:12px;color:#78746C;">Podés ajustar tus preferencias de notificaciones en <a href="${webUrl}/configuracion" style="color:#005A70;">Configuración</a>.</p>
       </div>

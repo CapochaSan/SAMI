@@ -100,7 +100,7 @@ import {
 } from "./dashboard.controller";
 import { NotificacionesController } from "./notificaciones.controller";
 import { PushNotificationService } from "../infrastructure/notifications/push-notification.service";
-import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
+import { RevertirAuditoriaService } from "../infrastructure/audit/revertir-auditoria.service";
 import { DigestSemanalService } from "../infrastructure/notifications/digest-semanal.service";
 import {
   AdminController,
@@ -148,7 +148,6 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     MaterialesController
   ],
   providers: [
-    PushNotificationService,
     SupabaseStorageService,
     {
       provide: UNIT_OF_WORK,
@@ -168,7 +167,7 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     },
     CumpleanosDailyCron,
     CelulaAsistenciaRecordatorioService,
-    AuditoriaSistemaService,
+    RevertirAuditoriaService,
     DigestSemanalService,
     AgendaService,
     ProcesosPastoralesService,

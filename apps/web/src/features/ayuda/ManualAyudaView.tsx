@@ -9,7 +9,7 @@ import {
   Users
 } from "lucide-react";
 import { useState } from "react";
-import { SubSectionTabItem, SubSectionTabs } from "../../shared/ui/SubSectionTabs";
+import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 
 type TabManual = "servidores" | "encargados" | "pastores";
 
@@ -191,90 +191,94 @@ function ManualScreenshot({
 export function ManualAyudaView() {
   const [tab, setTab] = useState<TabManual>("servidores");
 
-  const tabs: Array<SubSectionTabItem<TabManual>> = [
-    {
-      id: "servidores",
-      label: "Servidores / Recepción",
-      Icon: Users
-    },
-    {
-      id: "encargados",
-      label: "Encargados de Ministerio / Células",
-      Icon: BookOpen
-    },
-    {
-      id: "pastores",
-      label: "Pastores / Ancianos",
-      Icon: Lock
-    }
-  ];
-
-  const secciones = CONTENIDO_MANUAL[tab];
-
-  return (
-    <div className="space-y-5">
-      <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <div className="flex items-center gap-2">
-            <HelpCircle
-              className="h-6 w-6 text-[#005A70] dark:text-[#67C6D4]"
-              aria-hidden="true"
-            />
-            <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-              Manual de Usuario por Rol
-            </h1>
-          </div>
-          <p className="mt-0.5 text-[15px] text-[#6E6B63] dark:text-[#9E9B93]">
-            Guía práctica paso a paso para aprovechar SAMI según tus permisos en
-            Iglesia Río de Vida.
-          </p>
-        </div>
-
-        <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-[#E6E3DC] bg-white px-3 py-1 text-xs font-semibold text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
-          <ShieldCheck className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
-          <span>Guía visual v1.2</span>
-        </span>
-      </header>
-
-      <SubSectionTabs
-        items={tabs}
-        activeId={tab}
-        onChange={setTab}
-        ariaLabel="Guías por rol en SAMI"
-      />
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        {secciones.map((sec) => (
-          <article
-            key={sec.titulo}
-            className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
-          >
-            <div className="space-y-3">
-              <div>
-                <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                  {sec.titulo}
-                </h2>
-                <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                  {sec.resumen}
-                </p>
-              </div>
-
-              <ol className="space-y-2 text-sm text-[#1C1B18] dark:text-[#E5E3DD]">
-                {sec.pasos.map((paso, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#E6F2F4] text-xs font-bold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
-                      {idx + 1}
-                    </span>
-                    <span>{paso}</span>
-                  </li>
-                ))}
-              </ol>
+  const renderSecciones = (tabId: TabManual) => (
+    <div className="grid gap-4 pb-2 lg:grid-cols-2 lg:gap-5">
+      {CONTENIDO_MANUAL[tabId].map((sec) => (
+        <article
+          key={sec.titulo}
+          className="flex flex-col justify-between gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 md:p-5 md:shadow-saac"
+        >
+          <div className="space-y-3">
+            <div>
+              <h2 className="text-[16px] font-semibold text-[var(--text)]">
+                {sec.titulo}
+              </h2>
+              <p className="mt-1 text-sm text-[var(--text-muted)]">
+                {sec.resumen}
+              </p>
             </div>
 
-            <ManualScreenshot src={sec.imagenArchivo} alt={sec.imagenAlt} />
-          </article>
-        ))}
-      </div>
+            <ol className="space-y-2 text-sm text-[var(--text)]">
+              {sec.pasos.map((paso, idx) => (
+                <li key={idx} className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#E6F2F4] text-xs font-bold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                    {idx + 1}
+                  </span>
+                  <span>{paso}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <ManualScreenshot src={sec.imagenArchivo} alt={sec.imagenAlt} />
+        </article>
+      ))}
     </div>
+  );
+
+  return (
+    <SwipeableTabPager
+      ariaLabel="Guías por rol en SAMI"
+      activeTabId={tab}
+      onTabChange={(id) => setTab(id as TabManual)}
+      headerSlot={
+        <header className="flex flex-col justify-between gap-2 pb-1 sm:flex-row sm:items-center sm:gap-3 md:pb-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <HelpCircle
+                className="h-5 w-5 shrink-0 text-[#005A70] dark:text-[#67C6D4] md:h-6 md:w-6"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <h1 className="truncate text-[19px] font-semibold tracking-tight text-[var(--text)] md:text-[22px]">
+                Manual de Usuario por Rol
+              </h1>
+            </div>
+            <p className="mt-0.5 hidden text-[15px] text-[var(--text-muted)] md:block">
+              Guía práctica paso a paso para aprovechar SAMI según tus permisos en
+              Iglesia Río de Vida.
+            </p>
+          </div>
+
+          <span className="hidden items-center gap-1.5 self-start rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--text-muted)] sm:inline-flex">
+            <ShieldCheck
+              className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]"
+              strokeWidth={1.75}
+            />
+            <span>Guía visual v1.2</span>
+          </span>
+        </header>
+      }
+      tabs={[
+        {
+          id: "servidores",
+          label: "Servidores / Recepción",
+          icon: <Users className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          render: () => renderSecciones("servidores")
+        },
+        {
+          id: "encargados",
+          label: "Encargados de Ministerio / Células",
+          icon: <BookOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          render: () => renderSecciones("encargados")
+        },
+        {
+          id: "pastores",
+          label: "Pastores / Ancianos",
+          icon: <Lock className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+          render: () => renderSecciones("pastores")
+        }
+      ]}
+    />
   );
 }

@@ -13,6 +13,7 @@ export interface BottomSheetProps {
   wide?: boolean;
   maxWidthClass?: string;
   stickyLayout?: boolean;
+  headerExtra?: ReactNode;
   footer?: ReactNode;
   maxHeightClass?: string;
   children: ReactNode;
@@ -27,6 +28,7 @@ export function BottomSheet({
   wide = false,
   maxWidthClass,
   stickyLayout = false,
+  headerExtra,
   footer,
   maxHeightClass,
   children
@@ -110,6 +112,7 @@ export function BottomSheet({
                 <span>Cerrar</span>
               </button>
             </div>
+            {headerExtra}
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-3">

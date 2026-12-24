@@ -686,5 +686,21 @@ export type {
   MaterialItemDto,
   SerieMaterialDto,
   TipoMaterialDto,
-  VisibilidadMaterialDto
+  VisibilidadMaterialDto,
+  RevertirAuditoriaDto,
+  ModoEntregaAlertaAuditoriaDto,
+  CategoriaAlertaAuditoriaDto,
+  PreferenciasAlertasAuditoriaDto,
+  ActualizarPreferenciasAlertasAuditoriaDto,
+  CambioAuditoriaItemDto,
+  AuditoriaSistemaItemDto,
+  RevertirAuditoriaResponseDto
+} from "@sami/contracts";
+
+export {
+  RevertirAuditoriaSchema,
+  ModoEntregaAlertaAuditoriaSchema,
+  CategoriaAlertaAuditoriaSchema,
+  PreferenciasAlertasAuditoriaSchema,
+  ActualizarPreferenciasAlertasAuditoriaSchema
 } from "@sami/contracts";

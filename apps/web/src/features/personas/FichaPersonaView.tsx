@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
@@ -48,7 +48,7 @@ import {
 } from "../../shared/contracts";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { CelebrationFeedback } from "../../shared/ui/CelebrationFeedback";
-import { SubSectionTabItem, SubSectionTabs } from "../../shared/ui/SubSectionTabs";
+import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { useAuth } from "../auth/AuthContext";
 import { registrarPersonaReciente } from "../busqueda/recientes-storage";
 import { NotasConfidencialesPersonaPanel } from "../consejeria/NotasConfidencialesPersonaPanel";
@@ -187,6 +187,17 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
   >("TODOS");
   const [paginaSeg, setPaginaSeg] = useState(1);
   const [tamanoPaginaSeg, setTamanoPaginaSeg] = useState(10);
+  const usuarioCambioTamanoSegRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (
+      window.matchMedia("(max-width: 767px)").matches &&
+      !usuarioCambioTamanoSegRef.current
+    ) {
+      setTamanoPaginaSeg(5);
+    }
+  }, []);
 
   // Vincular cuenta de usuario (Pestaña 4 - Sub-sección B)
   const [mostrandoVincularUsuario, setMostrandoVincularUsuario] =
@@ -425,6 +436,16 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       activo = false;
     };
   }, [usuario, personaId]);
+
+  useEffect(() => {
+    if (
+      persona &&
+      !(Boolean(usuario?.esAncianoOPastor) || tieneNotasConfidencialesPersona) &&
+      tabActiva === "consejeria"
+    ) {
+      setTabActiva("general");
+    }
+  }, [persona, usuario?.esAncianoOPastor, tieneNotasConfidencialesPersona, tabActiva]);
 
   const candidatosDiscipuladorFiltrados = useMemo(() => {
     const q = normalizarTexto(busquedaDiscipulador.trim());
@@ -750,34 +771,38 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     celulasActivas.length +
     subgruposActivos.length;
 
-  const tabsFicha: Array<SubSectionTabItem<TabFichaPersona>> = [
-    { id: "general", label: "Información General", Icon: User },
+  const tabsFicha = [
     {
-      id: "vinculos",
-      label: "Vínculos",
-      count: totalVinculos,
-      Icon: Users
+      id: "general" as const,
+      label: "Información General",
+      icon: <User className="h-4 w-4 shrink-0" strokeWidth={1.75} />
     },
     {
-      id: "participaciones",
+      id: "vinculos" as const,
+      label: "Vínculos",
+      badgeCount: totalVinculos,
+      icon: <Users className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+    },
+    {
+      id: "participaciones" as const,
       label: "Participaciones",
-      count: participacionesEventos.length,
-      Icon: Calendar
+      badgeCount: participacionesEventos.length,
+      icon: <Calendar className="h-4 w-4 shrink-0" strokeWidth={1.75} />
     },
     ...(puedeVerConsejeria
       ? [
           {
             id: "consejeria" as const,
             label: "Consejería Confidencial",
-            Icon: Lock
+            icon: <Lock className="h-4 w-4 shrink-0" strokeWidth={1.75} />
           }
         ]
       : []),
     {
-      id: "perfil",
+      id: "perfil" as const,
       label: "Perfil",
-      count: persona.seguimientosOperativos.length,
-      Icon: ClipboardList
+      badgeCount: persona.seguimientosOperativos.length,
+      icon: <ClipboardList className="h-4 w-4 shrink-0" strokeWidth={1.75} />
     }
   ];
 
@@ -789,136 +814,140 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         onComplete={() => setMostrarCelebracion(false)}
       />
 
-      {/* Navegación de regreso */}
-      <div>
-        <Link
-          href="/personas"
-          className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
-        >
-          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-          <span>Volver al Directorio de Personas</span>
-        </Link>
-      </div>
-
-      {mensajeConfirmacion ? (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-4 text-base font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-        >
-          <span className="flex items-center gap-2.5">
-            <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
-            <span>{mensajeConfirmacion}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setMensajeConfirmacion(null)}
-            aria-label="Cerrar aviso"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      ) : null}
-
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
-        >
-          {error}
-        </div>
-      ) : null}
-
-      {/* Encabezado compacto persistente */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
-                {persona.nombreCompleto}
-              </h1>
-              <EstadoBadge estado={persona.estado} />
-            </div>
-
-            {/* Indicadores derivados + bandera pastoral */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  estaSirviendo
-                    ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
-                    : "bg-[#F2EFE9] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]"
-                }`}
-              >
-                <HeartHandshake aria-hidden="true" className="h-3.5 w-3.5" />
-                <span>{estaSirviendo ? "En Servicio" : "Sin servicio activo"}</span>
-              </span>
-
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  tieneDiscipulador
-                    ? "bg-[#E7F4EC] text-[#166534] dark:bg-emerald-950/50 dark:text-emerald-300"
-                    : "bg-[#F2EFE9] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]"
-                }`}
-              >
-                <UserCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                <span>
-                  {tieneDiscipulador
-                    ? `En acompañamiento · ${persona.discipuladorNombre ?? "Asignado"}`
-                    : "Sin discipulador"}
-                </span>
-              </span>
-
-              {esAdminOPastor && persona.enDisciplina ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] ring-1 ring-[#F3D7B3] dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800">
-                  <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>En disciplina pastoral</span>
-                </span>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {digitosTelefono ? (
-              <a
-                href={`https://wa.me/${digitosTelefono}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-              >
-                <MessageCircle
-                  aria-hidden="true"
-                  className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
-                />
-                <span>WhatsApp</span>
-              </a>
-            ) : null}
-
-            {puedeModificarPersonas ? (
-              <button
-                type="button"
-                onClick={() => setModalEditarAbierto(true)}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
-              >
-                <Pencil aria-hidden="true" className="h-4 w-4" />
-                <span>Editar datos</span>
-              </button>
-            ) : null}
-          </div>
-        </div>
-      </section>
-
-      {/* 4 Pestañas Responsivas de la Ficha */}
-      <SubSectionTabs
-        items={tabsFicha}
-        activeId={tabActiva}
-        onChange={setTabActiva}
+      <SwipeableTabPager
         ariaLabel="Secciones de la ficha personal"
-      />
+        activeTabId={tabActiva}
+        onTabChange={(id) => setTabActiva(id as TabFichaPersona)}
+        headerSlot={
+          <div className="space-y-2.5 pb-2 md:space-y-4 md:pb-0">
+            {/* Navegación de regreso */}
+            <div>
+              <Link
+                href="/personas"
+                className="inline-flex min-h-[36px] items-center gap-1.5 text-[13px] font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4] md:min-h-[44px] md:text-sm"
+              >
+                <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
+                <span>Volver al Directorio de Personas</span>
+              </Link>
+            </div>
 
+            {mensajeConfirmacion ? (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-3.5 text-sm font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF] md:p-4 md:text-base"
+              >
+                <span className="flex items-center gap-2.5">
+                  <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
+                  <span>{mensajeConfirmacion}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMensajeConfirmacion(null)}
+                  aria-label="Cerrar aviso"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : null}
+
+            {error ? (
+              <div
+                role="alert"
+                className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-sm font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4] md:p-4 md:text-base"
+              >
+                {error}
+              </div>
+            ) : null}
+
+            {/* Encabezado compacto persistente */}
+            <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 md:p-5 md:shadow-saac">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center md:gap-4">
+                <div className="min-w-0 space-y-1.5 md:space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-[19px] font-semibold tracking-tight text-[var(--text)] md:text-[22px]">
+                      {persona.nombreCompleto}
+                    </h1>
+                    <EstadoBadge estado={persona.estado} />
+                  </div>
+
+                  {/* Indicadores derivados + bandera pastoral */}
+                  <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        estaSirviendo
+                          ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                          : "bg-[var(--surface-soft)] text-[var(--text-muted)]"
+                      }`}
+                    >
+                      <HeartHandshake aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>{estaSirviendo ? "En Servicio" : "Sin servicio activo"}</span>
+                    </span>
+
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        tieneDiscipulador
+                          ? "bg-[#E7F4EC] text-[#166534] dark:bg-emerald-950/50 dark:text-emerald-300"
+                          : "bg-[var(--surface-soft)] text-[var(--text-muted)]"
+                      }`}
+                    >
+                      <UserCheck aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>
+                        {tieneDiscipulador
+                          ? `En acompañamiento · ${persona.discipuladorNombre ?? "Asignado"}`
+                          : "Sin discipulador"}
+                      </span>
+                    </span>
+
+                    {esAdminOPastor && persona.enDisciplina ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3E6] px-2.5 py-0.5 text-xs font-semibold text-[#B45309] ring-1 ring-[#F3D7B3] dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800">
+                        <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        <span>En disciplina pastoral</span>
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {digitosTelefono ? (
+                    <a
+                      href={`https://wa.me/${digitosTelefono}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] transition hover:bg-[var(--surface-soft)] sm:flex-none"
+                    >
+                      <MessageCircle
+                        aria-hidden="true"
+                        className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                        strokeWidth={1.75}
+                      />
+                      <span>WhatsApp</span>
+                    </a>
+                  ) : null}
+
+                  {puedeModificarPersonas ? (
+                    <button
+                      type="button"
+                      onClick={() => setModalEditarAbierto(true)}
+                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657] sm:flex-none"
+                    >
+                      <Pencil aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
+                      <span>Editar datos</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+          </div>
+        }
+        tabs={tabsFicha.map((tab) => ({
+          ...tab,
+          render: () => (
+            <>
       {/* ============================================================
           PESTAÑA 1: INFORMACIÓN GENERAL
       ============================================================ */}
-      {tabActiva === "general" ? (
+      {tab.id === "general" ? (
         <div className="space-y-5">
           {/* Bloque 1: Datos Personales y Contacto */}
           <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
@@ -1322,7 +1351,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       {/* ============================================================
           PESTAÑA 2: VÍNCULOS (FAMILIA, MINISTERIOS Y CÉLULAS)
       ============================================================ */}
-      {tabActiva === "vinculos" ? (
+      {tab.id === "vinculos" ? (
         <div className="space-y-5">
           {/* Grupo Familiar */}
           <GrupoFamiliarCard
@@ -1652,7 +1681,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       {/* ============================================================
           PESTAÑA: PARTICIPACIÓN EN EVENTOS Y CAMPAMENTOS
       ============================================================ */}
-      {tabActiva === "participaciones" ? (
+      {tab.id === "participaciones" ? (
         <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -1819,17 +1848,33 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       {/* ============================================================
           PESTAÑA 3: CONSEJERÍA CONFIDENCIAL (RN-06)
       ============================================================ */}
-      {tabActiva === "consejeria" && puedeVerConsejeria ? (
-        <NotasConfidencialesPersonaPanel
-          personaId={persona.id}
-          personaNombre={persona.nombreCompleto}
-        />
+      {tab.id === "consejeria" && puedeVerConsejeria ? (
+        tabActiva === "consejeria" ? (
+          <NotasConfidencialesPersonaPanel
+            personaId={persona.id}
+            personaNombre={persona.nombreCompleto}
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-10 text-center">
+            <Lock
+              className="mb-2.5 h-6 w-6 text-[#005A70] dark:text-[#67C6D4]"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <p className="text-[15px] font-semibold text-[var(--text)]">
+              Consejería Confidencial (RN-06)
+            </p>
+            <p className="mt-1 max-w-sm text-[13px] text-[var(--text-muted)]">
+              Deslizá hasta esta pestaña para consultar las notas autorizadas.
+            </p>
+          </div>
+        )
       ) : null}
 
       {/* ============================================================
           PESTAÑA 4: PERFIL (SUB-SECCIÓN A: SEGUIMIENTO / SUB-SECCIÓN B: USUARIO)
       ============================================================ */}
-      {tabActiva === "perfil" ? (
+      {tab.id === "perfil" ? (
         <div className="space-y-5">
           {/* Sub-sección A: Historial de Seguimiento Operativo (RN-04, restringido a Pastores/Ancianos y Encargados del ministerio/célula) */}
           {(persona as { puedeVerHistorialOperativo?: boolean }).puedeVerHistorialOperativo !== false ? (
@@ -2068,7 +2113,11 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                       page={paginaSeg}
                       pageSize={tamanoPaginaSeg}
                       onPageChange={setPaginaSeg}
-                      onPageSizeChange={setTamanoPaginaSeg}
+                      onPageSizeChange={(size) => {
+                        usuarioCambioTamanoSegRef.current = true;
+                        setTamanoPaginaSeg(size);
+                        setPaginaSeg(1);
+                      }}
                       pageSizeOptions={[5, 10, 20]}
                       itemLabel="registros"
                     />
@@ -2229,102 +2278,12 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
               </div>
             ) : null}
           </section>
-
-          {/* Subgrupos / Clases (Escuela Bíblica) */}
-          <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-            <div className="mb-4 flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
-              >
-                <GraduationCap className="h-4 w-4" />
-              </span>
-              <div>
-                <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                  Subgrupos / Clases
-                </h2>
-                <p className="text-[13px] text-[#78746C] dark:text-[#9E9B93]">
-                  Participación en clases de Escuela Bíblica y subgrupos ministeriales.
-                </p>
-              </div>
-            </div>
-
-            {subgruposActivos.length === 0 ? (
-              <p className="text-base text-[#6E6B63] dark:text-[#9E9B93]">
-                Esta persona no participa actualmente en ninguna clase o subgrupo activo.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {subgruposActivos.map((sg) => {
-                  const etiquetaRol =
-                    sg.rol === "ENCARGADO_CLASE"
-                      ? "Encargado de clase"
-                      : sg.rol === "MAESTRO"
-                        ? "Maestro"
-                        : "Alumno";
-                  return (
-                    <Link
-                      key={sg.id}
-                      href={`/ministerios/${sg.ministerioId}/clases/${sg.subgrupoId}`}
-                      className="group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 px-4 py-3.5 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/70"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                          {sg.subgrupoNombre}
-                        </p>
-                        <p className="truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                          {sg.ministerioNombre}
-                        </p>
-                        <span
-                          className={`mt-1.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            sg.rol === "ENCARGADO_CLASE"
-                              ? "bg-[#005A70] text-white"
-                              : sg.rol === "MAESTRO"
-                                ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
-                                : "bg-[#EFECE6] text-[#1C1B18] dark:bg-[#2B2E2C] dark:text-[#F3F2EE]"
-                          }`}
-                        >
-                          {etiquetaRol}
-                        </span>
-                      </div>
-                      <ArrowUpRight className="h-4 w-4 shrink-0 text-[#78746C] opacity-60 group-hover:opacity-100" />
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-
-            {subgruposHistoricos.length > 0 ? (
-              <div className="mt-4 border-t border-[#EFECE6] pt-3.5 dark:border-[#2B2E2C]">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
-                  Clases anteriores
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {subgruposHistoricos.map((sg) => {
-                    const etiquetaRol =
-                      sg.rol === "ENCARGADO_CLASE"
-                        ? "Encargado de clase"
-                        : sg.rol === "MAESTRO"
-                          ? "Maestro"
-                          : "Alumno";
-                    return (
-                      <Link
-                        key={`${sg.id}-hist`}
-                        href={`/ministerios/${sg.ministerioId}/clases/${sg.subgrupoId}`}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/40 px-3 py-1.5 text-xs font-semibold text-[#6E6B63] dark:border-[#2B2E2C] dark:text-[#9E9B93]"
-                      >
-                        <span>{sg.subgrupoNombre}</span>
-                        <span>·</span>
-                        <span>{etiquetaRol}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
-          </section>
         </div>
       ) : null}
+            </>
+          )
+        }))}
+      />
 
       {/* Modales */}
       <EditarPersonaModal

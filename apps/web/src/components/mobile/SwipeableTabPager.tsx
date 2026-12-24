@@ -398,7 +398,9 @@ export function SwipeableTabPager({
           WebkitOverflowScrolling: "touch",
           scrollSnapStop: "always"
         }}
-        className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden no-scrollbar"
+        className={`flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden no-scrollbar ${
+          disableViewportLock ? "overscroll-x-contain" : ""
+        }`}
       >
         {tabs.map((tab, idx) => {
           const shouldRender =

@@ -51,6 +51,7 @@ import {
   SuscribirMinisterioCronogramaSchema
 } from "@sami/contracts";
 import { AgendaService } from "../infrastructure/agenda/agenda.service";
+import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
@@ -72,7 +73,10 @@ export class AgendaController {
     private readonly permisosMinisterioService: PermisosMinisterioService,
     @Optional()
     @Inject(PrismaService)
-    private readonly prisma?: PrismaService
+    private readonly prisma?: PrismaService,
+    @Optional()
+    @Inject(AuditoriaSistemaService)
+    private readonly auditoriaService?: AuditoriaSistemaService
   ) {}
 
   private esAdminOPastor(rol: RolSistema): boolean {
@@ -128,6 +132,79 @@ export class AgendaController {
       SELECT ministerio_id FROM cronogramas_actividad WHERE id = ${cronogramaId} LIMIT 1
     `;
     return rows[0]?.ministerio_id ?? null;
+  }
+
+  private async obtenerCronogramaSnapshot(cronogramaId: string): Promise<{
+    ministerio_id: string | null;
+    titulo: string;
+    descripcion: string;
+    frecuencia: string;
+    dia_semana: number;
+    semana_del_mes: number | null;
+    semanas_excluidas: string;
+    hora_inicio: string;
+    duracion_minutos: number;
+    lugar: string;
+    lugar_libre: string;
+    espacio_comun_id: string | null;
+    visibilidad: string;
+    activo: boolean;
+  } | null> {
+    if (typeof this.prisma?.$queryRaw !== "function") return null;
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        ministerio_id: string | null;
+        titulo: string;
+        descripcion: string;
+        frecuencia: string;
+        dia_semana: number;
+        semana_del_mes: number | null;
+        semanas_excluidas: string;
+        hora_inicio: string;
+        duracion_minutos: number;
+        lugar: string;
+        lugar_libre: string;
+        espacio_comun_id: string | null;
+        visibilidad: string;
+        activo: boolean;
+      }>
+    >`
+      SELECT
+        ministerio_id, titulo, descripcion, frecuencia, dia_semana,
+        semana_del_mes, semanas_excluidas, hora_inicio, duracion_minutos,
+        lugar, lugar_libre, espacio_comun_id, visibilidad, activo
+      FROM cronogramas_actividad
+      WHERE id = ${cronogramaId}
+      LIMIT 1
+    `;
+    return rows[0] ?? null;
+  }
+
+  private async obtenerReunionSnapshot(reunionId: string): Promise<{
+    ministerio_id: string | null;
+    titulo: string;
+    tipo: string;
+    estado: string;
+    fecha_inicio: Date;
+    lugar: string;
+  } | null> {
+    if (typeof this.prisma?.$queryRaw !== "function") return null;
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        ministerio_id: string | null;
+        titulo: string;
+        tipo: string;
+        estado: string;
+        fecha_inicio: Date;
+        lugar: string;
+      }>
+    >`
+      SELECT ministerio_id, titulo, tipo, estado, fecha_inicio, lugar
+      FROM reuniones_agenda
+      WHERE id = ${reunionId}
+      LIMIT 1
+    `;
+    return rows[0] ?? null;
   }
 
   private async obtenerMinisterioDeReunion(
@@ -209,12 +286,31 @@ export class AgendaController {
     @CurrentUser() user: AuthenticatedUser
   ) {
     await this.asegurarPermisoGestionMinisterio(user, body.ministerioId);
-    return this.agendaService.crearCronograma({
+    const res = await this.agendaService.crearCronograma({
       iglesiaId: this.asegurarIglesia(user),
       actorId: user.userId,
       actorRol: user.rol,
       datos: body
     });
+    const creadoId =
+      res && typeof res === "object" && "id" in res ? String(res.id) : null;
+    void this.auditoriaService?.registrar({
+      usuarioId: user.userId,
+      modulo: "Agenda",
+      accion: "HORARIO_MINISTERIO_CREADO",
+      entidad: "CronogramaActividad",
+      entidadId: creadoId,
+      resumen: `${user.email} creó el horario fijo "${body.titulo}".`,
+      reversible: false,
+      snapshotDespues: {
+        titulo: body.titulo,
+        frecuencia: body.frecuencia,
+        diaSemana: body.diaSemana,
+        horaInicio: body.horaInicio,
+        duracionMinutos: body.duracionMinutos
+      }
+    });
+    return res;
   }
 
   @Patch("cronogramas/:id")
@@ -226,14 +322,92 @@ export class AgendaController {
     body: ActualizarCronogramaDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
-    const minId = await this.obtenerMinisterioDeCronograma(id);
+    const prev = await this.obtenerCronogramaSnapshot(id);
+    const minId = prev?.ministerio_id ?? (await this.obtenerMinisterioDeCronograma(id));
     await this.asegurarPermisoGestionMinisterio(user, minId);
-    return this.agendaService.actualizarCronograma({
+    const res = await this.agendaService.actualizarCronograma({
       id,
       iglesiaId: this.asegurarIglesia(user),
       actorRol: user.rol,
       datos: body
     });
+    const snapshotAntes = prev
+      ? {
+          titulo: prev.titulo,
+          descripcion: prev.descripcion,
+          frecuencia: prev.frecuencia,
+          diaSemana: prev.dia_semana,
+          semanaDelMes: prev.semana_del_mes,
+          semanasExcluidas: prev.semanas_excluidas,
+          horaInicio: prev.hora_inicio,
+          duracionMinutos: prev.duracion_minutos,
+          lugar: prev.lugar,
+          lugarLibre: prev.lugar_libre,
+          espacioComunId: prev.espacio_comun_id,
+          visibilidad: prev.visibilidad,
+          activo: prev.activo
+        }
+      : null;
+    const snapshotDespues = prev
+      ? {
+          titulo: body.titulo ?? prev.titulo,
+          descripcion: body.descripcion ?? prev.descripcion,
+          frecuencia: body.frecuencia ?? prev.frecuencia,
+          diaSemana: body.diaSemana ?? prev.dia_semana,
+          semanaDelMes:
+            body.semanaDelMes !== undefined
+              ? body.semanaDelMes
+              : prev.semana_del_mes,
+          semanasExcluidas:
+            body.semanasExcluidas !== undefined
+              ? body.semanasExcluidas
+              : prev.semanas_excluidas,
+          horaInicio: body.horaInicio ?? prev.hora_inicio,
+          duracionMinutos: body.duracionMinutos ?? prev.duracion_minutos,
+          lugar: body.lugar ?? prev.lugar,
+          lugarLibre: body.lugarLibre ?? prev.lugar_libre,
+          espacioComunId:
+            body.espacioComunId !== undefined
+              ? body.espacioComunId
+              : prev.espacio_comun_id,
+          visibilidad: body.visibilidad ?? prev.visibilidad,
+          activo: prev.activo
+        }
+      : null;
+    const diff: Array<{ campo: string; antes: string; despues: string }> = [];
+    if (snapshotAntes && snapshotDespues) {
+      const pares: Array<[keyof typeof snapshotAntes, string]> = [
+        ["titulo", "Título"],
+        ["frecuencia", "Frecuencia"],
+        ["diaSemana", "Día"],
+        ["horaInicio", "Hora inicio"],
+        ["duracionMinutos", "Duración (min)"],
+        ["lugar", "Lugar"],
+        ["visibilidad", "Visibilidad"]
+      ];
+      for (const [k, campo] of pares) {
+        const a = String(snapshotAntes[k] ?? "—");
+        const b = String(snapshotDespues[k] ?? "—");
+        if (a !== b) diff.push({ campo, antes: a, despues: b });
+      }
+    }
+    const esGeneral = prev ? prev.ministerio_id === null : minId === null;
+    void this.auditoriaService?.registrar({
+      usuarioId: user.userId,
+      modulo: "Agenda",
+      accion: esGeneral
+        ? "REUNION_GENERAL_ACTUALIZADA"
+        : "HORARIO_MINISTERIO_ACTUALIZADO",
+      entidad: "CronogramaActividad",
+      entidadId: id,
+      resumen: `${user.email} actualizó el horario "${snapshotDespues?.titulo ?? body.titulo ?? "fijo"}".`,
+      reversible: Boolean(prev),
+      snapshotAntes,
+      snapshotDespues,
+      diff,
+      metadata: diff.length > 0 ? { cambios: diff } : null
+    });
+    return res;
   }
 
   @Delete("cronogramas/:id")
@@ -243,13 +417,40 @@ export class AgendaController {
     @Param("id") id: string,
     @CurrentUser() user: AuthenticatedUser
   ) {
-    const minId = await this.obtenerMinisterioDeCronograma(id);
+    const prev = await this.obtenerCronogramaSnapshot(id);
+    const minId = prev?.ministerio_id ?? (await this.obtenerMinisterioDeCronograma(id));
     await this.asegurarPermisoGestionMinisterio(user, minId);
-    return this.agendaService.eliminarCronograma({
+    const res = await this.agendaService.eliminarCronograma({
       id,
       iglesiaId: this.asegurarIglesia(user),
       actorRol: user.rol
     });
+    const diffBaja = [{ campo: "Activo", antes: "Sí", despues: "No" }];
+    void this.auditoriaService?.registrar({
+      usuarioId: user.userId,
+      modulo: "Agenda",
+      accion: "HORARIO_MINISTERIO_ELIMINADO",
+      entidad: "CronogramaActividad",
+      entidadId: id,
+      resumen: `${user.email} desactivó el horario fijo "${prev?.titulo ?? id}".`,
+      reversible: Boolean(prev),
+      snapshotAntes: prev
+        ? {
+            titulo: prev.titulo,
+            frecuencia: prev.frecuencia,
+            diaSemana: prev.dia_semana,
+            horaInicio: prev.hora_inicio,
+            duracionMinutos: prev.duracion_minutos,
+            lugar: prev.lugar,
+            visibilidad: prev.visibilidad,
+            activo: true
+          }
+        : null,
+      snapshotDespues: prev ? { activo: false } : null,
+      diff: diffBaja,
+      metadata: { cambios: diffBaja }
+    });
+    return res;
   }
 
   @Post("cronogramas/:id/suscripciones")
@@ -329,14 +530,39 @@ export class AgendaController {
     body: ActualizarReunionAgendaDto,
     @CurrentUser() user: AuthenticatedUser
   ) {
-    const minId = await this.obtenerMinisterioDeReunion(id);
+    const prev = await this.obtenerReunionSnapshot(id);
+    const minId = prev?.ministerio_id ?? (await this.obtenerMinisterioDeReunion(id));
     await this.asegurarPermisoGestionMinisterio(user, minId);
-    return this.agendaService.actualizarReunion({
+    const res = await this.agendaService.actualizarReunion({
       id,
       iglesiaId: this.asegurarIglesia(user),
       actorRol: user.rol,
       datos: body
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: user.userId,
+      modulo: "Agenda",
+      accion: "EVENTO_AGENDA_ACTUALIZADO",
+      entidad: "ReunionAgenda",
+      entidadId: id,
+      resumen: `${user.email} actualizó el evento de agenda "${body.titulo ?? prev?.titulo ?? id}".`,
+      reversible: false,
+      snapshotAntes: prev
+        ? {
+            titulo: prev.titulo,
+            tipo: prev.tipo,
+            estado: prev.estado,
+            fechaInicio: prev.fecha_inicio,
+            lugar: prev.lugar
+          }
+        : null,
+      snapshotDespues: {
+        titulo: body.titulo ?? prev?.titulo ?? null,
+        estado: body.estado ?? prev?.estado ?? null,
+        lugar: body.lugar ?? prev?.lugar ?? null
+      }
+    });
+    return res;
   }
 
   @Delete("reuniones/:id")
@@ -346,13 +572,33 @@ export class AgendaController {
     @Param("id") id: string,
     @CurrentUser() user: AuthenticatedUser
   ) {
-    const minId = await this.obtenerMinisterioDeReunion(id);
+    const prev = await this.obtenerReunionSnapshot(id);
+    const minId = prev?.ministerio_id ?? (await this.obtenerMinisterioDeReunion(id));
     await this.asegurarPermisoGestionMinisterio(user, minId);
-    return this.agendaService.eliminarReunion({
+    const res = await this.agendaService.eliminarReunion({
       id,
       iglesiaId: this.asegurarIglesia(user),
       actorRol: user.rol
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: user.userId,
+      modulo: "Agenda",
+      accion: "EVENTO_AGENDA_ELIMINADO",
+      entidad: "ReunionAgenda",
+      entidadId: id,
+      resumen: `${user.email} eliminó el evento de agenda "${prev?.titulo ?? id}".`,
+      reversible: false,
+      snapshotAntes: prev
+        ? {
+            titulo: prev.titulo,
+            tipo: prev.tipo,
+            estado: prev.estado,
+            fechaInicio: prev.fecha_inicio,
+            lugar: prev.lugar
+          }
+        : null
+    });
+    return res;
   }
 
   @Post("reuniones/:id/notas")

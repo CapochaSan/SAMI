@@ -19,6 +19,7 @@ import {
   IInvitacionIglesiaRepository,
   IPersonaRepository
 } from "@sami/domain";
+import { AuditoriaAlertasService } from "../audit/auditoria-alertas.service";
 import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
 import { AdminNotificacionesService } from "../notifications/admin-notificaciones.service";
 import { PushNotificationService } from "../notifications/push-notification.service";
@@ -63,6 +64,7 @@ import { SuperAdminGuard } from "./super-admin.guard";
     RolesGuard,
     SuperAdminGuard,
     IglesiaActivaGuard,
+    AuditoriaAlertasService,
     AuditoriaSistemaService,
     SmtpEmailNotificationStrategy,
     PushNotificationService,
@@ -211,6 +213,7 @@ import { SuperAdminGuard } from "./super-admin.guard";
     SmtpEmailNotificationStrategy,
     PushNotificationService,
     AdminNotificacionesService,
+    AuditoriaAlertasService,
     AuditoriaSistemaService
   ]
 })

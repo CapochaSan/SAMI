@@ -13,4 +13,5 @@ export * from "./schemas/celula.schemas";
 export * from "./schemas/tarea-ministerio.schemas";
 export * from "./schemas/subgrupo.schemas";
 export * from "./schemas/material.schemas";
+export * from "./schemas/auditoria.schemas";
 export * from "./dtos";

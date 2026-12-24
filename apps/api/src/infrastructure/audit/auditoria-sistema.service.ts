@@ -1,13 +1,22 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import {
+  AuditoriaAlertasService,
+  esContenidoRn06
+} from "./auditoria-alertas.service";
 
 export interface RegistrarAuditoriaInput {
   usuarioId?: string | null;
+  modulo?: string;
   accion: string;
   entidad: string;
   entidadId?: string | null;
   resumen: string;
+  reversible?: boolean;
+  snapshotAntes?: Record<string, unknown> | null;
+  snapshotDespues?: Record<string, unknown> | null;
+  diff?: Array<{ campo: string; antes: string; despues: string }>;
   metadata?: Record<string, unknown> | null;
 }
 
@@ -22,42 +31,146 @@ export interface ConsultarAuditoriaInput {
   limit?: number;
 }
 
+const CLAVES_SENSIBLES_SNAPSHOT = new Set([
+  "password",
+  "passwordhash",
+  "password_hash",
+  "endisciplina",
+  "en_disciplina",
+  "motivodisciplina",
+  "motivo_disciplina",
+  "fechainiciodisciplina",
+  "fecha_inicio_disciplina",
+  "notalevantamientodisciplina",
+  "nota_levantamiento_disciplina",
+  "fechalevantamientodisciplina",
+  "fecha_levantamiento_disciplina",
+  "suspendidapordisciplina",
+  "suspendida_por_disciplina",
+  "contenidocifrado",
+  "contenido_cifrado",
+  "tokencalendarioics",
+  "token_calendario_ics"
+]);
+
+export function sanitizarSnapshotAuditoria(
+  snapshot: Record<string, unknown> | null | undefined
+): Record<string, unknown> | null {
+  if (!snapshot || typeof snapshot !== "object") return null;
+  const limpio: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(snapshot)) {
+    const kLower = k.toLowerCase();
+    if (CLAVES_SENSIBLES_SNAPSHOT.has(kLower) || esContenidoRn06(kLower)) {
+      continue;
+    }
+    limpio[k] = v instanceof Date ? v.toISOString() : v;
+  }
+  return limpio;
+}
+
 @Injectable()
 export class AuditoriaSistemaService {
   private readonly logger = new Logger(AuditoriaSistemaService.name);
 
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(AuditoriaAlertasService)
+    private readonly auditoriaAlertasService?: AuditoriaAlertasService
   ) {}
 
-  public async registrar(input: RegistrarAuditoriaInput): Promise<void> {
+  public async registrar(
+    input: RegistrarAuditoriaInput
+  ): Promise<string | null> {
     try {
-      // Blindaje RN-06: nunca registrar contenido o entidades confidenciales/disciplina
-      const entidadLower = input.entidad.toLowerCase();
+      // Blindaje absoluto RN-06: nunca registrar contenido o entidades confidenciales/disciplina
       if (
-        entidadLower.includes("confidencial") ||
-        entidadLower.includes("disciplina") ||
-        entidadLower.includes("proceso")
+        esContenidoRn06(input.entidad) ||
+        esContenidoRn06(input.accion) ||
+        esContenidoRn06(input.modulo)
       ) {
-        return;
+        return null;
       }
 
-      await this.prisma.auditoriaSistemaRecord.create({
+      const reversible = Boolean(
+        input.reversible ??
+          (input.metadata && typeof input.metadata.reversible === "boolean"
+            ? input.metadata.reversible
+            : false)
+      );
+
+      const snapshotAntesLimpio = sanitizarSnapshotAuditoria(
+        input.snapshotAntes ??
+          (input.metadata?.snapshotAntes as Record<string, unknown> | undefined)
+      );
+      const snapshotDespuesLimpio = sanitizarSnapshotAuditoria(
+        input.snapshotDespues ??
+          (input.metadata?.snapshotDespues as
+            | Record<string, unknown>
+            | undefined)
+      );
+
+      const metadataBase: Record<string, unknown> = {
+        ...(input.metadata ?? {})
+      };
+      if (input.modulo) metadataBase.modulo = input.modulo;
+      if (reversible || "reversible" in metadataBase) {
+        metadataBase.reversible = reversible;
+      }
+      if (snapshotAntesLimpio) metadataBase.snapshotAntes = snapshotAntesLimpio;
+      if (snapshotDespuesLimpio) {
+        metadataBase.snapshotDespues = snapshotDespuesLimpio;
+      }
+      if (input.diff && input.diff.length > 0) {
+        metadataBase.diff = input.diff;
+        if (!Array.isArray(metadataBase.cambios)) {
+          metadataBase.cambios = input.diff;
+        }
+      } else if (
+        Array.isArray(metadataBase.cambios) &&
+        !Array.isArray(metadataBase.diff)
+      ) {
+        metadataBase.diff = metadataBase.cambios;
+      }
+
+      // Nunca persistir claves sensibles en metadata plana
+      delete metadataBase.password;
+      delete metadataBase.passwordHash;
+      delete metadataBase.password_hash;
+
+      const tieneMetadata = Object.keys(metadataBase).length > 0;
+
+      const creado = await this.prisma.auditoriaSistemaRecord.create({
         data: {
           usuarioId: input.usuarioId ?? null,
           accion: input.accion.slice(0, 80),
           entidad: input.entidad.slice(0, 60),
           entidadId: input.entidadId ? input.entidadId.slice(0, 64) : null,
           resumen: input.resumen,
-          metadata: input.metadata
-            ? (input.metadata as Prisma.InputJsonValue)
+          reversible,
+          metadata: tieneMetadata
+            ? (metadataBase as Prisma.InputJsonValue)
             : undefined
-        }
+        },
+        select: { id: true, createdAt: true }
       });
+
+      this.auditoriaAlertasService?.despacharEnSegundoPlano({
+        id: creado.id,
+        accion: input.accion,
+        entidad: input.entidad,
+        entidadId: input.entidadId ?? null,
+        resumen: input.resumen,
+        actorUsuarioId: input.usuarioId ?? null,
+        createdAt: creado.createdAt
+      });
+
+      return creado.id;
     } catch (error) {
       this.logger.warn(
         `No se pudo registrar auditoría (${input.accion}): ${error instanceof Error ? error.message : String(error)}`
       );
+      return null;
     }
   }
 
@@ -127,7 +240,12 @@ export class AuditoriaSistemaService {
         entidad: r.entidad,
         entidadId: r.entidadId,
         resumen: r.resumen,
-        metadata: r.metadata ?? null,
+        metadata: (r.metadata as Record<string, unknown> | null) ?? null,
+        reversible: Boolean(r.reversible),
+        revertido: Boolean(r.revertido),
+        revertidoEn: r.revertidoEn ? r.revertidoEn.toISOString() : null,
+        revertidoPorUsuarioId: r.revertidoPorUsuarioId ?? null,
+        eventoReversionId: r.eventoReversionId ?? null,
         createdAt: r.createdAt.toISOString()
       }))
     };

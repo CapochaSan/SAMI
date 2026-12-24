@@ -331,21 +331,91 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const [menuMasAbierto, setMenuMasAbierto] = useState(false);
   const [switcherAbierto, setSwitcherAbierto] = useState(false);
   const [abriendoSaac, setAbriendoSaac] = useState(false);
+  const [saacSsoSheet, setSaacSsoSheet] = useState<{
+    url: string;
+    conTicket: boolean;
+    mensaje?: string;
+  } | null>(null);
+
+  const [splashActive, setSplashActive] = useState(
+    () => !esRutaPublica && (cargando || !usuario)
+  );
+  const splashStartRef = useRef<number>(Date.now());
+
+  useEffect(() => {
+    if (esRutaPublica) {
+      setSplashActive(false);
+      return;
+    }
+    if (cargando || !usuario) {
+      setSplashActive(true);
+      return;
+    }
+    if (!splashActive) return;
+    const elapsed = Date.now() - splashStartRef.current;
+    const remaining = Math.max(0, 460 - elapsed);
+    const timer = window.setTimeout(() => {
+      setSplashActive(false);
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [esRutaPublica, cargando, usuario, splashActive]);
 
   const abrirSaacConSso = useCallback(async () => {
+    const baseUrl = (
+      process.env.NEXT_PUBLIC_SAAC_URL || "https://saac-gules.vercel.app"
+    ).replace(/\/$/, "");
+    const nav = window.navigator as Navigator & { standalone?: boolean };
+    const isIosStandalone =
+      Boolean(nav.standalone) ||
+      (window.matchMedia?.("(display-mode: standalone)").matches &&
+        /iPad|iPhone|iPod/i.test(nav.userAgent));
+
+    // Abrir la ventana sincrónicamente dentro del click handler (evita Popup Blocker en iOS Safari).
+    // No pasar "noopener,noreferrer" como features para que window.open devuelva la referencia al tab.
+    let popup: Window | null = null;
+    if (!isIosStandalone) {
+      popup = window.open("", "_blank");
+      if (popup) {
+        try {
+          popup.opener = null;
+        } catch {
+          // Cross-origin guard
+        }
+      }
+    }
+
     setAbriendoSaac(true);
     try {
       const { ticket } = await samiWebApi.generarSsoSaacTicket();
-      const baseUrl = (
-        process.env.NEXT_PUBLIC_SAAC_URL || "https://saac-gules.vercel.app"
-      ).replace(/\/$/, "");
-      const url = `${baseUrl}/auth/sso?ticket=${encodeURIComponent(ticket)}`;
-      const opened = window.open(url, "_blank", "noopener,noreferrer");
-      if (!opened) {
-        window.location.assign(url);
+      const ssoUrl = `${baseUrl}/auth/sso?ticket=${encodeURIComponent(ticket)}`;
+      if (popup && !popup.closed) {
+        try {
+          popup.location.replace(ssoUrl);
+          return;
+        } catch {
+          try {
+            popup.close();
+          } catch {
+            // Ignorar
+          }
+        }
       }
+      // Fallback seguro sin pisar SAMI: sheet con enlace directo que preserva el gesto del usuario
+      setSaacSsoSheet({ url: ssoUrl, conTicket: true });
     } catch {
-      // Ignore if offline or demo
+      if (popup && !popup.closed) {
+        try {
+          popup.close();
+        } catch {
+          // Ignorar
+        }
+      }
+      setSaacSsoSheet({
+        url: baseUrl,
+        conTicket: false,
+        mensaje:
+          "No pudimos generar el acceso automático; podés abrir SAAC directamente."
+      });
     } finally {
       setAbriendoSaac(false);
     }
@@ -674,9 +744,9 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
-if (cargando || !usuario) {
-  return <SamiFluidLoader />;
-}
+  if (cargando || !usuario) {
+    return <SamiFluidLoader visible={true} />;
+  }
 
 
   const esInicio = pathname === "/dashboard";
@@ -1297,6 +1367,48 @@ if (cargando || !usuario) {
         open={buscadorAbierto}
         onClose={() => setBuscadorAbierto(false)}
       />
+
+      <BottomSheet
+        open={Boolean(saacSsoSheet)}
+        title="Listo para abrir SAAC"
+        subtitle={
+          saacSsoSheet?.conTicket
+            ? "Tu acceso compartido está preparado"
+            : "Enlace externo a SAAC (Campamentos)"
+        }
+        onClose={() => setSaacSsoSheet(null)}
+      >
+        <div className="space-y-4">
+          <p className="text-[14px] leading-relaxed text-[var(--text-muted)]">
+            {saacSsoSheet?.mensaje ??
+              "Tocá el botón para abrir SAAC en una pestaña externa o en la app instalada, sin cerrar tu sesión de SAMI."}
+          </p>
+          <div className="flex flex-col gap-2">
+            {saacSsoSheet ? (
+              <a
+                href={saacSsoSheet.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setSaacSsoSheet(null)}
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+              >
+                <Tent className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>Abrir SAAC en ventana externa</span>
+                <ExternalLink className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              </a>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setSaacSsoSheet(null)}
+              className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] transition hover:bg-[var(--surface-soft)]"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
+
+      <SamiFluidLoader visible={splashActive} />
     </div>
   );
 }

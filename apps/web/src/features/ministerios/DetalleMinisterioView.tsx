@@ -68,7 +68,7 @@ import {
   SortableHeader,
   SortState
 } from "../../shared/ui/SortableHeader";
-import { SubSectionTabs } from "../../shared/ui/SubSectionTabs";
+import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { AgendaWorkspace } from "../agenda/AgendaWorkspace";
 import { useAuth } from "../auth/AuthContext";
 import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
@@ -382,6 +382,27 @@ export function DetalleMinisterioView({
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  useEffect(() => {
+    if (!detalle) return;
+    if (subSeccion === "clases" && !detalle.admiteSubgrupos) {
+      setSubSeccion("inicio");
+      return;
+    }
+    const ocultas = new Set<string>(detalle.configuracionPestanas?.ocultas ?? []);
+    const mapBack: Partial<Record<SubSeccionMinisterio, PestanaMinisterioIdDto>> = {
+      cumpleanos: "CUMPLEANOS",
+      integrantes: "INTEGRANTES",
+      tareas: "TAREAS",
+      celulas: "CELULAS",
+      clases: "CLASES",
+      agenda: "AGENDA"
+    };
+    const key = mapBack[subSeccion];
+    if (key && ocultas.has(key)) {
+      setSubSeccion("inicio");
+    }
+  }, [detalle, subSeccion]);
 
   // Encabezado móvil contextual con logo, nombre y switcher (⌃⌄) entre ministerios
   useEffect(() => {
@@ -801,177 +822,183 @@ export function DetalleMinisterioView({
     detalle.kpis.totalServidores +
     detalle.kpis.totalAsistentes;
 
+  const mapTabsMinisterio: Record<
+    PestanaMinisterioIdDto,
+    {
+      id: SubSeccionMinisterio;
+      label: string;
+      count?: number;
+      Icon: typeof LayoutGrid;
+    }
+  > = {
+    INICIO: { id: "inicio", label: "Inicio", Icon: LayoutGrid },
+    CUMPLEANOS: {
+      id: "cumpleanos",
+      label: "Cumpleaños",
+      count: detalle.cumpleanosDelMes.length,
+      Icon: Cake
+    },
+    INTEGRANTES: {
+      id: "integrantes",
+      label: "Integrantes",
+      count: totalIntegrantes,
+      Icon: Users
+    },
+    TAREAS: { id: "tareas", label: "Tareas", Icon: CheckSquare },
+    CELULAS: {
+      id: "celulas",
+      label: "Células",
+      count: celulasMinisterio.length,
+      Icon: BookOpen
+    },
+    CLASES: {
+      id: "clases",
+      label: "Clases",
+      count: subgruposMinisterio.length,
+      Icon: GraduationCap
+    },
+    AGENDA: { id: "agenda", label: "Agenda", Icon: CalendarDays }
+  };
+
+  const ordenConfigMinisterio =
+    detalle.configuracionPestanas?.orden ?? ORDEN_PESTANAS_MINISTERIO_DEFAULT;
+  const ordenFinalMinisterio: PestanaMinisterioIdDto[] = [
+    ...ordenConfigMinisterio,
+    ...ORDEN_PESTANAS_MINISTERIO_DEFAULT.filter(
+      (id) => !ordenConfigMinisterio.includes(id)
+    )
+  ];
+  const ocultasSetMinisterio = new Set<string>(
+    detalle.configuracionPestanas?.ocultas ?? []
+  );
+  const tabsMinisterioItems = [
+    ...ordenFinalMinisterio
+      .filter((id) => {
+        if (id === "INICIO") return true;
+        if (id === "CLASES" && !detalle.admiteSubgrupos) return false;
+        return !ocultasSetMinisterio.has(id);
+      })
+      .map((id) => mapTabsMinisterio[id]),
+    {
+      id: "materiales" as SubSeccionMinisterio,
+      label: "Materiales",
+      Icon: Library
+    }
+  ];
+  const tieneAvisosMinisterio = Boolean(
+    confirmacion || omitidosMasivo.length > 0 || error
+  );
+
   return (
     <div className="space-y-4">
-      {/* Barra superior de navegación escritorio */}
-      <div className="hidden flex-wrap items-center justify-between gap-3 lg:flex">
-        <Link
-          href="/ministerios"
-          className="inline-flex min-h-[38px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
-        >
-          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-          <span>Volver a Ministerios</span>
-        </Link>
+      <SwipeableTabPager
+        ariaLabel="Subsecciones del ministerio"
+        accentColor={acento}
+        activeTabId={subSeccion}
+        onTabChange={(id) => setSubSeccion(id as SubSeccionMinisterio)}
+        hideHeaderSlotOnMobile={!tieneAvisosMinisterio}
+        headerSlot={
+          <div className="space-y-3 pb-1 md:space-y-4 md:pb-0">
+            {/* Barra superior de navegación escritorio */}
+            <div className="hidden flex-wrap items-center justify-between gap-3 lg:flex">
+              <Link
+                href="/ministerios"
+                className="inline-flex min-h-[38px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+              >
+                <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+                <span>Volver a Ministerios</span>
+              </Link>
 
-        {otrosMinisterios.length > 1 ? (
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="switcher-portal-ministerio"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
-            >
-              <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Cambiar de portal</span>
-            </label>
-            <select
-              id="switcher-portal-ministerio"
-              value={detalle.id}
-              onChange={(e) => {
-                if (e.target.value && e.target.value !== detalle.id) {
-                  router.push(`/ministerios/${e.target.value}`);
-                }
-              }}
-              className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-semibold text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-            >
-              {otrosMinisterios.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.nombre}
-                </option>
-              ))}
-            </select>
+              {otrosMinisterios.length > 1 ? (
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="switcher-portal-ministerio"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Cambiar de portal</span>
+                  </label>
+                  <select
+                    id="switcher-portal-ministerio"
+                    value={detalle.id}
+                    onChange={(e) => {
+                      if (e.target.value && e.target.value !== detalle.id) {
+                        router.push(`/ministerios/${e.target.value}`);
+                      }
+                    }}
+                    className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm font-semibold text-[#1C1B18] focus:border-[#005A70] focus:outline-none dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    {otrosMinisterios.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+            </div>
+
+            {confirmacion ? (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-2 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] px-4 py-3 text-sm font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+              >
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{confirmacion}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setConfirmacion(null)}
+                  aria-label="Cerrar aviso"
+                  className="text-current opacity-70 hover:opacity-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : null}
+
+            {omitidosMasivo.length > 0 ? (
+              <div
+                role="note"
+                className="rounded-2xl border border-[#F3D7B3] bg-[#FEF3E6] p-4 text-sm text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
+              >
+                <p className="font-semibold">
+                  Integrantes omitidos ({omitidosMasivo.length}):
+                </p>
+                <ul className="mt-1.5 list-inside list-disc space-y-1">
+                  {omitidosMasivo.map((o) => (
+                    <li key={o.personaId}>
+                      <strong>{o.nombreCompleto}:</strong> {o.motivo}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {error ? (
+              <div
+                role="alert"
+                className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-sm font-semibold text-[#B91C1C]"
+              >
+                {error}
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
-
-      {/* Subsecciones del Ministerio (Móvil + Web) */}
-      {(() => {
-        const mapTabs: Record<
-          PestanaMinisterioIdDto,
-          {
-            id: SubSeccionMinisterio;
-            label: string;
-            count?: number;
-            Icon: typeof LayoutGrid;
-          }
-        > = {
-          INICIO: { id: "inicio", label: "Inicio", Icon: LayoutGrid },
-          CUMPLEANOS: {
-            id: "cumpleanos",
-            label: "Cumpleaños",
-            count: detalle.cumpleanosDelMes.length,
-            Icon: Cake
-          },
-          INTEGRANTES: {
-            id: "integrantes",
-            label: "Integrantes",
-            count: totalIntegrantes,
-            Icon: Users
-          },
-          TAREAS: { id: "tareas", label: "Tareas", Icon: CheckSquare },
-          CELULAS: {
-            id: "celulas",
-            label: "Células",
-            count: celulasMinisterio.length,
-            Icon: BookOpen
-          },
-          CLASES: {
-            id: "clases",
-            label: "Clases",
-            count: subgruposMinisterio.length,
-            Icon: GraduationCap
-          },
-          AGENDA: { id: "agenda", label: "Agenda", Icon: CalendarDays }
-        };
-
-        const ordenConfig =
-          detalle.configuracionPestanas?.orden ??
-          ORDEN_PESTANAS_MINISTERIO_DEFAULT;
-        const ordenFinal: PestanaMinisterioIdDto[] = [
-          ...ordenConfig,
-          ...ORDEN_PESTANAS_MINISTERIO_DEFAULT.filter(
-            (id) => !ordenConfig.includes(id)
-          )
-        ];
-        const ocultasSet = new Set<string>(
-          detalle.configuracionPestanas?.ocultas ?? []
-        );
-
-        const items = [
-          ...ordenFinal
-            .filter((id) => {
-              if (id === "INICIO") return true;
-              if (id === "CLASES" && !detalle.admiteSubgrupos) return false;
-              return !ocultasSet.has(id);
-            })
-            .map((id) => mapTabs[id]),
-          {
-            id: "materiales" as SubSeccionMinisterio,
-            label: "Materiales",
-            Icon: Library
-          }
-        ];
-
-        return (
-          <SubSectionTabs<SubSeccionMinisterio>
-            ariaLabel="Subsecciones del ministerio"
-            accentColor={acento}
-            activeId={subSeccion}
-            onChange={setSubSeccion}
-            items={items}
-          />
-        );
-      })()}
-
-      {confirmacion ? (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-2 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] px-4 py-3 text-sm font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-        >
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{confirmacion}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setConfirmacion(null)}
-            aria-label="Cerrar aviso"
-            className="text-current opacity-70 hover:opacity-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      ) : null}
-
-      {omitidosMasivo.length > 0 ? (
-        <div
-          role="note"
-          className="rounded-2xl border border-[#F3D7B3] bg-[#FEF3E6] p-4 text-sm text-[#92400E] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD39D]"
-        >
-          <p className="font-semibold">
-            Integrantes omitidos ({omitidosMasivo.length}):
-          </p>
-          <ul className="mt-1.5 list-inside list-disc space-y-1">
-            {omitidosMasivo.map((o) => (
-              <li key={o.personaId}>
-                <strong>{o.nombreCompleto}:</strong> {o.motivo}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-sm font-semibold text-[#B91C1C]"
-        >
-          {error}
-        </div>
-      ) : null}
-
+        }
+        tabs={tabsMinisterioItems.map((item) => {
+          const IconComp = item.Icon;
+          return {
+            id: item.id,
+            label: item.label,
+            badgeCount: item.count,
+            icon: <IconComp className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+            render: () => (
+              <>
       {/* ================================================================ */}
       {/* SUBSECCIÓN 1: INICIO                                             */}
       {/* ================================================================ */}
-      {subSeccion === "inicio" ? (
+      {item.id === "inicio" ? (
         <div className="space-y-4">
           <header className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
             <div className="h-2 w-full" style={{ backgroundColor: acento }} />
@@ -1158,7 +1185,7 @@ export function DetalleMinisterioView({
       {/* ================================================================ */}
       {/* SUBSECCIÓN 2: CUMPLEAÑOS                                         */}
       {/* ================================================================ */}
-      {subSeccion === "cumpleanos" ? (
+      {item.id === "cumpleanos" ? (
         <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
           <div className="mb-3 flex items-center gap-2">
             <Cake
@@ -1228,7 +1255,7 @@ export function DetalleMinisterioView({
       {/* ================================================================ */}
       {/* SUBSECCIÓN 3: INTEGRANTES (con buscador + filtros propios)       */}
       {/* ================================================================ */}
-      {subSeccion === "integrantes" ? (
+      {item.id === "integrantes" ? (
         <section className="space-y-3.5">
           {/* Acciones movidas desde Inicio: Importar Excel + Agregar integrantes */}
           {puedeGestionarEfectivo ? (
@@ -1578,7 +1605,7 @@ export function DetalleMinisterioView({
                 </div>
 
                 {/* Vista escritorio: tabla ordenable */}
-                <div className="hidden overflow-x-auto md:block">
+                <div className="hidden touch-pan-x overflow-x-auto overscroll-x-contain md:block">
                   <table className="w-full min-w-[740px] border-collapse text-left">
                     <thead>
                       <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
@@ -1755,7 +1782,7 @@ export function DetalleMinisterioView({
       {/* ================================================================ */}
       {/* SUBSECCIÓN 3B: TAREAS DEL EQUIPO                                 */}
       {/* ================================================================ */}
-      {subSeccion === "tareas" ? (
+      {item.id === "tareas" ? (
         <TareasMinisterioTab
           ministerioId={detalle.id}
           ministerioNombre={detalle.nombre}
@@ -1768,7 +1795,7 @@ export function DetalleMinisterioView({
       {/* ================================================================ */}
       {/* SUBSECCIÓN 4: CÉLULAS PROPIAS DEL MINISTERIO                     */}
       {/* ================================================================ */}
-      {subSeccion === "celulas" ? (
+      {item.id === "celulas" ? (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
@@ -1884,7 +1911,7 @@ export function DetalleMinisterioView({
       {/* ================================================================ */}
       {/* SUBSECCIÓN 4B: CLASES / SUBGRUPOS DEL MINISTERIO                 */}
       {/* ================================================================ */}
-      {subSeccion === "clases" && detalle.admiteSubgrupos ? (
+      {item.id === "clases" && detalle.admiteSubgrupos ? (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1991,7 +2018,7 @@ export function DetalleMinisterioView({
       {/* ================================================================ */}
       {/* SUBSECCIÓN 5: AGENDA DEL MINISTERIO                              */}
       {/* ================================================================ */}
-      {subSeccion === "materiales" ? (
+      {item.id === "materiales" ? (
         <BibliotecaMaterialesTab
           contexto="ministerio"
           ministerioIdFijo={detalle.id}
@@ -2002,7 +2029,7 @@ export function DetalleMinisterioView({
         />
       ) : null}
 
-      {subSeccion === "agenda" ? (
+      {item.id === "agenda" ? (
         <AgendaWorkspace
           ministerioId={detalle.id}
           ministerioNombre={detalle.nombre}
@@ -2010,6 +2037,11 @@ export function DetalleMinisterioView({
           soloLectura={!puedeGestionarEfectivo}
         />
       ) : null}
+              </>
+            )
+          };
+        })}
+      />
 
       {/* Modal Importar Excel preseleccionado para este ministerio */}
       <ImportarLoteModal

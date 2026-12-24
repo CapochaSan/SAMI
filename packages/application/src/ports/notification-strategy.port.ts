@@ -39,4 +39,11 @@ export interface INotificationStrategy {
   ): Promise<void>;
 
   enviarInvitacionIglesia?(invitacion: InvitacionNotificacion): Promise<void>;
+
+  enviarAlertaAuditoria?(params: {
+    emailDestino: string;
+    asunto: string;
+    cuerpoTexto: string;
+    cuerpoHtml?: string;
+  }): Promise<void>;
 }

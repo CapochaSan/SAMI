@@ -204,7 +204,10 @@ export class MinisteriosController {
     status: HttpStatus.CREATED,
     description: "Ministerio creado correctamente."
   })
-  public async crear(@Body() body: Record<string, unknown>) {
+  public async crear(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: Record<string, unknown>
+  ) {
     const datos = validarConZod(CrearMinisterioSchema, body);
 
     const existente = await this.ministerioRepository.buscarPorNombre(
@@ -238,6 +241,24 @@ export class MinisteriosController {
         datos.requiereSeguimiento
       );
     }
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Ministerios",
+      accion: "MINISTERIO_CREADO",
+      entidad: "Ministerio",
+      entidadId: ministerio.id,
+      resumen: `${usuario.email} creó el ministerio "${ministerio.nombre}".`,
+      reversible: false,
+      snapshotDespues: {
+        nombre: ministerio.nombre,
+        descripcion: ministerio.descripcion,
+        esSensible: ministerio.esSensible,
+        soloSiervos: ministerio.soloSiervos,
+        admiteSubgrupos: ministerio.admiteSubgrupos,
+        colorAcento: ministerio.colorAcento,
+        requiereSeguimiento: datos.requiereSeguimiento ?? true
+      }
+    });
     return serializarMinisterio(ministerio, {
       requiereSeguimiento: datos.requiereSeguimiento ?? true,
       nivelAccesoUsuario: "GESTION"
@@ -253,6 +274,7 @@ export class MinisteriosController {
   })
   public async actualizar(
     @Param("id") ministerioId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
     @Body() body: Record<string, unknown>
   ) {
     const datos = validarConZod(ActualizarMinisterioSchema, body);
@@ -280,6 +302,18 @@ export class MinisteriosController {
       }
     }
 
+    const snapshotAntes = {
+      nombre: ministerio.nombre,
+      descripcion: ministerio.descripcion,
+      esSensible: ministerio.esSensible,
+      soloSiervos: ministerio.soloSiervos,
+      admiteSubgrupos: ministerio.admiteSubgrupos,
+      colorAcento: ministerio.colorAcento,
+      logoUrl: ministerio.logoUrl,
+      requiereSeguimiento: ministerio.requiereSeguimiento,
+      configuracionPestanas: ministerio.configuracionPestanas
+    };
+
     ministerio.actualizarInformacion(datos);
     await this.ministerioRepository.guardar(ministerio);
     if (datos.requiereSeguimiento !== undefined) {
@@ -288,6 +322,53 @@ export class MinisteriosController {
         datos.requiereSeguimiento
       );
     }
+
+    const snapshotDespues = {
+      nombre: ministerio.nombre,
+      descripcion: ministerio.descripcion,
+      esSensible: ministerio.esSensible,
+      soloSiervos: ministerio.soloSiervos,
+      admiteSubgrupos: ministerio.admiteSubgrupos,
+      colorAcento: ministerio.colorAcento,
+      logoUrl: ministerio.logoUrl,
+      requiereSeguimiento:
+        datos.requiereSeguimiento ?? ministerio.requiereSeguimiento,
+      configuracionPestanas: ministerio.configuracionPestanas
+    };
+
+    const etiquetas: Array<[keyof typeof snapshotAntes, string]> = [
+      ["nombre", "Nombre"],
+      ["descripcion", "Descripción"],
+      ["esSensible", "Sensible (RN-03)"],
+      ["soloSiervos", "Solo siervos"],
+      ["admiteSubgrupos", "Admite subgrupos"],
+      ["colorAcento", "Color acento"],
+      ["requiereSeguimiento", "Requiere seguimiento"]
+    ];
+    const diff = etiquetas
+      .map(([k, campo]) => {
+        const a = snapshotAntes[k];
+        const b = snapshotDespues[k];
+        const antes = typeof a === "boolean" ? (a ? "Sí" : "No") : String(a ?? "—");
+        const despues = typeof b === "boolean" ? (b ? "Sí" : "No") : String(b ?? "—");
+        return antes !== despues ? { campo, antes, despues } : null;
+      })
+      .filter((x): x is { campo: string; antes: string; despues: string } => x !== null);
+
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Ministerios",
+      accion: "MINISTERIO_ACTUALIZADO",
+      entidad: "Ministerio",
+      entidadId: ministerio.id,
+      resumen: `${usuario.email} actualizó la configuración del ministerio "${ministerio.nombre}".`,
+      reversible: diff.length > 0,
+      snapshotAntes,
+      snapshotDespues,
+      diff,
+      metadata: diff.length > 0 ? { cambios: diff } : null
+    });
+
     return serializarMinisterio(ministerio, {
       requiereSeguimiento:
         datos.requiereSeguimiento ?? ministerio.requiereSeguimiento,
@@ -326,10 +407,12 @@ export class MinisteriosController {
     const res = await this.asignarAMinisterioUseCase.ejecutar(datos);
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
+      modulo: "Ministerios",
       accion: "MINISTERIO_INTEGRANTE_AGREGADO",
       entidad: "Ministerio",
       entidadId: ministerioId,
       resumen: `${usuario.email} agregó un integrante al ministerio.`,
+      reversible: false,
       metadata: { personaId: datos.personaId, rolEnMinisterio: datos.rolEnMinisterio }
     });
     return res;
@@ -365,10 +448,12 @@ export class MinisteriosController {
     const res = await this.asignarIntegrantesMasivoUseCase.ejecutar(datos);
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
+      modulo: "Ministerios",
       accion: "MINISTERIO_INTEGRANTE_AGREGADO",
       entidad: "Ministerio",
       entidadId: ministerioId,
       resumen: `${usuario.email} realizó una asignación masiva (${res.asignados.length} integrante(s)) en el ministerio.`,
+      reversible: false,
       metadata: { totalAsignados: res.asignados.length }
     });
     return res;
@@ -410,6 +495,29 @@ export class MinisteriosController {
       esEncargado
     );
     await this.ministerioRepository.guardar(ministerio);
+    const diffRol = [
+      {
+        campo: "Encargado",
+        antes: esEncargado ? "No" : "Sí",
+        despues: esEncargado ? "Sí" : "No"
+      }
+    ];
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Ministerios",
+      accion: "MINISTERIO_INTEGRANTE_ROL_CAMBIADO",
+      entidad: "Ministerio",
+      entidadId: ministerioId,
+      resumen: `${usuario.email} ${esEncargado ? "designó como encargado" : "quitó la marca de encargado"} a un integrante de "${ministerio.nombre}".`,
+      reversible: false,
+      diff: diffRol,
+      metadata: {
+        personaId,
+        rolEnMinisterio: actualizada.rolEnMinisterio,
+        esEncargado,
+        cambios: diffRol
+      }
+    });
     return {
       ministerioId: ministerio.id,
       personaId,
@@ -450,10 +558,12 @@ export class MinisteriosController {
     });
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
+      modulo: "Ministerios",
       accion: "MINISTERIO_INTEGRANTE_QUITADO",
       entidad: "Ministerio",
       entidadId: ministerioId,
       resumen: `${usuario.email} quitó un integrante del ministerio.`,
+      reversible: false,
       metadata: { personaId }
     });
     return res;

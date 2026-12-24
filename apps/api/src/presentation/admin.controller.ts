@@ -5,13 +5,21 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Param,
   Patch,
   Post,
   Query,
   UseGuards
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { RolSistema } from "@sami/contracts";
+import {
+  ActualizarPreferenciasAlertasAuditoriaDto,
+  ActualizarPreferenciasAlertasAuditoriaSchema,
+  PreferenciasAlertasAuditoriaDto,
+  RevertirAuditoriaDto,
+  RevertirAuditoriaSchema,
+  RolSistema
+} from "@sami/contracts";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
@@ -19,7 +27,10 @@ import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { SoloSuperAdmin, SuperAdminGuard } from "../infrastructure/auth/super-admin.guard";
+import { AuditoriaAlertasService } from "../infrastructure/audit/auditoria-alertas.service";
 import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
+import { RevertirAuditoriaService } from "../infrastructure/audit/revertir-auditoria.service";
+import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
 import {
   AdminNotificacionesService,
   PreferenciasNotifAdminDto
@@ -36,7 +47,11 @@ export class AdminController {
     @Inject(AuditoriaSistemaService)
     private readonly auditoriaService: AuditoriaSistemaService,
     @Inject(DigestSemanalService)
-    private readonly digestService: DigestSemanalService
+    private readonly digestService: DigestSemanalService,
+    @Inject(RevertirAuditoriaService)
+    private readonly revertirAuditoriaService: RevertirAuditoriaService,
+    @Inject(AuditoriaAlertasService)
+    private readonly auditoriaAlertasService: AuditoriaAlertasService
   ) {}
 
   @Get("auditoria")
@@ -65,6 +80,56 @@ export class AdminController {
       q,
       page: Number.isFinite(page) ? page : 1,
       limit: Number.isFinite(limit) ? limit : 20
+    });
+  }
+
+  @Get("auditoria/alertas-preferencias")
+  @ApiOperation({
+    summary:
+      "Obtener preferencias de alertas de eventos críticos de auditoría del administrador"
+  })
+  public async obtenerPreferenciasAlertasAuditoria(
+    @CurrentUser() usuario: AuthenticatedUser
+  ): Promise<PreferenciasAlertasAuditoriaDto> {
+    return this.auditoriaAlertasService.obtenerPreferencias(usuario.userId);
+  }
+
+  @Patch("auditoria/alertas-preferencias")
+  @ApiOperation({
+    summary:
+      "Actualizar modo de entrega (Inmediata / Digest / Desactivada) por categoría de auditoría"
+  })
+  public async actualizarPreferenciasAlertasAuditoria(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body(new ZodValidationPipe(ActualizarPreferenciasAlertasAuditoriaSchema))
+    body: ActualizarPreferenciasAlertasAuditoriaDto
+  ): Promise<PreferenciasAlertasAuditoriaDto> {
+    return this.auditoriaAlertasService.actualizarPreferencias(
+      usuario.userId,
+      body
+    );
+  }
+
+  @Post("auditoria/:id/revertir")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, SuperAdminGuard)
+  @SoloSuperAdmin()
+  @ApiOperation({
+    summary:
+      "Revertir de forma atómica un evento de auditoría reversible (exclusivo Super Admin)"
+  })
+  public async revertirAuditoria(
+    @Param("id") eventoId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body(new ZodValidationPipe(RevertirAuditoriaSchema))
+    body: RevertirAuditoriaDto
+  ) {
+    return this.revertirAuditoriaService.revertir({
+      eventoId,
+      actorUsuarioId: usuario.userId,
+      actorEmail: usuario.email,
+      actorIglesiaId: usuario.iglesiaId,
+      motivo: body.motivo
     });
   }
 

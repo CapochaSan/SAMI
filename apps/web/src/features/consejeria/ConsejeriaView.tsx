@@ -35,7 +35,7 @@ import { ActionBottomSheet } from "../../components/mobile/ActionBottomSheet";
 import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
 import { OdometerNumber } from "../../components/ui/OdometerNumber";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
-import { SubSectionTabItem, SubSectionTabs } from "../../shared/ui/SubSectionTabs";
+import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { useAuth } from "../auth/AuthContext";
 import { CompartirConsejeriaModal } from "./CompartirConsejeriaModal";
 import { CompromisoConfidencialidadModal } from "./CompromisoConfidencialidadModal";
@@ -402,41 +402,41 @@ export function ConsejeriaView() {
     [misNotas, compartidasConmigo]
   );
 
-  const tabs: Array<SubSectionTabItem<TabConsejeria>> = [
+  const tabs = [
     {
-      id: "inicio",
+      id: "inicio" as const,
       label: "Inicio",
-      Icon: Home
+      icon: <Home className="h-4 w-4 shrink-0" strokeWidth={1.75} />
     },
     {
-      id: "seguimiento",
+      id: "seguimiento" as const,
       label: "Seguimiento",
-      count: suscriptasIds.size,
-      Icon: UserCheck
+      badgeCount: suscriptasIds.size,
+      icon: <UserCheck className="h-4 w-4 shrink-0" strokeWidth={1.75} />
     },
     {
-      id: "procesos",
+      id: "procesos" as const,
       label: "Procesos",
-      count: procesos.length,
-      Icon: FolderKanban
+      badgeCount: procesos.length,
+      icon: <FolderKanban className="h-4 w-4 shrink-0" strokeWidth={1.75} />
     },
     {
-      id: "compartidas",
+      id: "compartidas" as const,
       label: "Compartidas y Accesos",
-      count: reglasOtorgadasActivas.length + reglasRecibidas.length,
-      Icon: KeyRound
+      badgeCount: reglasOtorgadasActivas.length + reglasRecibidas.length,
+      icon: <KeyRound className="h-4 w-4 shrink-0" strokeWidth={1.75} />
     },
     {
-      id: "activas",
+      id: "activas" as const,
       label: "Notas Activas",
-      count: misNotas.length + compartidasConmigo.length,
-      Icon: Lock
+      badgeCount: misNotas.length + compartidasConmigo.length,
+      icon: <Lock className="h-4 w-4 shrink-0" strokeWidth={1.75} />
     },
     {
-      id: "archivo",
+      id: "archivo" as const,
       label: "Archivo",
-      count: archivadas.length,
-      Icon: Archive
+      badgeCount: archivadas.length,
+      icon: <Archive className="h-4 w-4 shrink-0" strokeWidth={1.75} />
     }
   ];
 
@@ -445,346 +445,275 @@ export function ConsejeriaView() {
       ? notasArchivadasFiltradas.length
       : notasActivasFiltradas.length;
 
-  return (
-    <div className="min-w-0 space-y-3 overflow-x-clip pb-4 pt-1 sm:space-y-5 sm:pb-8 sm:pt-0">
-      <header className="flex scroll-mt-20 flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
-        <div>
-          <div className="flex items-center justify-between gap-2 sm:flex-wrap sm:justify-start sm:gap-2.5">
-            <div className="flex items-center gap-2.5">
-              <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] sm:block dark:text-[#F3F2EE]">
-                Consejería Confidencial
-              </h1>
-              <span
-                title="Cifrado AES-256-GCM activo · Sin caché local ni modo offline (RN-06)"
-                className="inline-flex cursor-help items-center gap-1 rounded-full border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 py-0.5 text-xs font-medium text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]"
-              >
-                <Lock className="h-3 w-3 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} aria-hidden="true" />
-                <span>Cifrado RN-06</span>
-              </span>
-            </div>
+  const renderFiltrosNotas = (modo: "activas" | "archivo") => (
+    <div className="mb-3 space-y-3">
+      {/* Mobile (< md): 1 fila búsqueda + Filtros + chips horizontales */}
+      <div className="md:hidden">
+        <CompactFilterBar
+          searchValue={busqueda}
+          onSearchChange={setBusqueda}
+          searchPlaceholder="Buscar persona, título..."
+          searchAriaLabel="Buscar en notas de consejería"
+          filterCount={filtrosCount}
+          onOpenFilters={() => setFiltrosAbiertosMobile(true)}
+          chips={
+            modo === "activas"
+              ? [
+                  {
+                    id: "todas",
+                    label: `Todas (${misNotas.length + compartidasConmigo.length})`,
+                    active: origenActivas === "TODAS",
+                    onClick: () => setOrigenActivas("TODAS")
+                  },
+                  {
+                    id: "mias",
+                    label: `Mis notas (${misNotas.length})`,
+                    active: origenActivas === "MIS_NOTAS",
+                    onClick: () => setOrigenActivas("MIS_NOTAS")
+                  },
+                  {
+                    id: "compartidas",
+                    label: `Compartidas conmigo (${compartidasConmigo.length})`,
+                    active: origenActivas === "COMPARTIDAS_CONMIGO",
+                    onClick: () => setOrigenActivas("COMPARTIDAS_CONMIGO")
+                  }
+                ]
+              : undefined
+          }
+        />
+      </div>
 
-            {puedeCrear ? (
-              <div className="flex items-center gap-1.5 md:hidden">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotaInicialPersonaId(undefined);
-                    setNotaInicialProcesoId(undefined);
-                    setModalNuevaAbierto(true);
-                  }}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-[13.5px] font-semibold text-white"
-                >
-                  <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
-                  <span>Nueva nota</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMenuAccionesMobileAbierto(true)}
-                  aria-label="Más acciones de Consejería"
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
-                >
-                  <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-                </button>
-              </div>
-            ) : null}
-          </div>
-          <p className="mt-0.5 hidden text-[15px] text-[#6E6B63] sm:block dark:text-[#9E9B93]">
-            Bóveda cifrada con secreto pastoral, procesos y compartición
-            granular revocable.
-          </p>
-        </div>
-
-        {puedeCrear ? (
-          <div className="hidden flex-wrap items-center gap-2 md:flex">
-            <button
-              type="button"
-              onClick={() => setModalSeguimientoAbierto(true)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-            >
-              <UserCheck aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-              <span>Seguimiento ({suscriptasIds.size})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setProcesoModalState({ abierto: true, modo: "crear", proceso: null })
-              }
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#005A70] bg-white px-3.5 text-sm font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/60 dark:border-[#67C6D4] dark:bg-transparent dark:text-[#67C6D4]"
-            >
-              <FolderKanban aria-hidden="true" className="h-4 w-4" />
-              <span>Nuevo proceso</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setNotaInicialPersonaId(undefined);
-                setNotaInicialProcesoId(undefined);
-                setModalNuevaAbierto(true);
-              }}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
-            >
-              <Plus aria-hidden="true" className="h-4 w-4" />
-              <span>Nueva nota</span>
-            </button>
-          </div>
-        ) : null}
-      </header>
-
-      {confirmacion ? (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-4 text-base font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-        >
-          <span className="flex items-center gap-2.5">
-            <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
-            <span>{confirmacion}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setConfirmacion(null)}
-            aria-label="Cerrar aviso"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      ) : null}
-
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
-        >
-          {error}
-        </div>
-      ) : null}
-
-      {/* 3 Sub-secciones claras */}
-      <SubSectionTabs
-        items={tabs}
-        activeId={tabActiva}
-        onChange={(next) => {
-          setTabActiva(next);
-          setSeleccionadasIds([]);
-        }}
-        ariaLabel="Subsecciones de Consejería Confidencial"
-      />
-
-      {/* Barra de búsqueda, origen y botón Filtros (N) en Activas y Archivo */}
-      {tabActiva === "activas" || tabActiva === "archivo" ? (
-        <div className="space-y-3">
-          {/* Mobile (< md): 1 fila búsqueda + Filtros + chips horizontales */}
-          <div className="md:hidden">
-            <CompactFilterBar
-              searchValue={busqueda}
-              onSearchChange={setBusqueda}
-              searchPlaceholder="Buscar persona, título..."
-              searchAriaLabel="Buscar en notas de consejería"
-              filterCount={filtrosCount}
-              onOpenFilters={() => setFiltrosAbiertosMobile(true)}
-              chips={
-                tabActiva === "activas"
-                  ? [
-                      {
-                        id: "todas",
-                        label: `Todas (${misNotas.length + compartidasConmigo.length})`,
-                        active: origenActivas === "TODAS",
-                        onClick: () => setOrigenActivas("TODAS")
-                      },
-                      {
-                        id: "mias",
-                        label: `Mis notas (${misNotas.length})`,
-                        active: origenActivas === "MIS_NOTAS",
-                        onClick: () => setOrigenActivas("MIS_NOTAS")
-                      },
-                      {
-                        id: "compartidas",
-                        label: `Compartidas conmigo (${compartidasConmigo.length})`,
-                        active: origenActivas === "COMPARTIDAS_CONMIGO",
-                        onClick: () => setOrigenActivas("COMPARTIDAS_CONMIGO")
-                      }
-                    ]
-                  : undefined
-              }
+      <section className="hidden space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:block">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+            />
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por persona, título o contenido..."
+              aria-label="Buscar en notas de consejería"
+              className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
           </div>
 
-          <section className="hidden space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:block">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              <div className="relative flex-1">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
-                />
-                <input
-                  type="search"
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Buscar por persona, título o contenido..."
-                  aria-label="Buscar en notas de consejería"
-                  className="min-h-[46px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
-                />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFiltrosAbiertosDesktop((prev) => !prev)}
+              className={`hidden min-h-[46px] items-center gap-2 rounded-xl border px-4 text-base font-semibold transition md:inline-flex ${
+                filtrosCount > 0 || filtrosAbiertosDesktop
+                  ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+                  : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              }`}
+            >
+              <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+              <span>Filtros{filtrosCount > 0 ? ` (${filtrosCount})` : ""}</span>
+            </button>
+
+            {filtrosCount > 0 || busqueda ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltros(FILTROS_CONSEJERIA_VACIOS);
+                  setBusqueda("");
+                }}
+                className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+                <span>Limpiar</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {modo === "activas" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              {
+                id: "TODAS" as const,
+                label: `Todas (${misNotas.length + compartidasConmigo.length})`
+              },
+              {
+                id: "MIS_NOTAS" as const,
+                label: `Mis notas (${misNotas.length})`
+              },
+              {
+                id: "COMPARTIDAS_CONMIGO" as const,
+                label: `Compartidas conmigo (${compartidasConmigo.length})`
+              }
+            ].map((op) => {
+              const activo = origenActivas === op.id;
+              return (
+                <button
+                  key={op.id}
+                  type="button"
+                  onClick={() => setOrigenActivas(op.id)}
+                  className={`min-h-[40px] rounded-full border px-3.5 text-sm font-semibold transition ${
+                    activo
+                      ? "border-[#005A70] bg-[#005A70] text-white"
+                      : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  }`}
+                >
+                  {op.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </section>
+
+      <FiltrosConsejeriaPanel
+        abiertoDesktop={filtrosAbiertosDesktop}
+        abiertoMobile={false}
+        filtros={filtros}
+        personas={personas}
+        ministerios={ministerios}
+        celulas={celulas}
+        suscriptasIds={suscriptasIds}
+        totalResultados={totalTabActual}
+        onChange={setFiltros}
+        onLimpiar={() => setFiltros(FILTROS_CONSEJERIA_VACIOS)}
+        onCerrarMobile={() => setFiltrosAbiertosMobile(false)}
+      />
+    </div>
+  );
+
+  return (
+    <div className="min-w-0">
+      <SwipeableTabPager
+        ariaLabel="Subsecciones de Consejería Confidencial"
+        activeTabId={tabActiva}
+        onTabChange={(next) => {
+          setTabActiva(next as TabConsejeria);
+          setSeleccionadasIds([]);
+        }}
+        headerSlot={
+          <div className="space-y-2.5 pb-1 md:space-y-4 md:pb-0">
+            <header className="flex scroll-mt-20 flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
+              <div>
+                <div className="flex items-center justify-between gap-2 sm:flex-wrap sm:justify-start sm:gap-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] sm:block dark:text-[#F3F2EE]">
+                      Consejería Confidencial
+                    </h1>
+                    <span
+                      title="Cifrado AES-256-GCM activo · Sin caché local ni modo offline (RN-06)"
+                      className="inline-flex cursor-help items-center gap-1 rounded-full border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 py-0.5 text-xs font-medium text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]"
+                    >
+                      <Lock className="h-3 w-3 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} aria-hidden="true" />
+                      <span>Cifrado RN-06</span>
+                    </span>
+                  </div>
+
+                  {puedeCrear ? (
+                    <div className="flex items-center gap-1.5 md:hidden">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotaInicialPersonaId(undefined);
+                          setNotaInicialProcesoId(undefined);
+                          setModalNuevaAbierto(true);
+                        }}
+                        className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-[13.5px] font-semibold text-white"
+                      >
+                        <Plus aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
+                        <span>Nueva nota</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMenuAccionesMobileAbierto(true)}
+                        aria-label="Más acciones de Consejería"
+                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+                      >
+                        <MoreHorizontal className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+                <p className="mt-0.5 hidden text-[15px] text-[#6E6B63] sm:block dark:text-[#9E9B93]">
+                  Bóveda cifrada con secreto pastoral, procesos y compartición
+                  granular revocable.
+                </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                {/* Botón Desktop */}
-                <button
-                  type="button"
-                  onClick={() => setFiltrosAbiertosDesktop((prev) => !prev)}
-                  className={`hidden min-h-[46px] items-center gap-2 rounded-xl border px-4 text-base font-semibold transition md:inline-flex ${
-                    filtrosCount > 0 || filtrosAbiertosDesktop
-                      ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
-                      : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  }`}
-                >
-                  <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-                  <span>Filtros{filtrosCount > 0 ? ` (${filtrosCount})` : ""}</span>
-                </button>
-
-                {/* Botón Móvil (BottomSheet) */}
-                <button
-                  type="button"
-                  onClick={() => setFiltrosAbiertosMobile(true)}
-                  className={`inline-flex min-h-[46px] items-center gap-2 rounded-xl border px-4 text-base font-semibold transition md:hidden ${
-                    filtrosCount > 0
-                      ? "border-[#005A70] bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
-                      : "border-[#E6E3DC] bg-[#F5F3EE] text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                  }`}
-                >
-                  <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-                  <span>Filtros{filtrosCount > 0 ? ` (${filtrosCount})` : ""}</span>
-                </button>
-
-                {filtrosCount > 0 || busqueda ? (
+              {puedeCrear ? (
+                <div className="hidden flex-wrap items-center gap-2 md:flex">
+                  <button
+                    type="button"
+                    onClick={() => setModalSeguimientoAbierto(true)}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    <UserCheck aria-hidden="true" className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
+                    <span>Seguimiento ({suscriptasIds.size})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProcesoModalState({ abierto: true, modo: "crear", proceso: null })
+                    }
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#005A70] bg-white px-3.5 text-sm font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/60 dark:border-[#67C6D4] dark:bg-transparent dark:text-[#67C6D4]"
+                  >
+                    <FolderKanban aria-hidden="true" className="h-4 w-4" />
+                    <span>Nuevo proceso</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
-                      setFiltros(FILTROS_CONSEJERIA_VACIOS);
-                      setBusqueda("");
+                      setNotaInicialPersonaId(undefined);
+                      setNotaInicialProcesoId(undefined);
+                      setModalNuevaAbierto(true);
                     }}
-                    className="inline-flex min-h-[46px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
                   >
-                    <X aria-hidden="true" className="h-4 w-4" />
-                    <span>Limpiar</span>
+                    <Plus aria-hidden="true" className="h-4 w-4" />
+                    <span>Nueva nota</span>
                   </button>
-                ) : null}
-              </div>
-            </div>
+                </div>
+              ) : null}
+            </header>
 
-            {tabActiva === "activas" ? (
-              <div className="flex flex-wrap items-center gap-2">
-                {[
-                  {
-                    id: "TODAS" as const,
-                    label: `Todas (${misNotas.length + compartidasConmigo.length})`
-                  },
-                  {
-                    id: "MIS_NOTAS" as const,
-                    label: `Mis notas (${misNotas.length})`
-                  },
-                  {
-                    id: "COMPARTIDAS_CONMIGO" as const,
-                    label: `Compartidas conmigo (${compartidasConmigo.length})`
-                  }
-                ].map((op) => {
-                  const activo = origenActivas === op.id;
-                  return (
-                    <button
-                      key={op.id}
-                      type="button"
-                      onClick={() => setOrigenActivas(op.id)}
-                      className={`min-h-[40px] rounded-full border px-3.5 text-sm font-semibold transition ${
-                        activo
-                          ? "border-[#005A70] bg-[#005A70] text-white"
-                          : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                      }`}
-                    >
-                      {op.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-          </section>
-
-          <FiltrosConsejeriaPanel
-            abiertoDesktop={filtrosAbiertosDesktop}
-            abiertoMobile={filtrosAbiertosMobile}
-            filtros={filtros}
-            personas={personas}
-            ministerios={ministerios}
-            celulas={celulas}
-            suscriptasIds={suscriptasIds}
-            totalResultados={totalTabActual}
-            onChange={setFiltros}
-            onLimpiar={() => setFiltros(FILTROS_CONSEJERIA_VACIOS)}
-            onCerrarMobile={() => setFiltrosAbiertosMobile(false)}
-          />
-        </div>
-      ) : null}
-
-      {/* Barra contextual de acciones por lote en Notas Activas */}
-      {tabActiva === "activas" && notasObjetivoLote.length > 0 ? (
-        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#005A70]/40 bg-[#E6F2F4]/80 p-4 sm:flex-row sm:items-center dark:border-[#67C6D4]/40 dark:bg-[#0F2A30]">
-          <p className="text-base font-semibold text-[#005A70] dark:text-[#7DD3DF]">
-            {seleccionadasIds.length > 0
-              ? `${notasObjetivoLote.length} nota(s) propia(s) seleccionada(s)`
-              : `${notasObjetivoLote.length} nota(s) propia(s) coinciden con tus filtros`}
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {seleccionadasIds.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setSeleccionadasIds([])}
-                className="min-h-[44px] rounded-xl bg-white px-3.5 text-sm font-semibold text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+            {confirmacion ? (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] p-3.5 text-sm font-semibold text-[#005A70] dark:border-[#1E4B55] dark:bg-[#0F2A30] dark:text-[#7DD3DF] md:p-4 md:text-base"
               >
-                Quitar selección
-              </button>
+                <span className="flex items-center gap-2.5">
+                  <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0" />
+                  <span>{confirmacion}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setConfirmacion(null)}
+                  aria-label="Cerrar aviso"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             ) : null}
 
-            <button
-              type="button"
-              disabled={procesandoLote}
-              onClick={() => setNotasParaCompartir(notasObjetivoLote)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
-            >
-              <Share2 aria-hidden="true" className="h-4 w-4" />
-              <span>
-                Compartir{" "}
-                {seleccionadasIds.length > 0 ? "seleccionadas" : "filtradas"} (
-                {notasObjetivoLote.length})
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={procesandoLote}
-              onClick={() =>
-                void manejarArchivarLote(
-                  notasObjetivoLote.map((n) => n.notaId),
-                  true
-                )
-              }
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-            >
-              <Archive aria-hidden="true" className="h-4 w-4" />
-              <span>
-                Archivar{" "}
-                {seleccionadasIds.length > 0 ? "seleccionadas" : "filtradas"} (
-                {notasObjetivoLote.length})
-              </span>
-            </button>
+            {error ? (
+              <div
+                role="alert"
+                className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-3.5 text-sm font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4] md:p-4 md:text-base"
+              >
+                {error}
+              </div>
+            ) : null}
           </div>
-        </div>
-      ) : null}
-
-      {/* Contenido por sub-sección */}
-      {cargando ? (
-        <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
-          Descifrando tus notas autorizadas...
-        </div>
-      ) : tabActiva === "inicio" ? (
+        }
+        tabs={tabs.map((tab) => ({
+          ...tab,
+          render: () =>
+            cargando ? (
+              <div className="rounded-2xl border border-[#E6E3DC] bg-white p-8 text-base font-medium text-[#6E6B63] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
+                Descifrando tus notas autorizadas...
+              </div>
+            ) : tab.id === "inicio" ? (
         <div className="space-y-5">
           {/* KPIs compactos */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -963,7 +892,7 @@ export function ConsejeriaView() {
             </section>
           </div>
         </div>
-      ) : tabActiva === "seguimiento" ? (
+      ) : tab.id === "seguimiento" ? (
         <section className="space-y-4 rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
@@ -1068,7 +997,7 @@ export function ConsejeriaView() {
             </div>
           )}
         </section>
-      ) : tabActiva === "procesos" ? (
+      ) : tab.id === "procesos" ? (
         <div className="space-y-4">
           <section className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -1172,64 +1101,121 @@ export function ConsejeriaView() {
             </div>
           )}
         </div>
-      ) : tabActiva === "activas" ? (
-        notasActivasFiltradas.length === 0 ? (
-          <div className="rounded-2xl border border-[#E6E3DC] bg-white p-10 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-            <p className="text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-              No hay notas activas para mostrar con estos criterios
-            </p>
-            <p className="mt-1.5 text-base text-[#6E6B63] dark:text-[#9E9B93]">
-              {puedeCrear
-                ? "Usá «Nueva nota» para registrar un acompañamiento o ajustá los filtros."
-                : "Cuando un consejero comparta notas contigo, aparecerán aquí en modo solo lectura."}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {notasActivasPaginadas.map((nota) => (
-              <NotaConfidencialCard
-                key={nota.notaId}
-                nota={nota}
-                usuariosActivos={usuariosActivos}
-                procesos={procesos}
-                mostrarNombrePersona
-                compacta
-                seleccionable={nota.esAutor}
-                seleccionada={seleccionadasIds.includes(nota.notaId)}
-                onToggleSeleccion={toggleSeleccionNota}
-                onSolicitarCompartirIndividual={(n) =>
-                  setNotasParaCompartir([n])
-                }
-                onSolicitarAceptarConfidencialidad={(n) =>
-                  setCompromisoPendiente({
-                    reglaComparticionId: n.reglaComparticionId,
-                    accesoId: n.accesoIdDestinatario,
-                    etiqueta: n.autorNombre
-                      ? `Compartida por ${n.autorNombre}`
-                      : undefined
-                  })
-                }
-                onActualizada={(msg) => {
-                  setConfirmacion(msg);
-                  void cargarBoveda();
+      ) : tab.id === "activas" ? (
+        <div className="space-y-3">
+          {renderFiltrosNotas("activas")}
+          {notasObjetivoLote.length > 0 ? (
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#005A70]/40 bg-[#E6F2F4]/80 p-3.5 sm:flex-row sm:items-center dark:border-[#67C6D4]/40 dark:bg-[#0F2A30] md:p-4">
+              <p className="text-sm font-semibold text-[#005A70] dark:text-[#7DD3DF] md:text-base">
+                {seleccionadasIds.length > 0
+                  ? `${notasObjetivoLote.length} nota(s) propia(s) seleccionada(s)`
+                  : `${notasObjetivoLote.length} nota(s) propia(s) coinciden con tus filtros`}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {seleccionadasIds.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setSeleccionadasIds([])}
+                    className="min-h-[44px] rounded-xl bg-white px-3.5 text-sm font-semibold text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                  >
+                    Quitar selección
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  disabled={procesandoLote}
+                  onClick={() => setNotasParaCompartir(notasObjetivoLote)}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+                >
+                  <Share2 aria-hidden="true" className="h-4 w-4" />
+                  <span>
+                    Compartir{" "}
+                    {seleccionadasIds.length > 0 ? "seleccionadas" : "filtradas"} (
+                    {notasObjetivoLote.length})
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={procesandoLote}
+                  onClick={() =>
+                    void manejarArchivarLote(
+                      notasObjetivoLote.map((n) => n.notaId),
+                      true
+                    )
+                  }
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-4 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#F5F3EE] disabled:opacity-60 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                >
+                  <Archive aria-hidden="true" className="h-4 w-4" />
+                  <span>
+                    Archivar{" "}
+                    {seleccionadasIds.length > 0 ? "seleccionadas" : "filtradas"} (
+                    {notasObjetivoLote.length})
+                  </span>
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {notasActivasFiltradas.length === 0 ? (
+            <div className="rounded-2xl border border-[#E6E3DC] bg-white p-10 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <p className="text-lg font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                No hay notas activas para mostrar con estos criterios
+              </p>
+              <p className="mt-1.5 text-base text-[#6E6B63] dark:text-[#9E9B93]">
+                {puedeCrear
+                  ? "Usá «Nueva nota» para registrar un acompañamiento o ajustá los filtros."
+                  : "Cuando un consejero comparta notas contigo, aparecerán aquí en modo solo lectura."}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {notasActivasPaginadas.map((nota) => (
+                <NotaConfidencialCard
+                  key={nota.notaId}
+                  nota={nota}
+                  usuariosActivos={usuariosActivos}
+                  procesos={procesos}
+                  mostrarNombrePersona
+                  compacta
+                  seleccionable={nota.esAutor}
+                  seleccionada={seleccionadasIds.includes(nota.notaId)}
+                  onToggleSeleccion={toggleSeleccionNota}
+                  onSolicitarCompartirIndividual={(n) =>
+                    setNotasParaCompartir([n])
+                  }
+                  onSolicitarAceptarConfidencialidad={(n) =>
+                    setCompromisoPendiente({
+                      reglaComparticionId: n.reglaComparticionId,
+                      accesoId: n.accesoIdDestinatario,
+                      etiqueta: n.autorNombre
+                        ? `Compartida por ${n.autorNombre}`
+                        : undefined
+                    })
+                  }
+                  onActualizada={(msg) => {
+                    setConfirmacion(msg);
+                    void cargarBoveda();
+                  }}
+                />
+              ))}
+              <PaginationBar
+                page={pageActivas}
+                pageSize={pageSizeActivas}
+                totalItems={notasActivasFiltradas.length}
+                pageSizeOptions={[10, 20]}
+                itemLabel="notas"
+                onPageChange={setPageActivas}
+                onPageSizeChange={(size) => {
+                  setPageSizeActivas(size);
+                  setPageActivas(1);
                 }}
               />
-            ))}
-            <PaginationBar
-              page={pageActivas}
-              pageSize={pageSizeActivas}
-              totalItems={notasActivasFiltradas.length}
-              pageSizeOptions={[10, 20]}
-              itemLabel="notas"
-              onPageChange={setPageActivas}
-              onPageSizeChange={(size) => {
-                setPageSizeActivas(size);
-                setPageActivas(1);
-              }}
-            />
-          </div>
-        )
-      ) : tabActiva === "compartidas" ? (
+            </div>
+          )}
+        </div>
+      ) : tab.id === "compartidas" ? (
         <div className="space-y-5">
           {/* Bloque 1: Reglas otorgadas por el usuario */}
           <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
@@ -1383,6 +1369,7 @@ export function ConsejeriaView() {
       ) : (
         /* Pestaña 3: Archivo */
         <div className="space-y-4">
+          {renderFiltrosNotas("archivo")}
           {notasArchivadasFiltradas.length > 1 ? (
             <div className="flex justify-end">
               <button
@@ -1445,7 +1432,23 @@ export function ConsejeriaView() {
             </div>
           )}
         </div>
-      )}
+      )
+        }))}
+      />
+
+      <FiltrosConsejeriaPanel
+        abiertoDesktop={false}
+        abiertoMobile={filtrosAbiertosMobile}
+        filtros={filtros}
+        personas={personas}
+        ministerios={ministerios}
+        celulas={celulas}
+        suscriptasIds={suscriptasIds}
+        totalResultados={totalTabActual}
+        onChange={setFiltros}
+        onLimpiar={() => setFiltros(FILTROS_CONSEJERIA_VACIOS)}
+        onCerrarMobile={() => setFiltrosAbiertosMobile(false)}
+      />
 
       <NuevaNotaConfidencialModal
         abierto={modalNuevaAbierto}

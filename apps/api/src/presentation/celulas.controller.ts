@@ -10,6 +10,7 @@ import {
   HttpStatus,
   Inject,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -46,6 +47,7 @@ import {
   SeguimientoCelulaDto,
   TipoSeguimientoCelulaDto
 } from "@sami/contracts";
+import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
@@ -181,7 +183,10 @@ export class CelulasController {
     private readonly permisosMinisterioService: PermisosMinisterioService,
     @Inject(CIPHER_SERVICE) private readonly cipher: ICipherService,
     @Inject(CelulaAsistenciaRecordatorioService)
-    private readonly recordatorioService: CelulaAsistenciaRecordatorioService
+    private readonly recordatorioService: CelulaAsistenciaRecordatorioService,
+    @Optional()
+    @Inject(AuditoriaSistemaService)
+    private readonly auditoriaService?: AuditoriaSistemaService
   ) {}
 
   private async hidratarDetalle(
@@ -1401,6 +1406,24 @@ export class CelulasController {
     });
 
     const celula = await this.hidratarDetalle(iglesiaId, id, true);
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Celulas",
+      accion: "CELULA_CREADA",
+      entidad: "Celula",
+      entidadId: id,
+      resumen: `${usuario.email} creó la célula "${dto.nombre}".`,
+      reversible: false,
+      snapshotDespues: {
+        nombre: dto.nombre,
+        descripcion: dto.descripcion ?? "",
+        ministerioId: dto.ministerioId ?? null,
+        diaSemana: dto.diaSemana ?? null,
+        horario: dto.horario ?? null,
+        frecuencia: dto.frecuencia,
+        lugar: dto.lugar ?? ""
+      }
+    });
     return {
       celula,
       mensaje: `¡Célula "${dto.nombre}" creada correctamente!`
@@ -1520,6 +1543,17 @@ export class CelulasController {
       );
     }
 
+    const snapshotAntes = {
+      nombre: actual.nombre,
+      descripcion: actual.descripcion,
+      ministerioId: actual.ministerioId,
+      diaSemana: actual.diaSemana,
+      horario: actual.horario,
+      frecuencia: actual.frecuencia,
+      lugar: actual.lugar,
+      colorAcento: actual.colorAcento
+    };
+
     const ahora = new Date();
     await this.prisma.$executeRaw`
       UPDATE celulas
@@ -1537,6 +1571,51 @@ export class CelulasController {
     `;
 
     const celula = await this.hidratarDetalle(iglesiaId, id, true);
+    const snapshotDespues = {
+      nombre: celula?.nombre ?? dto.nombre ?? actual.nombre,
+      descripcion: celula?.descripcion ?? dto.descripcion ?? actual.descripcion,
+      ministerioId:
+        celula?.ministerioId !== undefined
+          ? celula.ministerioId
+          : actual.ministerioId,
+      diaSemana:
+        celula?.diaSemana !== undefined ? celula.diaSemana : actual.diaSemana,
+      horario: celula?.horario !== undefined ? celula.horario : actual.horario,
+      frecuencia: celula?.frecuencia ?? dto.frecuencia ?? actual.frecuencia,
+      lugar: celula?.lugar ?? dto.lugar ?? actual.lugar,
+      colorAcento: celula?.colorAcento ?? dto.colorAcento ?? actual.colorAcento
+    };
+    const etiquetasCelula: Array<[keyof typeof snapshotAntes, string]> = [
+      ["nombre", "Nombre"],
+      ["descripcion", "Descripción"],
+      ["diaSemana", "Día"],
+      ["horario", "Horario"],
+      ["frecuencia", "Frecuencia"],
+      ["lugar", "Lugar"],
+      ["colorAcento", "Color acento"]
+    ];
+    const diff = etiquetasCelula
+      .map(([k, campo]) => {
+        const antes = String(snapshotAntes[k] ?? "—");
+        const despues = String(snapshotDespues[k] ?? "—");
+        return antes !== despues ? { campo, antes, despues } : null;
+      })
+      .filter((x): x is { campo: string; antes: string; despues: string } => x !== null);
+
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Celulas",
+      accion: "CELULA_ACTUALIZADA",
+      entidad: "Celula",
+      entidadId: id,
+      resumen: `${usuario.email} actualizó los datos de la célula "${snapshotDespues.nombre}".`,
+      reversible: diff.length > 0,
+      snapshotAntes,
+      snapshotDespues,
+      diff,
+      metadata: diff.length > 0 ? { cambios: diff } : null
+    });
+
     return {
       celula,
       mensaje: "Datos de la célula actualizados correctamente."
@@ -1595,6 +1674,16 @@ export class CelulasController {
 
     const celula = await this.hidratarDetalle(iglesiaId, id, true);
     const cant = dto.integrantes.length;
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Celulas",
+      accion: "CELULA_INTEGRANTE_CAMBIADO",
+      entidad: "Celula",
+      entidadId: id,
+      resumen: `${usuario.email} sumó ${cant} integrante(s) a la célula "${actual.nombre}".`,
+      reversible: false,
+      metadata: { operacion: "AGREGAR", total: cant }
+    });
     return {
       celula,
       mensaje:
@@ -1640,6 +1729,16 @@ export class CelulasController {
     `;
 
     const celula = await this.hidratarDetalle(iglesiaId, id, true);
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Celulas",
+      accion: "CELULA_INTEGRANTE_CAMBIADO",
+      entidad: "Celula",
+      entidadId: id,
+      resumen: `${usuario.email} cambió el rol de un integrante a ${dto.rolEnCelula} en la célula "${actual.nombre}".`,
+      reversible: false,
+      metadata: { operacion: "CAMBIO_ROL", personaId, rolEnCelula: dto.rolEnCelula }
+    });
     return {
       celula,
       mensaje: "Rol actualizado en la célula."
@@ -1679,6 +1778,16 @@ export class CelulasController {
     `;
 
     const celula = await this.hidratarDetalle(iglesiaId, id, true);
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Celulas",
+      accion: "CELULA_INTEGRANTE_CAMBIADO",
+      entidad: "Celula",
+      entidadId: id,
+      resumen: `${usuario.email} quitó un integrante de la célula "${actual.nombre}".`,
+      reversible: false,
+      metadata: { operacion: "QUITAR", personaId }
+    });
     return {
       celula,
       mensaje: "Persona retirada de la célula."

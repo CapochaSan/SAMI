@@ -11,7 +11,9 @@ import {
   AsignacionTareaMinisterioDto,
   AsignarAMinisterioOutput,
   AsistenciaEncuentroItemDto,
+  ActualizarPreferenciasAlertasAuditoriaDto,
   AuditoriaConfidencialItemDto,
+  AuditoriaSistemaItemDto,
   AuthResponseDto,
   AvanzarEtapaPersonaDto,
   BusquedaGlobalResponseDto,
@@ -53,6 +55,7 @@ import {
   PermisoMinisterioUsuarioDto,
   PersonaDetalleDto,
   PersonaListaItemDto,
+  PreferenciasAlertasAuditoriaDto,
   ProcesarRecordatoriosCumpleanosOutput,
   PromoverAMiembroOutput,
   RegistrarContactoOperativoOutput,
@@ -62,6 +65,7 @@ import {
   ReporteCelulasResponseDto,
   ReportesCongregacionalesResponseDto,
   ReporteTareasMinisterioResponseDto,
+  RevertirAuditoriaResponseDto,
   RevocarAccesoNotaPastoralOutput,
   RolEnCelulaDto,
   RolEnMinisterioDto,
@@ -2177,18 +2181,7 @@ export const samiWebApi = {
     total: number;
     page: number;
     limit: number;
-    items: Array<{
-      id: string;
-      usuarioId: string | null;
-      usuarioEmail: string;
-      usuarioRol: string | null;
-      accion: string;
-      entidad: string;
-      entidadId: string | null;
-      resumen: string;
-      metadata: Record<string, unknown> | null;
-      createdAt: string;
-    }>;
+    items: AuditoriaSistemaItemDto[];
   }> {
     const query = new URLSearchParams();
     if (params?.usuarioId) query.set("usuarioId", params.usuarioId);
@@ -2204,6 +2197,43 @@ export const samiWebApi = {
       method: "GET",
       requireAuth: true
     });
+  },
+
+  revertirAuditoriaSistema(
+    id: string,
+    motivo: string
+  ): Promise<RevertirAuditoriaResponseDto> {
+    return webApiRequest<RevertirAuditoriaResponseDto>(
+      `/admin/auditoria/${encodeURIComponent(id)}/revertir`,
+      {
+        method: "POST",
+        body: { motivo },
+        requireAuth: true
+      }
+    );
+  },
+
+  obtenerPreferenciasAlertasAuditoria(): Promise<PreferenciasAlertasAuditoriaDto> {
+    return webApiRequest<PreferenciasAlertasAuditoriaDto>(
+      "/admin/auditoria/alertas-preferencias",
+      {
+        method: "GET",
+        requireAuth: true
+      }
+    );
+  },
+
+  guardarPreferenciasAlertasAuditoria(
+    payload: ActualizarPreferenciasAlertasAuditoriaDto
+  ): Promise<PreferenciasAlertasAuditoriaDto> {
+    return webApiRequest<PreferenciasAlertasAuditoriaDto>(
+      "/admin/auditoria/alertas-preferencias",
+      {
+        method: "PATCH",
+        body: payload,
+        requireAuth: true
+      }
+    );
   },
 
   enviarDigestSemanalPrueba(): Promise<{

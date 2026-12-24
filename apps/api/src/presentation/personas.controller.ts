@@ -263,10 +263,13 @@ export class PersonasController {
     }
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
+      modulo: "Personas",
       accion: "PERSONA_CREADA",
       entidad: "Persona",
       entidadId: res.personaId,
       resumen: `${usuario.email} registró a ${datos.nombre} ${datos.apellido} como visitante.`,
+      reversible: false,
+      snapshotDespues: metaVisitante,
       metadata: metaVisitante
     });
     return res;
@@ -299,10 +302,13 @@ export class PersonasController {
     if (datos.iglesiaOrigen) metaMiembro.iglesiaOrigen = datos.iglesiaOrigen;
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
+      modulo: "Personas",
       accion: "PERSONA_CREADA",
       entidad: "Persona",
       entidadId: res.personaId,
       resumen: `${usuario.email} registró directamente a ${datos.nombre} ${datos.apellido} como miembro bautizado.`,
+      reversible: false,
+      snapshotDespues: metaMiembro,
       metadata: metaMiembro
     });
     return res;
@@ -928,13 +934,73 @@ export class PersonasController {
       }
     }
 
+    const snapshotAntes = previa
+      ? {
+          nombre: previa.nombre,
+          apellido: previa.apellido,
+          dni: previa.dni,
+          telefonoNormalizado: previa.telefonoNormalizado,
+          email: previa.email,
+          fechaNacimiento: previa.fechaNacimiento,
+          fechaVisita: previa.fechaVisita,
+          fechaBautismo: previa.fechaBautismo,
+          sexo: previa.sexo,
+          estadoCivil: previa.estadoCivil,
+          barrioZona: previa.barrioZona,
+          iglesiaOrigen: previa.iglesiaOrigen
+        }
+      : null;
+    const snapshotDespues = previa
+      ? {
+          nombre: datos.nombre !== undefined ? datos.nombre : previa.nombre,
+          apellido:
+            datos.apellido !== undefined ? datos.apellido : previa.apellido,
+          dni: datos.dni !== undefined ? datos.dni : previa.dni,
+          telefonoNormalizado:
+            datos.telefono !== undefined
+              ? datos.telefono
+              : previa.telefonoNormalizado,
+          email: datos.email !== undefined ? datos.email : previa.email,
+          fechaNacimiento:
+            datos.fechaNacimiento !== undefined
+              ? datos.fechaNacimiento
+              : previa.fechaNacimiento,
+          fechaVisita:
+            datos.fechaVisita !== undefined
+              ? datos.fechaVisita
+              : previa.fechaVisita,
+          fechaBautismo:
+            datos.fechaBautismo !== undefined
+              ? datos.fechaBautismo
+              : previa.fechaBautismo,
+          sexo: datos.sexo !== undefined ? datos.sexo : previa.sexo,
+          estadoCivil:
+            datos.estadoCivil !== undefined
+              ? datos.estadoCivil
+              : previa.estadoCivil,
+          barrioZona:
+            datos.barrioZona !== undefined
+              ? datos.barrioZona
+              : previa.barrioZona,
+          iglesiaOrigen:
+            datos.iglesiaOrigen !== undefined
+              ? datos.iglesiaOrigen
+              : previa.iglesiaOrigen
+        }
+      : null;
+
     const resumenCampos = unirListaCampos(cambios.map((c) => c.campo));
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
+      modulo: "Personas",
       accion: "PERSONA_ACTUALIZADA",
       entidad: "Persona",
       entidadId: personaId,
       resumen: `${usuario.email} actualizó ${resumenCampos} de ${res.nombreCompleto ?? "una persona"}.`,
+      reversible: Boolean(previa && cambios.length > 0),
+      snapshotAntes,
+      snapshotDespues,
+      diff: cambios,
       metadata: cambios.length > 0 ? { cambios } : null
     });
     return res;
@@ -952,29 +1018,48 @@ export class PersonasController {
   ) {
     await this.asegurarPermisoModificarPersonas(usuario);
     const datos = validarConZod(AvanzarEtapaPersonaSchema, body);
+    const previa =
+      typeof this.prisma?.personaRecord?.findUnique === "function"
+        ? await this.prisma.personaRecord
+            .findUnique({ where: { id: personaId } })
+            .catch(() => null)
+        : null;
     const res = await this.avanzarEtapaPersonaUseCase.ejecutar({
       personaId,
       actorUsuarioId: usuario.userId,
       datos
     });
+    const diffEtapa = [
+      {
+        campo: "Estado",
+        antes:
+          ETIQUETA_ESTADO_AUDITORIA[res.estadoAnterior] ?? res.estadoAnterior,
+        despues:
+          ETIQUETA_ESTADO_AUDITORIA[res.estadoActual] ?? res.estadoActual
+      }
+    ];
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
+      modulo: "Personas",
       accion: "PERSONA_ESTADO_CAMBIADO",
       entidad: "Persona",
       entidadId: personaId,
       resumen: `${usuario.email} cambió el estado de ${res.nombreCompleto ?? "una persona"} de ${ETIQUETA_ESTADO_AUDITORIA[res.estadoAnterior] ?? res.estadoAnterior} a ${ETIQUETA_ESTADO_AUDITORIA[res.estadoActual] ?? res.estadoActual}.`,
-      metadata: {
-        cambios: [
-          {
-            campo: "Estado",
-            antes:
-              ETIQUETA_ESTADO_AUDITORIA[res.estadoAnterior] ??
-              res.estadoAnterior,
-            despues:
-              ETIQUETA_ESTADO_AUDITORIA[res.estadoActual] ?? res.estadoActual
+      reversible: Boolean(previa),
+      snapshotAntes: previa
+        ? {
+            estado: previa.estado,
+            estadoPrevio: previa.estadoPrevio,
+            fechaBautismo: previa.fechaBautismo,
+            tipoIncorporacion: previa.tipoIncorporacion,
+            iglesiaOrigen: previa.iglesiaOrigen
           }
-        ]
-      }
+        : null,
+      snapshotDespues: {
+        estado: res.estadoActual
+      },
+      diff: diffEtapa,
+      metadata: { cambios: diffEtapa }
     });
     return res;
   }
@@ -993,6 +1078,12 @@ export class PersonasController {
   ) {
     await this.asegurarPermisoModificarPersonas(usuario);
     const datos = validarConZod(CambiarEstadoPersonaSchema, body);
+    const previa =
+      typeof this.prisma?.personaRecord?.findUnique === "function"
+        ? await this.prisma.personaRecord
+            .findUnique({ where: { id: personaId } })
+            .catch(() => null)
+        : null;
     const resultado = await this.cambiarEstadoPersonaUseCase.ejecutar({
       personaId,
       actorUsuarioId: usuario.userId,
@@ -1023,25 +1114,39 @@ export class PersonasController {
           ? "PERSONA_REACTIVADA"
           : "PERSONA_ESTADO_CAMBIADO";
 
+    const diffEstado = [
+      {
+        campo: "Estado",
+        antes:
+          ETIQUETA_ESTADO_AUDITORIA[resultado.estadoAnterior] ??
+          resultado.estadoAnterior,
+        despues:
+          ETIQUETA_ESTADO_AUDITORIA[resultado.estadoActual] ??
+          resultado.estadoActual
+      }
+    ];
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
+      modulo: "Personas",
       accion: accionAuditoria,
       entidad: "Persona",
       entidadId: personaId,
       resumen: `${usuario.email} cambió el estado de ${resultado.nombreCompleto ?? "una persona"} de ${ETIQUETA_ESTADO_AUDITORIA[resultado.estadoAnterior] ?? resultado.estadoAnterior} a ${ETIQUETA_ESTADO_AUDITORIA[resultado.estadoActual] ?? resultado.estadoActual}.`,
-      metadata: {
-        cambios: [
-          {
-            campo: "Estado",
-            antes:
-              ETIQUETA_ESTADO_AUDITORIA[resultado.estadoAnterior] ??
-              resultado.estadoAnterior,
-            despues:
-              ETIQUETA_ESTADO_AUDITORIA[resultado.estadoActual] ??
-              resultado.estadoActual
+      reversible: Boolean(previa),
+      snapshotAntes: previa
+        ? {
+            estado: previa.estado,
+            estadoPrevio: previa.estadoPrevio,
+            fechaBautismo: previa.fechaBautismo,
+            tipoIncorporacion: previa.tipoIncorporacion,
+            iglesiaOrigen: previa.iglesiaOrigen
           }
-        ]
-      }
+        : null,
+      snapshotDespues: {
+        estado: resultado.estadoActual
+      },
+      diff: diffEstado,
+      metadata: { cambios: diffEstado }
     });
 
     return {
@@ -1166,22 +1271,45 @@ export class PersonasController {
       personaId,
       aprobadorUsuarioId: usuario.userId
     });
+    const previa =
+      typeof this.prisma?.personaRecord?.findUnique === "function"
+        ? await this.prisma.personaRecord
+            .findUnique({ where: { id: personaId } })
+            .catch(() => null)
+        : null;
     const res = await this.promoverAMiembroUseCase.ejecutar(datos);
+    const diffPromocion = [
+      {
+        campo: "Estado",
+        antes:
+          previa?.estado
+            ? (ETIQUETA_ESTADO_AUDITORIA[previa.estado] ?? previa.estado)
+            : "Etapa previa",
+        despues: "Miembro Bautizado"
+      }
+    ];
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
+      modulo: "Personas",
       accion: "PERSONA_ESTADO_CAMBIADO",
       entidad: "Persona",
       entidadId: personaId,
       resumen: `${usuario.email} promovió a ${res.nombreCompleto ?? "una persona"} a Miembro Bautizado.`,
-      metadata: {
-        cambios: [
-          {
-            campo: "Estado",
-            antes: "Etapa previa",
-            despues: "Miembro Bautizado"
+      reversible: Boolean(previa),
+      snapshotAntes: previa
+        ? {
+            estado: previa.estado,
+            estadoPrevio: previa.estadoPrevio,
+            fechaBautismo: previa.fechaBautismo,
+            tipoIncorporacion: previa.tipoIncorporacion,
+            iglesiaOrigen: previa.iglesiaOrigen
           }
-        ]
-      }
+        : null,
+      snapshotDespues: {
+        estado: "MIEMBRO_BAUTIZADO"
+      },
+      diff: diffPromocion,
+      metadata: { cambios: diffPromocion }
     });
     return res;
   }
@@ -1200,10 +1328,48 @@ export class PersonasController {
     @Body() body: Record<string, unknown>
   ) {
     const datos = validarConZod(EliminarPersonaPorErrorSchema, body);
-    return this.eliminarPersonaPorErrorUseCase.ejecutar({
+    const previa =
+      typeof this.prisma?.personaRecord?.findUnique === "function"
+        ? await this.prisma.personaRecord
+            .findUnique({ where: { id: personaId } })
+            .catch(() => null)
+        : null;
+    const res = await this.eliminarPersonaPorErrorUseCase.ejecutar({
       personaId,
       actorUsuarioId: usuario.userId,
       motivo: datos.motivo
     });
+    const nombrePersona = previa
+      ? `${previa.nombre} ${previa.apellido}`.trim()
+      : "una persona";
+    const diffBaja = [
+      {
+        campo: "Estado de registro",
+        antes: "Activo",
+        despues: "Eliminado (baja lógica)"
+      }
+    ];
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Personas",
+      accion: "PERSONA_ELIMINADA_LOGICA",
+      entidad: "Persona",
+      entidadId: personaId,
+      resumen: `${usuario.email} dio de baja lógica a ${nombrePersona} (motivo: ${datos.motivo}).`,
+      reversible: Boolean(previa),
+      snapshotAntes: previa
+        ? {
+            eliminado: false,
+            motivoEliminacion: previa.motivoEliminacion
+          }
+        : null,
+      snapshotDespues: {
+        eliminado: true,
+        motivoEliminacion: datos.motivo
+      },
+      diff: diffBaja,
+      metadata: { motivo: datos.motivo, cambios: diffBaja }
+    });
+    return res;
   }
 }

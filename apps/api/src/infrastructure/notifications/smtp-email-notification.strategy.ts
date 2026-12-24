@@ -344,4 +344,13 @@ export class SmtpEmailNotificationStrategy implements INotificationStrategy {
       html: params.cuerpoHtml
     });
   }
+
+  public async enviarAlertaAuditoria(params: {
+    emailDestino: string;
+    asunto: string;
+    cuerpoTexto: string;
+    cuerpoHtml?: string;
+  }): Promise<void> {
+    await this.enviarAlertaSuperAdmin(params);
+  }
 }

@@ -166,6 +166,12 @@ export function AgendaWorkspace({
   const popoverFiltroRef = useRef<HTMLDivElement | null>(null);
   const [busquedaHorariosFijos, setBusquedaHorariosFijos] = useState("");
   const [filtroMinHorariosFijos, setFiltroMinHorariosFijos] = useState("");
+  const [filtroDiaHorariosFijos, setFiltroDiaHorariosFijos] = useState<
+    number | null
+  >(null);
+  const [ministeriosHorariosAbiertos, setMinisteriosHorariosAbiertos] =
+    useState<Record<string, boolean>>({});
+  const [paginaMinHorarios, setPaginaMinHorarios] = useState(1);
 
   const [data, setData] = useState<CalendarioAgendaResponseDto | null>(null);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
@@ -962,6 +968,12 @@ export function AgendaWorkspace({
       if (filtroMinHorariosFijos && c.ministerioId !== filtroMinHorariosFijos) {
         return false;
       }
+      if (
+        filtroDiaHorariosFijos !== null &&
+        c.diaSemana !== filtroDiaHorariosFijos
+      ) {
+        return false;
+      }
       if (!q) return true;
       const regla = formatearReglaCronograma(c).toLowerCase();
       return (
@@ -971,7 +983,90 @@ export function AgendaWorkspace({
         regla.includes(q)
       );
     });
-  }, [cronogramasPropios, busquedaHorariosFijos, filtroMinHorariosFijos]);
+  }, [
+    cronogramasPropios,
+    busquedaHorariosFijos,
+    filtroMinHorariosFijos,
+    filtroDiaHorariosFijos
+  ]);
+
+  useEffect(() => {
+    setPaginaMinHorarios(1);
+    setMinisteriosHorariosAbiertos({});
+  }, [busquedaHorariosFijos, filtroMinHorariosFijos, filtroDiaHorariosFijos]);
+
+  const gruposMinisteriosHorarios = useMemo(() => {
+    const mapa = new Map<
+      string,
+      {
+        id: string;
+        nombre: string;
+        color: string;
+        horarios: typeof cronogramasPropiosFiltrados;
+      }
+    >();
+    for (const c of cronogramasPropiosFiltrados) {
+      const id = c.ministerioId ?? "sin-ministerio";
+      const actual = mapa.get(id);
+      if (actual) {
+        actual.horarios.push(c);
+      } else {
+        mapa.set(id, {
+          id,
+          nombre: c.ministerioNombre ?? "Sin ministerio",
+          color: c.ministerioColor,
+          horarios: [c]
+        });
+      }
+    }
+    return Array.from(mapa.values())
+      .map((g) => {
+        const ordenados = [...g.horarios].sort((a, b) => {
+          if (a.diaSemana !== b.diaSemana) return a.diaSemana - b.diaSemana;
+          return a.horaInicio.localeCompare(b.horaInicio);
+        });
+        const resumenHorarios = ordenados
+          .slice(0, 3)
+          .map(
+            (h) => `${DIAS_SEMANA_CORTOS[h.diaSemana] ?? "Día"} ${h.horaInicio}`
+          )
+          .join(" · ");
+        return {
+          ...g,
+          horarios: ordenados,
+          resumenHorarios:
+            ordenados.length > 3
+              ? `${resumenHorarios} · +${ordenados.length - 3}`
+              : resumenHorarios
+        };
+      })
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }, [cronogramasPropiosFiltrados]);
+
+  const autoExpandirHorarios = Boolean(
+    busquedaHorariosFijos.trim() ||
+      filtroDiaHorariosFijos !== null ||
+      filtroMinHorariosFijos
+  );
+  const MIN_HORARIOS_POR_PAGINA = 10;
+  const totalPaginasMinHorarios = Math.max(
+    1,
+    Math.ceil(gruposMinisteriosHorarios.length / MIN_HORARIOS_POR_PAGINA)
+  );
+  const paginaMinHorariosSegura = Math.min(
+    Math.max(1, paginaMinHorarios),
+    totalPaginasMinHorarios
+  );
+  const gruposMinisteriosPaginados = useMemo(() => {
+    const start = (paginaMinHorariosSegura - 1) * MIN_HORARIOS_POR_PAGINA;
+    return gruposMinisteriosHorarios.slice(
+      start,
+      start + MIN_HORARIOS_POR_PAGINA
+    );
+  }, [gruposMinisteriosHorarios, paginaMinHorariosSegura]);
+  const filtrosHorariosCount =
+    (filtroMinHorariosFijos ? 1 : 0) +
+    (filtroDiaHorariosFijos !== null ? 1 : 0);
 
   return (
     <div className="space-y-3 md:space-y-5">
@@ -2286,7 +2381,7 @@ export function AgendaWorkspace({
                   searchValue={busquedaHorariosFijos}
                   onSearchChange={setBusquedaHorariosFijos}
                   searchPlaceholder="Buscar por nombre, día o lugar..."
-                  filterCount={filtroMinHorariosFijos ? 1 : 0}
+                  filterCount={filtrosHorariosCount}
                   onOpenFilters={
                     esVistaGlobal && ministerios.length > 0
                       ? () => setFiltrosHorariosAbierto(true)
@@ -2327,6 +2422,47 @@ export function AgendaWorkspace({
                 ) : null}
               </div>
 
+              {/* Filtro rápido horizontal por día de la semana */}
+              <div
+                data-no-swipe="true"
+                role="group"
+                aria-label="Filtrar por día de la semana"
+                className="flex touch-pan-x items-center gap-1.5 overflow-x-auto overscroll-x-contain py-1 no-scrollbar"
+              >
+                <button
+                  type="button"
+                  onClick={() => setFiltroDiaHorariosFijos(null)}
+                  className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-[12px] font-medium transition ${
+                    filtroDiaHorariosFijos === null
+                      ? "border-[#005A70] bg-[#005A70] text-white"
+                      : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-soft)]"
+                  }`}
+                >
+                  Todos
+                </button>
+                {DIAS_SEMANA_CORTOS.map((diaCorto, idx) => {
+                  const activo = filtroDiaHorariosFijos === idx;
+                  return (
+                    <button
+                      key={diaCorto}
+                      type="button"
+                      onClick={() =>
+                        setFiltroDiaHorariosFijos((prev) =>
+                          prev === idx ? null : idx
+                        )
+                      }
+                      className={`h-8 shrink-0 whitespace-nowrap rounded-full border px-3 text-[12px] font-medium transition ${
+                        activo
+                          ? "border-[#005A70] bg-[#005A70] text-white"
+                          : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:bg-[var(--surface-soft)]"
+                      }`}
+                    >
+                      {diaCorto}
+                    </button>
+                  );
+                })}
+              </div>
+
               {cronogramasPropiosFiltrados.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#E6E3DC] bg-[#F7F5F0] p-4 text-center text-xs text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93]">
                   <p>No hay horarios fijos que coincidan con esa búsqueda.</p>
@@ -2335,6 +2471,7 @@ export function AgendaWorkspace({
                     onClick={() => {
                       setBusquedaHorariosFijos("");
                       setFiltroMinHorariosFijos("");
+                      setFiltroDiaHorariosFijos(null);
                     }}
                     className="mt-2 font-semibold text-[#005A70] underline dark:text-[#7DD3DF]"
                   >
@@ -2343,67 +2480,232 @@ export function AgendaWorkspace({
                 </div>
               ) : (
                 <>
-                  {/* Mobile compact 2-line divide-y list */}
-                  <div className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] md:hidden">
-                    {cronogramasPropiosFiltrados.map((c) => {
-                      const tieneChips =
-                        (esVistaGlobal && Boolean(c.ministerioNombre)) ||
-                        c.visibilidad === "SOLO_MINISTERIO";
-                      return (
-                        <div key={c.id} className="px-3.5 py-3">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  aria-hidden="true"
-                                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                  style={{ backgroundColor: c.ministerioColor }}
-                                />
-                                <p className="truncate text-[15px] font-semibold text-[var(--text)]">
-                                  {c.titulo}
-                                </p>
-                              </div>
-                              <p className="mt-0.5 text-[12px] leading-snug tabular-nums text-[var(--text-muted)]">
-                                {formatearReglaCronograma(c)}
-                                {c.lugar ? ` · ${c.lugar}` : ""}
-                              </p>
-                            </div>
-
-                            {puedeGestionarMinisterio(c.ministerioId) ? (
+                  {/* Mobile (< md): Acordeón por ministerio en vista global o lista compacta */}
+                  {esVistaGlobal ? (
+                    <div className="space-y-2.5 md:hidden">
+                      <div className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+                        {gruposMinisteriosPaginados.map((grupo) => {
+                          const abierto =
+                            autoExpandirHorarios ||
+                            Boolean(ministeriosHorariosAbiertos[grupo.id]);
+                          return (
+                            <div key={grupo.id}>
                               <button
                                 type="button"
-                                aria-label={`Acciones de ${c.titulo}`}
+                                aria-expanded={abierto}
                                 onClick={() =>
-                                  setCronMenuMobile({ cron: c, esGeneral: false })
+                                  setMinisteriosHorariosAbiertos((prev) => ({
+                                    ...prev,
+                                    [grupo.id]: !abierto
+                                  }))
                                 }
-                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)]"
+                                className="flex min-h-[56px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition active:bg-[var(--surface-soft)]/60"
                               >
-                                <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
+                                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: grupo.color }}
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-[15px] font-semibold text-[var(--text)]">
+                                      {grupo.nombre}
+                                    </p>
+                                    <p className="truncate text-[12px] tabular-nums text-[var(--text-muted)]">
+                                      {grupo.resumenHorarios}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                  <span className="rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--text-muted)]">
+                                    {grupo.horarios.length}{" "}
+                                    {grupo.horarios.length === 1
+                                      ? "horario"
+                                      : "horarios"}
+                                  </span>
+                                  <ChevronDown
+                                    strokeWidth={1.75}
+                                    aria-hidden="true"
+                                    className={`h-4 w-4 text-[var(--text-muted)] transition-transform ${
+                                      abierto ? "rotate-180" : ""
+                                    }`}
+                                  />
+                                </div>
                               </button>
-                            ) : null}
-                          </div>
 
-                          {tieneChips ? (
-                            <div
-                              data-no-swipe="true"
-                              className="mt-2 flex touch-pan-x items-center gap-1.5 overflow-x-auto overscroll-x-contain no-scrollbar"
-                            >
-                              {esVistaGlobal && c.ministerioNombre ? (
-                                <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface-soft)] px-2 text-[11px] font-medium text-[var(--text)]">
-                                  {c.ministerioNombre}
-                                </span>
+                              {abierto ? (
+                                <div className="divide-y divide-[var(--border)] border-t border-[var(--border)] bg-[var(--background)]/40">
+                                  {grupo.horarios.map((c) => {
+                                    const esSoloMin =
+                                      c.visibilidad === "SOLO_MINISTERIO";
+                                    return (
+                                      <div key={c.id} className="px-3.5 py-3 pl-8">
+                                        <div className="flex items-start justify-between gap-2">
+                                          <div className="min-w-0 flex-1">
+                                            <p className="truncate text-[14.5px] font-semibold text-[var(--text)]">
+                                              {c.titulo}
+                                            </p>
+                                            <p className="mt-0.5 text-[12px] leading-snug tabular-nums text-[var(--text-muted)]">
+                                              {formatearReglaCronograma(c)}
+                                              {c.lugar ? ` · ${c.lugar}` : ""}
+                                            </p>
+                                          </div>
+
+                                          {puedeGestionarMinisterio(
+                                            c.ministerioId
+                                          ) ? (
+                                            <button
+                                              type="button"
+                                              aria-label={`Acciones de ${c.titulo}`}
+                                              onClick={() =>
+                                                setCronMenuMobile({
+                                                  cron: c,
+                                                  esGeneral: false
+                                                })
+                                              }
+                                              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+                                            >
+                                              <MoreHorizontal
+                                                className="h-4 w-4"
+                                                strokeWidth={1.75}
+                                              />
+                                            </button>
+                                          ) : null}
+                                        </div>
+
+                                        {esSoloMin ? (
+                                          <div
+                                            data-no-swipe="true"
+                                            className="mt-1.5 flex touch-pan-x items-center gap-1.5 overflow-x-auto overscroll-x-contain no-scrollbar"
+                                          >
+                                            <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-md border border-amber-300/70 bg-amber-50 px-2 text-[11px] font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/35 dark:text-amber-300">
+                                              Solo ministerio
+                                            </span>
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
                               ) : null}
-                              {c.visibilidad === "SOLO_MINISTERIO" ? (
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {gruposMinisteriosHorarios.length >
+                      MIN_HORARIOS_POR_PAGINA ? (
+                        <div className="flex items-center justify-between gap-2 pt-0.5 text-xs text-[var(--text-muted)]">
+                          <span className="tabular-nums">
+                            {(paginaMinHorariosSegura - 1) *
+                              MIN_HORARIOS_POR_PAGINA +
+                              1}
+                            –
+                            {Math.min(
+                              gruposMinisteriosHorarios.length,
+                              paginaMinHorariosSegura * MIN_HORARIOS_POR_PAGINA
+                            )}{" "}
+                            de {gruposMinisteriosHorarios.length}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={paginaMinHorariosSegura <= 1}
+                              onClick={() =>
+                                setPaginaMinHorarios((p) => Math.max(1, p - 1))
+                              }
+                              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text)] disabled:opacity-40"
+                            >
+                              <ChevronLeft
+                                className="h-3.5 w-3.5"
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
+                              <span>Anterior</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={
+                                paginaMinHorariosSegura >=
+                                totalPaginasMinHorarios
+                              }
+                              onClick={() =>
+                                setPaginaMinHorarios((p) =>
+                                  Math.min(totalPaginasMinHorarios, p + 1)
+                                )
+                              }
+                              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text)] disabled:opacity-40"
+                            >
+                              <span>Siguiente</span>
+                              <ChevronRight
+                                className="h-3.5 w-3.5"
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] md:hidden">
+                      {cronogramasPropiosFiltrados.map((c) => {
+                        const esSoloMin = c.visibilidad === "SOLO_MINISTERIO";
+                        return (
+                          <div key={c.id} className="px-3.5 py-3">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: c.ministerioColor }}
+                                  />
+                                  <p className="truncate text-[15px] font-semibold text-[var(--text)]">
+                                    {c.titulo}
+                                  </p>
+                                </div>
+                                <p className="mt-0.5 text-[12px] leading-snug tabular-nums text-[var(--text-muted)]">
+                                  {formatearReglaCronograma(c)}
+                                  {c.lugar ? ` · ${c.lugar}` : ""}
+                                </p>
+                              </div>
+
+                              {puedeGestionarMinisterio(c.ministerioId) ? (
+                                <button
+                                  type="button"
+                                  aria-label={`Acciones de ${c.titulo}`}
+                                  onClick={() =>
+                                    setCronMenuMobile({
+                                      cron: c,
+                                      esGeneral: false
+                                    })
+                                  }
+                                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)]"
+                                >
+                                  <MoreHorizontal
+                                    className="h-4 w-4"
+                                    strokeWidth={1.75}
+                                  />
+                                </button>
+                              ) : null}
+                            </div>
+
+                            {esSoloMin ? (
+                              <div
+                                data-no-swipe="true"
+                                className="mt-2 flex touch-pan-x items-center gap-1.5 overflow-x-auto overscroll-x-contain no-scrollbar"
+                              >
                                 <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-md border border-amber-300/70 bg-amber-50 px-2 text-[11px] font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/35 dark:text-amber-300">
                                   Solo ministerio
                                 </span>
-                              ) : null}
-                            </div>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                  </div>
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {/* Desktop cards preserved */}
                   <div className="hidden max-h-[260px] space-y-2 overflow-y-auto pr-1 md:block">
@@ -3917,7 +4219,10 @@ export function AgendaWorkspace({
         open={filtrosHorariosAbierto}
         title="Filtrar horarios fijos"
         resultCount={cronogramasPropiosFiltrados.length}
-        onClear={() => setFiltroMinHorariosFijos("")}
+        onClear={() => {
+          setFiltroMinHorariosFijos("");
+          setFiltroDiaHorariosFijos(null);
+        }}
         onClose={() => setFiltrosHorariosAbierto(false)}
       >
         <div>

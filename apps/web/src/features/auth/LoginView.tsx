@@ -520,7 +520,10 @@ export function LoginView() {
 
             <div className="border-t border-[var(--border)] pt-3.5">
               <a
-                href="https://saac-gules.vercel.app"
+                href={(
+                  process.env.NEXT_PUBLIC_SAAC_URL ||
+                  "https://saac-gules.vercel.app"
+                ).replace(/\/$/, "")}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/50 px-4 text-[14px] font-medium text-[var(--text)] transition hover:bg-[var(--surface-soft)]"

@@ -331,20 +331,27 @@ model LogNotificacionRecord {
 }
 
 model AuditoriaSistemaRecord {
-  id        String         @id @default(uuid())
-  usuarioId String?        @map("usuario_id")
-  accion    String         @db.VarChar(80)
-  entidad   String         @db.VarChar(60)
-  entidadId String?        @map("entidad_id") @db.VarChar(64)
-  resumen   String         @db.Text
-  metadata  Json?
-  createdAt DateTime       @default(now()) @map("created_at")
+  id                    String         @id @default(uuid())
+  usuarioId             String?        @map("usuario_id")
+  accion                String         @db.VarChar(80)
+  entidad               String         @db.VarChar(60)
+  entidadId             String?        @map("entidad_id") @db.VarChar(64)
+  resumen               String         @db.Text
+  metadata              Json?
+  reversible            Boolean        @default(false)
+  revertido             Boolean        @default(false)
+  revertidoEn           DateTime?      @map("revertido_en")
+  revertidoPorUsuarioId String?        @map("revertido_por_usuario_id") @db.VarChar(64)
+  eventoReversionId     String?        @map("evento_reversion_id") @db.VarChar(64)
+  createdAt             DateTime       @default(now()) @map("created_at")
 
   usuario UsuarioRecord? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
   @@index([usuarioId])
   @@index([accion])
+  @@index([revertido])
+  @@index([entidad, entidadId])
   @@map("auditoria_sistema")
 }
 
@@ -1174,6 +1181,7 @@ model PreferenciaNotificacionAdmin {
   nuevoUsuarioPush         Boolean  @default(true) @map("nuevo_usuario_push")
   invitacionCanjeadaEmail  Boolean  @default(true) @map("invitacion_canjeada_email")
   invitacionCanjeadaPush   Boolean  @default(true) @map("invitacion_canjeada_push")
+  reglasAuditoria          Json?    @map("reglas_auditoria")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
   usuario UsuarioRecord @relation(fields: [usuarioId], references: [id], onDelete: Cascade)

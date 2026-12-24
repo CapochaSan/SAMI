@@ -162,11 +162,28 @@ export class IglesiasController {
     @Body(new ZodValidationPipe(InicializarIglesiaSchema))
     body: InicializarIglesiaDto
   ) {
-    return this.inicializarIglesiaUseCase.ejecutar({
+    const res = await this.inicializarIglesiaUseCase.ejecutar({
       actorUsuarioId: usuario.userId,
       nombre: body.nombre,
       localidad: body.localidad
     });
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Configuracion",
+      accion: "CONFIG_IGLESIA_ACTUALIZADA",
+      entidad: "Iglesia",
+      entidadId:
+        res && typeof res === "object" && "iglesiaId" in res
+          ? String((res as { iglesiaId?: string }).iglesiaId ?? "") || null
+          : null,
+      resumen: `${usuario.email} inicializó la configuración de la iglesia "${body.nombre}".`,
+      reversible: false,
+      snapshotDespues: {
+        nombre: body.nombre,
+        localidad: body.localidad ?? null
+      }
+    });
+    return res;
   }
 
   @Get("invitaciones/pendientes-mias")
@@ -389,10 +406,12 @@ export class IglesiasController {
     });
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
+      modulo: "Usuarios",
       accion: "INVITACION_REVOCADA",
       entidad: "Invitacion",
       entidadId: invitacionId,
-      resumen: `${usuario.email} revocó una invitación pendiente.`
+      resumen: `${usuario.email} revocó una invitación pendiente.`,
+      reversible: false
     });
     return res;
   }
@@ -429,26 +448,40 @@ export class IglesiasController {
     @Body(new ZodValidationPipe(CambiarEstadoUsuarioSchema))
     body: CambiarEstadoUsuarioDto
   ) {
+    const prev =
+      typeof this.prisma?.usuarioRecord?.findUnique === "function"
+        ? await this.prisma.usuarioRecord
+            .findUnique({
+              where: { id: objetivoUsuarioId },
+              select: { activo: true, email: true }
+            })
+            .catch(() => null)
+        : null;
     const res = await this.administrarUsuarioUseCase.cambiarEstado({
       actorUsuarioId: usuario.userId,
       objetivoUsuarioId,
       activo: body.activo
     });
+    const antesActivo = prev ? prev.activo : !body.activo;
+    const diffEstado = [
+      {
+        campo: "Estado",
+        antes: antesActivo ? "Activo" : "Inactivo",
+        despues: body.activo ? "Activo" : "Inactivo"
+      }
+    ];
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
-      accion: "USUARIO_ESTADO_CAMBIADO",
+      modulo: "Usuarios",
+      accion: "USUARIO_ESTADO_ACTUALIZADO",
       entidad: "Usuario",
       entidadId: objetivoUsuarioId,
-      resumen: `${usuario.email} ${body.activo ? "activó" : "desactivó"} la cuenta de un usuario.`,
-      metadata: {
-        cambios: [
-          {
-            campo: "Estado",
-            antes: body.activo ? "Inactivo" : "Activo",
-            despues: body.activo ? "Activo" : "Inactivo"
-          }
-        ]
-      }
+      resumen: `${usuario.email} ${body.activo ? "activó" : "desactivó"} la cuenta de ${prev?.email ?? "un usuario"}.`,
+      reversible: Boolean(prev),
+      snapshotAntes: prev ? { activo: prev.activo } : null,
+      snapshotDespues: { activo: body.activo },
+      diff: diffEstado,
+      metadata: { cambios: diffEstado }
     });
     return res;
   }
@@ -465,27 +498,57 @@ export class IglesiasController {
     @Body(new ZodValidationPipe(ActualizarRolUsuarioSchema))
     body: ActualizarRolUsuarioDto
   ) {
+    const prev =
+      typeof this.prisma?.usuarioRecord?.findUnique === "function"
+        ? await this.prisma.usuarioRecord
+            .findUnique({
+              where: { id: objetivoUsuarioId },
+              select: { rol: true, esAncianoOPastor: true, email: true }
+            })
+            .catch(() => null)
+        : null;
     const res = await this.administrarUsuarioUseCase.actualizarRol({
       actorUsuarioId: usuario.userId,
       objetivoUsuarioId,
       rol: body.rol,
       esAncianoOPastor: body.esAncianoOPastor
     });
+    const diffRol: Array<{ campo: string; antes: string; despues: string }> = [
+      {
+        campo: "Rol",
+        antes: prev?.rol ?? "Rol anterior",
+        despues: body.rol
+      }
+    ];
+    if (
+      prev &&
+      body.esAncianoOPastor !== undefined &&
+      prev.esAncianoOPastor !== body.esAncianoOPastor
+    ) {
+      diffRol.push({
+        campo: "Pastor / Anciano",
+        antes: prev.esAncianoOPastor ? "Sí" : "No",
+        despues: body.esAncianoOPastor ? "Sí" : "No"
+      });
+    }
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
-      accion: "ROL_MODIFICADO",
+      modulo: "Usuarios",
+      accion: "USUARIO_ROL_ACTUALIZADO",
       entidad: "Usuario",
       entidadId: objetivoUsuarioId,
-      resumen: `${usuario.email} actualizó el rol de un usuario a ${body.rol}.`,
-      metadata: {
-        cambios: [
-          {
-            campo: "Rol",
-            antes: "Rol anterior",
-            despues: body.rol
-          }
-        ]
-      }
+      resumen: `${usuario.email} actualizó el rol de ${prev?.email ?? "un usuario"} a ${body.rol}.`,
+      reversible: Boolean(prev),
+      snapshotAntes: prev
+        ? { rol: prev.rol, esAncianoOPastor: prev.esAncianoOPastor }
+        : null,
+      snapshotDespues: {
+        rol: body.rol,
+        esAncianoOPastor:
+          body.esAncianoOPastor ?? prev?.esAncianoOPastor ?? false
+      },
+      diff: diffRol,
+      metadata: { cambios: diffRol }
     });
     return res;
   }
@@ -499,6 +562,7 @@ export class IglesiasController {
       "Configurar ministerios asociados y vistas personalizadas (Gestión o Solo Lectura) para un usuario"
   })
   public async actualizarPermisosUsuario(
+    @CurrentUser() usuario: AuthenticatedUser,
     @Param("id") objetivoUsuarioId: string,
     @Body(new ZodValidationPipe(ActualizarPermisosUsuarioSchema))
     body: ActualizarPermisosUsuarioDto
@@ -509,6 +573,21 @@ export class IglesiasController {
       puedeModificarPersonas: body.puedeModificarPersonas,
       verTodasCelulas: body.verTodasCelulas,
       permisosMinisterios: body.permisosMinisterios
+    });
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Usuarios",
+      accion: "USUARIO_PERMISOS_MINISTERIO_ACTUALIZADOS",
+      entidad: "Usuario",
+      entidadId: objetivoUsuarioId,
+      resumen: `${usuario.email} actualizó los permisos de ministerios y accesos de un usuario.`,
+      reversible: false,
+      snapshotDespues: {
+        verTodosMinisterios: body.verTodosMinisterios,
+        puedeModificarPersonas: body.puedeModificarPersonas,
+        verTodasCelulas: body.verTodasCelulas,
+        cantidadPermisosMinisterio: body.permisosMinisterios?.length ?? 0
+      }
     });
     return {
       usuarioId: objetivoUsuarioId,
@@ -699,6 +778,15 @@ export class IglesiasController {
     if (res.count === 0) {
       throw new NotFoundException("No se encontró el código de unión.");
     }
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Usuarios",
+      accion: "CODIGO_TEMPORAL_REVOCADO",
+      entidad: "CodigoUnionIglesia",
+      entidadId: id,
+      resumen: `${usuario.email} revocó un código de unión temporal.`,
+      reversible: false
+    });
     return { mensaje: "Código de unión revocado." };
   }
 
