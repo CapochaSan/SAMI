@@ -5,6 +5,10 @@ import {
   AuditoriaAlertasService,
   esContenidoRn06
 } from "./auditoria-alertas.service";
+import {
+  calcularCambiosInversosPreview,
+  evaluarPuedeRevertirse
+} from "./revertir-auditoria.service";
 
 export interface RegistrarAuditoriaInput {
   usuarioId?: string | null;
@@ -227,27 +231,91 @@ export class AuditoriaSistemaService {
       })
     ]);
 
+    const revertidosPorIds = Array.from(
+      new Set(
+        rows
+          .map((r) => r.revertidoPorUsuarioId)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    const eventosReversionIds = Array.from(
+      new Set(
+        rows
+          .map((r) => r.eventoReversionId)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+
+    const [usuariosReversion, eventosReversion] = await Promise.all([
+      revertidosPorIds.length > 0 && this.prisma.usuarioRecord?.findMany
+        ? this.prisma.usuarioRecord.findMany({
+            where: { id: { in: revertidosPorIds } },
+            select: { id: true, email: true }
+          })
+        : Promise.resolve([]),
+      eventosReversionIds.length > 0
+        ? this.prisma.auditoriaSistemaRecord.findMany({
+            where: { id: { in: eventosReversionIds } },
+            select: { id: true, metadata: true }
+          })
+        : Promise.resolve([])
+    ]);
+
+    const emailPorUsuarioId = new Map<string, string>(
+      usuariosReversion.map((u) => [u.id, u.email])
+    );
+    const motivoPorEventoRevId = new Map<string, string>();
+    for (const ev of eventosReversion) {
+      const m =
+        ev.metadata && typeof ev.metadata === "object"
+          ? (ev.metadata as Record<string, unknown>).motivo
+          : null;
+      if (typeof m === "string" && m.trim()) {
+        motivoPorEventoRevId.set(ev.id, m.trim());
+      }
+    }
+
     return {
       total,
       page,
       limit,
-      items: rows.map((r) => ({
-        id: r.id,
-        usuarioId: r.usuarioId,
-        usuarioEmail: r.usuario?.email ?? "Sistema",
-        usuarioRol: r.usuario?.rol ?? null,
-        accion: r.accion,
-        entidad: r.entidad,
-        entidadId: r.entidadId,
-        resumen: r.resumen,
-        metadata: (r.metadata as Record<string, unknown> | null) ?? null,
-        reversible: Boolean(r.reversible),
-        revertido: Boolean(r.revertido),
-        revertidoEn: r.revertidoEn ? r.revertidoEn.toISOString() : null,
-        revertidoPorUsuarioId: r.revertidoPorUsuarioId ?? null,
-        eventoReversionId: r.eventoReversionId ?? null,
-        createdAt: r.createdAt.toISOString()
-      }))
+      items: rows.map((r) => {
+        const meta = (r.metadata as Record<string, unknown> | null) ?? null;
+        const puedeRevertirse = evaluarPuedeRevertirse({
+          accion: r.accion,
+          entidad: r.entidad,
+          entidadId: r.entidadId,
+          revertido: Boolean(r.revertido),
+          metadata: meta
+        });
+        return {
+          id: r.id,
+          usuarioId: r.usuarioId,
+          usuarioEmail: r.usuario?.email ?? "Sistema",
+          usuarioRol: r.usuario?.rol ?? null,
+          accion: r.accion,
+          entidad: r.entidad,
+          entidadId: r.entidadId,
+          resumen: r.resumen,
+          metadata: meta,
+          reversible: Boolean(r.reversible),
+          puedeRevertirse,
+          cambiosInversos: puedeRevertirse
+            ? calcularCambiosInversosPreview(meta)
+            : [],
+          revertido: Boolean(r.revertido),
+          revertidoEn: r.revertidoEn ? r.revertidoEn.toISOString() : null,
+          revertidoPorUsuarioId: r.revertidoPorUsuarioId ?? null,
+          revertidoPorEmail: r.revertidoPorUsuarioId
+            ? (emailPorUsuarioId.get(r.revertidoPorUsuarioId) ?? null)
+            : null,
+          eventoReversionId: r.eventoReversionId ?? null,
+          motivoReversion: r.eventoReversionId
+            ? (motivoPorEventoRevId.get(r.eventoReversionId) ?? null)
+            : null,
+          createdAt: r.createdAt.toISOString()
+        };
+      })
     };
   }
 }

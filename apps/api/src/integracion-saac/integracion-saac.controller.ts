@@ -2,10 +2,12 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Inject,
+  Param,
   Post,
   Query,
   Req,
@@ -15,15 +17,18 @@ import { ApiBearerAuth, ApiHeader, ApiOperation, ApiQuery, ApiTags } from "@nest
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import {
+  DeleteAgendaSaacResponse,
   ExportarPersonasSaacResponse,
   GenerarSsoTicketResponse,
   ImportarVisitantesSaacResponse,
   RegistrarParticipacionesSaacResponse,
   SaacVerificarUsuarioResponse,
+  SyncAgendaSaacResponse,
   ValidarSsoTicketResponse,
   parseExportarPersonasQuery,
   parseImportarVisitantesBody,
-  parseRegistrarParticipacionesBody
+  parseRegistrarParticipacionesBody,
+  parseSyncAgendaSaacBody
 } from "./integracion-saac.dto";
 import { IntegracionSaacGuard } from "./integracion-saac.guard";
 import { IntegracionSaacService } from "./integracion-saac.service";
@@ -138,5 +143,34 @@ export class IntegracionSaacController {
       });
     }
     return this.integracionService.verificarUsuarioPorEmail(emailLimpio);
+  }
+
+  @Post("agenda-sync")
+  @UseGuards(IntegracionSaacGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Sincronizar campamento de SAAC como Actividad Especial en Agenda de SAMI",
+    description:
+      "Upsert idempotente por saacEventId. Crea o actualiza la actividad especial multi-día en reuniones_agenda."
+  })
+  public async sincronizarAgenda(
+    @Body() body: Record<string, unknown>
+  ): Promise<SyncAgendaSaacResponse> {
+    const payload = parseSyncAgendaSaacBody(body);
+    return this.integracionService.sincronizarAgendaEvento(payload);
+  }
+
+  @Delete("agenda-sync/:saacEventId")
+  @UseGuards(IntegracionSaacGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Eliminar actividad especial sincronizada desde SAAC",
+    description:
+      "Elimina de forma idempotente la actividad en reuniones_agenda asociada al saacEventId."
+  })
+  public async eliminarAgendaSync(
+    @Param("saacEventId") saacEventId: string
+  ): Promise<DeleteAgendaSaacResponse> {
+    return this.integracionService.eliminarAgendaEvento(saacEventId);
   }
 }

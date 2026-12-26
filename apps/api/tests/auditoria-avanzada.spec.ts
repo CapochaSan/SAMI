@@ -11,7 +11,11 @@ import {
   AuditoriaSistemaService,
   sanitizarSnapshotAuditoria
 } from "../src/infrastructure/audit/auditoria-sistema.service";
-import { RevertirAuditoriaService } from "../src/infrastructure/audit/revertir-auditoria.service";
+import {
+  RevertirAuditoriaService,
+  evaluarPuedeRevertirse
+} from "../src/infrastructure/audit/revertir-auditoria.service";
+import { SuperAdminBootstrapService } from "../src/infrastructure/auth/super-admin-bootstrap.service";
 import { SuperAdminGuard } from "../src/infrastructure/auth/super-admin.guard";
 
 describe("SuperAdminGuard (Rollback exclusivamente Super-Admin)", () => {
@@ -754,5 +758,172 @@ describe("AuditoriaAlertasService (INMEDIATA / DIGEST / DESACTIVADA)", () => {
         despues: "3572111000"
       }
     ]);
+  });
+
+  it("permite revertir evento histórico PERSONA_ACTUALIZADA desde metadata.cambios (sin snapshotAntes) y registra EVENTO_REVERTIDO", async () => {
+    const metadataHistorica = {
+      cambios: [
+        { campo: "Barrio / Zona", antes: "Centro", despues: "Norte" },
+        { campo: "Domicilio", antes: "San Martín 120", despues: "Mitre 450" }
+      ]
+    };
+    expect(
+      evaluarPuedeRevertirse({
+        accion: "PERSONA_ACTUALIZADA",
+        entidad: "Persona",
+        entidadId: "p-hist-1",
+        revertido: false,
+        metadata: metadataHistorica
+      })
+    ).toBe(true);
+    expect(
+      evaluarPuedeRevertirse({
+        accion: "PERSONA_ACTUALIZADA",
+        entidad: "Persona",
+        entidadId: "p-hist-1",
+        revertido: true,
+        metadata: metadataHistorica
+      })
+    ).toBe(false);
+
+    const updatePersona = vi.fn().mockResolvedValue({
+      id: "p-hist-1",
+      nombre: "Ana",
+      apellido: "Ruiz",
+      dni: null,
+      telefonoNormalizado: null,
+      email: null,
+      fechaNacimiento: null,
+      fechaVisita: null,
+      fechaBautismo: null,
+      sexo: null,
+      estadoCivil: null,
+      barrioZona: "Centro",
+      domicilio: "San Martín 120",
+      tutorNombre: null,
+      telefonoEmergencia: null,
+      iglesiaOrigen: null
+    });
+    const createAuditoria = vi.fn().mockResolvedValue({
+      id: "aud-rev-hist",
+      resumen: "Revertido",
+      createdAt: new Date("2026-12-26T12:00:00.000Z")
+    });
+    const updateAuditoria = vi.fn().mockResolvedValue({});
+    const tx = {
+      auditoriaSistemaRecord: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "aud-hist-1",
+          accion: "PERSONA_ACTUALIZADA",
+          entidad: "Persona",
+          entidadId: "p-hist-1",
+          reversible: false,
+          revertido: false,
+          metadata: metadataHistorica
+        }),
+        create: createAuditoria,
+        update: updateAuditoria
+      },
+      personaRecord: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "p-hist-1",
+          nombre: "Ana",
+          apellido: "Ruiz",
+          dni: null,
+          telefonoNormalizado: null,
+          email: null,
+          fechaNacimiento: null,
+          fechaVisita: null,
+          fechaBautismo: null,
+          sexo: null,
+          estadoCivil: null,
+          barrioZona: "Norte",
+          domicilio: "Mitre 450",
+          tutorNombre: null,
+          telefonoEmergencia: null,
+          iglesiaOrigen: null
+        }),
+        findFirst: vi.fn().mockResolvedValue(null),
+        update: updatePersona
+      }
+    };
+    const prisma = {
+      $transaction: vi.fn(async (cb: (t: typeof tx) => Promise<unknown>) =>
+        cb(tx)
+      )
+    };
+    const service = new RevertirAuditoriaService(prisma as never);
+    const res = await service.revertir({
+      eventoId: "aud-hist-1",
+      actorUsuarioId: "super-1",
+      actorEmail: "santyvagnich@gmail.com",
+      motivo: "Error de carga detectado"
+    });
+    expect(updatePersona).toHaveBeenCalledWith({
+      where: { id: "p-hist-1" },
+      data: {
+        barrioZona: "Centro",
+        domicilio: "San Martín 120"
+      }
+    });
+    expect(createAuditoria).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          accion: "EVENTO_REVERTIDO",
+          metadata: expect.objectContaining({
+            eventoOriginalId: "aud-hist-1",
+            motivo: "Error de carga detectado"
+          })
+        })
+      })
+    );
+    expect(updateAuditoria).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "aud-hist-1" },
+        data: expect.objectContaining({
+          revertido: true,
+          eventoReversionId: "aud-rev-hist"
+        })
+      })
+    );
+    expect(res.eventoOriginalId).toBe("aud-hist-1");
+  });
+});
+
+describe("SuperAdminBootstrapService (santyvagnich@gmail.com)", () => {
+  it("garantiza esSuperAdmin, ADMIN_PASTOR, esAncianoOPastor y vinculación activa de forma idempotente", async () => {
+    const updateUsuario = vi.fn().mockResolvedValue({});
+    const prismaMock = {
+      usuarioRecord: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: "u-santy",
+          rol: "ADMIN_PASTOR",
+          esSuperAdmin: false,
+          esAncianoOPastor: false,
+          activo: false,
+          iglesiaId: null,
+          estadoVinculacion: "SIN_IGLESIA"
+        }),
+        update: updateUsuario
+      },
+      iglesiaRecord: {
+        findUnique: vi.fn().mockResolvedValue({ id: "iglesia-rio-de-vida-rio-ii" }),
+        findFirst: vi.fn()
+      }
+    };
+    const bootstrap = new SuperAdminBootstrapService(prismaMock as never);
+    const ok = await bootstrap.asegurarPrivilegiosSuperAdmin();
+    expect(ok).toBe(true);
+    expect(updateUsuario).toHaveBeenCalledWith({
+      where: { id: "u-santy" },
+      data: {
+        rol: "ADMIN_PASTOR",
+        esSuperAdmin: true,
+        esAncianoOPastor: true,
+        activo: true,
+        iglesiaId: "iglesia-rio-de-vida-rio-ii",
+        estadoVinculacion: "ACTIVO_EN_IGLESIA"
+      }
+    });
   });
 });

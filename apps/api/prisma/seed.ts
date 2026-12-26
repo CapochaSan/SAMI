@@ -65,6 +65,26 @@ async function main(): Promise<void> {
     }
   });
 
+  // 1b. Garantía idempotente para Super-Admin principal si ya existe en la BD
+  const superAdminEmail = "santyvagnich@gmail.com";
+  const superAdminExistente = await prisma.usuarioRecord.findFirst({
+    where: { email: { equals: superAdminEmail, mode: "insensitive" } },
+    select: { id: true }
+  });
+  if (superAdminExistente) {
+    await prisma.usuarioRecord.update({
+      where: { id: superAdminExistente.id },
+      data: {
+        rol: RolSistemaDb.ADMIN_PASTOR,
+        esSuperAdmin: true,
+        esAncianoOPastor: true,
+        activo: true,
+        iglesiaId: iglesiaPrincipal.id,
+        estadoVinculacion: EstadoVinculacionDb.ACTIVO_EN_IGLESIA
+      }
+    });
+  }
+
   // 2. Líder de Ministerio
   const lider = await prisma.usuarioRecord.upsert({
     where: { email: "lider@sami.local" },

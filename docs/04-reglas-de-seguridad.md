@@ -92,13 +92,15 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
   - Cabecera `X-Powered-By` eliminada en NestJS y Next.js.
 - **Swagger desactivado en producción:** `/api/docs` permanece cerrado cuando `NODE_ENV=production` (salvo `ENABLE_SWAGGER=true` explícito).
 - **CORS restringido:** En producción `CORS_ORIGIN` debe apuntar únicamente a los orígenes autorizados del frontend (por ej. `https://tu-sami.vercel.app`).
-## 7. Auditoría Avanzada, Rollback Exclusivo Super-Admin y Aislamiento RN-06 (`v1.7.0`)
+## 7. Auditoría Avanzada, Rollback Exclusivo Super-Admin y Aislamiento RN-06 (`v1.7.1`)
 
-- **Autorización estricta:** `POST /api/v1/admin/auditoria/:id/revertir` exige `SuperAdminGuard` (`usuario.esSuperAdmin === true`). El ocultamiento visual en el frontend es únicamente UX; la verificación autoritativa vive en el backend.
-- **Contrato validado por Zod (`@sami/contracts`):** requiere `{ motivo: string }` con longitud mínima de 5 caracteres.
-- **Whitelist explícita (`RevertirAuditoriaStrategy`):** solo se permiten reversiones registradas para tipos de evento soportados (`PERSONA_ACTUALIZADA`, `PERSONA_ESTADO_CAMBIADO`, `PERSONA_ELIMINADA_LOGICA`, `USUARIO_ROL_ACTUALIZADO`, etc.).
-- **Atomicidad e idempotencia:** la restauración y la marca del registro (`revertido = true`, `revertidoEn`, `revertidoPorUsuarioId`, `eventoReversionId`) se ejecutan dentro de una misma transacción Prisma (`IUnitOfWork`). Se bloquea estrictamente cualquier intento de **doble reversión**.
-- **Aislamiento total de RN-06:** las funciones `esContenidoRn06` y `sanitizarSnapshotAuditoria` impiden que `NotaPastoralConfidencial`, `AccesoCompartidoNota`, `AuditoriaAccesoConfidencial` o datos de disciplina sensible entren a `AuditoriaSistema`, notificaciones, diffs o rollbacks.
+- **Autorización estricta:** `POST /api/v1/admin/auditoria/:id/revertir` exige `JwtAuthGuard + IglesiaActivaGuard + SuperAdminGuard` (`usuario.esSuperAdmin === true`). Cualquier usuario sin ese flag recibe `403 Forbidden`.
+- **Contrato validado por Zod (`@sami/contracts`):** requiere `{ motivo: z.string().trim().min(5, "Ingresá una justificación de al menos 5 caracteres") }`.
+- **Whitelist explícita (`RevertirAuditoriaStrategy`):** solo se permiten reversiones registradas para tipos de evento soportados (`PERSONA_ACTUALIZADA`, `PERSONA_ESTADO_CAMBIADO`, `PERSONA_ELIMINADA_LOGICA`, `USUARIO_ROL_ACTUALIZADO`, `USUARIO_ESTADO_ACTUALIZADO`, etc.).
+- **Compatibilidad con eventos históricos:** `GET /api/v1/admin/auditoria` calcula `puedeRevertirse` y `cambiosInversos` tanto para eventos nuevos (`reversible: true` con `snapshotAntes`) como para eventos históricos reconstruibles desde `metadata.antes` o `metadata.cambios`/`metadata.diff` (`[{ campo, antes, despues }]`).
+- **Atomicidad e idempotencia:** la restauración y la marca del registro (`revertido = true`, `revertidoEn`, `revertidoPorUsuarioId`, `eventoReversionId`) más la creación del nuevo evento `EVENTO_REVERTIDO` (con la justificación `motivo` y `eventoOriginalId`) se ejecutan dentro de una misma transacción Prisma (`prisma.$transaction`). Se bloquea con `400` la **doble reversión** y cualquier cambio que deje a la iglesia sin un `ADMIN_PASTOR`/Super-Admin activo.
+- **UI con justificación obligatoria:** en `/admin/auditoria` (Desktop y Mobile), `Revertir cambio` muestra una tabla humana `Campo | Valor actual → Valor a restaurar` y exige justificación escrita antes de confirmar el rollback.
+- **Aislamiento total de RN-06:** `esContenidoRn06` y `sanitizarSnapshotAuditoria` impiden que `NotaPastoralConfidencial`, `AccesoCompartidoNota`, `AuditoriaAccesoConfidencial` o datos de disciplina sensible entren a `AuditoriaSistema`, notificaciones, diffs o rollbacks.
 
 ---
 

@@ -773,6 +773,201 @@ const STRATEGIES: readonly RevertirAuditoriaStrategy[] = [
   celulaActualizadaStrategy
 ];
 
+export const ACCIONES_REVERSIBLES_WHITELIST: ReadonlySet<string> = new Set(
+  STRATEGIES.flatMap((s) => s.acciones)
+);
+
+const MAPA_ETIQUETA_A_CAMPO: Record<string, string> = {
+  nombre: "nombre",
+  apellido: "apellido",
+  dni: "dni",
+  "teléfono": "telefonoNormalizado",
+  telefono: "telefonoNormalizado",
+  telefononormalizado: "telefonoNormalizado",
+  correo: "email",
+  "correo electrónico": "email",
+  email: "email",
+  "fecha de nacimiento": "fechaNacimiento",
+  fechanacimiento: "fechaNacimiento",
+  "primera visita": "fechaVisita",
+  "fecha de visita": "fechaVisita",
+  fechavisita: "fechaVisita",
+  "fecha de bautismo": "fechaBautismo",
+  fechabautismo: "fechaBautismo",
+  sexo: "sexo",
+  "estado civil": "estadoCivil",
+  estadocivil: "estadoCivil",
+  "barrio / zona": "barrioZona",
+  barriozona: "barrioZona",
+  barrio: "barrioZona",
+  domicilio: "domicilio",
+  "padre / madre / tutor": "tutorNombre",
+  tutor: "tutorNombre",
+  tutornombre: "tutorNombre",
+  "teléfono de emergencia": "telefonoEmergencia",
+  "telefono de emergencia": "telefonoEmergencia",
+  telefonoemergencia: "telefonoEmergencia",
+  "iglesia de origen": "iglesiaOrigen",
+  iglesiaorigen: "iglesiaOrigen",
+  estado: "estado",
+  "situación": "estado",
+  situacion: "estado",
+  "estado previo": "estadoPrevio",
+  "tipo de incorporación": "tipoIncorporacion",
+  rol: "rol",
+  activo: "activo",
+  eliminado: "eliminado",
+  "descripción": "descripcion",
+  descripcion: "descripcion",
+  frecuencia: "frecuencia",
+  "día": "diaSemana",
+  dia: "diaSemana",
+  diasemana: "diaSemana",
+  "hora inicio": "horaInicio",
+  horainicio: "horaInicio",
+  horario: "horario",
+  lugar: "lugar",
+  "color acento": "colorAcento",
+  coloracento: "colorAcento",
+  visibilidad: "visibilidad"
+};
+
+const CAMPOS_BOOLEANOS = new Set(["activo", "eliminado", "esSensible", "soloSiervos", "admiteSubgrupos", "esAncianoOPastor"]);
+const CAMPOS_NUMERICOS = new Set(["diaSemana", "semanaDelMes", "duracionMinutos"]);
+
+function parsearValorDesdeDiff(campo: string, raw: unknown): unknown {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "boolean" || typeof raw === "number") return raw;
+  const texto = String(raw).trim();
+  if (texto === "" || texto === "—" || texto === "-") return null;
+  if (CAMPOS_BOOLEANOS.has(campo)) {
+    const low = texto.toLowerCase();
+    if (low === "sí" || low === "si" || low === "true" || low === "activo") return true;
+    if (low === "no" || low === "false" || low === "inactivo") return false;
+  }
+  if (CAMPOS_NUMERICOS.has(campo)) {
+    const n = Number(texto);
+    if (Number.isFinite(n)) return n;
+  }
+  return texto;
+}
+
+export function reconstruirSnapshotAntes(
+  accion: string,
+  metadata: Record<string, unknown> | null | undefined
+): Record<string, unknown> | null {
+  if (!metadata || typeof metadata !== "object") return null;
+
+  // 1. snapshotAntes explícito
+  const directo = sanitizarSnapshotAuditoria(
+    metadata.snapshotAntes as Record<string, unknown> | undefined
+  );
+  if (directo && Object.keys(directo).length > 0) {
+    return directo;
+  }
+
+  // 2. metadata.antes (formato histórico alternativo)
+  const antesAlt = sanitizarSnapshotAuditoria(
+    metadata.antes as Record<string, unknown> | undefined
+  );
+  if (antesAlt && Object.keys(antesAlt).length > 0) {
+    return antesAlt;
+  }
+
+  // 3. Reconstrucción desde metadata.cambios / metadata.diff ([{ campo, antes, despues }])
+  const lista = Array.isArray(metadata.cambios)
+    ? metadata.cambios
+    : Array.isArray(metadata.diff)
+      ? metadata.diff
+      : [];
+  if (lista.length === 0) return null;
+
+  const reconstruido: Record<string, unknown> = {};
+  for (const item of lista) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const rawCampo = String(rec.campo ?? "").trim();
+    if (!rawCampo || esContenidoRn06(rawCampo)) continue;
+
+    const claveLower = rawCampo.toLowerCase();
+    let fieldKey = MAPA_ETIQUETA_A_CAMPO[claveLower];
+    if (!fieldKey) {
+      if (accion === "USUARIO_ESTADO_ACTUALIZADO" && claveLower.includes("estado")) {
+        fieldKey = "activo";
+      } else if (accion === "PERSONA_ESTADO_CAMBIADO" && claveLower.includes("estado")) {
+        fieldKey = "estado";
+      } else if (rawCampo in ETIQUETAS_PERSONA) {
+        fieldKey = rawCampo;
+      }
+    }
+    if (!fieldKey || esContenidoRn06(fieldKey)) continue;
+    reconstruido[fieldKey] = parsearValorDesdeDiff(fieldKey, rec.antes);
+  }
+
+  const limpio = sanitizarSnapshotAuditoria(reconstruido);
+  return limpio && Object.keys(limpio).length > 0 ? limpio : null;
+}
+
+export function calcularCambiosInversosPreview(
+  metadata: Record<string, unknown> | null | undefined
+): CambioAuditoriaItemDto[] {
+  if (!metadata || typeof metadata !== "object") return [];
+  const lista = Array.isArray(metadata.cambios)
+    ? metadata.cambios
+    : Array.isArray(metadata.diff)
+      ? metadata.diff
+      : [];
+  if (lista.length > 0) {
+    return lista
+      .filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === "object")
+      .map((c) => ({
+        campo: String(c.campo ?? "Campo"),
+        antes: fmtVal(c.despues),
+        despues: fmtVal(c.antes)
+      }));
+  }
+  const snapAntes =
+    metadata.snapshotAntes && typeof metadata.snapshotAntes === "object"
+      ? (metadata.snapshotAntes as Record<string, unknown>)
+      : metadata.antes && typeof metadata.antes === "object"
+        ? (metadata.antes as Record<string, unknown>)
+        : null;
+  const snapDespues =
+    metadata.snapshotDespues && typeof metadata.snapshotDespues === "object"
+      ? (metadata.snapshotDespues as Record<string, unknown>)
+      : metadata.despues && typeof metadata.despues === "object"
+        ? (metadata.despues as Record<string, unknown>)
+        : null;
+  if (!snapAntes) return [];
+  return Object.keys(snapAntes)
+    .filter((k) => !esContenidoRn06(k))
+    .map((k) => ({
+      campo: ETIQUETAS_PERSONA[k] ?? k,
+      antes: snapDespues ? fmtVal(snapDespues[k]) : "—",
+      despues: fmtVal(snapAntes[k])
+    }))
+    .filter((c) => c.antes !== c.despues || !snapDespues);
+}
+
+export function evaluarPuedeRevertirse(evento: {
+  accion: string;
+  entidad: string;
+  entidadId: string | null;
+  revertido: boolean;
+  metadata: Record<string, unknown> | null | undefined;
+}): boolean {
+  if (evento.revertido) return false;
+  if (!evento.entidadId) return false;
+  if (esContenidoRn06(evento.entidad) || esContenidoRn06(evento.accion)) {
+    return false;
+  }
+  if (!ACCIONES_REVERSIBLES_WHITELIST.has(evento.accion)) {
+    return false;
+  }
+  const snap = reconstruirSnapshotAntes(evento.accion, evento.metadata);
+  return Boolean(snap && Object.keys(snap).length > 0);
+}
+
 @Injectable()
 export class RevertirAuditoriaService {
   private readonly registry = new Map<string, RevertirAuditoriaStrategy>();
@@ -804,7 +999,7 @@ export class RevertirAuditoriaService {
     const motivo = params.motivo.trim();
     if (motivo.length < 5) {
       throw new BadRequestException(
-        "Ingresá un motivo de al menos 5 caracteres para revertir."
+        "Ingresá una justificación de al menos 5 caracteres"
       );
     }
 
@@ -822,12 +1017,6 @@ export class RevertirAuditoriaService {
       if (esContenidoRn06(evento.entidad) || esContenidoRn06(evento.accion)) {
         throw new BadRequestException(
           "Este registro está protegido por RN-06 y no puede ser revertido."
-        );
-      }
-
-      if (!evento.reversible) {
-        throw new BadRequestException(
-          "Este evento no está marcado como reversible."
         );
       }
 
@@ -854,9 +1043,7 @@ export class RevertirAuditoriaService {
         evento.metadata && typeof evento.metadata === "object"
           ? (evento.metadata as Record<string, unknown>)
           : null;
-      const snapshotAntes = sanitizarSnapshotAuditoria(
-        meta?.snapshotAntes as Record<string, unknown> | undefined
-      );
+      const snapshotAntes = reconstruirSnapshotAntes(evento.accion, meta);
 
       if (!snapshotAntes || Object.keys(snapshotAntes).length === 0) {
         throw new BadRequestException(

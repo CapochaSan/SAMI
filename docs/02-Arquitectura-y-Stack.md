@@ -48,6 +48,7 @@ flowchart TD
   - `POST /api/v1/integracion/saac/visitantes`: carga en lote optimizada en memoria, matching en cascada (`samiPersonaId` → `dni` → nombre normalizado tokenizado), acciones explícitas `VINCULAR` / `CREAR` y política no destructiva.
   - `POST /api/v1/integracion/saac/participaciones`: registro idempotente de participación en eventos/campamentos, completando únicamente campos vacíos (`telefono`, `fechaNacimiento`, etc.).
   - `POST /api/v1/integracion/saac/sso-ticket` y `POST /api/v1/integracion/saac/sso-validate`: ticket de un solo uso con TTL de 60 segundos para acceder a SAAC sin compartir contraseñas.
+  - `POST /api/v1/integracion/saac/agenda-sync` y `DELETE /api/v1/integracion/saac/agenda-sync/:saacEventId`: upsert/eliminación idempotente por `saacEventId` de campamentos como `ACTIVIDAD_ESPECIAL` multi-día en `reuniones_agenda` (Iglesia General o por ministerio), proyectada en cada día del rango con badge **`Campamento`**.
   - `GET /api/v1/integracion/saac/usuarios/verificar?email=...`: informa existencia y perfil básico (`id`, `email`, `nombre`, `avatarUrl`, `activo`) sin exponer `passwordHash` ni notas RN-06.
 
 ---

@@ -442,4 +442,77 @@ describe("IntegracionSaacService", () => {
     const notFound = await service.verificarUsuarioPorEmail("nadie@rdv.org");
     expect(notFound).toEqual({ exists: false });
   });
+
+  it("sincronizarAgendaEvento hace upsert idempotente por saacEventId y eliminarAgendaEvento limpia", async () => {
+    const upsertMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: "reu-saac-1",
+        ministerioId: "min-ado",
+        actualizadoEn: new Date("2026-12-26T15:00:00.000Z")
+      })
+      .mockResolvedValueOnce({
+        id: "reu-saac-1",
+        ministerioId: null,
+        actualizadoEn: new Date("2026-12-26T15:05:00.000Z")
+      });
+    const deleteManyMock = vi.fn().mockResolvedValue({ count: 1 });
+
+    const prismaMock = {
+      iglesiaRecord: {
+        findUnique: vi.fn().mockResolvedValue({ id: "iglesia-rio-de-vida-rio-ii" }),
+        findFirst: vi.fn()
+      },
+      ministerioRecord: {
+        findFirst: vi.fn().mockResolvedValue({ id: "min-ado" })
+      },
+      reunionAgendaRecord: {
+        upsert: upsertMock,
+        deleteMany: deleteManyMock
+      }
+    };
+
+    const service = new IntegracionSaacService(prismaMock as never);
+
+    // 1. Alta ministerial
+    const res1 = await service.sincronizarAgendaEvento({
+      saacEventId: "4",
+      titulo: "Campa ADOS RDV 2026",
+      fechaInicio: "2026-12-05",
+      horaInicio: "09:00",
+      fechaFin: "2026-12-08",
+      horaFin: "18:00",
+      ubicacion: "Predio Río II",
+      esGeneralIglesia: false,
+      ministerioId: "min-ado",
+      descripcion: "Campamento anual"
+    });
+    expect(res1.samiAgendaEventId).toBe("reu-saac-1");
+    expect(res1.ministerioId).toBe("min-ado");
+
+    // 2. Actualización idempotente pasando a Iglesia General
+    const res2 = await service.sincronizarAgendaEvento({
+      saacEventId: "4",
+      titulo: "Campa ADOS RDV 2026 (Actualizado)",
+      fechaInicio: "2026-12-06",
+      horaInicio: "08:30",
+      fechaFin: "2026-12-09",
+      horaFin: "19:00",
+      ubicacion: "Predio Nuevo",
+      esGeneralIglesia: true,
+      ministerioId: null
+    });
+    expect(res2.samiAgendaEventId).toBe("reu-saac-1");
+    expect(res2.ministerioId).toBeNull();
+    expect(upsertMock).toHaveBeenCalledTimes(2);
+    expect(upsertMock.mock.calls[0]?.[0]?.where).toEqual({ saacEventId: "4" });
+    expect(upsertMock.mock.calls[1]?.[0]?.where).toEqual({ saacEventId: "4" });
+
+    // 3. Eliminación idempotente
+    const delRes = await service.eliminarAgendaEvento("4");
+    expect(delRes).toEqual({ eliminado: true, saacEventId: "4" });
+    expect(deleteManyMock).toHaveBeenCalledWith({
+      where: { saacEventId: "4" }
+    });
+  });
 });

@@ -4,7 +4,7 @@ export const RevertirAuditoriaSchema = z.object({
   motivo: z
     .string()
     .trim()
-    .min(5, "Ingresá un motivo de al menos 5 caracteres.")
+    .min(5, "Ingresá una justificación de al menos 5 caracteres")
     .max(500, "El motivo no puede superar los 500 caracteres.")
 });
 
@@ -87,6 +87,10 @@ export interface AuditoriaSistemaItemDto {
   revertidoEn: string | null;
   revertidoPorUsuarioId: string | null;
   eventoReversionId: string | null;
+  puedeRevertirse?: boolean;
+  cambiosInversos?: CambioAuditoriaItemDto[];
+  revertidoPorEmail?: string | null;
+  motivoReversion?: string | null;
   createdAt: string;
 }
 

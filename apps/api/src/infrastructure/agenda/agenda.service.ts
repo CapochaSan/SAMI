@@ -86,6 +86,7 @@ interface ReunionRow {
   lugar_libre: string;
   visibilidad: VisibilidadAgendaDto;
   motivo_cambio: string | null;
+  saac_event_id: string | null;
 }
 
 interface NotaRow {
@@ -388,7 +389,8 @@ export class AgendaService {
         ec.nombre AS espacio_comun_nombre,
         r.lugar_libre,
         r.visibilidad,
-        r.motivo_cambio
+        r.motivo_cambio,
+        r.saac_event_id
       FROM reuniones_agenda r
       LEFT JOIN ministerios m ON m.id = r.ministerio_id
       LEFT JOIN espacios_comunes ec ON ec.id = r.espacio_comun_id
@@ -457,6 +459,7 @@ export class AgendaService {
         lugarLibre: r.lugar_libre || "",
         visibilidad: r.visibilidad ?? "PUBLICO_CONGREGACION",
         motivoCambio: r.motivo_cambio,
+        saacEventId: r.saac_event_id ?? null,
         notas: notasPorReunion.get(r.id) ?? []
       }));
 
@@ -641,16 +644,86 @@ export class AgendaService {
         continue;
       }
       const fechaIni = new Date(r.fechaInicio);
-      const fechaStr = formatearFechaEnZona(fechaIni);
-      if (fechaStr < desdeStr || fechaStr > hastaStr) {
+      const fechaIniStr = formatearFechaEnZona(fechaIni);
+      const horaIniStr = formatearHoraEnZona(fechaIni);
+      const fechaFinObj = r.fechaFin ? new Date(r.fechaFin) : null;
+      const fechaFinStr =
+        fechaFinObj && !Number.isNaN(fechaFinObj.getTime())
+          ? formatearFechaEnZona(fechaFinObj)
+          : fechaIniStr;
+      const horaFinStr =
+        fechaFinObj && !Number.isNaN(fechaFinObj.getTime())
+          ? formatearHoraEnZona(fechaFinObj)
+          : null;
+
+      if (fechaFinStr > fechaIniStr) {
+        const inicioLoop = parsearFechaIsoSimple(fechaIniStr);
+        const finLoop = parsearFechaIsoSimple(fechaFinStr);
+        const diasTotales = Math.min(
+          60,
+          Math.max(
+            1,
+            Math.round(
+              (finLoop.getTime() - inicioLoop.getTime()) / (24 * 60 * 60 * 1000)
+            ) + 1
+          )
+        );
+        const cursorEvt = new Date(inicioLoop);
+        for (let idx = 0; idx < diasTotales; idx++) {
+          const diaStr = formatearFechaLocal(cursorEvt);
+          if (diaStr >= desdeStr && diaStr <= hastaStr) {
+            ocurrencias.push({
+              clave: `evt:${r.id}:${diaStr}`,
+              origen: "EVENTO",
+              fecha: diaStr,
+              horaInicio: idx === 0 ? horaIniStr : "00:00",
+              fechaFin: r.fechaFin,
+              horaFin: idx === diasTotales - 1 ? horaFinStr : null,
+              saacEventId: r.saacEventId ?? null,
+              esMultidia: true,
+              diaIndice: idx + 1,
+              totalDias: diasTotales,
+              titulo: r.titulo,
+              descripcion: r.descripcion,
+              lugar: r.lugar,
+              tipo: r.tipo,
+              estado: r.estado,
+              suspendido:
+                r.estado === "CANCELADA" ||
+                r.tipo === "SUSPENSION" ||
+                r.tipo === "SUSPENSION_GLOBAL",
+              motivoEstado: r.motivoCambio,
+              ministerioId: r.ministerioId,
+              ministerioNombre: r.ministerioNombre,
+              colorAcento: r.ministerioColor,
+              espacioComunId: r.espacioComunId,
+              espacioComunNombre: r.espacioComunNombre,
+              lugarLibre: r.lugarLibre,
+              visibilidad: r.visibilidad,
+              cronogramaId: r.cronogramaOrigenId,
+              reunionId: r.id,
+              rolServicio: null,
+              cantidadNotas: r.notas.length,
+              ministeriosSuscriptos: []
+            });
+          }
+          cursorEvt.setDate(cursorEvt.getDate() + 1);
+        }
+        continue;
+      }
+
+      if (fechaIniStr < desdeStr || fechaIniStr > hastaStr) {
         continue;
       }
 
       ocurrencias.push({
         clave: `evt:${r.id}`,
         origen: "EVENTO",
-        fecha: fechaStr,
-        horaInicio: formatearHoraEnZona(fechaIni),
+        fecha: fechaIniStr,
+        horaInicio: horaIniStr,
+        fechaFin: r.fechaFin,
+        horaFin: horaFinStr,
+        saacEventId: r.saacEventId ?? null,
         titulo: r.titulo,
         descripcion: r.descripcion,
         lugar: r.lugar,

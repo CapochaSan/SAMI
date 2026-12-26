@@ -671,6 +671,7 @@ model ReunionAgendaRecord {
   lugarLibre              String               @default("") @map("lugar_libre") @db.VarChar(140)
   visibilidad             VisibilidadAgendaDb  @default(PUBLICO_CONGREGACION)
   motivoCambio            String?              @map("motivo_cambio") @db.Text
+  saacEventId             String?              @unique @map("saac_event_id") @db.VarChar(80)
   creadoPorId             String               @map("creado_por_id") @db.VarChar(64)
   creadoEn                DateTime             @default(now()) @map("creado_en")
   actualizadoEn           DateTime             @updatedAt @map("actualizado_en")

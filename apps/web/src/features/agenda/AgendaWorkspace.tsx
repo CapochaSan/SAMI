@@ -23,6 +23,7 @@ import {
   Repeat,
   Search,
   Settings,
+  Tent,
   Trash2,
   XCircle
 } from "lucide-react";
@@ -1665,14 +1666,24 @@ export function AgendaWorkspace({
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="text-xs font-bold tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                                      {oc.horaInicio} hs
+                                      {oc.esMultidia && oc.diaIndice && oc.totalDias
+                                        ? `Día ${oc.diaIndice}/${oc.totalDias}${oc.diaIndice === 1 ? ` · ${oc.horaInicio} hs` : oc.diaIndice === oc.totalDias && oc.horaFin ? ` · fin ${oc.horaFin} hs` : ""}`
+                                        : `${oc.horaInicio}${oc.horaFin ? `–${oc.horaFin}` : ""} hs`}
                                     </span>
-                                    {oc.cantidadNotas > 0 ? (
-                                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E6F2F4] px-2 py-0.5 text-[10.5px] font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
-                                        <FileText className="h-3 w-3" />
-                                        {oc.cantidadNotas}
-                                      </span>
-                                    ) : null}
+                                    <div className="flex items-center gap-1">
+                                      {oc.saacEventId ? (
+                                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E8F1EC] px-2 py-0.5 text-[10.5px] font-semibold text-[#2D6A4F] dark:bg-[#1E3B2E] dark:text-[#8CC6A8]">
+                                          <Tent className="h-3 w-3" strokeWidth={1.75} />
+                                          Campamento
+                                        </span>
+                                      ) : null}
+                                      {oc.cantidadNotas > 0 ? (
+                                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E6F2F4] px-2 py-0.5 text-[10.5px] font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                                          <FileText className="h-3 w-3" />
+                                          {oc.cantidadNotas}
+                                        </span>
+                                      ) : null}
+                                    </div>
                                   </div>
                                   <p
                                     className={`mt-0.5 text-sm font-semibold ${
@@ -1916,9 +1927,16 @@ export function AgendaWorkspace({
                               >
                                 <div className="flex items-center justify-between gap-1">
                                   <span className="font-bold tabular-nums">
-                                    {oc.horaInicio}
+                                    {oc.esMultidia && oc.diaIndice && oc.totalDias
+                                      ? `Día ${oc.diaIndice}/${oc.totalDias}`
+                                      : oc.horaInicio}
                                   </span>
-                                  {oc.cantidadNotas > 0 ? (
+                                  {oc.saacEventId ? (
+                                    <span className="inline-flex items-center gap-0.5 rounded bg-[#E8F1EC] px-1 py-0.5 text-[9.5px] font-semibold text-[#2D6A4F] dark:bg-[#1E3B2E] dark:text-[#8CC6A8]">
+                                      <Tent className="h-2.5 w-2.5" strokeWidth={1.75} />
+                                      Campa
+                                    </span>
+                                  ) : oc.cantidadNotas > 0 ? (
                                     <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#005A70] dark:text-[#67C6D4]">
                                       <FileText className="h-2.5 w-2.5" />
                                       {oc.cantidadNotas}
@@ -2013,11 +2031,23 @@ export function AgendaWorkspace({
                               ? "Realizada"
                               : "Programada"}
                     </span>
+                    {r.saacEventId ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#C6DFD2] bg-[#E8F1EC] px-2 py-0.5 text-[11px] font-semibold text-[#2D6A4F] dark:border-[#2F5A45] dark:bg-[#1E3B2E] dark:text-[#8CC6A8]">
+                        <Tent className="h-3 w-3" strokeWidth={1.75} />
+                        Campamento
+                      </span>
+                    ) : null}
                     {r.ministerioNombre ? (
                       <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                         · {r.ministerioNombre}
                       </span>
-                    ) : null}
+                    ) : (
+                      r.saacEventId ? (
+                        <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                          · Iglesia General
+                        </span>
+                      ) : null
+                    )}
                   </div>
                   <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                     <span className="inline-flex items-center gap-1 tabular-nums">

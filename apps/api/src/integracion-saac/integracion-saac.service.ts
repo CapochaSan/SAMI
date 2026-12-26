@@ -1,16 +1,20 @@
 import { Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { randomBytes } from "crypto";
 import {
+  EstadoEventoAgendaDb,
   EstadoPersonaDb,
   EstadoTareaSeguimientoDb,
   Prisma,
   RolFamiliarDb,
   SexoDb,
-  TipoSeguimientoDb
+  TipoEventoAgendaDb,
+  TipoSeguimientoDb,
+  VisibilidadAgendaDb
 } from "@prisma/client";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 import {
+  DeleteAgendaSaacResponse,
   DetalleImportacionVisitanteSaac,
   DetalleParticipacionSaac,
   ExportarPersonasSaacQuery,
@@ -23,6 +27,8 @@ import {
   RegistrarParticipacionesSaacBody,
   RegistrarParticipacionesSaacResponse,
   SaacVerificarUsuarioResponse,
+  SyncAgendaSaacBody,
+  SyncAgendaSaacResponse,
   ValidarSsoTicketResponse
 } from "./integracion-saac.dto";
 
@@ -877,6 +883,120 @@ export class IntegracionSaacService {
         avatarUrl: usuario.avatarUrl ?? null,
         activo: usuario.activo
       }
+    };
+  }
+
+  /**
+   * Upsert idempotente de un campamento de SAAC como ACTIVIDAD_ESPECIAL en la Agenda de SAMI.
+   */
+  public async sincronizarAgendaEvento(
+    payload: SyncAgendaSaacBody
+  ): Promise<SyncAgendaSaacResponse> {
+    const iglesia =
+      (await this.prisma.iglesiaRecord.findUnique({
+        where: { id: "iglesia-rio-de-vida-rio-ii" },
+        select: { id: true }
+      })) ??
+      (await this.prisma.iglesiaRecord.findFirst({
+        where: { activo: true },
+        orderBy: { creadoEn: "asc" },
+        select: { id: true }
+      }));
+
+    if (!iglesia) {
+      throw new UnauthorizedException("No existe una iglesia activa en SAMI.");
+    }
+
+    let ministerioIdFinal: string | null = null;
+    if (!payload.esGeneralIglesia && payload.ministerioId) {
+      const min = await this.prisma.ministerioRecord.findFirst({
+        where: {
+          id: payload.ministerioId,
+          activo: true
+        },
+        select: { id: true }
+      });
+      if (min) {
+        ministerioIdFinal = min.id;
+      }
+    }
+
+    const fechaInicioDate = new Date(
+      `${payload.fechaInicio}T${payload.horaInicio}:00-03:00`
+    );
+    let fechaFinDate = new Date(
+      `${payload.fechaFin}T${payload.horaFin}:00-03:00`
+    );
+    if (fechaFinDate < fechaInicioDate) {
+      fechaFinDate = new Date(fechaInicioDate.getTime() + 60 * 60 * 1000);
+    }
+
+    const lugarTexto = (payload.ubicacion ?? "").trim().slice(0, 140);
+    const descripcionTexto = (payload.descripcion ?? "").trim();
+
+    const record = await this.prisma.reunionAgendaRecord.upsert({
+      where: { saacEventId: payload.saacEventId },
+      create: {
+        iglesiaId: iglesia.id,
+        ministerioId: ministerioIdFinal,
+        saacEventId: payload.saacEventId,
+        tipo: TipoEventoAgendaDb.ACTIVIDAD_ESPECIAL,
+        estado: EstadoEventoAgendaDb.PROGRAMADA,
+        titulo: payload.titulo,
+        descripcion:
+          descripcionTexto ||
+          "Campamento sincronizado desde SAAC.",
+        fechaInicio: fechaInicioDate,
+        fechaFin: fechaFinDate,
+        lugar: lugarTexto,
+        lugarLibre: lugarTexto,
+        visibilidad: VisibilidadAgendaDb.PUBLICO_CONGREGACION,
+        creadoPorId: "INTEGRACION_SAAC"
+      },
+      update: {
+        ministerioId: ministerioIdFinal,
+        tipo: TipoEventoAgendaDb.ACTIVIDAD_ESPECIAL,
+        estado: EstadoEventoAgendaDb.PROGRAMADA,
+        titulo: payload.titulo,
+        descripcion:
+          descripcionTexto ||
+          "Campamento sincronizado desde SAAC.",
+        fechaInicio: fechaInicioDate,
+        fechaFin: fechaFinDate,
+        lugar: lugarTexto,
+        lugarLibre: lugarTexto,
+        visibilidad: VisibilidadAgendaDb.PUBLICO_CONGREGACION
+      },
+      select: {
+        id: true,
+        ministerioId: true,
+        actualizadoEn: true
+      }
+    });
+
+    return {
+      samiAgendaEventId: record.id,
+      syncedAt: record.actualizadoEn.toISOString(),
+      ministerioId: record.ministerioId
+    };
+  }
+
+  /**
+   * Elimina de forma idempotente la Actividad Especial vinculada a un campamento de SAAC.
+   */
+  public async eliminarAgendaEvento(
+    saacEventIdRaw: string
+  ): Promise<DeleteAgendaSaacResponse> {
+    const saacEventId = (saacEventIdRaw || "").trim();
+    if (!saacEventId) {
+      return { eliminado: false, saacEventId: "" };
+    }
+    const res = await this.prisma.reunionAgendaRecord.deleteMany({
+      where: { saacEventId }
+    });
+    return {
+      eliminado: res.count > 0,
+      saacEventId
     };
   }
 }

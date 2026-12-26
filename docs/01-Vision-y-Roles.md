@@ -26,7 +26,7 @@ SAMI combina **RBAC** (*Role-Based Access Control*), la facultad técnica **`esS
 | **`SERVIDOR`** | Sí | Alta rápida de visitantes en recepción (RN-01) y registro de visitas/reingresos. | No | Solo lectura si recibió acceso explícito por ACL. |
 | **`MIEMBRO`** | Bloqueado en login administrativo | Modelado para futuro portal de miembros. | No | Puede recibir lectura explícita por ACL sujeta a revocación. |
 
-> **Nota sobre `Super-Admin`:** `esSuperAdmin` **no** otorga acceso a `NotaPastoralConfidencial` ni a `AuditoriaAccesoConfidencial`. El aislamiento de **RN-06** es absoluto incluso frente al rol técnico más alto.
+> **Nota sobre `Super-Admin`:** `esSuperAdmin` se garantiza de forma idempotente en el arranque (`SuperAdminBootstrapService`) y seed para la cuenta principal (`santyvagnich@gmail.com`) con `rol = ADMIN_PASTOR`, `esAncianoOPastor = true`, `activo = true` y vinculación a Iglesia Río de Vida (Río II). **`esSuperAdmin` no otorga acceso implícito a notas confidenciales ajenas (RN-06)**: incluso con todos los privilegios técnicos, ninguna consulta ni rollback puede leer, exponer ni revertir `NotaPastoralConfidencial`, `AccesoCompartidoNota` ni `AuditoriaAccesoConfidencial`.
 
 ---
 

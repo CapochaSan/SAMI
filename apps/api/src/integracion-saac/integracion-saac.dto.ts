@@ -140,6 +140,30 @@ export interface SaacVerificarUsuarioResponse {
   };
 }
 
+export interface SyncAgendaSaacBody {
+  saacEventId: string;
+  titulo: string;
+  fechaInicio: string; // YYYY-MM-DD
+  horaInicio: string; // HH:MM
+  fechaFin: string; // YYYY-MM-DD
+  horaFin: string; // HH:MM
+  ubicacion?: string | null;
+  esGeneralIglesia: boolean;
+  ministerioId?: string | null;
+  descripcion?: string | null;
+}
+
+export interface SyncAgendaSaacResponse {
+  samiAgendaEventId: string;
+  syncedAt: string;
+  ministerioId: string | null;
+}
+
+export interface DeleteAgendaSaacResponse {
+  eliminado: boolean;
+  saacEventId: string;
+}
+
 function parseOptionalInt(
   value: unknown,
   fieldName: string
@@ -377,4 +401,105 @@ export function parseRegistrarParticipacionesBody(
   );
 
   return { eventoNombre, fechaInicio, fechaFin, participantes };
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const HH_MM_RE = /^\d{2}:\d{2}$/;
+
+export function parseSyncAgendaSaacBody(
+  body: Record<string, unknown>
+): SyncAgendaSaacBody {
+  if (!body || typeof body !== "object") {
+    throw new BadRequestException({
+      statusCode: 400,
+      message: "El cuerpo de la petición es inválido."
+    });
+  }
+
+  const rawId = body["saacEventId"];
+  const saacEventId =
+    rawId !== undefined && rawId !== null ? String(rawId).trim().slice(0, 80) : "";
+  if (!saacEventId) {
+    throw new BadRequestException({
+      statusCode: 400,
+      message: "El campo saacEventId es obligatorio."
+    });
+  }
+
+  const titulo =
+    typeof body["titulo"] === "string" ? body["titulo"].trim().slice(0, 160) : "";
+  if (titulo.length < 3) {
+    throw new BadRequestException({
+      statusCode: 400,
+      message: "El campo titulo es obligatorio (mínimo 3 caracteres)."
+    });
+  }
+
+  const fechaInicio =
+    typeof body["fechaInicio"] === "string" ? body["fechaInicio"].trim() : "";
+  if (!ISO_DATE_RE.test(fechaInicio)) {
+    throw new BadRequestException({
+      statusCode: 400,
+      message: "El campo fechaInicio debe tener formato YYYY-MM-DD."
+    });
+  }
+
+  const fechaFinRaw =
+    typeof body["fechaFin"] === "string" && body["fechaFin"].trim()
+      ? body["fechaFin"].trim()
+      : fechaInicio;
+  if (!ISO_DATE_RE.test(fechaFinRaw)) {
+    throw new BadRequestException({
+      statusCode: 400,
+      message: "El campo fechaFin debe tener formato YYYY-MM-DD."
+    });
+  }
+  const fechaFin = fechaFinRaw < fechaInicio ? fechaInicio : fechaFinRaw;
+
+  const horaInicioRaw =
+    typeof body["horaInicio"] === "string" && body["horaInicio"].trim()
+      ? body["horaInicio"].trim().slice(0, 5)
+      : "09:00";
+  const horaInicio = HH_MM_RE.test(horaInicioRaw) ? horaInicioRaw : "09:00";
+
+  const horaFinRaw =
+    typeof body["horaFin"] === "string" && body["horaFin"].trim()
+      ? body["horaFin"].trim().slice(0, 5)
+      : "18:00";
+  const horaFin = HH_MM_RE.test(horaFinRaw) ? horaFinRaw : "18:00";
+
+  const ubicacion =
+    typeof body["ubicacion"] === "string" && body["ubicacion"].trim()
+      ? body["ubicacion"].trim().slice(0, 140)
+      : null;
+
+  const esGeneralIglesia =
+    typeof body["esGeneralIglesia"] === "boolean"
+      ? body["esGeneralIglesia"]
+      : true;
+
+  const ministerioId =
+    !esGeneralIglesia &&
+    typeof body["ministerioId"] === "string" &&
+    body["ministerioId"].trim()
+      ? body["ministerioId"].trim()
+      : null;
+
+  const descripcion =
+    typeof body["descripcion"] === "string" && body["descripcion"].trim()
+      ? body["descripcion"].trim().slice(0, 2000)
+      : null;
+
+  return {
+    saacEventId,
+    titulo,
+    fechaInicio,
+    horaInicio,
+    fechaFin,
+    horaFin,
+    ubicacion,
+    esGeneralIglesia,
+    ministerioId,
+    descripcion
+  };
 }

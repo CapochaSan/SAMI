@@ -305,6 +305,7 @@ export interface ReunionAgendaDto {
   lugarLibre?: string;
   motivoCambio: string | null;
   visibilidad?: VisibilidadAgendaDto;
+  saacEventId?: string | null;
   notas: NotaReunionDto[];
 }
 
@@ -313,6 +314,12 @@ export interface OcurrenciaCalendarioDto {
   origen: "CRONOGRAMA" | "SUSCRIPCION_GENERAL" | "EVENTO";
   fecha: string; // YYYY-MM-DD
   horaInicio: string; // HH:mm
+  fechaFin?: string | null;
+  horaFin?: string | null;
+  saacEventId?: string | null;
+  esMultidia?: boolean;
+  diaIndice?: number;
+  totalDias?: number;
   titulo: string;
   descripcion: string;
   lugar: string;

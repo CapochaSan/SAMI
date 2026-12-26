@@ -50,6 +50,7 @@ import { JwtAuthGuard } from "./jwt-auth.guard";
 import { JwtStrategy } from "./jwt.strategy";
 import { NestJwtTokenService } from "./nest-jwt-token.service";
 import { RolesGuard } from "./roles.guard";
+import { SuperAdminBootstrapService } from "./super-admin-bootstrap.service";
 import { SuperAdminGuard } from "./super-admin.guard";
 
 @Module({
@@ -63,6 +64,7 @@ import { SuperAdminGuard } from "./super-admin.guard";
     JwtAuthGuard,
     RolesGuard,
     SuperAdminGuard,
+    SuperAdminBootstrapService,
     IglesiaActivaGuard,
     AuditoriaAlertasService,
     AuditoriaSistemaService,
@@ -200,6 +202,7 @@ import { SuperAdminGuard } from "./super-admin.guard";
     JwtAuthGuard,
     RolesGuard,
     SuperAdminGuard,
+    SuperAdminBootstrapService,
     IglesiaActivaGuard,
     USUARIO_REPOSITORY,
     PERSONA_REPOSITORY,

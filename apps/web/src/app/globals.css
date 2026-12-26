@@ -498,9 +498,7 @@ html.dark .sami-skeleton-block::after {
   z-index: 30;
   padding-top: var(--sat);
   min-height: calc(var(--mobile-header-h) + var(--sat));
-  background-color: color-mix(in srgb, var(--background) 96%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background-color: var(--background);
 }
 
 .ios-date-input,

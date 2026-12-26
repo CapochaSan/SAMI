@@ -174,7 +174,7 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 **Estado:** Completada y lista para release (`v1.7.0` · `"Ecosistema"`)
 
-- [x] **Integración S2S `integracion-saac`:** Endpoints protegidos por `X-Ecosistema-Key` (`GET /personas`, `POST /visitantes`, `POST /participaciones`, `POST /sso-ticket`, `POST /sso-validate`, `GET /usuarios/verificar`).
+- [x] **Integración S2S `integracion-saac`:** Endpoints protegidos por `X-Ecosistema-Key` (`GET /personas`, `POST /visitantes`, `POST /participaciones`, `POST /sso-ticket`, `POST /sso-validate`, `GET /usuarios/verificar`, `POST/DELETE /agenda-sync` para actividades especiales multi-día en Agenda).
 - [x] **Matching en cascada y carga optimizada:** `samiPersonaId` → `dni` normalizado → nombre normalizado tokenizado, acciones `VINCULAR` / `CREAR`, y carga de personas en memoria para lotes grandes.
 - [x] **Nuevos campos en `Persona`:** `dni`, `domicilio`, `tutorNombre` y `telefonoEmergencia` en Prisma, Clean Architecture, sincronización S2S no destructiva y `diff` auditable.
 - [x] **Participaciones en Ficha de Persona:** Subpestaña dedicada en `FichaPersonaView` con buscador, filtros por rol/año y paginación.

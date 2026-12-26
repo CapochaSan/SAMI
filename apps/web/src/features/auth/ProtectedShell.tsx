@@ -1122,7 +1122,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
       {/* Bottom Tab Bar móvil (< 1024px) anclada edge-to-edge para cero fuga de contenido */}
       <nav
         aria-label="Navegación móvil"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)] backdrop-blur-md print:hidden lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)] px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom),8px)] print:hidden lg:hidden"
       >
         <div
           ref={mobileNavRef}
