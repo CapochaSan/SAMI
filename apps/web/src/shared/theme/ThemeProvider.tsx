@@ -488,19 +488,16 @@ function aplicarTemaEnDom(
   root.style.colorScheme = oscuro ? "dark" : "light";
   root.style.backgroundColor = themeColor;
 
-  const metas = document.querySelectorAll('meta[name="theme-color"]');
-  if (metas.length > 0) {
-    metas.forEach((m, idx) => {
-      if (idx === 0) {
-        m.removeAttribute("media");
-        m.setAttribute("content", themeColor);
-      } else {
-        m.remove();
-      }
-    });
+  const themeMeta =
+    document.querySelector('meta[name="theme-color"][data-sami-theme-color="true"]') ??
+    document.querySelector('meta[name="theme-color"]');
+  if (themeMeta) {
+    themeMeta.removeAttribute("media");
+    themeMeta.setAttribute("content", themeColor);
   } else {
     const meta = document.createElement("meta");
     meta.setAttribute("name", "theme-color");
+    meta.setAttribute("data-sami-theme-color", "true");
     meta.setAttribute("content", themeColor);
     document.head.appendChild(meta);
   }
@@ -509,16 +506,13 @@ function aplicarTemaEnDom(
     'meta[name="apple-mobile-web-app-status-bar-style"]'
   );
   if (statusMetas.length > 0) {
-    statusMetas.forEach((m, idx) => {
-      if (idx === 0) {
-        m.setAttribute("content", oscuro ? "black-translucent" : "default");
-      } else {
-        m.remove();
-      }
+    statusMetas.forEach((m) => {
+      m.setAttribute("content", oscuro ? "black-translucent" : "default");
     });
   } else {
     const statusMeta = document.createElement("meta");
     statusMeta.setAttribute("name", "apple-mobile-web-app-status-bar-style");
+    statusMeta.setAttribute("data-sami-status-bar", "true");
     statusMeta.setAttribute("content", oscuro ? "black-translucent" : "default");
     document.head.appendChild(statusMeta);
   }

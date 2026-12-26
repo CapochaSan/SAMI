@@ -56,7 +56,6 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "default",
     title: "SAMI"
   },
   other: {
@@ -76,11 +75,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F7F5F0" },
-    { media: "(prefers-color-scheme: dark)", color: "#141514" }
-  ]
+  viewportFit: "cover"
 };
 
 const ANTI_FOUC_THEME_SCRIPT = `
@@ -128,34 +123,26 @@ const ANTI_FOUC_THEME_SCRIPT = `
     } else {
       root.classList.remove('dark');
     }
-    var metas = document.querySelectorAll('meta[name="theme-color"]');
-    if (metas.length > 0) {
-      for (var i = 0; i < metas.length; i++) {
-        if (i === 0) {
-          metas[i].removeAttribute('media');
-          metas[i].setAttribute('content', bgHex);
-        } else {
-          metas[i].parentNode.removeChild(metas[i]);
-        }
-      }
+    var themeMeta = document.querySelector('meta[name="theme-color"][data-sami-theme-color="true"]') || document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.removeAttribute('media');
+      themeMeta.setAttribute('content', bgHex);
     } else {
       var m = document.createElement('meta');
       m.setAttribute('name', 'theme-color');
+      m.setAttribute('data-sami-theme-color', 'true');
       m.setAttribute('content', bgHex);
       document.head.appendChild(m);
     }
     var statusMetas = document.querySelectorAll('meta[name="apple-mobile-web-app-status-bar-style"]');
     if (statusMetas.length > 0) {
       for (var j = 0; j < statusMetas.length; j++) {
-        if (j === 0) {
-          statusMetas[j].setAttribute('content', isDark ? 'black-translucent' : 'default');
-        } else {
-          statusMetas[j].parentNode.removeChild(statusMetas[j]);
-        }
+        statusMetas[j].setAttribute('content', isDark ? 'black-translucent' : 'default');
       }
     } else {
       var statusMeta = document.createElement('meta');
       statusMeta.setAttribute('name', 'apple-mobile-web-app-status-bar-style');
+      statusMeta.setAttribute('data-sami-status-bar', 'true');
       statusMeta.setAttribute('content', isDark ? 'black-translucent' : 'default');
       document.head.appendChild(statusMeta);
     }
@@ -179,7 +166,10 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: ANTI_FOUC_THEME_SCRIPT }}
         />
       </head>
-      <body className="min-h-screen bg-[var(--background)] font-sans text-base text-[var(--foreground)] antialiased">
+      <body
+        suppressHydrationWarning
+        className="min-h-screen bg-[var(--background)] font-sans text-base text-[var(--foreground)] antialiased"
+      >
         <TopProgressBar />
         <PwaProvider>
           <AuthProvider>
