@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { formatWhatsAppUrl } from "@sami/contracts";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -130,23 +131,25 @@ function calcularDiasDesdeVisita(iso: string): number {
 function construirEnlaceSaludoWhatsApp(
   cumpleanero: CumpleaneroDelMesDto
 ): string {
-  const digitos = cumpleanero.telefono.replace(/\D/g, "");
   const primerNombre = cumpleanero.nombreCompleto.split(" ")[0] ?? "";
-  const texto = encodeURIComponent(
-    `¡Muy feliz cumpleaños ${primerNombre}! Desde Iglesia Río de Vida te enviamos un abrazo grande y bendiciones en este día tan especial.`
+  return (
+    formatWhatsAppUrl(
+      cumpleanero.telefono,
+      `¡Muy feliz cumpleaños ${primerNombre}! Desde Iglesia Río de Vida te enviamos un abrazo grande y bendiciones en este día tan especial.`
+    ) ?? "#"
   );
-  return `https://wa.me/${digitos}?text=${texto}`;
 }
 
 function construirEnlaceBienvenidaWhatsApp(
   item: BandejaSeguimientoWebItemDto
 ): string {
-  const digitos = item.personaTelefono.replace(/\D/g, "");
   const primerNombre = item.personaNombreCompleto.split(" ")[0] ?? "";
-  const texto = encodeURIComponent(
-    `¡Hola ${primerNombre}! Qué alegría haberte recibido en Iglesia Río de Vida. ¿Cómo estás?`
+  return (
+    formatWhatsAppUrl(
+      item.personaTelefono,
+      `¡Hola ${primerNombre}! Qué alegría haberte recibido en Iglesia Río de Vida. ¿Cómo estás?`
+    ) ?? "#"
   );
-  return `https://wa.me/${digitos}?text=${texto}`;
 }
 
 export function DashboardView() {

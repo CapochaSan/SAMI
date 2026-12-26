@@ -26,6 +26,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { formatWhatsAppUrl, sanitizePhone } from "@sami/contracts";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -997,7 +998,8 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             {/* Mobile compact 2-line scan rows */}
             <ul className="divide-y divide-[var(--border)] md:hidden">
               {integrantesPaginados.map((i) => {
-                const digitos = (i.telefono ?? "").replace(/\D/g, "");
+                const waUrl = formatWhatsAppUrl(i.telefono);
+                const telMostrar = sanitizePhone(i.telefono);
                 return (
                   <li
                     key={i.personaId}
@@ -1031,16 +1033,16 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                         <span className="truncate">
                           {ETIQUETA_ESTADO_PERSONA[i.estado]}
                           {" · "}
-                          {i.telefono || "Sin teléfono"}
+                          {telMostrar || "Sin teléfono"}
                           {i.edad !== null ? ` · ${i.edad} años` : ""}
                         </span>
                       </p>
                     </Link>
 
                     <div className="flex shrink-0 items-center gap-1">
-                      {digitos.length >= 6 ? (
+                      {waUrl ? (
                         <a
-                          href={`https://wa.me/${digitos}`}
+                          href={waUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`Escribir por WhatsApp a ${i.nombreCompleto}`}
@@ -1074,7 +1076,8 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             {/* Desktop rows preserved */}
             <ul className="hidden divide-y divide-[#EFECE6] dark:divide-[#2B2E2C] md:block">
               {integrantesPaginados.map((i) => {
-                const digitos = (i.telefono ?? "").replace(/\D/g, "");
+                const waUrl = formatWhatsAppUrl(i.telefono);
+                const telMostrar = sanitizePhone(i.telefono);
                 return (
                   <li
                     key={i.personaId}
@@ -1105,9 +1108,9 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                         </span>
                       </div>
 
-                      {digitos.length >= 6 ? (
+                      {waUrl ? (
                         <a
-                          href={`https://wa.me/${digitos}`}
+                          href={waUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`Escribir por WhatsApp a ${i.nombreCompleto}`}
@@ -1128,7 +1131,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <EstadoBadge estado={i.estado} />
                         <span className="text-[13.5px] tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                          {i.telefono || "Sin teléfono"}
+                          {telMostrar || "Sin teléfono"}
                           {i.edad !== null ? ` · ${i.edad} años` : ""}
                         </span>
                       </div>

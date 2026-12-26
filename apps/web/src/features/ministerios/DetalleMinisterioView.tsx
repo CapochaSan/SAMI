@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatWhatsAppUrl } from "@sami/contracts";
 import {
   ChangeEvent,
   FormEvent,
@@ -1204,7 +1205,10 @@ export function DetalleMinisterioView({
           ) : (
             <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
               {detalle.cumpleanosDelMes.map((c) => {
-                const digitos = c.telefono.replace(/\D/g, "");
+                const waUrl = formatWhatsAppUrl(
+                  c.telefono,
+                  `¡Feliz cumpleaños ${c.nombreCompleto}! Bendiciones desde ${detalle.nombre} · Iglesia Río de Vida.`
+                );
                 return (
                   <div
                     key={c.personaId}
@@ -1233,9 +1237,9 @@ export function DetalleMinisterioView({
                       </span>
                     </div>
 
-                    {digitos ? (
+                    {waUrl ? (
                       <a
-                        href={`https://wa.me/${digitos}?text=${encodeURIComponent(`¡Feliz cumpleaños ${c.nombreCompleto}! Bendiciones desde ${detalle.nombre} · Iglesia Río de Vida.`)}`}
+                        href={waUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"

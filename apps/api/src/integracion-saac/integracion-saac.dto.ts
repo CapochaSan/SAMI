@@ -65,9 +65,24 @@ export interface VisitanteSaacInput {
   tutorTelefono?: string | null;
 }
 
+export const CAMPOS_SYNC_SAAC_PERMITIDOS = [
+  "dni",
+  "nombreApellido",
+  "fechaNacimiento",
+  "sexo",
+  "telefono",
+  "domicilio",
+  "tutorNombre",
+  "telefonoEmergencia"
+] as const;
+
+export type CampoSyncSaac = (typeof CAMPOS_SYNC_SAAC_PERMITIDOS)[number];
+
 export interface ImportarVisitantesSaacBody {
   eventId: string;
   eventName?: string;
+  fieldsToSync?: CampoSyncSaac[];
+  allowOverwrite?: boolean;
   personas: VisitanteSaacInput[];
 }
 
@@ -307,7 +322,18 @@ export function parseImportarVisitantesBody(
     };
   });
 
-  return { eventId, eventName, personas };
+  const fieldsToSyncRaw = body["fieldsToSync"];
+  let fieldsToSync: CampoSyncSaac[] | undefined;
+  if (Array.isArray(fieldsToSyncRaw)) {
+    const allowed = new Set<string>(CAMPOS_SYNC_SAAC_PERMITIDOS);
+    fieldsToSync = fieldsToSyncRaw
+      .filter((x): x is string => typeof x === "string")
+      .map((x) => x.trim())
+      .filter((x): x is CampoSyncSaac => allowed.has(x));
+  }
+  const allowOverwrite = body["allowOverwrite"] === true;
+
+  return { eventId, eventName, fieldsToSync, allowOverwrite, personas };
 }
 
 export function parseRegistrarParticipacionesBody(

@@ -515,4 +515,81 @@ describe("IntegracionSaacService", () => {
       where: { saacEventId: "4" }
     });
   });
+
+  it("importarVisitantes respeta fieldsToSync y allowOverwrite y audita cambios", async () => {
+    const updateMock = vi.fn().mockResolvedValue({ id: "p-ov-1" });
+    const auditCreateMock = vi.fn().mockResolvedValue({ id: "aud-1" });
+    const prismaMock = {
+      personaRecord: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: "p-ov-1",
+            dni: "40111222",
+            nombre: "Juan",
+            apellido: "Pérez",
+            fechaNacimiento: null,
+            sexo: null,
+            telefonoNormalizado: "3511111111",
+            domicilio: "Vieja 123",
+            tutorNombre: null,
+            telefonoEmergencia: null,
+            estado: EstadoPersonaDb.MIEMBRO_BAUTIZADO
+          }
+        ]),
+        update: updateMock
+      },
+      auditoriaSistemaRecord: {
+        create: auditCreateMock
+      }
+    };
+    const service = new IntegracionSaacService(prismaMock as never);
+
+    // 1. allowOverwrite=false: no debe pisar telefono ni domicilio
+    await service.importarVisitantes({
+      eventId: "camp-ov",
+      eventName: "Campa 2026",
+      fieldsToSync: ["telefono", "domicilio"],
+      allowOverwrite: false,
+      personas: [
+        {
+          dni: "40111222",
+          nombreCompleto: "Pérez Juan",
+          telefono: "3514595252.0",
+          domicilio: "Nueva 456"
+        }
+      ]
+    });
+    expect(updateMock).not.toHaveBeenCalled();
+
+    // 2. allowOverwrite=true + solo telefono: sobrescribe telefono saneado y audita
+    const res = await service.importarVisitantes({
+      eventId: "camp-ov",
+      eventName: "Campa 2026",
+      fieldsToSync: ["telefono"],
+      allowOverwrite: true,
+      personas: [
+        {
+          dni: "40111222",
+          nombreCompleto: "Pérez Juan",
+          telefono: "3514595252.0",
+          domicilio: "Nueva 456"
+        }
+      ]
+    });
+    expect(res.vinculados).toBe(1);
+    expect(updateMock).toHaveBeenCalledWith({
+      where: { id: "p-ov-1" },
+      data: { telefonoNormalizado: "+5493514595252" }
+    });
+    expect(auditCreateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          accion: "PERSONA_ACTUALIZADA",
+          entidad: "Persona",
+          entidadId: "p-ov-1",
+          reversible: true
+        })
+      })
+    );
+  });
 });

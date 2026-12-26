@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sanitizePhone } from "../utils/phone";
 
 export const EstadoPersonaSchema = z.enum(
   [
@@ -73,23 +74,43 @@ export const RolFamiliarSchema = z.enum(
 
 export type RolFamiliarDto = z.infer<typeof RolFamiliarSchema>;
 
-const TelefonoInputSchema = z
-  .string({
-    required_error: "Por favor, ingresá un número de teléfono.",
-    invalid_type_error: "El teléfono debe ser un texto válido."
-  })
-  .trim()
-  .min(7, "El número de teléfono es demasiado corto. Verificá que esté completo.")
-  .max(25, "El número de teléfono es demasiado largo.")
-  .regex(
-    /^\+?[\d\s\-().]+$/,
-    "El teléfono solo puede incluir números y símbolos como +, espacios o guiones."
-  );
+const TelefonoInputSchema = z.preprocess(
+  (val) => {
+    if (typeof val === "number") return sanitizePhone(val) ?? "";
+    if (typeof val === "string") {
+      const sanitized = sanitizePhone(val);
+      return sanitized ?? val.trim();
+    }
+    return val;
+  },
+  z
+    .string({
+      required_error: "Por favor, ingresá un número de teléfono.",
+      invalid_type_error: "El teléfono debe ser un texto válido."
+    })
+    .trim()
+    .min(7, "El número de teléfono es demasiado corto. Verificá que esté completo.")
+    .max(25, "El número de teléfono es demasiado largo.")
+    .regex(
+      /^\+?[\d\s\-().]+$/,
+      "El teléfono solo puede incluir números y símbolos como +, espacios o guiones."
+    )
+    .transform((val) => sanitizePhone(val) ?? val)
+);
 
 const TelefonoOpcionalInputSchema = z
-  .union([z.null(), z.literal(""), TelefonoInputSchema])
-  .optional()
-  .transform((val) => (val && val.length > 0 ? val : null));
+  .preprocess((val) => {
+    if (val === undefined) return undefined;
+    if (val === null || val === "") return null;
+    if (typeof val === "number") return sanitizePhone(val);
+    if (typeof val === "string") {
+      const trimmed = val.trim();
+      if (!trimmed) return null;
+      return sanitizePhone(trimmed) ?? trimmed;
+    }
+    return val;
+  }, z.union([z.null(), z.literal(""), TelefonoInputSchema]).optional())
+  .transform((val) => (val && val.length > 0 ? sanitizePhone(val) : null));
 
 const EmailOpcionalInputSchema = z
   .union([
@@ -316,7 +337,7 @@ export const ActualizarPersonaSchema = z.object({
       z.null()
     ])
     .optional()
-    .transform((v) => (v === "" ? null : v)),
+    .transform((v) => (v && v.length > 0 ? sanitizePhone(v) : null)),
   discipuladorId: z
     .union([z.string().trim().min(1), z.literal(""), z.null()])
     .optional()

@@ -33,6 +33,7 @@ import {
   X
 } from "lucide-react";
 import Link from "next/link";
+import { formatWhatsAppUrl, sanitizePhone } from "@sami/contracts";
 import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -761,7 +762,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
       persona.estado === "EN_DISCIPULADO" ||
       persona.estado === "TRASLADADO");
 
-  const digitosTelefono = (persona.telefono ?? "").replace(/\D/g, "");
+  const whatsappUrl = formatWhatsAppUrl(persona.telefono);
 
   const subgruposActivos = (persona.subgrupos ?? []).filter((s) => s.activo);
   const subgruposHistoricos = (persona.subgrupos ?? []).filter((s) => !s.activo);
@@ -910,9 +911,9 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {digitosTelefono ? (
+                  {whatsappUrl ? (
                     <a
-                      href={`https://wa.me/${digitosTelefono}`}
+                      href={whatsappUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)] transition hover:bg-[var(--surface-soft)] sm:flex-none"
@@ -1047,13 +1048,9 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             </div>
 
             {(() => {
-              const telRaw = persona.telefonoEmergencia?.trim() ?? "";
+              const telRaw = sanitizePhone(persona.telefonoEmergencia) ?? "";
               const telDigits = telRaw.replace(/\D/g, "");
-              const waDigits = telDigits
-                ? telDigits.startsWith("54")
-                  ? telDigits
-                  : `549${telDigits}`
-                : "";
+              const waEmergUrl = formatWhatsAppUrl(persona.telefonoEmergencia);
               return (
                 <div className="mt-5 rounded-xl border border-[#E6E3DC] bg-[#FAF8F5] p-4 dark:border-[#2B2E2C] dark:bg-[#151716]">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1096,8 +1093,9 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                           />
                           <span>Llamar</span>
                         </a>
+                        {waEmergUrl ? (
                         <a
-                          href={`https://wa.me/${waDigits}`}
+                          href={waEmergUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#1B4332]/25 bg-[#1B4332] px-3.5 text-[14px] font-medium text-white transition hover:bg-[#143326]"
@@ -1109,6 +1107,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                           />
                           <span>WhatsApp</span>
                         </a>
+                        ) : null}
                       </div>
                     ) : null}
                   </div>

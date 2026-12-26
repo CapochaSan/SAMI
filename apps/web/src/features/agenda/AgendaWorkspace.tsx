@@ -38,6 +38,8 @@ import {
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { MaterialesClasePanel } from "../celulas/MaterialesClasePanel";
+import { CleanDatePicker } from "../../components/ui/CleanDatePicker";
+import { CleanTimePicker } from "../../components/ui/CleanTimePicker";
 import {
   CalendarioAgendaResponseDto,
   CrearCronogramaSchema,
@@ -3386,72 +3388,71 @@ export function AgendaWorkspace({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="min-w-0 overflow-hidden">
+            <div className="min-w-0">
               <label
                 htmlFor="evt-inicio-date"
                 className="mb-1 block text-sm font-semibold text-[var(--text)]"
               >
                 {evtTipo === "REPROGRAMACION" ? "Nueva fecha *" : "Fecha *"}
               </label>
-              <input
+              <CleanDatePicker
                 id="evt-inicio-date"
-                type="date"
                 required
                 value={evtFechaInicioDate}
-                onChange={(e) => setEvtFechaInicioDate(e.target.value)}
-                className="ios-date-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+                onChange={setEvtFechaInicioDate}
+                ariaLabel={evtTipo === "REPROGRAMACION" ? "Nueva fecha" : "Fecha"}
               />
             </div>
 
-            <div className="min-w-0 overflow-hidden">
+            <div className="min-w-0">
               <label
                 htmlFor="evt-inicio-time"
                 className="mb-1 block text-sm font-semibold text-[var(--text)]"
               >
                 Hora *
               </label>
-              <input
+              <CleanTimePicker
                 id="evt-inicio-time"
-                type="time"
                 required
                 value={evtFechaInicioTime}
-                onChange={(e) => setEvtFechaInicioTime(e.target.value)}
-                className="ios-time-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+                onChange={setEvtFechaInicioTime}
+                ariaLabel="Hora de inicio"
               />
             </div>
           </div>
 
           {evtTipo === "SUSPENSION_GLOBAL" ? (
             <div className="grid grid-cols-2 gap-3">
-              <div className="min-w-0 overflow-hidden">
+              <div className="min-w-0">
                 <label
                   htmlFor="evt-fin-date"
                   className="mb-1 block text-sm font-semibold text-[var(--text)]"
                 >
                   Hasta fecha
                 </label>
-                <input
+                <CleanDatePicker
                   id="evt-fin-date"
-                  type="date"
+                  minDate={evtFechaInicioDate || undefined}
                   value={evtFechaFinDate}
-                  onChange={(e) => setEvtFechaFinDate(e.target.value)}
-                  className="ios-date-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+                  onChange={setEvtFechaFinDate}
+                  placeholder="Opcional"
+                  ariaLabel="Hasta fecha"
                 />
               </div>
 
-              <div className="min-w-0 overflow-hidden">
+              <div className="min-w-0">
                 <label
                   htmlFor="evt-fin-time"
                   className="mb-1 block text-sm font-semibold text-[var(--text)]"
                 >
                   Hasta hora
                 </label>
-                <input
+                <CleanTimePicker
                   id="evt-fin-time"
-                  type="time"
                   value={evtFechaFinTime}
-                  onChange={(e) => setEvtFechaFinTime(e.target.value)}
-                  className="ios-time-input rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
+                  onChange={setEvtFechaFinTime}
+                  placeholder="Opcional"
+                  ariaLabel="Hasta hora"
                 />
               </div>
             </div>
@@ -3608,24 +3609,20 @@ export function AgendaWorkspace({
                     Mover fecha / horario o cambiar estado
                   </p>
                   <div className="grid grid-cols-2 gap-2.5">
-                    <div className="min-w-0 overflow-hidden">
-                      <input
-                        type="date"
+                    <div className="min-w-0">
+                      <CleanDatePicker
                         required
-                        aria-label="Nueva fecha"
+                        ariaLabel="Nueva fecha"
                         value={editReuFechaDate}
-                        onChange={(e) => setEditReuFechaDate(e.target.value)}
-                        className="ios-date-input rounded-xl border border-[#E6E3DC] bg-white text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                        onChange={setEditReuFechaDate}
                       />
                     </div>
-                    <div className="min-w-0 overflow-hidden">
-                      <input
-                        type="time"
+                    <div className="min-w-0">
+                      <CleanTimePicker
                         required
-                        aria-label="Nueva hora"
+                        ariaLabel="Nueva hora"
                         value={editReuFechaTime}
-                        onChange={(e) => setEditReuFechaTime(e.target.value)}
-                        className="ios-time-input rounded-xl border border-[#E6E3DC] bg-white text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                        onChange={setEditReuFechaTime}
                       />
                     </div>
                   </div>

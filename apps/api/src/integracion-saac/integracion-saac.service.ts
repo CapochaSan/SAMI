@@ -11,6 +11,7 @@ import {
   TipoSeguimientoDb,
   VisibilidadAgendaDb
 } from "@prisma/client";
+import { sanitizePhone } from "@sami/contracts";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 import {
@@ -63,15 +64,11 @@ export function normalizarSexoSaac(
 export function normalizarTelefono(
   raw: string | null | undefined
 ): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const hasPlus = trimmed.startsWith("+");
-  const digits = trimmed.replace(/\D/g, "");
-  if (!digits) return null;
-  if (hasPlus) return `+${digits}`;
-  if (digits.length === 10) return `+549${digits}`;
-  return digits;
+  const cleaned = sanitizePhone(raw);
+  if (!cleaned) return null;
+  if (cleaned.startsWith("+")) return cleaned;
+  if (cleaned.length === 10) return `+549${cleaned}`;
+  return cleaned;
 }
 
 export function separarNombreCompleto(nombreCompleto: string): {
@@ -323,7 +320,7 @@ export class IntegracionSaacService {
       const tutorNombreFinal =
         p.tutorNombre?.trim() || tutorNombre || null;
       const telefonoEmergenciaFinal =
-        p.telefonoEmergencia?.trim() || tutorTelefono || null;
+        sanitizePhone(p.telefonoEmergencia) || sanitizePhone(tutorTelefono) || null;
 
       items.push({
         samiPersonaId: p.id,
@@ -337,7 +334,7 @@ export class IntegracionSaacService {
           : null,
         edad,
         sexo: normalizarSexoSaac(p.sexo),
-        telefono: p.telefonoNormalizado ?? null,
+        telefono: sanitizePhone(p.telefonoNormalizado),
         email: p.email ?? null,
         domicilio: p.domicilio ?? null,
         tutorNombre: tutorNombreFinal,
@@ -398,6 +395,8 @@ export class IntegracionSaacService {
     type PersonaEnMemoria = {
       id: string;
       dni: string | null;
+      nombre?: string;
+      apellido?: string;
       fechaNacimiento: Date | null;
       sexo: SexoDb | null;
       telefonoNormalizado: string | null;
@@ -406,6 +405,12 @@ export class IntegracionSaacService {
       telefonoEmergencia: string | null;
       estado: EstadoPersonaDb;
     };
+    const fieldsSet: Set<string> | null = payload.fieldsToSync
+      ? new Set<string>(payload.fieldsToSync)
+      : null;
+    const allowOverwrite = payload.allowOverwrite === true;
+    const includeField = (field: string): boolean =>
+      fieldsSet === null || fieldsSet.has(field);
     const mapaPorId = new Map<string, PersonaEnMemoria>();
     const mapaPorDni = new Map<string, PersonaEnMemoria>();
     const mapaPorNombre = new Map<string, PersonaEnMemoria>();
@@ -455,38 +460,149 @@ export class IntegracionSaacService {
 
       if (existente) {
         const datosCompletar: Prisma.PersonaRecordUpdateInput = {};
+        const snapshotAntes: Record<string, unknown> = {};
+        const snapshotDespues: Record<string, unknown> = {};
+        const diff: Array<{ campo: string; antes: string; despues: string }> = [];
+
         const domicilioNorm = item.domicilio?.trim() || null;
         const tutorNombreNorm = item.tutorNombre?.trim() || null;
         const telEmergNorm =
-          item.telefonoEmergencia?.trim() ||
-          item.tutorTelefono?.trim() ||
+          sanitizePhone(item.telefonoEmergencia) ||
+          sanitizePhone(item.tutorTelefono) ||
           null;
-        if (!existente.dni && dni) {
+        const splitIncoming = separarNombreCompleto(item.nombreCompleto);
+        const incomingNombre = (item.nombre?.trim() || splitIncoming.nombre).slice(0, 100);
+        const incomingApellido = (item.apellido?.trim() || splitIncoming.apellido).slice(0, 100);
+
+        const registrarCambio = (
+          campoDb: string,
+          label: string,
+          antes: unknown,
+          despues: unknown
+        ) => {
+          const antesStr =
+            antes instanceof Date
+              ? antes.toISOString().slice(0, 10)
+              : antes === null || antes === undefined || antes === ""
+                ? "—"
+                : String(antes);
+          const despuesStr =
+            despues instanceof Date
+              ? despues.toISOString().slice(0, 10)
+              : despues === null || despues === undefined || despues === ""
+                ? "—"
+                : String(despues);
+          snapshotAntes[campoDb] =
+            antes instanceof Date ? antes.toISOString().slice(0, 10) : (antes ?? null);
+          snapshotDespues[campoDb] =
+            despues instanceof Date ? despues.toISOString().slice(0, 10) : (despues ?? null);
+          diff.push({ campo: label, antes: antesStr, despues: despuesStr });
+        };
+
+        const shouldUpdate = (current: unknown, incoming: unknown): boolean => {
+          if (incoming === null || incoming === undefined || incoming === "") {
+            return false;
+          }
+          const isEmpty =
+            current === null || current === undefined || current === "";
+          if (isEmpty) return true;
+          if (!allowOverwrite) return false;
+          const curStr =
+            current instanceof Date
+              ? current.toISOString().slice(0, 10)
+              : String(current).trim();
+          const incStr =
+            incoming instanceof Date
+              ? incoming.toISOString().slice(0, 10)
+              : String(incoming).trim();
+          return curStr !== incStr;
+        };
+
+        if (includeField("dni") && shouldUpdate(existente.dni, dni) && dni) {
+          registrarCambio("dni", "DNI", existente.dni, dni);
           datosCompletar.dni = dni;
           existente.dni = dni;
           mapaPorDni.set(dni, existente);
         }
-        if (!existente.fechaNacimiento && fechaNacimiento) {
+        if (includeField("nombreApellido")) {
+          if (shouldUpdate(existente.nombre, incomingNombre)) {
+            registrarCambio("nombre", "Nombre", existente.nombre ?? null, incomingNombre);
+            datosCompletar.nombre = incomingNombre;
+            existente.nombre = incomingNombre;
+          }
+          if (shouldUpdate(existente.apellido, incomingApellido)) {
+            registrarCambio("apellido", "Apellido", existente.apellido ?? null, incomingApellido);
+            datosCompletar.apellido = incomingApellido;
+            existente.apellido = incomingApellido;
+          }
+        }
+        if (
+          includeField("fechaNacimiento") &&
+          shouldUpdate(existente.fechaNacimiento, fechaNacimiento) &&
+          fechaNacimiento
+        ) {
+          registrarCambio(
+            "fechaNacimiento",
+            "Fecha de nacimiento",
+            existente.fechaNacimiento,
+            fechaNacimiento
+          );
           datosCompletar.fechaNacimiento = fechaNacimiento;
           existente.fechaNacimiento = fechaNacimiento;
         }
-        if (!existente.sexo && sexoDb) {
+        if (includeField("sexo") && shouldUpdate(existente.sexo, sexoDb) && sexoDb) {
+          registrarCambio("sexo", "Sexo", existente.sexo, sexoDb);
           datosCompletar.sexo = sexoDb;
           existente.sexo = sexoDb;
         }
-        if (!existente.telefonoNormalizado && telefonoNormalizado) {
+        if (
+          includeField("telefono") &&
+          shouldUpdate(existente.telefonoNormalizado, telefonoNormalizado) &&
+          telefonoNormalizado
+        ) {
+          registrarCambio(
+            "telefonoNormalizado",
+            "Teléfono",
+            existente.telefonoNormalizado,
+            telefonoNormalizado
+          );
           datosCompletar.telefonoNormalizado = telefonoNormalizado;
           existente.telefonoNormalizado = telefonoNormalizado;
         }
-        if (!existente.domicilio && domicilioNorm) {
+        if (
+          includeField("domicilio") &&
+          shouldUpdate(existente.domicilio, domicilioNorm) &&
+          domicilioNorm
+        ) {
+          registrarCambio("domicilio", "Domicilio", existente.domicilio, domicilioNorm);
           datosCompletar.domicilio = domicilioNorm;
           existente.domicilio = domicilioNorm;
         }
-        if (!existente.tutorNombre && tutorNombreNorm) {
+        if (
+          includeField("tutorNombre") &&
+          shouldUpdate(existente.tutorNombre, tutorNombreNorm) &&
+          tutorNombreNorm
+        ) {
+          registrarCambio(
+            "tutorNombre",
+            "Padre / Madre / Tutor",
+            existente.tutorNombre,
+            tutorNombreNorm
+          );
           datosCompletar.tutorNombre = tutorNombreNorm;
           existente.tutorNombre = tutorNombreNorm;
         }
-        if (!existente.telefonoEmergencia && telEmergNorm) {
+        if (
+          includeField("telefonoEmergencia") &&
+          shouldUpdate(existente.telefonoEmergencia, telEmergNorm) &&
+          telEmergNorm
+        ) {
+          registrarCambio(
+            "telefonoEmergencia",
+            "Teléfono de emergencia",
+            existente.telefonoEmergencia,
+            telEmergNorm
+          );
           datosCompletar.telefonoEmergencia = telEmergNorm;
           existente.telefonoEmergencia = telEmergNorm;
         }
@@ -499,6 +615,42 @@ export class IntegracionSaacService {
             where: { id: existente.id },
             data: datosCompletar
           });
+          // Registrar auditoría compatible con Rollback Super-Admin (sin RN-06)
+          const auditoriaRepo = (
+            this.prisma as unknown as {
+              auditoriaSistemaRecord?: {
+                create?: (args: unknown) => Promise<unknown>;
+              };
+            }
+          ).auditoriaSistemaRecord;
+          if (auditoriaRepo && typeof auditoriaRepo.create === "function") {
+            try {
+              await auditoriaRepo.create({
+                data: {
+                  usuarioId: null,
+                  accion: "PERSONA_ACTUALIZADA",
+                  entidad: "Persona",
+                  entidadId: existente.id,
+                  resumen: `Sincronización SAAC (${payload.eventName ?? payload.eventId}) actualizó ${diff.map((d) => d.campo).join(", ")}`,
+                  reversible: true,
+                  metadata: {
+                    modulo: "PERSONAS",
+                    tipoEvento: "PERSONA_ACTUALIZADA",
+                    reversible: true,
+                    origen: "INTEGRACION_SAAC",
+                    eventId: payload.eventId,
+                    eventName: payload.eventName ?? null,
+                    allowOverwrite,
+                    snapshotAntes,
+                    snapshotDespues,
+                    diff
+                  }
+                }
+              });
+            } catch {
+              // No abortar sincronización si la auditoría opcional falla en entornos parciales
+            }
+          }
           vinculados += 1;
           detalle.push({
             dni: dni ?? "",
@@ -525,7 +677,9 @@ export class IntegracionSaacService {
       const domicilioNuevo = item.domicilio?.trim() || null;
       const tutorNombreNuevo = item.tutorNombre?.trim() || null;
       const telefonoEmergenciaNuevo =
-        item.telefonoEmergencia?.trim() || item.tutorTelefono?.trim() || null;
+        sanitizePhone(item.telefonoEmergencia) ||
+        sanitizePhone(item.tutorTelefono) ||
+        null;
       const ahora = new Date();
       const origenTexto = payload.eventName
         ? `${payload.eventName} (${payload.eventId})`
