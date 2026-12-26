@@ -36,6 +36,7 @@ import {
 import { AvatarCropModal } from "../../shared/ui/AvatarCropModal";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
+import { APP_CODENAME, APP_VERSION } from "../../shared/version";
 import { useAuth } from "../auth/AuthContext";
 import { useDemoMode } from "../demo/DemoModeContext";
 import { WidgetsInicioGallery } from "./WidgetsInicioGallery";
@@ -383,8 +384,8 @@ export function ConfiguracionView() {
       setSidebarLogoId(id);
     }
   }
-  const appVersion = process.env.NEXT_PUBLIC_APP_VERSION ?? "1.6.0";
-  const appCodename = process.env.NEXT_PUBLIC_APP_CODENAME ?? "Atalaya";
+  const appVersion = APP_VERSION;
+  const appCodename = APP_CODENAME;
 
   return (
     <div className="space-y-5">
@@ -1211,8 +1212,8 @@ export function ConfiguracionView() {
           
         ) : null}
       </div>
-      <footer className="mt-8 border-t border-[#E6E3DC] pb-6 pt-4 text-center text-[13px] text-[#78746C] dark:border-[#2B2E2C] dark:text-[#9E9B93]">
-        <p className="font-medium">
+      <footer className="mt-8 border-t border-[#E6E3DC] pb-[calc(88px+env(safe-area-inset-bottom))] pt-4 text-center text-[13px] text-[#78746C] dark:border-[#2B2E2C] dark:text-[#9E9B93] md:pb-6">
+        <p className="font-medium tabular-nums">
           SAMI v{appVersion} · &ldquo;{appCodename}&rdquo;
         </p>
         <p className="mt-0.5 text-[12px] opacity-85">

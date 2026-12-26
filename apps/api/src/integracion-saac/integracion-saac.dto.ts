@@ -17,13 +17,17 @@ export interface PersonaExportadaSaacItem {
   samiPersonaId: string;
   dni: string | null;
   tieneDni: boolean;
+  nombre: string;
+  apellido: string;
   nombreCompleto: string;
   fechaNacimiento: string | null;
   edad: number | null;
   sexo: "M" | "F" | null;
   telefono: string | null;
   email: string | null;
+  domicilio: string | null;
   tutorNombre: string | null;
+  telefonoEmergencia: string | null;
   tutorTelefono: string | null;
   estadoEclesiastico: string;
   ministerios: FiltroOpcionSaac[];
@@ -49,11 +53,15 @@ export interface VisitanteSaacInput {
   samiPersonaId?: string | null;
   accion?: "VINCULAR" | "CREAR";
   dni?: string | null;
+  nombre?: string | null;
+  apellido?: string | null;
   nombreCompleto: string;
   fechaNacimiento?: string | null;
   sexo?: string | null;
   telefono?: string | null;
+  domicilio?: string | null;
   tutorNombre?: string | null;
+  telefonoEmergencia?: string | null;
   tutorTelefono?: string | null;
 }
 
@@ -82,6 +90,9 @@ export interface ParticipacionSaacItemInput {
   rolEnEvento?: string | null;
   telefono?: string | null;
   fechaNacimiento?: string | null;
+  domicilio?: string | null;
+  tutorNombre?: string | null;
+  telefonoEmergencia?: string | null;
 }
 
 export interface RegistrarParticipacionesSaacBody {
@@ -116,6 +127,17 @@ export interface ValidarSsoTicketResponse {
   samiPersonaId: string | null;
   rol: string;
   avatarUrl: string | null;
+}
+
+export interface SaacVerificarUsuarioResponse {
+  exists: boolean;
+  usuario?: {
+    id: string;
+    email: string;
+    nombre: string;
+    avatarUrl: string | null;
+    activo: boolean;
+  };
 }
 
 function parseOptionalInt(
@@ -225,6 +247,14 @@ export function parseImportarVisitantesBody(
       samiPersonaId,
       accion,
       dni,
+      nombre:
+        typeof obj["nombre"] === "string" && obj["nombre"].trim()
+          ? obj["nombre"].trim().slice(0, 100)
+          : null,
+      apellido:
+        typeof obj["apellido"] === "string" && obj["apellido"].trim()
+          ? obj["apellido"].trim().slice(0, 100)
+          : null,
       nombreCompleto: nombreCompleto.slice(0, 200),
       fechaNacimiento:
         typeof obj["fechaNacimiento"] === "string"
@@ -233,13 +263,22 @@ export function parseImportarVisitantesBody(
       sexo: typeof obj["sexo"] === "string" ? obj["sexo"].trim() : null,
       telefono:
         typeof obj["telefono"] === "string" ? obj["telefono"].trim() : null,
+      domicilio:
+        typeof obj["domicilio"] === "string" && obj["domicilio"].trim()
+          ? obj["domicilio"].trim().slice(0, 255)
+          : null,
       tutorNombre:
-        typeof obj["tutorNombre"] === "string"
-          ? obj["tutorNombre"].trim()
+        typeof obj["tutorNombre"] === "string" && obj["tutorNombre"].trim()
+          ? obj["tutorNombre"].trim().slice(0, 200)
+          : null,
+      telefonoEmergencia:
+        typeof obj["telefonoEmergencia"] === "string" &&
+        obj["telefonoEmergencia"].trim()
+          ? obj["telefonoEmergencia"].trim().slice(0, 50)
           : null,
       tutorTelefono:
-        typeof obj["tutorTelefono"] === "string"
-          ? obj["tutorTelefono"].trim()
+        typeof obj["tutorTelefono"] === "string" && obj["tutorTelefono"].trim()
+          ? obj["tutorTelefono"].trim().slice(0, 50)
           : null
     };
   });
@@ -319,6 +358,19 @@ export function parseRegistrarParticipacionesBody(
           typeof obj["fechaNacimiento"] === "string" &&
           obj["fechaNacimiento"].trim()
             ? obj["fechaNacimiento"].trim()
+            : null,
+        domicilio:
+          typeof obj["domicilio"] === "string" && obj["domicilio"].trim()
+            ? obj["domicilio"].trim().slice(0, 255)
+            : null,
+        tutorNombre:
+          typeof obj["tutorNombre"] === "string" && obj["tutorNombre"].trim()
+            ? obj["tutorNombre"].trim().slice(0, 200)
+            : null,
+        telefonoEmergencia:
+          typeof obj["telefonoEmergencia"] === "string" &&
+          obj["telefonoEmergencia"].trim()
+            ? obj["telefonoEmergencia"].trim().slice(0, 50)
             : null
       };
     }

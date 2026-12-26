@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -18,6 +19,7 @@ import {
   GenerarSsoTicketResponse,
   ImportarVisitantesSaacResponse,
   RegistrarParticipacionesSaacResponse,
+  SaacVerificarUsuarioResponse,
   ValidarSsoTicketResponse,
   parseExportarPersonasQuery,
   parseImportarVisitantesBody,
@@ -115,5 +117,26 @@ export class IntegracionSaacController {
     @Body() body: { ticket?: string }
   ): ValidarSsoTicketResponse {
     return this.integracionService.validarSsoTicket(body?.ticket ?? "");
+  }
+
+  @Get("usuarios/verificar")
+  @UseGuards(IntegracionSaacGuard)
+  @ApiOperation({
+    summary: "Verificar existencia de cuenta SAMI por correo electrónico",
+    description:
+      "Endpoint S2S para SAAC. Devuelve únicamente datos básicos de cuenta sin exponer hash de contraseña ni datos RN-06."
+  })
+  @ApiQuery({ name: "email", required: true })
+  public async verificarUsuario(
+    @Query("email") email?: string
+  ): Promise<SaacVerificarUsuarioResponse> {
+    const emailLimpio = (email ?? "").trim();
+    if (!emailLimpio || !emailLimpio.includes("@")) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: "El parámetro email es obligatorio y debe tener un formato válido."
+      });
+    }
+    return this.integracionService.verificarUsuarioPorEmail(emailLimpio);
   }
 }

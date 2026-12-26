@@ -103,6 +103,11 @@ export function EditarPersonaModal({
     persona.estadoCivil ?? ""
   );
   const [barrioZona, setBarrioZona] = useState(persona.barrioZona ?? "");
+  const [domicilio, setDomicilio] = useState(persona.domicilio ?? "");
+  const [tutorNombre, setTutorNombre] = useState(persona.tutorNombre ?? "");
+  const [telefonoEmergencia, setTelefonoEmergencia] = useState(
+    persona.telefonoEmergencia ?? ""
+  );
   const [nota, setNota] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -123,6 +128,9 @@ export function EditarPersonaModal({
       setSexo(persona.sexo ?? "");
       setEstadoCivil(persona.estadoCivil ?? "");
       setBarrioZona(persona.barrioZona ?? "");
+      setDomicilio(persona.domicilio ?? "");
+      setTutorNombre(persona.tutorNombre ?? "");
+      setTelefonoEmergencia(persona.telefonoEmergencia ?? "");
       setNota("");
       setError(null);
     }
@@ -178,6 +186,17 @@ export function EditarPersonaModal({
       formatearFechaCorta
     );
     comparar("Barrio / Zona", persona.barrioZona ?? "", barrioZona);
+    comparar("Domicilio", persona.domicilio ?? "", domicilio);
+    comparar(
+      "Padre / Madre / Tutor",
+      persona.tutorNombre ?? "",
+      tutorNombre
+    );
+    comparar(
+      "Teléfono de emergencia",
+      persona.telefonoEmergencia ?? "",
+      telefonoEmergencia
+    );
     comparar(
       "Iglesia de bautismo / origen",
       persona.iglesiaOrigen ?? "",
@@ -198,6 +217,9 @@ export function EditarPersonaModal({
     fechaVisita,
     fechaBautismo,
     barrioZona,
+    domicilio,
+    tutorNombre,
+    telefonoEmergencia,
     iglesiaOrigen
   ]);
 
@@ -251,6 +273,12 @@ export function EditarPersonaModal({
       sexo: sexo || null,
       estadoCivil: estadoCivil || null,
       barrioZona: barrioZona.trim().length > 0 ? barrioZona.trim() : null,
+      domicilio: domicilio.trim().length > 0 ? domicilio.trim() : null,
+      tutorNombre: tutorNombre.trim().length > 0 ? tutorNombre.trim() : null,
+      telefonoEmergencia:
+        telefonoEmergencia.trim().length > 0
+          ? telefonoEmergencia.trim()
+          : null,
       nota: nota.trim().length > 0 ? nota.trim() : undefined
     };
 
@@ -510,6 +538,67 @@ export function EditarPersonaModal({
                   <option value="DIVORCIADO">Divorciado/a</option>
                   <option value="VIUDO">Viudo/a</option>
                 </select>
+              </div>
+            </div>
+
+            <div className="min-w-0">
+              <label
+                htmlFor="edit-domicilio"
+                className="mb-1.5 block text-sm font-semibold text-[var(--text)]"
+              >
+                Domicilio (opcional)
+              </label>
+              <input
+                id="edit-domicilio"
+                type="text"
+                maxLength={255}
+                value={domicilio}
+                onChange={(e) => setDomicilio(e.target.value)}
+                placeholder="Ej. Av. San Martín 1234"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="border-t border-[var(--border)] pt-3.5">
+              <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                Contacto de emergencia / Tutor
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <label
+                    htmlFor="edit-tutor-nombre"
+                    className="mb-1.5 block text-sm font-semibold text-[var(--text)]"
+                  >
+                    Padre / Madre / Tutor (opcional)
+                  </label>
+                  <input
+                    id="edit-tutor-nombre"
+                    type="text"
+                    maxLength={200}
+                    value={tutorNombre}
+                    onChange={(e) => setTutorNombre(e.target.value)}
+                    placeholder="Nombre del responsable"
+                    className={INPUT_CLASS}
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label
+                    htmlFor="edit-telefono-emergencia"
+                    className="mb-1.5 block text-sm font-semibold text-[var(--text)]"
+                  >
+                    Teléfono de emergencia (opcional)
+                  </label>
+                  <input
+                    id="edit-telefono-emergencia"
+                    type="tel"
+                    inputMode="tel"
+                    maxLength={50}
+                    value={telefonoEmergencia}
+                    onChange={(e) => setTelefonoEmergencia(e.target.value)}
+                    placeholder="Ej. 3572 555-1234"
+                    className={`${INPUT_CLASS} tabular-nums`}
+                  />
+                </div>
               </div>
             </div>
           </div>

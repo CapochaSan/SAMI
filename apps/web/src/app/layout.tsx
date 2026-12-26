@@ -90,19 +90,74 @@ const ANTI_FOUC_THEME_SCRIPT = `
     var map = { light: 'clasico', dark: 'oscuro', atardecer: 'personalizado' };
     var valid = ['clasico', 'turquesa', 'monocromo', 'oscuro', 'petroleo_noche', 'personalizado', 'navidad'];
     var theme = map[stored] || (valid.indexOf(stored) >= 0 ? stored : 'clasico');
-    document.documentElement.dataset.theme = theme;
+    var bgMap = {
+      clasico: '#F7F5F0',
+      turquesa: '#F1F7F7',
+      monocromo: '#F5F5F4',
+      navidad: '#FAF7F2',
+      oscuro: '#141514',
+      petroleo_noche: '#0B1A1F'
+    };
+    var baseBgMap = {
+      marfil: '#F7F5F0',
+      blanco: '#FAFAFA',
+      arena: '#FAF6F0',
+      menta: '#F1F7F5',
+      oscuro: '#141514'
+    };
     var isDark = (theme === 'oscuro' || theme === 'petroleo_noche');
+    var bgHex = bgMap[theme] || '#F7F5F0';
     if (theme === 'personalizado') {
       var rawC = window.localStorage.getItem('sami_custom_theme_v1');
       if (rawC) {
         var c = JSON.parse(rawC);
         if (c && c.basePreset === 'oscuro') isDark = true;
+        if (c && typeof c.customBg === 'string' && /^#[0-9A-Fa-f]{6}$/.test(c.customBg)) {
+          bgHex = c.customBg;
+        } else if (c && c.basePreset && baseBgMap[c.basePreset]) {
+          bgHex = baseBgMap[c.basePreset];
+        }
       }
     }
+    var root = document.documentElement;
+    root.dataset.theme = theme;
+    root.style.colorScheme = isDark ? 'dark' : 'light';
+    root.style.backgroundColor = bgHex;
     if (isDark) {
-      document.documentElement.classList.add('dark');
+      root.classList.add('dark');
     } else {
-      document.documentElement.classList.remove('dark');
+      root.classList.remove('dark');
+    }
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    if (metas.length > 0) {
+      for (var i = 0; i < metas.length; i++) {
+        if (i === 0) {
+          metas[i].removeAttribute('media');
+          metas[i].setAttribute('content', bgHex);
+        } else {
+          metas[i].parentNode.removeChild(metas[i]);
+        }
+      }
+    } else {
+      var m = document.createElement('meta');
+      m.setAttribute('name', 'theme-color');
+      m.setAttribute('content', bgHex);
+      document.head.appendChild(m);
+    }
+    var statusMetas = document.querySelectorAll('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (statusMetas.length > 0) {
+      for (var j = 0; j < statusMetas.length; j++) {
+        if (j === 0) {
+          statusMetas[j].setAttribute('content', isDark ? 'black-translucent' : 'default');
+        } else {
+          statusMetas[j].parentNode.removeChild(statusMetas[j]);
+        }
+      }
+    } else {
+      var statusMeta = document.createElement('meta');
+      statusMeta.setAttribute('name', 'apple-mobile-web-app-status-bar-style');
+      statusMeta.setAttribute('content', isDark ? 'black-translucent' : 'default');
+      document.head.appendChild(statusMeta);
     }
   } catch (e) {}
 })();
@@ -124,7 +179,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: ANTI_FOUC_THEME_SCRIPT }}
         />
       </head>
-      <body className="min-h-screen bg-[#F7F5F0] font-sans text-base text-[#1C1B18] antialiased dark:bg-[#141514] dark:text-[#F3F2EE]">
+      <body className="min-h-screen bg-[var(--background)] font-sans text-base text-[var(--foreground)] antialiased">
         <TopProgressBar />
         <PwaProvider>
           <AuthProvider>

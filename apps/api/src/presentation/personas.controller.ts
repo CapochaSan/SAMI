@@ -140,6 +140,9 @@ function serializarPersona(
     sexo: persona.sexo,
     estadoCivil: persona.estadoCivil,
     barrioZona: persona.barrioZona,
+    domicilio: persona.domicilio,
+    tutorNombre: persona.tutorNombre,
+    telefonoEmergencia: persona.telefonoEmergencia,
     discipuladorId: persona.discipuladorId,
     tieneDiscipulador: persona.tieneDiscipulador,
     edad: rango?.edad ?? null,
@@ -904,6 +907,27 @@ export class PersonasController {
           datos.barrioZona
         ]);
       }
+      if (datos.domicilio !== undefined) {
+        comparaciones.push([
+          "Domicilio",
+          previa.domicilio,
+          datos.domicilio
+        ]);
+      }
+      if (datos.tutorNombre !== undefined) {
+        comparaciones.push([
+          "Padre / Madre / Tutor",
+          previa.tutorNombre,
+          datos.tutorNombre
+        ]);
+      }
+      if (datos.telefonoEmergencia !== undefined) {
+        comparaciones.push([
+          "Teléfono de emergencia",
+          previa.telefonoEmergencia,
+          datos.telefonoEmergencia
+        ]);
+      }
       if (datos.fechaVisita !== undefined) {
         comparaciones.push([
           "Primera visita",
@@ -947,6 +971,9 @@ export class PersonasController {
           sexo: previa.sexo,
           estadoCivil: previa.estadoCivil,
           barrioZona: previa.barrioZona,
+          domicilio: previa.domicilio,
+          tutorNombre: previa.tutorNombre,
+          telefonoEmergencia: previa.telefonoEmergencia,
           iglesiaOrigen: previa.iglesiaOrigen
         }
       : null;
@@ -982,6 +1009,18 @@ export class PersonasController {
             datos.barrioZona !== undefined
               ? datos.barrioZona
               : previa.barrioZona,
+          domicilio:
+            datos.domicilio !== undefined
+              ? datos.domicilio
+              : previa.domicilio,
+          tutorNombre:
+            datos.tutorNombre !== undefined
+              ? datos.tutorNombre
+              : previa.tutorNombre,
+          telefonoEmergencia:
+            datos.telefonoEmergencia !== undefined
+              ? datos.telefonoEmergencia
+              : previa.telefonoEmergencia,
           iglesiaOrigen:
             datos.iglesiaOrigen !== undefined
               ? datos.iglesiaOrigen

@@ -1,6 +1,6 @@
 # Reglas de Logueo, Sesiones e Identidad
 
-> **Ámbito:** Módulo de Autenticación, Vinculación Congregacional e Invitaciones de SAMI  
+> **Ámbito:** Módulo de Autenticación, Vinculación Congregacional, SSO Ecosistema e Invitaciones de SAMI `v1.7.0`  
 > **Última actualización:** Diciembre 2026
 
 Este documento especifica cómo ingresan las personas a SAMI, cómo se validan sus credenciales, cuánto dura una sesión y cómo funciona el aislamiento entre cuentas nuevas y la iglesia real.
@@ -91,7 +91,20 @@ Desde la sección **Usuarios (`/usuarios`)**, un `ADMIN_PASTOR` puede:
 
 ---
 
-## 5. Buenas Prácticas Obligatorias para el Equipo
+## 5. Single Sign-On (SSO) hacia SAAC sin Pisar la PWA de SAMI
+
+Para permitir que los usuarios ingresen a **SAAC** (`https://saac-gules.vercel.app`) sin duplicar contraseñas:
+1. Desde **Login mobile**: enlace externo directo (`target="_blank" rel="noopener noreferrer"`) sin ticket para no reemplazar la app de SAMI.
+2. Desde el menú **`UnifiedSideMenu` → Abrir SAAC (Campamentos)**:
+   - Se abre la pestaña/ventana de forma **sincrónica** en el click handler (`window.open('about:blank', '_blank', 'noopener,noreferrer')`) para evitar bloqueos de popup en iOS Safari / PWA standalone.
+   - El frontend solicita un ticket efímero a `POST /api/v1/integracion/saac/sso-ticket` (TTL **60 segundos**, un solo uso).
+   - Se redirige esa nueva pestaña hacia `https://saac-gules.vercel.app/auth/sso?ticket=...`.
+   - SAAC valida el ticket servidor-a-servidor contra `POST /api/v1/integracion/saac/sso-validate` con `X-Ecosistema-Key`.
+3. **Service Worker (`sw.js`):** ignora cualquier navegación o petición con origen distinto a `self.location.origin` para no interceptar nunca a SAAC.
+
+---
+
+## 6. Buenas Prácticas Obligatorias para el Equipo
 
 1. Usar **una cuenta individual por persona**; nunca compartir credenciales entre líderes ni pastores (rompe la trazabilidad RN-04 y el secreto pastoral RN-06).
 2. Preferir **Acceso con Google** o contraseñas de al menos 8 caracteres combinando letras y números.

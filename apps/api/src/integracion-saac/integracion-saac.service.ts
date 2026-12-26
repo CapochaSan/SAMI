@@ -22,6 +22,7 @@ import {
   PersonaExportadaSaacItem,
   RegistrarParticipacionesSaacBody,
   RegistrarParticipacionesSaacResponse,
+  SaacVerificarUsuarioResponse,
   ValidarSsoTicketResponse
 } from "./integracion-saac.dto";
 
@@ -183,6 +184,9 @@ export class IntegracionSaacService {
         sexo: true,
         telefonoNormalizado: true,
         email: true,
+        domicilio: true,
+        tutorNombre: true,
+        telefonoEmergencia: true,
         estado: true,
         asignacionesMinisterio: {
           where: { activa: true },
@@ -310,10 +314,17 @@ export class IntegracionSaacService {
       const estadoEclesiastico = mapearEstadoEclesiastico(p.estado);
       estadosSet.add(estadoEclesiastico);
 
+      const tutorNombreFinal =
+        p.tutorNombre?.trim() || tutorNombre || null;
+      const telefonoEmergenciaFinal =
+        p.telefonoEmergencia?.trim() || tutorTelefono || null;
+
       items.push({
         samiPersonaId: p.id,
         dni: dniNormalizado,
         tieneDni: dniNormalizado !== null,
+        nombre: p.nombre,
+        apellido: p.apellido,
         nombreCompleto: `${p.apellido} ${p.nombre}`.trim(),
         fechaNacimiento: p.fechaNacimiento
           ? p.fechaNacimiento.toISOString().slice(0, 10)
@@ -322,8 +333,10 @@ export class IntegracionSaacService {
         sexo: normalizarSexoSaac(p.sexo),
         telefono: p.telefonoNormalizado ?? null,
         email: p.email ?? null,
-        tutorNombre,
-        tutorTelefono,
+        domicilio: p.domicilio ?? null,
+        tutorNombre: tutorNombreFinal,
+        telefonoEmergencia: telefonoEmergenciaFinal,
+        tutorTelefono: telefonoEmergenciaFinal,
         estadoEclesiastico,
         ministerios,
         celula
@@ -369,6 +382,9 @@ export class IntegracionSaacService {
               fechaNacimiento: true,
               sexo: true,
               telefonoNormalizado: true,
+              domicilio: true,
+              tutorNombre: true,
+              telefonoEmergencia: true,
               estado: true
             }
           })
@@ -379,6 +395,9 @@ export class IntegracionSaacService {
       fechaNacimiento: Date | null;
       sexo: SexoDb | null;
       telefonoNormalizado: string | null;
+      domicilio: string | null;
+      tutorNombre: string | null;
+      telefonoEmergencia: string | null;
       estado: EstadoPersonaDb;
     };
     const mapaPorId = new Map<string, PersonaEnMemoria>();
@@ -430,6 +449,12 @@ export class IntegracionSaacService {
 
       if (existente) {
         const datosCompletar: Prisma.PersonaRecordUpdateInput = {};
+        const domicilioNorm = item.domicilio?.trim() || null;
+        const tutorNombreNorm = item.tutorNombre?.trim() || null;
+        const telEmergNorm =
+          item.telefonoEmergencia?.trim() ||
+          item.tutorTelefono?.trim() ||
+          null;
         if (!existente.dni && dni) {
           datosCompletar.dni = dni;
           existente.dni = dni;
@@ -446,6 +471,18 @@ export class IntegracionSaacService {
         if (!existente.telefonoNormalizado && telefonoNormalizado) {
           datosCompletar.telefonoNormalizado = telefonoNormalizado;
           existente.telefonoNormalizado = telefonoNormalizado;
+        }
+        if (!existente.domicilio && domicilioNorm) {
+          datosCompletar.domicilio = domicilioNorm;
+          existente.domicilio = domicilioNorm;
+        }
+        if (!existente.tutorNombre && tutorNombreNorm) {
+          datosCompletar.tutorNombre = tutorNombreNorm;
+          existente.tutorNombre = tutorNombreNorm;
+        }
+        if (!existente.telefonoEmergencia && telEmergNorm) {
+          datosCompletar.telefonoEmergencia = telEmergNorm;
+          existente.telefonoEmergencia = telEmergNorm;
         }
 
         if (
@@ -473,7 +510,16 @@ export class IntegracionSaacService {
         continue;
       }
 
-      const { nombre, apellido } = separarNombreCompleto(item.nombreCompleto);
+      const splitFallback = separarNombreCompleto(item.nombreCompleto);
+      const nombre = (item.nombre?.trim() || splitFallback.nombre).slice(0, 100);
+      const apellido = (item.apellido?.trim() || splitFallback.apellido).slice(
+        0,
+        100
+      );
+      const domicilioNuevo = item.domicilio?.trim() || null;
+      const tutorNombreNuevo = item.tutorNombre?.trim() || null;
+      const telefonoEmergenciaNuevo =
+        item.telefonoEmergencia?.trim() || item.tutorTelefono?.trim() || null;
       const ahora = new Date();
       const origenTexto = payload.eventName
         ? `${payload.eventName} (${payload.eventId})`
@@ -485,6 +531,9 @@ export class IntegracionSaacService {
           nombre,
           apellido,
           telefonoNormalizado,
+          domicilio: domicilioNuevo,
+          tutorNombre: tutorNombreNuevo,
+          telefonoEmergencia: telefonoEmergenciaNuevo,
           fechaNacimiento,
           sexo: sexoDb,
           fechaVisita: ahora,
@@ -509,6 +558,9 @@ export class IntegracionSaacService {
         fechaNacimiento,
         sexo: sexoDb,
         telefonoNormalizado,
+        domicilio: domicilioNuevo,
+        tutorNombre: tutorNombreNuevo,
+        telefonoEmergencia: telefonoEmergenciaNuevo,
         estado: EstadoPersonaDb.VISITANTE_NUEVO
       };
       mapaPorId.set(creada.id, nuevaEnMemoria);
@@ -561,7 +613,10 @@ export class IntegracionSaacService {
             select: {
               id: true,
               telefonoNormalizado: true,
-              fechaNacimiento: true
+              fechaNacimiento: true,
+              domicilio: true,
+              tutorNombre: true,
+              telefonoEmergencia: true
             }
           })
         : [];
@@ -622,6 +677,21 @@ export class IntegracionSaacService {
       if (!persona.fechaNacimiento && fechaNac) {
         datosActualizar.fechaNacimiento = fechaNac;
         persona.fechaNacimiento = fechaNac;
+      }
+      const domPart = item.domicilio?.trim() || null;
+      if (!persona.domicilio && domPart) {
+        datosActualizar.domicilio = domPart;
+        persona.domicilio = domPart;
+      }
+      const tutPart = item.tutorNombre?.trim() || null;
+      if (!persona.tutorNombre && tutPart) {
+        datosActualizar.tutorNombre = tutPart;
+        persona.tutorNombre = tutPart;
+      }
+      const telEmPart = item.telefonoEmergencia?.trim() || null;
+      if (!persona.telefonoEmergencia && telEmPart) {
+        datosActualizar.telefonoEmergencia = telEmPart;
+        persona.telefonoEmergencia = telEmPart;
       }
 
       if (
@@ -756,6 +826,57 @@ export class IntegracionSaacService {
       samiPersonaId: entry.samiPersonaId,
       rol: entry.rol,
       avatarUrl: entry.avatarUrl
+    };
+  }
+
+  /**
+   * Verifica si existe una cuenta de usuario en SAMI por correo electrónico.
+   * Selección estricta: NUNCA expone passwordHash, tokens ni datos confidenciales RN-06.
+   */
+  public async verificarUsuarioPorEmail(
+    emailRaw: string
+  ): Promise<SaacVerificarUsuarioResponse> {
+    const email = (emailRaw || "").trim().toLowerCase();
+    if (!email) {
+      return { exists: false };
+    }
+
+    const usuario = await this.prisma.usuarioRecord.findFirst({
+      where: {
+        email: { equals: email, mode: "insensitive" }
+      },
+      select: {
+        id: true,
+        email: true,
+        activo: true,
+        avatarUrl: true,
+        persona: {
+          select: {
+            nombre: true,
+            apellido: true
+          }
+        }
+      }
+    });
+
+    if (!usuario) {
+      return { exists: false };
+    }
+
+    const nombrePersona = usuario.persona
+      ? `${usuario.persona.nombre} ${usuario.persona.apellido}`.trim()
+      : "";
+    const nombre = nombrePersona || usuario.email.split("@")[0] || "Usuario SAMI";
+
+    return {
+      exists: true,
+      usuario: {
+        id: usuario.id,
+        email: usuario.email,
+        nombre,
+        avatarUrl: usuario.avatarUrl ?? null,
+        activo: usuario.activo
+      }
     };
   }
 }

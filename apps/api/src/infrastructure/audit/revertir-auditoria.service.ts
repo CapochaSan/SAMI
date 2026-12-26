@@ -85,6 +85,9 @@ const ETIQUETAS_PERSONA: Record<string, string> = {
   sexo: "Sexo",
   estadoCivil: "Estado civil",
   barrioZona: "Barrio / Zona",
+  domicilio: "Domicilio",
+  tutorNombre: "Padre / Madre / Tutor",
+  telefonoEmergencia: "Teléfono de emergencia",
   iglesiaOrigen: "Iglesia de origen"
 };
 
@@ -160,6 +163,20 @@ const personaActualizadaStrategy: RevertirAuditoriaStrategy = {
       data.barrioZona =
         typeof snapshotAntes.barrioZona === "string" ? snapshotAntes.barrioZona : null;
     }
+    if ("domicilio" in snapshotAntes) {
+      data.domicilio =
+        typeof snapshotAntes.domicilio === "string" ? snapshotAntes.domicilio : null;
+    }
+    if ("tutorNombre" in snapshotAntes) {
+      data.tutorNombre =
+        typeof snapshotAntes.tutorNombre === "string" ? snapshotAntes.tutorNombre : null;
+    }
+    if ("telefonoEmergencia" in snapshotAntes) {
+      data.telefonoEmergencia =
+        typeof snapshotAntes.telefonoEmergencia === "string"
+          ? snapshotAntes.telefonoEmergencia
+          : null;
+    }
     if ("iglesiaOrigen" in snapshotAntes) {
       data.iglesiaOrigen =
         typeof snapshotAntes.iglesiaOrigen === "string"
@@ -184,6 +201,9 @@ const personaActualizadaStrategy: RevertirAuditoriaStrategy = {
       sexo: actual.sexo,
       estadoCivil: actual.estadoCivil,
       barrioZona: actual.barrioZona,
+      domicilio: actual.domicilio,
+      tutorNombre: actual.tutorNombre,
+      telefonoEmergencia: actual.telefonoEmergencia,
       iglesiaOrigen: actual.iglesiaOrigen
     })!;
 
@@ -199,6 +219,9 @@ const personaActualizadaStrategy: RevertirAuditoriaStrategy = {
       sexo: updated.sexo,
       estadoCivil: updated.estadoCivil,
       barrioZona: updated.barrioZona,
+      domicilio: updated.domicilio,
+      tutorNombre: updated.tutorNombre,
+      telefonoEmergencia: updated.telefonoEmergencia,
       iglesiaOrigen: updated.iglesiaOrigen
     };
 

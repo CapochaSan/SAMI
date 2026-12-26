@@ -18,6 +18,7 @@ import {
   MapPin,
   MessageCircle,
   Pencil,
+  Phone,
   Plus,
   RefreshCw,
   Search,
@@ -1001,6 +1002,18 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                   {persona.barrioZona ?? "Sin especificar"}
                 </span>
               </p>
+              <p className="flex items-center gap-1.5">
+                <MapPin
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-[#78746C]"
+                />
+                <span>
+                  <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    Domicilio:
+                  </strong>{" "}
+                  {persona.domicilio ?? "No registrado"}
+                </span>
+              </p>
               <p className="tabular-nums">
                 <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                   Nacimiento:
@@ -1032,6 +1045,76 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
                 {formatearFecha(persona.fechaVisita)}
               </p>
             </div>
+
+            {(() => {
+              const telRaw = persona.telefonoEmergencia?.trim() ?? "";
+              const telDigits = telRaw.replace(/\D/g, "");
+              const waDigits = telDigits
+                ? telDigits.startsWith("54")
+                  ? telDigits
+                  : `549${telDigits}`
+                : "";
+              return (
+                <div className="mt-5 rounded-xl border border-[#E6E3DC] bg-[#FAF8F5] p-4 dark:border-[#2B2E2C] dark:bg-[#151716]">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <ShieldAlert
+                          aria-hidden="true"
+                          strokeWidth={1.75}
+                          className="h-4 w-4 shrink-0 text-[#1B4332] dark:text-[#86B89A]"
+                        />
+                        <h3 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#6E6B63] dark:text-[#9E9B93]">
+                          Contacto de Emergencia / Tutor
+                        </h3>
+                      </div>
+                      <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-[15px] text-[#6E6B63] sm:grid-cols-2 dark:text-[#9E9B93]">
+                        <p className="truncate">
+                          <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                            Padre / Madre / Tutor:
+                          </strong>{" "}
+                          {persona.tutorNombre?.trim() || "No registrado"}
+                        </p>
+                        <p className="tabular-nums">
+                          <strong className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                            Teléfono de emergencia:
+                          </strong>{" "}
+                          {telRaw || "No registrado"}
+                        </p>
+                      </div>
+                    </div>
+                    {telDigits.length >= 6 ? (
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <a
+                          href={`tel:${telRaw.startsWith("+") ? "+" : ""}${telDigits}`}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-[14px] font-medium text-[#1C1B18] transition hover:bg-[#F3F1EC] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#252826]"
+                        >
+                          <Phone
+                            aria-hidden="true"
+                            strokeWidth={1.75}
+                            className="h-4 w-4"
+                          />
+                          <span>Llamar</span>
+                        </a>
+                        <a
+                          href={`https://wa.me/${waDigits}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#1B4332]/25 bg-[#1B4332] px-3.5 text-[14px] font-medium text-white transition hover:bg-[#143326]"
+                        >
+                          <MessageCircle
+                            aria-hidden="true"
+                            strokeWidth={1.75}
+                            className="h-4 w-4"
+                          />
+                          <span>WhatsApp</span>
+                        </a>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })()}
           </section>
 
           {/* Bloque 2: Ciclo de Vida y Estado */}

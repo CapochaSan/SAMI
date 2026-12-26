@@ -111,18 +111,21 @@ describe("IntegracionSaacService", () => {
       },
       personaRecord: {
         findMany: vi.fn().mockResolvedValue([
-          {
-            id: "p1",
-            dni: "51.018.253",
-            nombre: "Máximo Enrique",
-            apellido: "Acosta",
-            fechaNacimiento: new Date("2011-05-14T00:00:00.000Z"),
-            sexo: SexoDb.MASCULINO,
-            telefonoNormalizado: "+5493572110001",
-            email: null,
-            estado: EstadoPersonaDb.EN_DISCIPULADO,
-            integrantesFamilia: []
-          },
+      {
+        id: "p1",
+        dni: "51.018.253",
+        nombre: "Máximo Enrique",
+        apellido: "Acosta",
+        fechaNacimiento: new Date("2011-05-14T00:00:00.000Z"),
+        sexo: SexoDb.MASCULINO,
+        telefonoNormalizado: "+5493572110001",
+        email: null,
+        domicilio: "Av. San Martín 456",
+        tutorNombre: "Estefanía Mor",
+        telefonoEmergencia: "+5493572555000",
+        estado: EstadoPersonaDb.EN_DISCIPULADO,
+        integrantesFamilia: []
+      },
           {
             id: "p2",
             dni: null,
@@ -149,13 +152,17 @@ describe("IntegracionSaacService", () => {
       samiPersonaId: "p1",
       dni: "51018253",
       tieneDni: true,
+      nombre: "Máximo Enrique",
+      apellido: "Acosta",
       nombreCompleto: "Acosta Máximo Enrique",
       fechaNacimiento: "2011-05-14",
       sexo: "M",
       telefono: "+5493572110001",
       email: null,
-      tutorNombre: null,
-      tutorTelefono: null,
+      domicilio: "Av. San Martín 456",
+      tutorNombre: "Estefanía Mor",
+      telefonoEmergencia: "+5493572555000",
+      tutorTelefono: "+5493572555000",
       estadoEclesiastico: "DISCIPULADO",
       ministerios: [],
       celula: null
@@ -325,5 +332,114 @@ describe("IntegracionSaacService", () => {
     expect(validated.samiPersonaId).toBe("p-1");
 
     expect(() => service.validarSsoTicket(ticket)).toThrow();
+  });
+
+  it("importarVisitantes respeta política no destructiva para domicilio/tutor/emergencia", async () => {
+    const updateMock = vi.fn().mockResolvedValue({ id: "p-parcial" });
+    const createMock = vi.fn().mockResolvedValue({ id: "p-nueva" });
+    const prismaMock = {
+      personaRecord: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: "p-parcial",
+            dni: "30111222",
+            nombre: "Ana",
+            apellido: "López",
+            fechaNacimiento: null,
+            sexo: SexoDb.FEMENINO,
+            telefonoNormalizado: "+5493572000111",
+            domicilio: "Domicilio Existente 123",
+            tutorNombre: null,
+            telefonoEmergencia: null,
+            estado: EstadoPersonaDb.MIEMBRO_BAUTIZADO
+          }
+        ]),
+        update: updateMock,
+        create: createMock
+      }
+    };
+    const service = new IntegracionSaacService(prismaMock as never);
+    const res = await service.importarVisitantes({
+      eventId: "camp-2",
+      eventName: "Campa 2026",
+      personas: [
+        {
+          dni: "30111222",
+          nombreCompleto: "López Ana",
+          domicilio: "Nuevo Domicilio Que No Debe Pisar",
+          tutorNombre: "Marta López",
+          telefonoEmergencia: "3572444555"
+        },
+        {
+          dni: "52999888",
+          nombre: "Tomás",
+          apellido: "de la Horra",
+          nombreCompleto: "de la Horra Tomás",
+          domicilio: "Mitre 88",
+          tutorNombre: "Pedro de la Horra",
+          telefonoEmergencia: "3572666777"
+        }
+      ]
+    });
+
+    expect(res.vinculados).toBe(1);
+    expect(res.creadosComoVisitante).toBe(1);
+    expect(updateMock).toHaveBeenCalledWith({
+      where: { id: "p-parcial" },
+      data: {
+        tutorNombre: "Marta López",
+        telefonoEmergencia: "3572444555"
+      }
+    });
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          nombre: "Tomás",
+          apellido: "de la Horra",
+          domicilio: "Mitre 88",
+          tutorNombre: "Pedro de la Horra",
+          telefonoEmergencia: "3572666777",
+          estado: EstadoPersonaDb.VISITANTE_NUEVO
+        })
+      })
+    );
+  });
+
+  it("verificarUsuarioPorEmail devuelve solo campos seguros sin passwordHash ni RN-06", async () => {
+    const findFirstMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: "u-1",
+        email: "lider@rdv.org",
+        activo: true,
+        avatarUrl: "https://cdn.example/avatar.png",
+        persona: { nombre: "Lucas", apellido: "Pérez" }
+      })
+      .mockResolvedValueOnce(null);
+
+    const prismaMock = {
+      usuarioRecord: {
+        findFirst: findFirstMock
+      }
+    };
+    const service = new IntegracionSaacService(prismaMock as never);
+
+    const found = await service.verificarUsuarioPorEmail("Lider@RDV.org ");
+    expect(found).toEqual({
+      exists: true,
+      usuario: {
+        id: "u-1",
+        email: "lider@rdv.org",
+        nombre: "Lucas Pérez",
+        avatarUrl: "https://cdn.example/avatar.png",
+        activo: true
+      }
+    });
+    expect("passwordHash" in (found.usuario ?? {})).toBe(false);
+    const selectArg = findFirstMock.mock.calls[0]?.[0]?.select;
+    expect(selectArg).not.toHaveProperty("passwordHash");
+
+    const notFound = await service.verificarUsuarioPorEmail("nadie@rdv.org");
+    expect(notFound).toEqual({ exists: false });
   });
 });

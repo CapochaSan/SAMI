@@ -1,33 +1,66 @@
-erDiagram
-    PERSONA ||--o| USUARIO : "puede_tener_cuenta"
-    PERSONA ||--o{ SEGUIMIENTO_OPERATIVO : "tiene_historial"
-    PERSONA ||--o{ ASIGNACION_MINISTERIO : "sirve_en"
-    MINISTERIO ||--o{ ASIGNACION_MINISTERIO : "integra"
-    PERSONA ||--o{ NOTA_PASTORAL_CONFIDENCIAL : "es_sujeto_de"
+# 02 - Diagrama Entidad-Relación (DER) — SAMI `v1.7.0`
 
-    USUARIO ||--o{ SEGUIMIENTO_OPERATIVO : "registra"
-    USUARIO ||--o{ NOTA_PASTORAL_CONFIDENCIAL : "es_autor_exclusivo"
-    NOTA_PASTORAL_CONFIDENCIAL ||--o{ ACCESO_COMPARTIDO_NOTA : "otorga_acl"
-    USUARIO ||--o{ ACCESO_COMPARTIDO_NOTA : "recibe_lectura"
-    NOTA_PASTORAL_CONFIDENCIAL ||--o{ AUDITORIA_ACCESO_CONFIDENCIAL : "registra_evento"
-    USUARIO ||--o{ AUDITORIA_ACCESO_CONFIDENCIAL : "ejecuta_accion"
+Refleja el modelo real persistido en `SAMI/apps/api/prisma/schema.prisma`. Las tablas confidenciales (**RN-06**) están aisladas de `SeguimientoOperativo`, `AuditoriaSistemaRecord` y de toda integración S2S con SAAC.
+
+```mermaid
+erDiagram
+    IGLESIA ||--o{ PERSONA : "congrega"
+    IGLESIA ||--o{ USUARIO : "administra"
+    IGLESIA ||--o{ MINISTERIO : "posee"
+    IGLESIA ||--o{ CELULA : "organiza"
+    IGLESIA ||--o{ ESPACIO_COMUN : "gestiona"
+    IGLESIA ||--o{ PERIODO_RECESO : "calendario"
+    IGLESIA ||--o{ CODIGO_UNION_IGLESIA : "emite"
+    IGLESIA ||--o{ INVITACION_IGLESIA : "invita"
+
+    PERSONA ||--o| USUARIO : "puede_tener_cuenta"
+    PERSONA ||--o{ SEGUIMIENTO_OPERATIVO : "historial_rn04"
+    PERSONA ||--o{ ASIGNACION_MINISTERIO : "sirve_o_asiste"
+    PERSONA ||--o{ INTEGRANTE_FAMILIA : "vinculo_familiar"
+    GRUPO_FAMILIAR ||--o{ INTEGRANTE_FAMILIA : "agrupa"
+    PERSONA ||--o{ INTEGRANTE_CELULA : "participa"
+    PERSONA ||--o{ NOTA_PASTORAL_CONFIDENCIAL : "sujeto_rn06"
+
+    MINISTERIO ||--o{ ASIGNACION_MINISTERIO : "integra"
+    MINISTERIO ||--o{ SUBGRUPO_MINISTERIO : "clases"
+    MINISTERIO ||--o{ CRONOGRAMA_ACTIVIDAD : "horarios"
+    MINISTERIO ||--o{ ASIGNACION_TAREA_MINISTERIO : "tareas"
+    SUBGRUPO_MINISTERIO ||--o{ ASIGNACION_SUBGRUPO : "miembros_clase"
+    SUBGRUPO_MINISTERIO ||--o{ ENCUENTRO_SUBGRUPO : "encuentros_clase"
+    ENCUENTRO_SUBGRUPO ||--o{ ASISTENCIA_SUBGRUPO : "asistencia"
+
+    CELULA ||--o{ INTEGRANTE_CELULA : "integra"
+    CELULA ||--o{ ENCUENTRO_CELULA : "reuniones"
+    CELULA ||--o{ SEGUIMIENTO_CELULA : "acompanamiento"
+    CELULA ||--o{ MATERIAL_CELULA : "recursos"
+    SERIE_MATERIAL ||--o{ MATERIAL : "agrupa"
+    MATERIAL ||--o{ MATERIAL_CELULA : "asignado_a"
+    ENCUENTRO_CELULA ||--o{ ASISTENCIA_ENCUENTRO_CELULA : "asistencia"
+
+    USUARIO ||--o{ AUDITORIA_SISTEMA : "actor"
+    USUARIO ||--o| PREFERENCIA_NOTIFICACION_ADMIN : "configura"
+    USUARIO ||--o{ SUSCRIPCION_PUSH : "dispositivos"
+    USUARIO ||--o{ LOG_NOTIFICACION : "cooldown"
+    USUARIO ||--o{ NOTA_PASTORAL_CONFIDENCIAL : "autor_rn06"
+    NOTA_PASTORAL_CONFIDENCIAL ||--o{ ACCESO_COMPARTIDO_NOTA : "acl"
+    NOTA_PASTORAL_CONFIDENCIAL ||--o{ AUDITORIA_ACCESO_CONFIDENCIAL : "auditoria_ciega"
+    PROCESO_PASTORAL ||--o{ PROCESO_PASTORAL_PARTICIPANTE : "participantes"
 
     PERSONA {
         uuid id PK
+        string dni UK "Normalizado sin puntos (nullable)"
         string nombre
         string apellido
-        string telefono UK "Normalizado VO"
-        string email "Opcional RN-01"
-        date fecha_nacimiento
-        enum estado_actual "VISITANTE_NUEVO..INACTIVO"
-        enum estado_previo_inactivo "Nullable"
-        date fecha_primera_visita
-        date fecha_bautismo "Nullable RN-02"
-        enum tipo_incorporacion "LOCAL | TRASLADO"
-        string iglesia_origen "Nullable"
-        uuid aprobado_por_usuario_id FK "Nullable RN-02"
-        timestamp created_at
-        timestamp updated_at
+        string telefono "Normalizado (nullable)"
+        string email "Nullable"
+        date fecha_nacimiento "Nullable"
+        string barrio_zona "Nullable"
+        string domicilio "Nullable (v1.7.0)"
+        string tutor_nombre "Nullable (v1.7.0)"
+        string telefono_emergencia "Nullable (v1.7.0)"
+        enum estado_actual "7 estados RN-02"
+        boolean en_disciplina "Exclusivo pastor/admin"
+        boolean eliminado "Borrado logico RN-04"
     }
 
     USUARIO {
@@ -37,40 +70,39 @@ erDiagram
         string password_hash
         enum rol "ADMIN_PASTOR | LIDER_MINISTERIO | SERVIDOR | MIEMBRO"
         boolean es_anciano_o_pastor "Habilita RN-06"
-        boolean activo
-        timestamp created_at
-    }
-
-    MINISTERIO {
-        uuid id PK
-        string nombre UK
-        string descripcion
-        boolean es_sensible "True = Sin excepciones RN-03"
+        boolean es_super_admin "Rollback auditoria"
+        string avatar_url "Supabase Storage"
+        json preferencias_notificaciones
         boolean activo
     }
 
-    ASIGNACION_MINISTERIO {
+    AUDITORIA_SISTEMA {
         uuid id PK
-        uuid persona_id FK
-        uuid ministerio_id FK
-        enum rol_en_ministerio "Siervo Encargado (TITULAR_LIDER) | Siervo (SERVIDOR_COLABORADOR) | ASISTENTE_MINISTERIO"
-        boolean es_encargado "Derivado en dominio/API: true si rol_en_ministerio = TITULAR_LIDER"
-        boolean es_excepcion_autorizada "RN-03"
-        string justificacion_excepcion "Nullable"
-        uuid autorizado_por_usuario_id FK
-        date fecha_alta
-        date fecha_baja "Nullable"
-        boolean activa
+        string modulo "Personas | Ministerios | Celulas | Agenda | Usuarios | Config"
+        string tipo_evento
+        string entidad_tipo
+        string entidad_id
+        string resumen
+        json metadata "snapshotAntes, snapshotDespues, diff"
+        boolean reversible "Default false"
+        boolean revertido "Default false"
+        timestamp revertido_en "Nullable"
+        string revertido_por_usuario_id "Nullable"
+        string evento_reversion_id "Nullable"
     }
 
-    SEGUIMIENTO_OPERATIVO {
+    PREFERENCIA_NOTIFICACION_ADMIN {
         uuid id PK
-        uuid persona_id FK
-        uuid autor_usuario_id FK
-        enum tipo_evento "VISITA | LLAMADA | CAMBIO_ESTADO | ASIGNACION"
-        enum estado_tarea "PENDIENTE | CONTACTADO | CERRADO"
-        text nota_operativa "Visible por RBAC RN-04"
-        timestamp fecha_registro
+        uuid usuario_id FK UK
+        json preferencias
+    }
+
+    CODIGO_UNION_IGLESIA {
+        uuid id PK
+        uuid iglesia_id FK
+        string codigo UK "QR / Taller"
+        timestamp expira_en
+        boolean activo
     }
 
     NOTA_PASTORAL_CONFIDENCIAL {
@@ -78,26 +110,15 @@ erDiagram
         uuid persona_id FK
         uuid autor_usuario_id FK "Propietario exclusivo RN-06"
         string titulo_resumen "Etiqueta neutra"
-        text contenido_cifrado "AES-256-GCM en reposo"
-        timestamp created_at
-        timestamp updated_at
-    }
-
-    ACCESO_COMPARTIDO_NOTA {
-        uuid id PK
-        uuid nota_id FK
-        uuid usuario_destinatario_id FK
-        uuid otorgado_por_usuario_id FK
-        string motivo_compartido
-        boolean activo "False al revocar"
-        timestamp fecha_otorgamiento
-        timestamp fecha_revocacion "Nullable"
+        text contenido_cifrado "AES-256-GCM"
+        boolean archivada
     }
 
     AUDITORIA_ACCESO_CONFIDENCIAL {
         uuid id PK
         uuid nota_id FK
         uuid actor_usuario_id FK
-        enum accion "CREACION | LECTURA | ACCESO_OTORGADO | ACCESO_REVOCADO"
-        timestamp fecha_evento "Auditoria ciega sin contenido"
+        enum accion "CREACION | LECTURA | OTORGADO | REVOCADO | ARCHIVADA"
+        timestamp fecha_evento "Sin contenido plano"
     }
+```

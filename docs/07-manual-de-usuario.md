@@ -1,6 +1,6 @@
 # Manual de Usuarios de SAMI
 
-> **Iglesia Río de Vida (Río II)** — Guía práctica para Servidores, Líderes de Ministerio, Pastores y Administradores.
+> **Iglesia Río de Vida (Río II)** — Guía práctica para Servidores, Líderes de Ministerio, Pastores, Administradores y Super-Admin (**SAMI `v1.7.0 · "Ecosistema"`**).
 
 Bienvenido a **SAMI** (*Software de Administración de Miembros para Iglesias*). Esta guía te explica paso a paso cómo usar cada sección según tu rol, con consejos prácticos para el día a día de la congregación.
 
@@ -109,6 +109,18 @@ Cada ministerio cuenta con **3 niveles de participación**:
 - **Editar rol, activar/desactivar cuenta** o **resetear contraseña**.
 - **Asignar vistas personalizadas de ministerios:** por ejemplo, otorgarle a un diácono permiso para supervisar el portal de un ministerio específico o de todos.
 
-### 3.11 Configuración Personal y App Instalable (`/configuracion`)
-- **Tu apariencia es solo tuya:** Podés elegir entre los temas visuales (*Clásico*, *Turquesa*, *Monocromo*, *Oscuro*, *Petróleo Noche*, *Navidad* o *Personalizado*) y cambiar el logo de tu barra lateral y login sin afectar a los demás usuarios.
-- **Instalar SAMI como App (PWA):** Tocá **"Instalar aplicación en este dispositivo"** para tener SAMI en el escritorio de tu PC o en la pantalla de inicio de tu celular Android/iPhone como una aplicación nativa.
+### 3.11 Configuración Personal, App Instalable y Navegación Mobile (`/configuracion`)
+- **Tu apariencia es solo tuya:** Elegí entre los temas visuales (*Clásico*, *Turquesa*, *Monocromo*, *Oscuro*, *Petróleo Noche*, *Navidad* o *Personalizado*) y el logo de tu barra lateral y login (logo por defecto: **`Escudo Circular Petróleo`**).
+- **Navegación mobile nativa (`< 768px`):**
+  - **Arrastre lateral 1:1 (`SwipeableTabPager`):** deslizá el dedo a izquierda o derecha para cambiar de pestaña en *Ministerios*, *Ficha de Persona*, *Consejería* y *Ayuda*.
+  - **Menú lateral derecho (`UnifiedSideMenu`):** abrilo desde el ícono de menú o deslizando desde el **borde derecho** de la pantalla.
+  - **Actualizar deslizando (`PullToRefresh`):** en la parte superior de las listas, tirá hacia abajo para refrescar datos.
+- **Instalar SAMI como App (PWA):** Tocá **"Instalar aplicación en este dispositivo"** para tener SAMI en tu escritorio o pantalla de inicio como app nativa (con soporte de tema oscuro corregido en iOS Safari).
+
+### 3.12 Nuevas Herramientas en Ficha de Persona, Ministerios y SAAC (`v1.7.0`)
+- **Modal `Editar datos personales` en 3 pestañas:** organizado en secciones limpias incluyendo **DNI**, **Domicilio**, **Padre / Madre / Tutor** y **Teléfono de emergencia**.
+- **Participación en Eventos y Campamentos:** pestaña propia dentro de la Ficha de Persona con buscador, filtros por rol/año y paginación.
+- **Seguimientos privados bajo demanda:** los seguimientos y notas sensibles permanecen ocultos hasta tocar explícitamente para revelarlos, evitando exposiciones accidentales en pantallas compartidas.
+- **Cronogramas agrupados en Ministerios:** visualizá y editá los horarios recurrentes de cada ministerio de forma compacta y ordenada.
+- **Abrir SAAC (Campamentos):** desde el menú lateral (**SSO**) o el botón al pie del Login mobile, accedés a **SAAC** en una pestaña independiente sin cerrar ni reemplazar SAMI.
+- **Auditoría y Rollback (`Super-Admin`):** en `/admin/auditoria`, únicamente los usuarios con `esSuperAdmin = true` pueden revertir eventos marcados como reversibles ingresando un motivo obligatorio (nunca afecta datos confidenciales RN-06).

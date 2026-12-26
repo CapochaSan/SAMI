@@ -16,8 +16,9 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 | **`v1.3.0`** | **Congregación** | Rediseño UX de Consejería (Dashboard, privacidad visual, vista `/consejeria/procesos/[id]`), matriz de alcance en Células, aislamiento de reuniones internas en Calendario, Espacios comunes con control de superposición, Períodos de vacaciones/receso, Separación de rol `ADMIN_SISTEMA` vs `PASTOR_ANCIANO`, Código de unión temporal para talleres y Manual visual por rol. | **Liberada** |
 | **`v1.4.0`** | **Escuela Bíblica / Subgrupos** | Fase 8: Subgrupos/clases dentro de ministerios (`admiteSubgrupos`), roles internos (`ENCARGADO_CLASE`, `MAESTRO`, `ALUMNO`), asistencia y tema bíblico por clase, e integridad del padrón ministerial. | **Liberada** |
 | **`v1.5.0`** | **Pulso** | Fase 9: Pestañas personalizables por ministerio (`configuracionPestanas`), galería visual de 15 widgets en Inicio (`configuracionDashboard`), Web Push (PWA/VAPID), feed `.ics` (RFC 5545), `Dark Mode Wipe` y `OdometerNumber`. | **Liberada** |
-| **`v1.6.0`** | **Operación & Paridad** | Fase 10: Paridad operativa completa en `apps/mobile` (M1, M2 y M3 con Expo Push), subdivisión de `/usuarios` con eliminación segura, `AuditoriaSistema` con `diff` legible, notificaciones inteligentes (cooldown 24h, células pendientes, preferencias, digest semanal) y rediseños UX de `/agenda` y `/ministerios`. | **Liberada** |
-| **`v2.0.0`** | **Ecosistema** | Base compartida de identidad y personas entre **SAMI** y **SAAC** (Sistema de Administración de Campamentos). | **Backlog** |
+| **`v1.6.0`** | **Operación & Paridad** | Fase 10 y 11: Paridad operativa completa en `apps/mobile` (M1, M2 y M3 con Expo Push), subdivisión de `/usuarios` con menú `Gestionar ▾` y eliminación segura, `AuditoriaSistema` con `diff` legible, notificaciones inteligentes, avatares WebP, QR reales y E2E Playwright. | **Liberada** |
+| **`v1.7.0`** | **Ecosistema** | Fase 12: Integración bidireccional S2S **SAMI ↔ SAAC** (`ECOSISTEMA_API_KEY`, matching en cascada, participaciones, verificación de email, SSO de ticket único 60s), campos `domicilio`/`tutorNombre`/`telefonoEmergencia`, Auditoría avanzada con **Rollback exclusivo Super-Admin**, reforma mobile (`SwipeableTabPager` 1:1, `UnifiedSideMenu`, `PullToRefresh`, `EdgeSwipeDrawer`, fix Dark Mode iOS, `AppSplashScreen`) y logo por defecto **`Escudo Circular Petróleo`**. | **Actual (Liberada)** |
+| **`v2.0.0`** | **SAFI / Expansión** | Futura integración financiera congregacional (**SAFI** — *Roadmap futuro*) y portal de miembros. | **Backlog** |
 
 ---
 
@@ -169,10 +170,26 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
-## Backlog Futuro / Próximas Iteraciones (`v2.0.0` y Evoluciones Estructurales)
-- [ ] **Biblioteca de Materiales de Células y Discipulado:** Adjuntar guías de estudio o enlaces de referencia a los encuentros de célula y seguimiento de series temáticas.
-- [ ] **Integración de Base Compartida SAMI + SAAC (`v2.0.0` — Ecosistema):** Unificación de identidad y padrón de personas entre SAMI y el Sistema de Administración de Campamentos (SAAC) preservando aislamiento de confidencialidad RN-06.
+## Fase 12 — v1.7.0 "Ecosistema" (Integración SAAC, Rollback Super-Admin y UX Mobile Nativa) ✅
+
+**Estado:** Completada y lista para release (`v1.7.0` · `"Ecosistema"`)
+
+- [x] **Integración S2S `integracion-saac`:** Endpoints protegidos por `X-Ecosistema-Key` (`GET /personas`, `POST /visitantes`, `POST /participaciones`, `POST /sso-ticket`, `POST /sso-validate`, `GET /usuarios/verificar`).
+- [x] **Matching en cascada y carga optimizada:** `samiPersonaId` → `dni` normalizado → nombre normalizado tokenizado, acciones `VINCULAR` / `CREAR`, y carga de personas en memoria para lotes grandes.
+- [x] **Nuevos campos en `Persona`:** `dni`, `domicilio`, `tutorNombre` y `telefonoEmergencia` en Prisma, Clean Architecture, sincronización S2S no destructiva y `diff` auditable.
+- [x] **Participaciones en Ficha de Persona:** Subpestaña dedicada en `FichaPersonaView` con buscador, filtros por rol/año y paginación.
+- [x] **Auditoría avanzada y Rollback Super-Admin:** `reversible`, `revertido`, `revertidoEn`, `revertidoPorUsuarioId`, `eventoReversionId`, `SuperAdminGuard`, `POST /api/v1/admin/auditoria/:id/revertir` (Strategy Registry, transacción atómica, bloqueo de doble reversión, aislamiento absoluto RN-06) y `PreferenciaNotificacionAdmin`.
+- [x] **Reforma Mobile-First iOS/PWA:** `SwipeableTabPager` 1:1 en Ministerios, Ficha de Persona (dinámico RN-06), Consejería y Ayuda; `UnifiedSideMenu` + `useEdgeSwipeDrawer`; `PullToRefresh`; `AppSplashScreen`; fix definitivo Dark Mode iOS Safari (`color-scheme`, anti-FOUC, deduplicación de metas); apertura sincrónica de SAAC sin pisar la PWA de SAMI; revelación bajo demanda de seguimientos privados y modal `EditarPersonaModal` en 3 pestañas.
+- [x] **Biblioteca de Materiales de Células y Discipulado:** `SerieMaterial`, `Material` y `MaterialCelulaRecord`.
+- [x] **Logo por defecto y versionado centralizado:** **`Escudo Circular Petróleo`** restaurado por defecto en Login, Splash, Header, Sidebar e Inicio; `APP_VERSION` / `APP_CODENAME` centralizados (`v1.7.0 · "Ecosistema"`).
+
+---
+
+## Backlog Futuro / Próximas Iteraciones
+- [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).
+- [x] **Biblioteca de Materiales de Células y Discipulado *(Cerrado en `v1.7.0`)*:** `SerieMaterial`, `Material` y `MaterialCelulaRecord`.
+- [x] **Integración SAMI ↔ SAAC *(Cerrado en `v1.7.0`)*:** Sincronización S2S no destructiva, participaciones, verificación de email y SSO de ticket único preservando aislamiento RN-06.
 - [x] **Pruebas E2E Automatizadas en Navegador (Playwright) *(Cerrado en `v1.6.2`)*:** Cobertura automatizada de flujos críticos multi-rol, aislamiento RN-06 y CI en `.github/workflows/e2e.yml`.
 - [x] **Subgrupos y Clases dentro de Ministerios *(Cerrado en `v1.4.0`)*:** `SubgrupoMinisterio` (`admiteSubgrupos: boolean`), roles `ENCARGADO_CLASE`, `MAESTRO`, `ALUMNO`, asistencia y tema bíblico.
 - [x] **Widgets Personalizables en Inicio *(Cerrado en `v1.5.0`)*:** `configuracionDashboard`, galería visual y 15 widgets.

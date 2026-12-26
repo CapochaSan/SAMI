@@ -19,7 +19,11 @@ Representa a cada visitante, asistente, miembro o líder vinculado a la congrega
 | **Correo electrónico** | No | Normalizado en minúsculas y validado cuando existe | Comunicación institucional |
 | **Fecha de nacimiento** | No | Almacenada como fecha pura (UTC sin desfase horario) | Cumpleaños del mes, recordatorios y estadísticas por rango etario |
 | **Sexo y Estado civil** | No | Catálogo controlado (`MASCULINO`/`FEMENINO`; `SOLTERO`/`CASADO`/etc.) | Organización de ministerios (ej. matrimonios, varones, mujeres) y filtros |
-| **Barrio / Zona** | No | Texto libre normalizado (hasta 120 caracteres) | Ubicación pastoral, visitas y organización de células por cercanía |
+| **DNI (`dni`)** | No | Solo dígitos (sin puntos ni espacios), único cuando existe; visible y editable en la Ficha de Persona | Identificación unívoca y matching con SAAC (campamentos y seguro) |
+| **Barrio / Zona (`barrioZona`)** | No | Texto libre normalizado (hasta 120 caracteres) | Ubicación pastoral, visitas y organización de células por cercanía |
+| **Domicilio (`domicilio`)** | No | Texto libre opcional (hasta 255 caracteres); sincronizado no destructivamente con SAAC | Ficha operativa, visitas y planillas de campamento |
+| **Padre / Madre / Tutor (`tutorNombre`)** | No | Texto libre opcional (hasta 200 caracteres) | Contacto de referencia para niños y adolescentes |
+| **Teléfono de emergencia (`telefonoEmergencia`)** | No | Teléfono normalizado opcional (hasta 50 caracteres); distinto del celular personal cuando corresponde | Emergencias, campamentos y cuidado pastoral |
 | **Discipulador asignado (`discipulador_id`)** | No | Relación auto-referencial a otra `Persona` (impide auto-asignación) | Acompañamiento 1 a 1 y cálculo del indicador derivado `tieneDiscipulador` |
 | **Situación congregacional (7 estados)** | Sí | Máquina de estados cerrada: `VISITANTE_NUEVO`, `ASISTENTE_RECURRENTE`, `EN_DISCIPULADO`, `MIEMBRO_BAUTIZADO`, `INACTIVO`, `TRASLADADO`, `FALLECIDO` (terminal). El liderazgo/servicio no es un estado sino un indicador derivado (`estaSirviendo`) de ministerios y células activos | Acompañamiento pastoral, reglas de servicio (RN-03) y cierre automático de asignaciones activas en bajas/salidas |
 | **Disciplina pastoral (`en_disciplina`, `fecha_inicio_disciplina`, `motivo_disciplina`)** | No | **Exclusivo de `ADMIN_PASTOR` y Ancianos (`esAncianoOPastor`)**; nunca se expone a otros roles ni se escribe en el seguimiento operativo público | Cuidado y restauración pastoral reservada |
@@ -90,3 +94,15 @@ Representa a cada visitante, asistente, miembro o líder vinculado a la congrega
 - **Personas que dejan de asistir, se trasladan o fallecen:** No se eliminan físicamente; pasan a **`INACTIVO`**, **`TRASLADADO`** o **`FALLECIDO`** (terminal irreversible) con nota obligatoria (RN-04), guardando `estadoPrevio` y cerrando automáticamente sus asignaciones activas en ministerios y células. Las personas en estado `FALLECIDO` quedan excluidas automáticamente de directorios operativos, cumpleaños y recordatorios.
 - **Auditoría inmutable:** Los registros de `auditoria_acceso_confidencial` y revocaciones de `accesos_compartidos_nota` nunca se borran físicamente.
 - **Transparencia legal:** El portal publica de forma accesible las páginas `/privacidad` (Política de Privacidad) y `/terminos` (Términos y Condiciones), junto con el aviso informativo de cookies técnicas de sesión.
+
+---
+
+## 5. Política No Destructiva de Sincronización SAMI ↔ SAAC (`v1.7.0`)
+
+- **Nunca omitir personas sin DNI:** `GET /api/v1/integracion/saac/personas` devuelve también registros con `dni: null`.
+- **Matching en cascada (`POST /api/v1/integracion/saac/visitantes`):**
+  1. `samiPersonaId` (prioridad máxima).
+  2. `dni` normalizado (solo dígitos).
+  3. Nombre completo normalizado (sin tildes, minúsculas, tokenizado para tolerar orden `"Apellido Nombre"` vs `"Nombre Apellido"`).
+- **No destructivo por defecto:** ni visitantes ni participaciones pueden pisar datos ya cargados en SAMI con `null`/vacío ni degradar el estado eclesiástico (`MIEMBRO_BAUTIZADO`, `EN_DISCIPULADO`, etc.). Solo se completan campos que estaban vacíos (`dni`, `telefono`, `fechaNacimiento`, `domicilio`, `tutorNombre`, `telefonoEmergencia`).
+- **Trazabilidad:** las actualizaciones de `dni`, `domicilio`, `tutorNombre` y `telefonoEmergencia` se incluyen en el `diff` de `PERSONA_ACTUALIZADA` en `AuditoriaSistema`, compatibles con el rollback Super-Admin.

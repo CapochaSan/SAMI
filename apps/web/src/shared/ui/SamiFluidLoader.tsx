@@ -1,7 +1,11 @@
 "use client";
 
 import { AppSplashScreen } from "../../components/AppSplashScreen";
-import { BRAND_LOGO_OPTIONS, useTheme } from "../theme/ThemeProvider";
+import {
+  BRAND_LOGO_OPTIONS,
+  DEFAULT_BRAND_LOGO_ID,
+  useTheme
+} from "../theme/ThemeProvider";
 
 interface SamiFluidLoaderProps {
   mensaje?: string;
@@ -16,7 +20,7 @@ export function SamiFluidLoader({
 
   const option =
     BRAND_LOGO_OPTIONS.find((o) => o.id === loginLogoId && o.estilo === "circular") ??
-    BRAND_LOGO_OPTIONS.find((o) => o.estilo === "circular") ??
+    BRAND_LOGO_OPTIONS.find((o) => o.id === DEFAULT_BRAND_LOGO_ID) ??
     BRAND_LOGO_OPTIONS[0]!;
 
   return (

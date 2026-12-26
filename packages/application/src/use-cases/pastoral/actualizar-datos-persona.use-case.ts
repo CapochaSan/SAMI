@@ -158,6 +158,9 @@ export class ActualizarDatosPersonaUseCase
             ? (entrada.datos.estadoCivil as EstadoCivil | null)
             : undefined,
         barrioZona: entrada.datos.barrioZona,
+        domicilio: entrada.datos.domicilio,
+        tutorNombre: entrada.datos.tutorNombre,
+        telefonoEmergencia: entrada.datos.telefonoEmergencia,
         discipuladorId: entrada.datos.discipuladorId,
         fechaBautismo: entrada.datos.fechaBautismo,
         iglesiaOrigen: entrada.datos.iglesiaOrigen,

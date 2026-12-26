@@ -62,6 +62,8 @@ Podés usar el archivo [`render.yaml`](file:///c:/Users/Santiago/Documents/Santi
 | `GOOGLE_CLIENT_ID` | Tu Client ID de Google Cloud Console |
 | `BREVO_API_KEY` | API Key de Brevo (`xkeysib-...`, desde *SMTP & API → API Keys*). Se usa por HTTPS (puerto 443) porque Render Free bloquea los puertos SMTP salientes (25/465/587) |
 | `SMTP_FROM` | `SAMI · Iglesia Río de Vida <tu-remitente-verificado@dominio.com>` |
+| `ECOSISTEMA_API_KEY` | Secreto S2S compartido idéntico al configurado en **SAAC** (`X-Ecosistema-Key`) para sincronización de personas, participaciones, verificación de emails y SSO |
+| `SAAC_API_URL` | URL base del backend de SAAC en producción (ej. `https://saac-api.onrender.com`) |
 
 > **Primera carga (opcional):** Una vez que Render levante y aplique las 12 migraciones, si querés crear el primer usuario `ADMIN_PASTOR` y la iglesia inicial, podés ejecutar una única vez desde tu PC apuntando `DATABASE_URL` y `DIRECT_URL` a Supabase (o desde Render Shell):  
 > `pnpm --filter @sami/api prisma:seed`  
@@ -83,6 +85,7 @@ Podés usar el archivo [`render.yaml`](file:///c:/Users/Santiago/Documents/Santi
 | `NEXT_PUBLIC_API_BASE_URL` | `https://TU-SERVICIO.onrender.com/api/v1` (sin barra final) |
 | `NEXT_PUBLIC_APP_URL` | `https://TU-PROYECTO.vercel.app` (sin barra final) |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | El mismo `GOOGLE_CLIENT_ID` configurado en Render |
+| `NEXT_PUBLIC_SAAC_URL` | URL del frontend de SAAC (`https://saac-gules.vercel.app`) para accesos directos y SSO |
 
 4. Hacé clic en **Deploy**. Cuando Vercel te entregue la URL definitiva (`https://...vercel.app`), verificá que esa misma URL esté cargada en `CORS_ORIGIN` y `WEB_APP_URL` dentro de Render.
 

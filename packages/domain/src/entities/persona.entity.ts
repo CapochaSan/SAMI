@@ -54,6 +54,9 @@ export interface PersonaProps {
   sexo?: Sexo | null;
   estadoCivil?: EstadoCivil | null;
   barrioZona?: string | null;
+  domicilio?: string | null;
+  tutorNombre?: string | null;
+  telefonoEmergencia?: string | null;
   discipuladorId?: string | null;
   estado?: EstadoPersona;
   estadoPrevio?: EstadoPersona | null;
@@ -89,6 +92,9 @@ export interface SolicitudActualizarDatosPersonales {
   sexo?: Sexo | null;
   estadoCivil?: EstadoCivil | null;
   barrioZona?: string | null;
+  domicilio?: string | null;
+  tutorNombre?: string | null;
+  telefonoEmergencia?: string | null;
   discipuladorId?: string | null;
   iglesiaOrigen?: string | null;
   fechaBautismo?: Date | null;
@@ -156,6 +162,9 @@ export class Persona {
   private _sexo: Sexo | null;
   private _estadoCivil: EstadoCivil | null;
   private _barrioZona: string | null;
+  private _domicilio: string | null;
+  private _tutorNombre: string | null;
+  private _telefonoEmergencia: string | null;
   private _discipuladorId: string | null;
   private _estadoState: IEstadoPersonaState;
   private _estadoPrevio: EstadoPersona | null;
@@ -223,6 +232,9 @@ export class Persona {
     this._sexo = props.sexo ?? null;
     this._estadoCivil = props.estadoCivil ?? null;
     this._barrioZona = props.barrioZona?.trim() || null;
+    this._domicilio = props.domicilio?.trim() || null;
+    this._tutorNombre = props.tutorNombre?.trim() || null;
+    this._telefonoEmergencia = props.telefonoEmergencia?.trim() || null;
     this._discipuladorId = props.discipuladorId?.trim() || null;
 
     if (this._discipuladorId && this._discipuladorId === this.id) {
@@ -302,6 +314,18 @@ export class Persona {
 
   public get barrioZona(): string | null {
     return this._barrioZona;
+  }
+
+  public get domicilio(): string | null {
+    return this._domicilio;
+  }
+
+  public get tutorNombre(): string | null {
+    return this._tutorNombre;
+  }
+
+  public get telefonoEmergencia(): string | null {
+    return this._telefonoEmergencia;
   }
 
   public get discipuladorId(): string | null {
@@ -645,6 +669,30 @@ export class Persona {
       if (nuevoBarrio !== this._barrioZona) {
         this._barrioZona = nuevoBarrio;
         cambios.push("barrio / zona");
+      }
+    }
+
+    if (solicitud.domicilio !== undefined) {
+      const nuevoDomicilio = solicitud.domicilio?.trim() || null;
+      if (nuevoDomicilio !== this._domicilio) {
+        this._domicilio = nuevoDomicilio;
+        cambios.push("domicilio");
+      }
+    }
+
+    if (solicitud.tutorNombre !== undefined) {
+      const nuevoTutor = solicitud.tutorNombre?.trim() || null;
+      if (nuevoTutor !== this._tutorNombre) {
+        this._tutorNombre = nuevoTutor;
+        cambios.push("padre / madre / tutor");
+      }
+    }
+
+    if (solicitud.telefonoEmergencia !== undefined) {
+      const nuevoTelEmerg = solicitud.telefonoEmergencia?.trim() || null;
+      if (nuevoTelEmerg !== this._telefonoEmergencia) {
+        this._telefonoEmergencia = nuevoTelEmerg;
+        cambios.push("teléfono de emergencia");
       }
     }
 

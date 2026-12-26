@@ -51,6 +51,9 @@ import { NavidadSnowfall } from "../../shared/ui/NavidadSnowfall";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { useMobileHeader } from "../../shared/ui/MobileHeaderContext";
 import { SectionTransitionSkeleton } from "../../shared/ui/SectionTransitionSkeleton";
+import { PullToRefresh } from "../../components/mobile/PullToRefresh";
+import { UnifiedSideMenu } from "../../components/mobile/UnifiedSideMenu";
+import { useEdgeSwipeDrawer } from "../../hooks/useEdgeSwipeDrawer";
 import { useScrollDirection } from "../../hooks/useScrollDirection";
 import { GlobalSearchModal } from "../busqueda/GlobalSearchModal";
 import { DemoTutorialBanner, useDemoMode } from "../demo/DemoModeContext";
@@ -208,15 +211,6 @@ function etiquetaRol(rol: RolSistema): string {
   }
 }
 
-function inicialesDeEmail(email: string): string {
-  const base = email.split("@")[0] ?? "US";
-  const partes = base.split(/[._-]+/).filter(Boolean);
-  if (partes.length >= 2) {
-    return `${partes[0]![0] ?? ""}${partes[1]![0] ?? ""}`.toUpperCase();
-  }
-  return base.slice(0, 2).toUpperCase();
-}
-
 function configurarFabContextual(pathname: string): {
   label: string;
   ariaLabel: string;
@@ -329,6 +323,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   );
   const [buscadorAbierto, setBuscadorAbierto] = useState(false);
   const [menuMasAbierto, setMenuMasAbierto] = useState(false);
+  const [pullRefreshTick, setPullRefreshTick] = useState(0);
   const [switcherAbierto, setSwitcherAbierto] = useState(false);
   const [abriendoSaac, setAbriendoSaac] = useState(false);
   const [saacSsoSheet, setSaacSsoSheet] = useState<{
@@ -740,6 +735,25 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     actualizarIndicadorMobile(esDirectoMobile ? item.href : "__mas__");
   };
 
+  const handlePullRefresh = useCallback(async () => {
+    router.refresh();
+    setPullRefreshTick((prev) => prev + 1);
+    await new Promise((resolve) => window.setTimeout(resolve, 400));
+  }, [router]);
+
+  const anyBlockingOverlay =
+    accionesAbiertas ||
+    buscadorAbierto ||
+    switcherAbierto ||
+    Boolean(saacSsoSheet);
+
+  const edgeDrawer = useEdgeSwipeDrawer({
+    isOpen: menuMasAbierto,
+    onOpen: () => setMenuMasAbierto(true),
+    onClose: () => setMenuMasAbierto(false),
+    disabled: anyBlockingOverlay || esRutaPublica || !usuario
+  });
+
   if (esRutaPublica) {
     return <>{children}</>;
   }
@@ -753,7 +767,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const fabConfig = configurarFabContextual(pathname);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F7F5F0] text-[#1C1B18] dark:bg-[#141514] dark:text-[#F3F2EE] lg:flex-row">
+    <div className="flex min-h-screen flex-col bg-[var(--background)] text-[var(--foreground)] lg:flex-row">
       <ChristmasLightsBar />
       <NavidadSnowfall />
 
@@ -885,7 +899,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
       {/* Columna principal */}
       <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
         {/* Topbar contextual: absorbe safe-area-inset-top en iOS y nunca se mezcla con Dynamic Island */}
-        <header className="ios-header-safe flex flex-col justify-end border-b border-[var(--border)] px-3.5 print:hidden lg:top-0 lg:z-20 lg:h-[56px] lg:min-h-[56px] lg:flex-row lg:items-center lg:justify-between lg:gap-2 lg:bg-[#F7F5F0]/85 lg:px-7 lg:pt-0 lg:dark:bg-[#141514]/85">
+        <header className="ios-header-safe flex flex-col justify-end border-b border-[var(--border)] px-3.5 print:hidden lg:top-0 lg:z-20 lg:h-[56px] lg:min-h-[56px] lg:flex-row lg:items-center lg:justify-between lg:gap-2 lg:px-7 lg:pt-0">
           <div className="flex h-[56px] w-full items-center justify-between gap-2 lg:h-auto">
           <div className="flex min-w-0 items-center gap-2">
             {/* Encabezado contextual móvil (< 1024px) */}
@@ -1048,16 +1062,21 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
               <DemoTutorialBanner />
             </div>
 
-            <div
-              key={pathname}
-              className={
-                pendingNav
-                  ? "pointer-events-none select-none opacity-35 transition-opacity duration-150"
-                  : "sami-route-enter"
-              }
+            <PullToRefresh
+              onRefresh={handlePullRefresh}
+              disabled={menuMasAbierto || anyBlockingOverlay}
             >
-              {children}
-            </div>
+              <div
+                key={`${pathname}-${pullRefreshTick}`}
+                className={
+                  pendingNav
+                    ? "pointer-events-none select-none opacity-35 transition-opacity duration-150"
+                    : "sami-route-enter"
+                }
+              >
+                {children}
+              </div>
+            </PullToRefresh>
 
             {pendingNav && (
               <SectionTransitionSkeleton
@@ -1172,134 +1191,23 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
         </div>
       </nav>
 
-      {/* Menú "Más" estilo Mercado Libre en móvil con TODAS las secciones del rol */}
-      <BottomSheet
+      {/* Menú lateral derecho unificado en móvil (estilo SAAC + EdgeSwipeDrawer) */}
+      <UnifiedSideMenu
         open={menuMasAbierto}
-        title="Más secciones"
+        isDragging={edgeDrawer.isDragging}
+        dragProgress={edgeDrawer.dragProgress}
         onClose={() => setMenuMasAbierto(false)}
-      >
-        <div className="space-y-4">
-          {/* Perfil del usuario */}
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E3DC] bg-[#F7F5F0] p-3.5 dark:border-[#2B2E2C] dark:bg-[#242725]">
-            <div className="flex min-w-0 items-center gap-3">
-              <div
-                aria-hidden="true"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#005A70] text-sm font-bold text-white"
-              >
-                {inicialesDeEmail(usuario.email)}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                  {usuario.email}
-                </p>
-                <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                  {etiquetaRol(usuario.rol)}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setMenuMasAbierto(false);
-                logout();
-              }}
-              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#B91C1C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#FCA5A5]"
-            >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Salir</span>
-            </button>
-          </div>
-
-          {/* Lista completa de secciones adicionales */}
-          <div className="divide-y divide-[#EFECE6] overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-            {itemsMenuMas.map((item) => {
-              const IconComp = item.Icon;
-              const activo = activeNavHref === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  prefetch={true}
-                  onClick={(e) => manejarClickNavegacion(e, item)}
-                  className={`flex items-center justify-between gap-3 px-4 py-3.5 text-base font-semibold transition ${
-                    activo
-                      ? "bg-[#E6F2F4]/70 text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#7DD3DF]"
-                      : "text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-9 w-9 items-center justify-center rounded-xl ${
-                        activo
-                          ? "bg-[#005A70] text-white"
-                          : "bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
-                      }`}
-                    >
-                      <IconComp className="h-4 w-4" />
-                    </span>
-                    <span>{item.label}</span>
-                  </span>
-                  <ChevronRight
-                    className="h-4 w-4 text-[#78746C]"
-                    aria-hidden="true"
-                  />
-                </Link>
-              );
-            })}
-            <button
-              type="button"
-              disabled={abriendoSaac}
-              onClick={() => {
-                setMenuMasAbierto(false);
-                void abrirSaacConSso();
-              }}
-              className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left text-base font-semibold text-[#1F5E4B] transition hover:bg-[#F2F6F3] disabled:opacity-60 dark:text-[#67C6D4] dark:hover:bg-[#17261F]"
-            >
-              <span className="flex min-w-0 items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E7EFE9] text-[#1F5E4B] dark:bg-[#17261F] dark:text-[#67C6D4]"
-                >
-                  <Tent className="h-4 w-4" strokeWidth={1.75} />
-                </span>
-                <span className="truncate">Abrir SAAC (Campamentos)</span>
-                <span className="shrink-0 rounded-full border border-[#D5E2D9] bg-[#F2F6F3] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#1F5E4B] dark:border-[#2A4035] dark:bg-[#17261F] dark:text-[#67C6D4]">
-                  SSO
-                </span>
-              </span>
-              <ExternalLink
-                className="h-4 w-4 shrink-0 text-[#78746C]"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-base font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-            >
-              <span className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#57534E] dark:bg-[#242725] dark:text-[#9E9B93]"
-                >
-                  {isDark ? (
-                    <Sun className="h-4 w-4" />
-                  ) : (
-                    <Moon className="h-4 w-4" />
-                  )}
-                </span>
-                <span>{isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}</span>
-              </span>
-              <ChevronRight
-                className="h-4 w-4 text-[#78746C]"
-                aria-hidden="true"
-              />
-            </button>
-          </div>
-        </div>
-      </BottomSheet>
+        usuario={usuario}
+        rolLabel={etiquetaRol(usuario.rol)}
+        items={itemsMenuMas}
+        activeHref={activeNavHref}
+        onNavigate={(e, item) => manejarClickNavegacion(e, item as NavItem)}
+        onAbrirSaac={() => {
+          void abrirSaacConSso();
+        }}
+        abriendoSaac={abriendoSaac}
+        onLogout={logout}
+      />
 
       {/* Selector rápido de ministerios en móvil (desde cabecera ⌃⌄) */}
       <BottomSheet

@@ -6,23 +6,33 @@
   html {
     font-size: 16px;
     color-scheme: light;
+    background-color: var(--background);
+    color: var(--foreground);
   }
 
-  html.dark {
+  html.dark,
+  html[data-theme="dark"],
+  html[data-mode="dark"],
+  html[data-theme="oscuro"],
+  html[data-theme="petroleo_noche"] {
     color-scheme: dark;
+    background-color: var(--background);
+    color: var(--foreground);
   }
 
   body {
-    background-color: #f7f5f0;
-    color: #1c1b18;
+    background-color: var(--background);
+    color: var(--foreground);
     font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
 
-  html.dark body {
-    background-color: #141514;
-    color: #f3f2ee;
+  html.dark body,
+  html[data-theme="oscuro"] body,
+  html[data-theme="petroleo_noche"] body {
+    background-color: var(--background);
+    color: var(--foreground);
   }
 
   /* Prevención de zoom accidental en doble toque y auto-zoom en Safari iOS (PWA móvil) */

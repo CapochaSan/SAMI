@@ -188,6 +188,9 @@ model PersonaRecord {
   sexo                  SexoDb?
   estadoCivil           EstadoCivilDb?       @map("estado_civil")
   barrioZona            String?              @map("barrio_zona") @db.VarChar(120)
+  domicilio             String?              @db.VarChar(255)
+  tutorNombre           String?              @map("tutor_nombre") @db.VarChar(200)
+  telefonoEmergencia    String?              @map("telefono_emergencia") @db.VarChar(50)
   discipuladorId        String?              @map("discipulador_id") @db.VarChar(64)
   estado                EstadoPersonaDb      @default(VISITANTE_NUEVO)
   estadoPrevio          EstadoPersonaDb?     @map("estado_previo")

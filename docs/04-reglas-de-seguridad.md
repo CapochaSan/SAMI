@@ -1,6 +1,6 @@
 # Reglas de Seguridad de SAMI
 
-> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI) — Iglesia Río de Vida (Río II)  
+> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI `v1.7.0 · "Ecosistema"`) — Iglesia Río de Vida (Río II)  
 > **Última actualización:** Diciembre 2026
 
 Este documento resume las políticas, controles técnicos y defensas implementadas en `packages/domain`, `packages/application`, `apps/api` y `apps/web` para proteger la confidencialidad, integridad y disponibilidad de la información congregacional.
@@ -12,7 +12,7 @@ Este documento resume las políticas, controles técnicos y defensas implementad
 - **Defensa en profundidad:** Ninguna regla crítica depende únicamente del frontend. La interfaz oculta acciones por comodidad UX, pero **la autoridad final vive siempre en `apps/api` y `packages/domain`**.
 - **Menor privilegio:** Cada rol accede estrictamente a las operaciones y ministerios que le corresponden.
 - **Separación de secretos pastorales (RN-06):** Las notas de consejería están aisladas a nivel de modelo de datos, consultas SQL, cifrado en reposo y rutas de red.
-- **Cero secretos en el cliente:** Ninguna clave privada (`JWT_SECRET`, `ENCRYPTION_MASTER_KEY`, `SMTP_PASS`, `DATABASE_URL`) existe en `apps/web` ni se expone con prefijo `NEXT_PUBLIC_`.
+- **Cero secretos en el cliente:** Ninguna clave privada (`JWT_SECRET`, `ENCRYPTION_MASTER_KEY`, `ECOSISTEMA_API_KEY`, `SMTP_PASS`, `BREVO_API_KEY`, `DATABASE_URL`) existe en `apps/web` ni se expone con prefijo `NEXT_PUBLIC_`.
 
 ---
 
@@ -92,4 +92,19 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
   - Cabecera `X-Powered-By` eliminada en NestJS y Next.js.
 - **Swagger desactivado en producción:** `/api/docs` permanece cerrado cuando `NODE_ENV=production` (salvo `ENABLE_SWAGGER=true` explícito).
 - **CORS restringido:** En producción `CORS_ORIGIN` debe apuntar únicamente a los orígenes autorizados del frontend (por ej. `https://tu-sami.vercel.app`).
-- **Arranque seguro:** En producción la API rehúsa iniciar si `JWT_SECRET` tiene menos de 32 caracteres o si `ENCRYPTION_MASTER_KEY` es inválida.
+## 7. Auditoría Avanzada, Rollback Exclusivo Super-Admin y Aislamiento RN-06 (`v1.7.0`)
+
+- **Autorización estricta:** `POST /api/v1/admin/auditoria/:id/revertir` exige `SuperAdminGuard` (`usuario.esSuperAdmin === true`). El ocultamiento visual en el frontend es únicamente UX; la verificación autoritativa vive en el backend.
+- **Contrato validado por Zod (`@sami/contracts`):** requiere `{ motivo: string }` con longitud mínima de 5 caracteres.
+- **Whitelist explícita (`RevertirAuditoriaStrategy`):** solo se permiten reversiones registradas para tipos de evento soportados (`PERSONA_ACTUALIZADA`, `PERSONA_ESTADO_CAMBIADO`, `PERSONA_ELIMINADA_LOGICA`, `USUARIO_ROL_ACTUALIZADO`, etc.).
+- **Atomicidad e idempotencia:** la restauración y la marca del registro (`revertido = true`, `revertidoEn`, `revertidoPorUsuarioId`, `eventoReversionId`) se ejecutan dentro de una misma transacción Prisma (`IUnitOfWork`). Se bloquea estrictamente cualquier intento de **doble reversión**.
+- **Aislamiento total de RN-06:** las funciones `esContenidoRn06` y `sanitizarSnapshotAuditoria` impiden que `NotaPastoralConfidencial`, `AccesoCompartidoNota`, `AuditoriaAccesoConfidencial` o datos de disciplina sensible entren a `AuditoriaSistema`, notificaciones, diffs o rollbacks.
+
+---
+
+## 8. Seguridad de Integración Servidor-a-Servidor (SAMI ↔ SAAC)
+
+- Todas las rutas bajo `/api/v1/integracion/saac/*` exigen la cabecera `X-Ecosistema-Key` coincidente con `ECOSISTEMA_API_KEY` (comparación segura en backend; o sesión `ADMIN_PASTOR` / `esSuperAdmin` en los endpoints de lectura/emisión que lo admitan).
+- **`GET /api/v1/integracion/saac/usuarios/verificar?email=...`:** devuelve exclusivamente `{ exists, usuario?: { id, email, nombre, avatarUrl, activo } }`. Jamás expone `passwordHash`, tokens, `esSuperAdmin` ni información **RN-06**.
+- **Tickets SSO:** expiración corta de **60 segundos** y consumo de **un solo uso** para impedir reutilización o intercepción.
+- **Política no destructiva:** ninguna operación entrante desde SAAC puede degradar estados eclesiásticos ni sobrescribir datos ya cargados con valores nulos o vacíos.

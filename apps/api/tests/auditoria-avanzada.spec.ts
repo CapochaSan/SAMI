@@ -658,4 +658,101 @@ describe("AuditoriaAlertasService (INMEDIATA / DIGEST / DESACTIVADA)", () => {
     );
     expect(digest.map((e) => e.id)).toEqual(["ev-1"]);
   });
+
+  it("revierte PERSONA_ACTUALIZADA restaurando domicilio, tutorNombre y telefonoEmergencia", async () => {
+    const updateMock = vi.fn().mockResolvedValue({
+      id: "p-1",
+      nombre: "Ana",
+      apellido: "Gómez",
+      dni: null,
+      telefonoNormalizado: null,
+      email: null,
+      fechaNacimiento: null,
+      fechaVisita: null,
+      fechaBautismo: null,
+      sexo: null,
+      estadoCivil: null,
+      barrioZona: "Centro",
+      domicilio: "Belgrano 100",
+      tutorNombre: "Laura Gómez",
+      telefonoEmergencia: "3572111000",
+      iglesiaOrigen: null
+    });
+    const tx = {
+      auditoriaSistemaRecord: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "aud-pers-1",
+          entidad: "Persona",
+          entidadId: "p-1",
+          accion: "PERSONA_ACTUALIZADA",
+          reversible: true,
+          revertido: false,
+          metadata: {
+            snapshotAntes: {
+              domicilio: "Belgrano 100",
+              tutorNombre: "Laura Gómez",
+              telefonoEmergencia: "3572111000"
+            }
+          }
+        }),
+        create: vi.fn().mockResolvedValue({
+          id: "aud-rev-pers-1",
+          resumen: "Reversión",
+          createdAt: new Date("2026-12-26T12:00:00.000Z")
+        }),
+        update: vi.fn().mockResolvedValue({})
+      },
+      personaRecord: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "p-1",
+          nombre: "Ana",
+          apellido: "Gómez",
+          dni: null,
+          telefonoNormalizado: null,
+          email: null,
+          fechaNacimiento: null,
+          fechaVisita: null,
+          fechaBautismo: null,
+          sexo: null,
+          estadoCivil: null,
+          barrioZona: "Centro",
+          domicilio: "Calle Falsa 999",
+          tutorNombre: "Otro",
+          telefonoEmergencia: "3572999999",
+          iglesiaOrigen: null
+        }),
+        findFirst: vi.fn().mockResolvedValue(null),
+        update: updateMock
+      }
+    };
+    const prisma = {
+      $transaction: vi.fn(async (cb: (t: typeof tx) => Promise<unknown>) =>
+        cb(tx)
+      )
+    };
+    const service = new RevertirAuditoriaService(prisma as never);
+    const res = await service.revertir({
+      eventoId: "aud-pers-1",
+      actorUsuarioId: "super-1",
+      actorEmail: "super@rdv.org",
+      motivo: "Restaurar contacto de emergencia"
+    });
+    expect(updateMock).toHaveBeenCalledWith({
+      where: { id: "p-1" },
+      data: {
+        domicilio: "Belgrano 100",
+        tutorNombre: "Laura Gómez",
+        telefonoEmergencia: "3572111000"
+      }
+    });
+    expect(res.cambiosRestaurados).toEqual([
+      { campo: "Domicilio", antes: "Calle Falsa 999", despues: "Belgrano 100" },
+      { campo: "Padre / Madre / Tutor", antes: "Otro", despues: "Laura Gómez" },
+      {
+        campo: "Teléfono de emergencia",
+        antes: "3572999999",
+        despues: "3572111000"
+      }
+    ]);
+  });
 });

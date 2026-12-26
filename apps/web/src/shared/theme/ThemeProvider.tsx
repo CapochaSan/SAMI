@@ -35,6 +35,7 @@ export interface CustomThemeConfig {
 }
 
 export type BrandLogoOptionId =
+  | "verde_salvia"
   | "blanco_isotipo"
   | "circular_petroleo"
   | "circular_turquesa"
@@ -50,14 +51,9 @@ export interface BrandLogoOption {
   estilo: "isotipo_blanco" | "circular" | "horizontal_claro";
 }
 
+export const DEFAULT_BRAND_LOGO_ID: BrandLogoOptionId = "circular_petroleo";
+
 export const BRAND_LOGO_OPTIONS: BrandLogoOption[] = [
-  {
-    id: "blanco_isotipo",
-    nombre: "Isotipo Blanco (Clásico)",
-    descripcion: "Trazo blanco sobre recuadro con el color de acento del tema.",
-    src: "/images/logo-riodevida-blanco.png",
-    estilo: "isotipo_blanco"
-  },
   {
     id: "circular_petroleo",
     nombre: "Escudo Circular Petróleo",
@@ -78,6 +74,20 @@ export const BRAND_LOGO_OPTIONS: BrandLogoOption[] = [
     descripcion: "Sello monocromático elegante en negro y blanco.",
     src: "/images/logo-riodevida-circular-byn.png",
     estilo: "circular"
+  },
+  {
+    id: "verde_salvia",
+    nombre: "Verde Salvia (Río de Vida)",
+    descripcion: "Sello circular Verde Salvia oficial de Iglesia Río de Vida · Río II.",
+    src: "/images/logo-riodevida-verde-salvia.webp",
+    estilo: "circular"
+  },
+  {
+    id: "blanco_isotipo",
+    nombre: "Isotipo Blanco (Clásico)",
+    descripcion: "Trazo blanco sobre recuadro con el color de acento del tema.",
+    src: "/images/logo-riodevida-blanco.png",
+    estilo: "isotipo_blanco"
   },
   {
     id: "horizontal_color",
@@ -326,7 +336,7 @@ function normalizarLogoId(raw: unknown): BrandLogoOptionId {
   if (typeof raw === "string" && validos.includes(raw as BrandLogoOptionId)) {
     return raw as BrandLogoOptionId;
   }
-  return "blanco_isotipo";
+  return DEFAULT_BRAND_LOGO_ID;
 }
 
 function oscurecerHex(hex: string, factor = 0.82): string {
@@ -463,7 +473,7 @@ function aplicarTemaEnDom(
     root.style.removeProperty("--accent");
   }
 
-  // Sincronizar <meta name="theme-color"> con el fondo del tema activo para Safari iOS / PWA
+  // Sincronizar <meta name="theme-color">, colorScheme y status bar iOS
   const presetMeta = SAMI_THEMES.find((t) => t.id === theme) ?? SAMI_THEMES[0]!;
   let themeColor = presetMeta.preview.bg;
   if (theme === "personalizado") {
@@ -475,17 +485,42 @@ function aplicarTemaEnDom(
     );
     themeColor = tieneCustomBg ? custom.customBg! : base.bg;
   }
+  root.style.colorScheme = oscuro ? "dark" : "light";
+  root.style.backgroundColor = themeColor;
+
   const metas = document.querySelectorAll('meta[name="theme-color"]');
   if (metas.length > 0) {
-    metas.forEach((m) => {
-      m.removeAttribute("media");
-      m.setAttribute("content", themeColor);
+    metas.forEach((m, idx) => {
+      if (idx === 0) {
+        m.removeAttribute("media");
+        m.setAttribute("content", themeColor);
+      } else {
+        m.remove();
+      }
     });
   } else {
     const meta = document.createElement("meta");
     meta.setAttribute("name", "theme-color");
     meta.setAttribute("content", themeColor);
     document.head.appendChild(meta);
+  }
+
+  const statusMetas = document.querySelectorAll(
+    'meta[name="apple-mobile-web-app-status-bar-style"]'
+  );
+  if (statusMetas.length > 0) {
+    statusMetas.forEach((m, idx) => {
+      if (idx === 0) {
+        m.setAttribute("content", oscuro ? "black-translucent" : "default");
+      } else {
+        m.remove();
+      }
+    });
+  } else {
+    const statusMeta = document.createElement("meta");
+    statusMeta.setAttribute("name", "apple-mobile-web-app-status-bar-style");
+    statusMeta.setAttribute("content", oscuro ? "black-translucent" : "default");
+    document.head.appendChild(statusMeta);
   }
 }
 
@@ -517,9 +552,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [customTheme, setCustomThemeState] =
     useState<CustomThemeConfig>(DEFAULT_CUSTOM_THEME);
   const [loginLogoId, setLoginLogoIdState] =
-    useState<BrandLogoOptionId>("circular_petroleo");
+    useState<BrandLogoOptionId>(DEFAULT_BRAND_LOGO_ID);
   const [sidebarLogoId, setSidebarLogoIdState] =
-    useState<BrandLogoOptionId>("blanco_isotipo");
+    useState<BrandLogoOptionId>(DEFAULT_BRAND_LOGO_ID);
   const [nieveNavidad, setNieveNavidadState] = useState<boolean>(true);
 
   // Cargar logo de login y preferencia de nieve navideña (a nivel aplicación/dispositivo)
@@ -540,11 +575,37 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (typeof window === "undefined") return;
 
     if (!userId) {
-      // Sin sesión iniciada (pantalla Login): usar tema clásico limpio por defecto
-      setThemeState("clasico");
-      setCustomThemeState(DEFAULT_CUSTOM_THEME);
-      setSidebarLogoIdState("blanco_isotipo");
-      aplicarTemaEnDom("clasico", DEFAULT_CUSTOM_THEME);
+      // Sin sesión iniciada (pantalla Login): preservar el tema guardado si existe
+      const savedThemeRaw = window.localStorage.getItem(THEME_STORAGE_KEY);
+      const savedTheme = normalizarTema(savedThemeRaw);
+      let savedCustom = DEFAULT_CUSTOM_THEME;
+      try {
+        const rawCustom = window.localStorage.getItem(CUSTOM_THEME_KEY);
+        if (rawCustom) {
+          const parsed = JSON.parse(rawCustom) as Partial<CustomThemeConfig>;
+          savedCustom = {
+            accent:
+              typeof parsed.accent === "string" &&
+              /^#[0-9A-Fa-f]{6}$/.test(parsed.accent)
+                ? parsed.accent
+                : DEFAULT_CUSTOM_THEME.accent,
+            basePreset:
+              parsed.basePreset &&
+              CUSTOM_BASE_PRESETS.some((p) => p.id === parsed.basePreset)
+                ? parsed.basePreset
+                : DEFAULT_CUSTOM_THEME.basePreset,
+            ...(typeof parsed.customBg === "string"
+              ? { customBg: parsed.customBg }
+              : {})
+          };
+        }
+      } catch {
+        savedCustom = DEFAULT_CUSTOM_THEME;
+      }
+      setThemeState(savedTheme);
+      setCustomThemeState(savedCustom);
+      setSidebarLogoIdState(DEFAULT_BRAND_LOGO_ID);
+      aplicarTemaEnDom(savedTheme, savedCustom);
       return;
     }
 

@@ -1,6 +1,10 @@
 # SAMI — Software de Administración de Miembros para Iglesias
 
-Plataforma multiplataforma (Web administrativa + App móvil + API REST) diseñada para acompañar el ciclo de vida pastoral en **Iglesia Río de Vida (Río II)**, desde el alta rápida de visitantes en recepción hasta el discipulado, la membresía bautizada, la gestión de ministerios y el cuidado pastoral confidencial bajo secreto pastoral (**RN-06**).
+**Versión actual:** `v1.7.0` · **"Ecosistema"**  
+**Organización:** Iglesia Cristiana Evangélica Río de Vida · Río II  
+**Producción:** https://sami.iglesiariodevida.org
+
+Plataforma multiplataforma (Web administrativa PWA + App móvil + API REST) diseñada para acompañar el ciclo de vida pastoral en **Iglesia Río de Vida (Río II)**, desde el alta rápida de visitantes en recepción hasta el discipulado, la membresía bautizada, la gestión de ministerios, células, agenda, reportes, auditoría con rollback Super-Admin, integración bidireccional con **SAAC (Campamentos)** y cuidado pastoral confidencial bajo secreto pastoral (**RN-06**).
 
 ---
 
@@ -11,19 +15,25 @@ SAMI está organizado con **Turborepo + pnpm workspaces** siguiendo **Clean Arch
 ```text
 SAMI/
 ├── apps/
-│   ├── api/                 # Backend NestJS + Prisma ORM + Swagger + JWT/RBAC + AES-256-GCM
-│   ├── web/                 # Portal Web Next.js (App Router + Tailwind CSS · Iglesia Río de Vida)
-│   └── mobile/              # App Móvil React Native + Expo (Recepción Rápida y Seguimiento)
+│   ├── api/                 # Backend NestJS 10 + Prisma ORM 5 + Swagger + JWT/RBAC + AES-256-GCM + S2S SAAC
+│   ├── web/                 # Portal Web Next.js 14 (App Router + Tailwind CSS + PWA Offline/Push)
+│   └── mobile/              # App Móvil React Native + Expo (Recepción, Seguimiento, Células, Agenda, Push)
 ├── packages/
 │   ├── domain/              # Núcleo de dominio puro (0 dependencias externas: State, Factory, ACL RN-06)
 │   ├── contracts/           # Esquemas Zod y DTOs compartidos con mensajes en español (+30 UX)
 │   └── application/         # Casos de uso y puertos (IUnitOfWork, ICipherService, ITokenService)
 ├── docs/
 │   ├── 01-Vision-y-Roles.md
+│   ├── 01-contexto-sistema.md
 │   ├── 02-Arquitectura-y-Stack.md
+│   ├── 02-der-modelo-datos.md
 │   ├── 03-Backlog-y-Features.md
-│   ├── adr/                 # Decisiones de arquitectura (ADR-001 a ADR-004)
-│   └── diagrams/            # Diagramas Docs-as-Code en Mermaid (C4 Nivel 1 y DER completo)
+│   ├── 04-reglas-de-seguridad.md
+│   ├── 05-reglas-de-logueo.md
+│   ├── 06-reglas-de-datos.md
+│   ├── 07-manual-de-usuario.md
+│   └── 08-guia-despliegue-produccion.md
+├── CHANGELOG.md
 ├── docker-compose.yml       # PostgreSQL 16 local (puerto 5433)
 ├── pnpm-workspace.yaml
 ├── turbo.json
@@ -31,19 +41,23 @@ SAMI/
 ```
 
 ### Reglas de Negocio Clave
-- **RN-01:** Alta rápida de `VISITANTE_NUEVO` en recepción (Nombre, Apellido, Teléfono, Fecha de visita; Email opcional) con detección de reingresos por teléfono sin duplicar registros.
-- **RN-02:** Promoción oficial a `MIEMBRO_BAUTIZADO` exigiendo fecha de bautismo válida, tipo de incorporación (`BAUTISMO_LOCAL` o `TRASLADO_CERTIFICADO` con iglesia de origen) y aprobación de Pastor/Líder.
-- **RN-03:** Titularidad y equipos de Ministerio con ministerios sensibles (`esSensible`) sin excepciones y excepciones en equipos de apoyo exclusivas de `ADMIN_PASTOR`.
-- **RN-04:** Auditoría operativa obligatoria (`SeguimientoOperativo`) en toda transición de estado, contacto o asignación.
-- **RN-05:** Diseño accesible para público +30 años (tipografía mínima `16px`, áreas táctiles `>= 48px/52px`, alto contraste, íconos siempre con etiqueta de texto y mensajes en español claro).
-- **RN-06:** Secreto Pastoral con cifrado **AES-256-GCM** (`ICipherService`), propiedad exclusiva del pastor/anciano autor (`esAncianoOPastor`), **ACL individual revocable** sin re-compartición transitiva, filtrado silencioso y auditoría ciega aislada de RN-04.
+- **RN-01:** Alta rápida de `VISITANTE_NUEVO` en recepción (Nombre, Apellido, Fecha de visita; Teléfono, Email y DNI opcionales) con detección de reingresos sin duplicar registros.
+- **RN-02:** Ciclo de vida de **7 estados** (`VISITANTE_NUEVO`, `ASISTENTE_RECURRENTE`, `EN_DISCIPULADO`, `MIEMBRO_BAUTIZADO`, `INACTIVO`, `TRASLADADO`, `FALLECIDO`) con cierre automático de asignaciones activas en bajas/salidas y soporte de disciplina pastoral reservada.
+- **RN-03:** Modelo unificado de **Siervos** (con marca `esEncargado` para responsables ante ancianos) y **Asistentes del Ministerio** (no requieren bautismo), con soporte de **subgrupos/clases** (`admiteSubgrupos`, ej. Escuela Bíblica).
+- **RN-04:** Auditoría operativa obligatoria (`SeguimientoOperativo`) en toda transición de estado, contacto, edición o asignación.
+- **RN-05:** Diseño accesible para público +30 años (tipografía mínima `15px–16px`, áreas táctiles `>= 44px/48px`, alto contraste, `tabular-nums`, íconos Lucide con etiqueta clara y mensajes en español).
+- **RN-06:** Secreto Pastoral con cifrado **AES-256-GCM** (`ICipherService`), propiedad exclusiva del pastor/anciano autor (`esAncianoOPastor`), **ACL individual revocable**, filtrado silencioso y auditoría ciega aislada de RN-04, `AuditoriaSistema` y endpoints S2S.
+
+### Identidad Visual por Defecto
+- **Logo por defecto:** **`Escudo Circular Petróleo`** (`/images/logo-riodevida-circular.png`) en Login, `AppSplashScreen`, Header, Sidebar e Inicio (configurable por usuario en `/configuracion`).
+- **Temas disponibles:** *Clásico*, *Turquesa*, *Monocromo*, *Oscuro*, *Petróleo Noche*, *Navidad* y *Personalizado*.
 
 ---
 
 ## Requisitos Previos
 
-- **Node.js** `>= 18.18` (probado en Node 19+ / 20+)
-- **pnpm** `9.x` (`npm install -g pnpm@9`)
+- **Node.js** `>= 20.x` (recomendado `20.19.0`)
+- **pnpm** `9.x` (`npm install -g pnpm@9.15.4`)
 - **Docker Desktop** (para levantar PostgreSQL 16 local)
 
 ---
@@ -56,11 +70,9 @@ pnpm install
 ```
 
 ### 2. Configurar variables de entorno
-Copiá los archivos de ejemplo en cada proyecto (o usá los valores de desarrollo local):
-- Raíz: `.env.example`
-- API: `apps/api/.env.example` → `apps/api/.env` (incluye `DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_MASTER_KEY`, `GOOGLE_CLIENT_ID`, `WEB_APP_URL`)
-- Web: `apps/web/.env.example` → `apps/web/.env.local` (`NEXT_PUBLIC_API_URL=http://localhost:3001/api/v1` y opcional `NEXT_PUBLIC_GOOGLE_CLIENT_ID`)
-- Mobile: `apps/mobile/.env.example` → `apps/mobile/.env` (`EXPO_PUBLIC_API_URL=http://localhost:3001/api/v1`)
+- **API** (`apps/api/.env`): `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_MASTER_KEY`, `GOOGLE_CLIENT_ID`, `WEB_APP_URL`, `CORS_ORIGIN`, `BREVO_API_KEY`, `SMTP_FROM`, `ECOSISTEMA_API_KEY`, `SAAC_API_URL`.
+- **Web** (`apps/web/.env.local`): `NEXT_PUBLIC_API_BASE_URL=http://localhost:3001/api/v1`, `NEXT_PUBLIC_APP_URL=http://localhost:3000`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_SAAC_URL=http://localhost:5173`.
+- **Mobile** (`apps/mobile/.env`): `EXPO_PUBLIC_API_URL=http://localhost:3001/api/v1`.
 
 ### 3. Levantar PostgreSQL, aplicar migraciones y poblar datos iniciales
 ```bash
@@ -69,16 +81,9 @@ pnpm --filter @sami/api prisma:deploy
 pnpm --filter @sami/api prisma:seed
 ```
 
-**Credenciales creadas por el seed local:**
-| Rol | Correo | Contraseña |
-| :--- | :--- | :--- |
-| Pastor / Anciano (`ADMIN_PASTOR`, `esAncianoOPastor = true`) | `admin@sami.local` | `AdminSami2026!` |
-| Líder de Ministerio (`LIDER_MINISTERIO`) | `lider@sami.local` | `LiderSami2026!` |
-| Servidor de Recepción (`SERVIDOR`) | `servidor@sami.local` | `ServidorSami2026!` |
-
 ### 4. Ejecutar API, Portal Web y App Móvil
 ```bash
-# Compilar paquetes compartidos primero
+# Compilar paquetes compartidos
 pnpm build
 
 # API REST (http://localhost:3001/api/v1 · Swagger en http://localhost:3001/api/docs)
@@ -96,18 +101,23 @@ pnpm --filter @sami/mobile dev
 pnpm build       # Compila todos los paquetes y apps (incluye next build)
 pnpm typecheck   # Validación TypeScript strict: true
 pnpm lint        # ESLint en todo el monorepo
-pnpm test        # Vitest (domain, application, api + E2E Supertest) y Jest/RNTL (mobile)
+pnpm test        # Vitest (domain, application, api + E2E Supertest)
 ```
 
 ---
 
-## Estado Actual del Roadmap
+## Documentación Técnica y Funcional
 
-- [x] **Fase 1 — Fundaciones, Dominio Puro, Prisma/PostgreSQL y Autenticación JWT + RBAC**
-- [x] **Fase 2 — Casos de Uso Pastorales, Secreto Pastoral RN-06 (AES-256-GCM + ACL), API REST completa, Diagramas C4/DER y App Móvil Operativa (Recepción Rápida y Bandeja)**
-- [x] **Fase 3 · Bloque 3A — Portal Web Iglesia Río de Vida (Login, Tablero Pastoral con Embudo y Cumpleaños del Mes, Directorio de Personas, Ficha con Línea de Tiempo RN-04 y Promoción a Miembro Bautizado RN-02)**
-- [x] **Fase 3 · Bloque 3B — Automatización Diaria de Cumpleaños (Strategy + `@Cron('0 8 * * *')` + disparo manual), Gestión Web de Ministerios (RN-03) y Consejería Confidencial con ACL revocable y Auditoría Ciega (RN-06)**
-- [x] **Fase 4 · Bloque 4A — Sistema Visual Editorial "Río de Vida" (Tema Claro Marfil + Oscuro Carbón sin FOUC), PWA instalable con exclusión RN-06, Navegación Adaptativa con FAB/BottomSheet, Dashboard Bento Grid y `/configuracion`**
-- [x] **Fase 4 · Bloque 4B — Motor de Búsqueda Difusa PostgreSQL (`unaccent` + `pg_trgm` + índices GIN), Buscador Global `Ctrl+K / Cmd+K` y Directorio debounced**
-- [x] **Fase 4 · Bloque 4C — Tablero Drag & Drop accesible de Ministerios (`@dnd-kit/core` + `UndoSnackbar` 5s) y Módulo de Reportes Estadísticos (`/reportes` con `recharts` + exportación oficial PDF y CSV UTF-8 BOM)**
-- [x] **Fase 4 · Bloque 4D — Onboarding Multi-Acceso (Google OAuth + OTP de 6 dígitos), Modelo `Iglesia` + Invitaciones (`/usuarios`), `IglesiaActivaGuard` y `DemoModeProvider` con tutorial interactivo en 4 pasos** — *Roadmap completo finalizado.*
+| Documento | Descripción |
+| :--- | :--- |
+| [01-Vision-y-Roles.md](./docs/01-Vision-y-Roles.md) | Visión, reglas RN-01 a RN-06 y matriz RBAC + `Super-Admin` + ACL |
+| [01-contexto-sistema.md](./docs/01-contexto-sistema.md) | Diagrama Mermaid de contexto incluyendo SAAC |
+| [02-Arquitectura-y-Stack.md](./docs/02-Arquitectura-y-Stack.md) | Clean Architecture, S2S, SSO, PWA, UX Mobile y stack |
+| [02-der-modelo-datos.md](./docs/02-der-modelo-datos.md) | Diagrama entidad-relación actualizado al esquema Prisma `v1.7.0` |
+| [03-Backlog-y-Features.md](./docs/03-Backlog-y-Features.md) | Mapa de versiones y estado de fases hasta `v1.7.0` |
+| [04-reglas-de-seguridad.md](./docs/04-reglas-de-seguridad.md) | Seguridad, RN-06, Rollback Super-Admin y endpoints S2S |
+| [05-reglas-de-logueo.md](./docs/05-reglas-de-logueo.md) | Login, OAuth Google, OTP, SSO hacia SAAC y sesiones |
+| [06-reglas-de-datos.md](./docs/06-reglas-de-datos.md) | Inventario de datos, DNI y sincronización no destructiva |
+| [07-manual-de-usuario.md](./docs/07-manual-de-usuario.md) | Manual operativo (+30 UX) web y mobile |
+| [08-guia-despliegue-produccion.md](./docs/08-guia-despliegue-produccion.md) | Despliegue en Supabase + Render + Vercel |
+| [CHANGELOG.md](./CHANGELOG.md) | Historial completo de cambios hasta `v1.7.0` |

@@ -368,6 +368,9 @@ export interface PersonaListaItemDto {
   sexo?: SexoDto | null;
   estadoCivil?: EstadoCivilDto | null;
   barrioZona?: string | null;
+  domicilio?: string | null;
+  tutorNombre?: string | null;
+  telefonoEmergencia?: string | null;
   discipuladorId?: string | null;
   tieneDiscipulador?: boolean;
   estaSirviendo?: boolean;

@@ -1,28 +1,40 @@
-flowchart TB
-    %% Actores
-    Pastor["<b>Pastor / Anciano</b><br/>Supervisión, membresía y<br/>consejería confidencial"]
-    Lider["<b>Líder de Ministerio</b><br/>Gestión de equipos y<br/>seguimiento operativo"]
-    Servidor["<b>Servidor / Ujier</b><br/>Recepción en puerta y<br/>asistencia general"]
-    Miembro["<b>Miembro Colaborador</b><br/>Lectura puntual de notas<br/>compartidas por ACL"]
+# 01 - Contexto del Sistema (C4 Nivel 1)
 
-    %% Sistema Central
-    subgraph SAMI ["<b>Sistema SAMI</b> (Monorepo Clean Architecture)"]
-        Mobile["<b>App Móvil (Expo)</b><br/>Recepción rápida &<br/>bandeja de llamadas"]
-        Web["<b>Portal Web (Next.js)</b><br/>Tablero pastoral, ACL<br/>confidencial y ministerios"]
-        API["<b>Core API (NestJS)</b><br/>Reglas de Dominio, RBAC,<br/>ACL y Cifrado AES-256"]
-        DB[("<b>PostgreSQL</b><br/>Persistencia relacional y<br/>auditoría ciega")]
+Diagrama de contexto de **SAMI `v1.7.0` ("Ecosistema")** y su integración con **SAAC `v1.0.0` ("Campamento Base")** dentro del **Ecosistema RDV** de Iglesia Cristiana Evangélica Río de Vida (Río II).
+
+```mermaid
+flowchart LR
+    SuperAdmin["Super-Admin (esSuperAdmin)"]
+    Pastor["Pastor / Anciano (RN-06)"]
+    Lider["Líder de Ministerio / Célula"]
+    Servidor["Servidor / Ujier"]
+
+    subgraph SAMI ["SAMI v1.7.0 (Ecosistema RDV)"]
+        Web["Portal Web PWA (Next.js 14)"]
+        Mobile["App Móvil (Expo / RN)"]
+        API["Core API (NestJS 10 + Prisma)"]
+        DB[("PostgreSQL (Supabase)")]
     end
 
-    %% Sistemas Externos
-    WhatsApp["<b>WhatsApp / Mensajería</b><br/>Contacto pastoral externo"]
+    subgraph SAAC ["SAAC v1.0.0 (Campamentos)"]
+        SAAC_API["SAAC API (FastAPI)"]
+        SAAC_UI["SAAC PWA (React + Vite)"]
+    end
 
-    %% Relaciones
+    External["Servicios Externos (Google OAuth, Brevo HTTPS, WhatsApp, Web/Expo Push, ICS)"]
+
+    SuperAdmin -->|"Auditoría y rollback"| Web
+    Pastor -->|"Membresía RN-02 y Consejería RN-06"| Web
+    Lider -->|"Seguimiento, Células y Ministerios"| Web
+    Lider -->|"Asistencia y Tareas"| Mobile
     Servidor -->|"Alta rápida RN-01"| Mobile
-    Lider -->|"Seguimiento RN-04"| Mobile
-    Lider -->|"Gestión de equipo"| Web
-    Pastor -->|"Membresía RN-02 y<br/>Notas Confidenciales RN-06"| Web
-    Miembro -.->|"Lectura autorizada<br/>revocable (ACL)"| Web
 
-    Mobile & Web <-->|"HTTPS / JSON + JWT"| API
-    API <-->|"Prisma ORM"| DB
-    Mobile -.->|"Deep link de llamada/chat"| WhatsApp
+    Web -->|"HTTPS / JSON + JWT"| API
+    Mobile -->|"HTTPS / JSON + JWT"| API
+    API -->|"Prisma ORM"| DB
+
+    SAAC_UI -->|"Proxy SSO / Sync"| SAAC_API
+    SAAC_API <-->|"S2S X-Ecosistema-Key (sin RN-06)"| API
+    Web -.->|"SSO Ticket 60s (pestaña externa)"| SAAC_UI
+    API -.->|"OAuth, Correo, Push y Feed ICS"| External
+```

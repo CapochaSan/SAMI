@@ -284,6 +284,39 @@ export const ActualizarPersonaSchema = z.object({
     ])
     .optional()
     .transform((v) => (v === "" ? null : v)),
+  domicilio: z
+    .union([
+      z
+        .string()
+        .trim()
+        .max(255, "El domicilio no puede superar los 255 caracteres."),
+      z.literal(""),
+      z.null()
+    ])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  tutorNombre: z
+    .union([
+      z
+        .string()
+        .trim()
+        .max(200, "El nombre del tutor no puede superar los 200 caracteres."),
+      z.literal(""),
+      z.null()
+    ])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
+  telefonoEmergencia: z
+    .union([
+      z
+        .string()
+        .trim()
+        .max(50, "El teléfono de emergencia no puede superar los 50 caracteres."),
+      z.literal(""),
+      z.null()
+    ])
+    .optional()
+    .transform((v) => (v === "" ? null : v)),
   discipuladorId: z
     .union([z.string().trim().min(1), z.literal(""), z.null()])
     .optional()

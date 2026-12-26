@@ -76,7 +76,7 @@ async function bootstrap(): Promise<void> {
       .setDescription(
         "API del Software de Administración de Miembros para Iglesias (SAMI)"
       )
-      .setVersion("1.0")
+      .setVersion("1.7.0")
       .addBearerAuth()
       .build();
 
