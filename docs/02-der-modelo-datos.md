@@ -35,6 +35,8 @@ erDiagram
     CELULA ||--o{ MATERIAL_CELULA : "recursos"
     SERIE_MATERIAL ||--o{ MATERIAL : "agrupa"
     MATERIAL ||--o{ MATERIAL_CELULA : "asignado_a"
+    MATERIAL ||--o{ MATERIAL_BIBLIOTECA_MINISTERIO : "vinculado_a"
+    MINISTERIO ||--o{ MATERIAL_BIBLIOTECA_MINISTERIO : "comparte_material"
     ENCUENTRO_CELULA ||--o{ ASISTENCIA_ENCUENTRO_CELULA : "asistencia"
 
     USUARIO ||--o{ AUDITORIA_SISTEMA : "actor"
@@ -120,5 +122,39 @@ erDiagram
         uuid actor_usuario_id FK
         enum accion "CREACION | LECTURA | OTORGADO | REVOCADO | ARCHIVADA"
         timestamp fecha_evento "Sin contenido plano"
+    }
+
+    CRONOGRAMA_ACTIVIDAD {
+        uuid id PK
+        uuid ministerio_id FK "Nullable"
+        string hora_inicio
+        string hora_fin "Nullable (default +2h efectivo)"
+    }
+
+    CELULA {
+        uuid id PK
+        string horario "HH:MM nullable"
+        string hora_fin "HH:MM nullable"
+    }
+
+    ENCUENTRO_CELULA {
+        uuid id PK
+        timestamp fecha_hora
+        timestamp fecha_hora_fin "Nullable"
+    }
+
+    MATERIAL {
+        uuid id PK
+        boolean es_publico_iglesia "Default false (Fase 8)"
+        boolean solo_lideres "Default false (Fase 8)"
+        string categoria "ESTUDIO_BIBLICO | GUIA_CELULA | DEVOCIONAL | CAPACITACION | RECURSO_MINISTERIAL | LIBRO_MEDIA"
+        string autor_nombre "Nullable (Fase 8)"
+    }
+
+    MATERIAL_BIBLIOTECA_MINISTERIO {
+        uuid id PK
+        uuid material_id FK
+        uuid ministerio_id FK
+        uuid asignado_por_usuario_id
     }
 ```

@@ -419,6 +419,7 @@ model MinisterioRecord {
   periodosReceso              PeriodoRecesoRecord[]
   subgrupos                   SubgrupoMinisterioRecord[]
   materiales                  Material[]
+  materialesBiblioteca        MaterialBibliotecaMinisterioRecord[]
 
   @@index([activo])
   @@index([titularId])
@@ -615,6 +616,7 @@ model CronogramaActividadRecord {
   semanaDelMes     Int?                   @map("semana_del_mes")
   semanasExcluidas String                 @default("") @map("semanas_excluidas") @db.VarChar(40)
   horaInicio       String                 @map("hora_inicio") @db.VarChar(5)
+  horaFin          String?                @map("hora_fin") @db.VarChar(5)
   duracionMinutos  Int                    @default(90) @map("duracion_minutos")
   lugar            String                 @default("") @db.VarChar(140)
   espacioComunId   String?                @map("espacio_comun_id")
@@ -889,6 +891,7 @@ model CelulaRecord {
   descripcion  String             @default("") @db.Text
   diaSemana    Int?               @map("dia_semana")
   horario      String?            @db.VarChar(10)
+  horaFin      String?            @map("hora_fin") @db.VarChar(10)
   frecuencia   FrecuenciaCelulaDb @default(SEMANAL)
   lugar        String             @default("") @db.VarChar(180)
   colorAcento                  String             @default("#005A70") @map("color_acento") @db.VarChar(16)
@@ -948,8 +951,9 @@ model EncuentroCelulaRecord {
   id             String   @id @default(uuid())
   celulaId       String   @map("celula_id")
   iglesiaId      String   @map("iglesia_id")
-  fecha          DateTime @default(now())
-  tema           String   @default("") @db.VarChar(180)
+  fecha          DateTime  @default(now())
+  fechaHoraFin   DateTime? @map("fecha_hora_fin")
+  tema           String    @default("") @db.VarChar(180)
   lugar          String   @default("") @db.VarChar(180)
   notasGenerales String   @default("") @map("notas_generales") @db.Text
   materialId     String?  @map("material_id")
@@ -1137,6 +1141,10 @@ model Material {
   visibilidad           VisibilidadMaterial       @default(SOLO_LIDERES_CELULA)
   alcance               AlcanceMaterial           @default(CELULAS)
   estadoPublicacion     EstadoPublicacionMaterial @default(PUBLICADO) @map("estado_publicacion")
+  esPublicoIglesia      Boolean                   @default(false) @map("es_publico_iglesia")
+  soloLideres           Boolean                   @default(false) @map("solo_lideres")
+  categoria             String?                   @db.VarChar(40)
+  autorNombre           String?                   @map("autor_nombre") @db.VarChar(140)
   etiquetas             String[]                  @default([])
   storagePath           String?                   @map("storage_path") @db.Text
   urlExterna            String?                   @map("url_externa") @db.Text
@@ -1154,6 +1162,7 @@ model Material {
   ministerio          MinisterioRecord?         @relation(fields: [ministerioId], references: [id], onDelete: SetNull)
   claseEscuelaBiblica SubgrupoMinisterioRecord? @relation(fields: [claseEscuelaBiblicaId], references: [id], onDelete: SetNull)
   celulas             MaterialCelulaRecord[]
+  ministerios         MaterialBibliotecaMinisterioRecord[]
   encuentros          EncuentroCelulaRecord[]
 
   @@index([iglesiaId, tipo, visibilidad])
@@ -1176,6 +1185,21 @@ model MaterialCelulaRecord {
   @@unique([materialId, celulaId])
   @@index([celulaId])
   @@map("materiales_celula")
+}
+
+model MaterialBibliotecaMinisterioRecord {
+  id                   String   @id @default(uuid())
+  materialId           String   @map("material_id")
+  ministerioId         String   @map("ministerio_id")
+  asignadoPorUsuarioId String?  @map("asignado_por_usuario_id") @db.VarChar(64)
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  material   Material         @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  ministerio MinisterioRecord @relation(fields: [ministerioId], references: [id], onDelete: Cascade)
+
+  @@unique([materialId, ministerioId])
+  @@index([ministerioId])
+  @@map("materiales_biblioteca_ministerio")
 }
 
 model PreferenciaNotificacionAdmin {

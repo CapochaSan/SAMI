@@ -34,6 +34,10 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { formatWhatsAppUrl, sanitizePhone } from "@sami/contracts";
+import {
+  invalidatePersonasCache,
+  readPersonasLastState
+} from "./personas-directory-cache";
 import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -568,6 +572,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
   }
 
   function manejarPromocionExitosa(resultado: PromoverAMiembroOutput) {
+    invalidatePersonasCache();
     setModalPromoverAbierto(false);
     setMensajeConfirmacion(
       `¡Membresía registrada! ${resultado.nombreCompleto} ahora figura como Miembro Bautizado.`
@@ -580,6 +585,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
     mensaje: string,
     nuevoEstado: EstadoPersonaDto
   ) {
+    invalidatePersonasCache();
     setModalCambiarEstadoAbierto(false);
     setMensajeConfirmacion(mensaje);
     if (nuevoEstado === "MIEMBRO_BAUTIZADO") {
@@ -678,6 +684,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         persona.id,
         validacion.data.motivo
       );
+      invalidatePersonasCache();
       router.replace("/personas");
     } catch (err) {
       setErrorEliminar(
@@ -825,7 +832,12 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
             {/* Navegación de regreso */}
             <div>
               <Link
-                href="/personas"
+                href={(() => {
+                  const saved = readPersonasLastState();
+                  return saved && saved.queryString
+                    ? `/personas?${saved.queryString}`
+                    : "/personas";
+                })()}
                 className="inline-flex min-h-[36px] items-center gap-1.5 text-[13px] font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4] md:min-h-[44px] md:text-sm"
               >
                 <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
@@ -2373,6 +2385,7 @@ export function FichaPersonaView({ personaId }: { personaId: string }) {
         persona={persona}
         onCerrar={() => setModalEditarAbierto(false)}
         onGuardado={(msg) => {
+          invalidatePersonasCache();
           setModalEditarAbierto(false);
           setMensajeConfirmacion(msg);
           void cargarDetalle(true);

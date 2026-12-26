@@ -183,3 +183,13 @@ export type { FechaCalendarioArgentina } from "./shared/fecha-argentina";
 
 // Shared utilities
 export { generarIdDominio } from "./shared/id-generator";
+export {
+  calcularDuracionDesdeHoras,
+  resolverEstadoEfectivoReunion,
+  sumarMinutosAHora
+} from "./agenda/estado-reunion";
+export type {
+  EstadoEfectivoReunion,
+  EstadoEfectivoReunionResult,
+  ResolverEstadoEfectivoInput
+} from "./agenda/estado-reunion";

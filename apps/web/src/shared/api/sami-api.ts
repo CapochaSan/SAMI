@@ -1809,6 +1809,7 @@ export const samiWebApi = {
     ministerioId?: string | null;
     diaSemana?: number | null;
     horario?: string | null;
+    horaFin?: string | null;
     frecuencia?: FrecuenciaCelulaDto;
     lugar?: string;
     colorAcento?: string;
@@ -1830,6 +1831,7 @@ export const samiWebApi = {
       ministerioId?: string | null;
       diaSemana?: number | null;
       horario?: string | null;
+      horaFin?: string | null;
       frecuencia?: FrecuenciaCelulaDto;
       lugar?: string;
       colorAcento?: string;
@@ -2664,6 +2666,73 @@ export const samiWebApi = {
   ): Promise<{ eliminado: boolean; mensaje: string }> {
     return webApiRequest(`/materiales/${id}`, {
       method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  listarBiblioteca(filtros?: {
+    alcance?: string;
+    ministerioId?: string;
+    categoria?: string;
+    serieId?: string;
+    q?: string;
+  }): Promise<{
+    total: number;
+    items: import("../contracts").MaterialItemDto[];
+    series: import("../contracts").SerieMaterialDto[];
+    ministeriosVisibles: Array<{ id: string; nombre: string }>;
+    ministeriosGestionables: Array<{ id: string; nombre: string }>;
+  }> {
+    const params = new URLSearchParams();
+    if (filtros?.alcance) params.set("alcance", filtros.alcance);
+    if (filtros?.ministerioId) params.set("ministerioId", filtros.ministerioId);
+    if (filtros?.categoria) params.set("categoria", filtros.categoria);
+    if (filtros?.serieId) params.set("serieId", filtros.serieId);
+    if (filtros?.q?.trim()) params.set("q", filtros.q.trim());
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return webApiRequest(`/biblioteca${qs}`, {
+      method: "GET",
+      requireAuth: true,
+      bypassCache: true
+    });
+  },
+
+  asignarMaterialMinisterio(
+    materialId: string,
+    ministerioId: string
+  ): Promise<{ ok: true; mensaje: string }> {
+    return webApiRequest(`/biblioteca/${materialId}/ministerios`, {
+      method: "POST",
+      body: { ministerioId },
+      requireAuth: true
+    });
+  },
+
+  quitarMaterialMinisterio(
+    materialId: string,
+    ministerioId: string
+  ): Promise<{ ok: true; mensaje: string }> {
+    return webApiRequest(
+      `/biblioteca/${materialId}/ministerios/${ministerioId}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  cambiarVisibilidadBiblioteca(
+    materialId: string,
+    payload: { esPublicoIglesia: boolean; soloLideres?: boolean }
+  ): Promise<{
+    ok: true;
+    esPublicoIglesia: boolean;
+    soloLideres: boolean;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/biblioteca/${materialId}/visibilidad`, {
+      method: "PATCH",
+      body: payload,
       requireAuth: true
     });
   },

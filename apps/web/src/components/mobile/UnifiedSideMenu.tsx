@@ -49,6 +49,7 @@ export interface UnifiedSideMenuProps {
 const COMUNIDAD_HREFS = new Set([
   "/personas",
   "/familias",
+  "/biblioteca",
   "/consejeria",
   "/reportes"
 ]);

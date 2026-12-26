@@ -1035,12 +1035,24 @@ export class MaterialesController {
     const ahora = new Date();
     const tipoPersFinal =
       dto.tipo === "OTRO" ? (dto.tipoPersonalizado?.trim() || null) : null;
+    const esPublicoFinal =
+      dto.esPublicoIglesia !== undefined
+        ? dto.esPublicoIglesia
+        : dto.visibilidad === "PUBLICO_IGLESIA" && dto.alcance === "GLOBAL_IGLESIA";
+    const soloLideresFinal =
+      dto.soloLideres !== undefined
+        ? dto.soloLideres
+        : dto.visibilidad === "SOLO_LIDERES_CELULA" ||
+          dto.visibilidad === "SOLO_PASTORES";
+    const minIdFinal =
+      dto.alcance === "MINISTERIO" ? (dto.ministerioId ?? null) : (dto.ministerioId ?? null);
 
     await this.prisma.$executeRaw`
       INSERT INTO materiales (
         id, iglesia_id, serie_id, titulo, descripcion, tipo, tipo_personalizado,
-        formato, visibilidad, alcance, estado_publicacion, etiquetas,
-        storage_path, url_externa, tamano_bytes, orden_en_serie,
+        formato, visibilidad, alcance, estado_publicacion,
+        es_publico_iglesia, solo_lideres, categoria, autor_nombre,
+        etiquetas, storage_path, url_externa, tamano_bytes, orden_en_serie,
         creado_por_id, evento_id, ministerio_id, clase_escuela_biblica_id,
         created_at, updated_at
       ) VALUES (
@@ -1055,6 +1067,10 @@ export class MaterialesController {
         ${dto.visibilidad}::"VisibilidadMaterial",
         ${dto.alcance}::"AlcanceMaterial",
         ${dto.estadoPublicacion}::"EstadoPublicacionMaterial",
+        ${esPublicoFinal},
+        ${soloLideresFinal},
+        ${dto.categoria ?? null},
+        ${dto.autorNombre ?? null},
         ${etiquetasNorm}::text[],
         ${storagePath},
         ${dto.urlExterna ?? null},
@@ -1068,6 +1084,21 @@ export class MaterialesController {
         ${ahora}
       )
     `;
+
+    if (minIdFinal) {
+      try {
+        await this.prisma.$executeRaw`
+          INSERT INTO materiales_biblioteca_ministerio (
+            id, material_id, ministerio_id, asignado_por_usuario_id
+          ) VALUES (
+            ${randomUUID()}, ${materialId}, ${minIdFinal}, ${usuario.userId}
+          )
+          ON CONFLICT (material_id, ministerio_id) DO NOTHING
+        `;
+      } catch {
+        // Tolerar entornos sin tabla pivote migrada
+      }
+    }
 
     if (dto.alcance === "CELULAS" && celulaIdsNorm.length > 0) {
       await this.sincronizarCelulasMaterial(materialId, celulaIdsNorm);

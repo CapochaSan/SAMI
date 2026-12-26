@@ -70,6 +70,7 @@ interface CelulaRow {
   descripcion: string;
   dia_semana: number | null;
   horario: string | null;
+  hora_fin?: string | null;
   frecuencia: FrecuenciaCelulaDto;
   lugar: string;
   color_acento: string;
@@ -205,6 +206,7 @@ export class CelulasController {
         c.descripcion,
         c.dia_semana,
         c.horario,
+        c.hora_fin,
         c.frecuencia,
         c.lugar,
         c.color_acento,
@@ -301,6 +303,7 @@ export class CelulasController {
       ministerioColor: c.ministerio_color,
       diaSemana: c.dia_semana,
       horario: c.horario,
+      horaFin: c.hora_fin ?? null,
       frecuencia: c.frecuencia,
       lugar: c.lugar,
       colorAcento: c.color_acento || "#005A70",
@@ -451,6 +454,7 @@ export class CelulasController {
           c.descripcion,
           c.dia_semana,
           c.horario,
+        c.hora_fin,
           c.frecuencia,
           c.lugar,
           c.color_acento,
@@ -563,6 +567,7 @@ export class CelulasController {
           ministerioColor: c.ministerio_color,
           diaSemana: c.dia_semana,
           horario: c.horario,
+      horaFin: c.hora_fin ?? null,
           frecuencia: c.frecuencia,
           lugar: c.lugar,
           colorAcento: c.color_acento || "#005A70",
@@ -1360,7 +1365,7 @@ export class CelulasController {
       await tx.$executeRaw`
         INSERT INTO celulas (
           id, iglesia_id, ministerio_id, nombre, descripcion,
-          dia_semana, horario, frecuencia, lugar, color_acento,
+          dia_semana, horario, hora_fin, frecuencia, lugar, color_acento,
           activa, creado_en, actualizado_en
         ) VALUES (
           ${id},
@@ -1370,6 +1375,7 @@ export class CelulasController {
           ${dto.descripcion ?? ""},
           ${dto.diaSemana ?? null},
           ${dto.horario ?? null},
+          ${dto.horaFin ?? null},
           ${dto.frecuencia}::"FrecuenciaCelulaDb",
           ${dto.lugar ?? ""},
           ${dto.colorAcento ?? "#005A70"},
@@ -1563,6 +1569,7 @@ export class CelulasController {
         ministerio_id = ${dto.ministerioId !== undefined ? dto.ministerioId : actual.ministerioId},
         dia_semana = ${dto.diaSemana !== undefined ? dto.diaSemana : actual.diaSemana},
         horario = ${dto.horario !== undefined ? dto.horario : actual.horario},
+        hora_fin = ${dto.horaFin !== undefined ? dto.horaFin : (actual.horaFin ?? null)},
         frecuencia = ${dto.frecuencia ?? actual.frecuencia}::"FrecuenciaCelulaDb",
         lugar = ${dto.lugar ?? actual.lugar},
         color_acento = ${dto.colorAcento ?? actual.colorAcento},

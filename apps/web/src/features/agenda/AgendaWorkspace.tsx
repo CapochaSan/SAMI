@@ -193,6 +193,7 @@ export function AgendaWorkspace({
   const [cronDiaSemana, setCronDiaSemana] = useState(5); // Viernes por defecto
   const [cronSemanaMes, setCronSemanaMes] = useState(1);
   const [cronHora, setCronHora] = useState("20:00");
+  const [cronHoraFin, setCronHoraFin] = useState("21:30");
   const [cronLugar, setCronLugar] = useState("");
   const [cronEspacioId, setCronEspacioId] = useState<string>("OTRO_LIBRE");
   const [cronSemanasExcluidas, setCronSemanasExcluidas] = useState<number[]>([]);
@@ -266,6 +267,7 @@ export function AgendaWorkspace({
   const [materialesReunionCount, setMaterialesReunionCount] = useState(0);
   const [editReuFechaDate, setEditReuFechaDate] = useState("");
   const [editReuFechaTime, setEditReuFechaTime] = useState("20:00");
+  const [editReuFechaFinTime, setEditReuFechaFinTime] = useState("21:30");
   const [editReuLugar, setEditReuLugar] = useState("");
   const [editReuMotivo, setEditReuMotivo] = useState("");
   const [guardandoReu, setGuardandoReu] = useState(false);
@@ -333,6 +335,14 @@ export function AgendaWorkspace({
       const [dPart = "", tPart = "20:00"] = localDt.split("T");
       setEditReuFechaDate(dPart);
       setEditReuFechaTime(tPart.slice(0, 5) || "20:00");
+      const finSource = reunionActiva.fechaFin || reunionActiva.fechaHoraFin;
+      if (finSource) {
+        const localFin = formatearDatetimeLocalInput(finSource);
+        const [, tfPart = "21:30"] = localFin.split("T");
+        setEditReuFechaFinTime(tfPart.slice(0, 5) || "21:30");
+      } else {
+        setEditReuFechaFinTime("21:30");
+      }
       setEditReuLugar(reunionActiva.lugar);
       setEditReuMotivo(reunionActiva.motivoCambio ?? "");
     }
@@ -443,6 +453,7 @@ export function AgendaWorkspace({
     setCronDiaSemana(esGeneral ? 0 : 5);
     setCronSemanaMes(1);
     setCronHora(esGeneral ? "10:00" : "20:30");
+    setCronHoraFin(esGeneral ? "12:00" : "22:00");
     setCronLugar("");
     setCronEspacioId("OTRO_LIBRE");
     setCronSemanasExcluidas([]);
@@ -462,6 +473,7 @@ export function AgendaWorkspace({
     setCronSemanaMes(cron.semanaDelMes ?? 1);
     setCronSemanasExcluidas(cron.semanasExcluidas ?? []);
     setCronHora(cron.horaInicio);
+    setCronHoraFin(cron.horaFin ?? "21:30");
     setCronEspacioId(cron.espacioComunId ? cron.espacioComunId : "OTRO_LIBRE");
     setCronLugar(cron.lugarLibre || cron.lugar);
     setCronDescripcion(cron.descripcion);
@@ -517,6 +529,7 @@ export function AgendaWorkspace({
       semanaDelMes: cronFrecuencia === "MENSUAL_ORDINAL" ? cronSemanaMes : null,
       semanasExcluidas: cronFrecuencia === "SEMANAL" ? cronSemanasExcluidas : [],
       horaInicio: cronHora,
+      horaFin: cronHoraFin || null,
       duracionMinutos: 90,
       lugar: esEspacioComun ? "" : cronLugar,
       espacioComunId: esEspacioComun ? cronEspacioId : null,
@@ -636,7 +649,7 @@ export function AgendaWorkspace({
     setEvtFechaInicioDate(fechaBase);
     setEvtFechaInicioTime(horaBase);
     setEvtFechaFinDate(opts?.tipo === "SUSPENSION_GLOBAL" ? fechaBase : "");
-    setEvtFechaFinTime("23:59");
+    setEvtFechaFinTime(opts?.tipo === "SUSPENSION_GLOBAL" ? "23:59" : "21:30");
     setEvtLugar(opts?.lugar ?? "");
     setEvtEspacioId("OTRO_LIBRE");
     setEvtDescripcion("");
@@ -669,7 +682,9 @@ export function AgendaWorkspace({
       fechaInicio: new Date(`${evtFechaInicioDate}T${evtFechaInicioTime || "20:00"}`).toISOString(),
       fechaFin: evtFechaFinDate
         ? new Date(`${evtFechaFinDate}T${evtFechaFinTime || "23:59"}`).toISOString()
-        : null,
+        : evtFechaFinTime
+          ? new Date(`${evtFechaInicioDate}T${evtFechaFinTime}`).toISOString()
+          : null,
       lugar: esEspacioComunEvt ? "" : evtLugar,
       espacioComunId: esEspacioComunEvt ? evtEspacioId : null,
       lugarLibre: esEspacioComunEvt ? "" : evtLugar,
@@ -711,6 +726,9 @@ export function AgendaWorkspace({
     try {
       const res = await samiWebApi.actualizarReunionAgenda(reunionActiva.id, {
         fechaInicio: new Date(`${editReuFechaDate}T${editReuFechaTime || "20:00"}`).toISOString(),
+        fechaFin: editReuFechaFinTime
+          ? new Date(`${editReuFechaDate}T${editReuFechaFinTime}`).toISOString()
+          : undefined,
         lugar: editReuLugar,
         motivoCambio: editReuMotivo.trim() || null
       });
@@ -1653,7 +1671,9 @@ export function AgendaWorkspace({
                                 className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition ${
                                   oc.suspendido
                                     ? "border-[#F3C6C6] bg-[#FDECEC] text-[#B91C1C]"
-                                    : "border-[#E6E3DC] bg-[#F7F5F0]/80 text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                                    : oc.estadoEfectivo === "FINALIZADA"
+                                      ? "border-[#E6E3DC] bg-[#F7F5F0]/60 text-[#6E6B63] opacity-50 hover:opacity-85 dark:border-[#2B2E2C] dark:bg-[#242725]/60 dark:text-[#9E9B93]"
+                                      : "border-[#E6E3DC] bg-[#F7F5F0]/80 text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                                 }`}
                               >
                                 <span
@@ -1673,6 +1693,15 @@ export function AgendaWorkspace({
                                         : `${oc.horaInicio}${oc.horaFin ? `–${oc.horaFin}` : ""} hs`}
                                     </span>
                                     <div className="flex items-center gap-1">
+                                      {oc.enCurso ? (
+                                        <span className="inline-flex items-center rounded-full bg-[#0F4C5C]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#0F4C5C] dark:text-[#7DD3DF]">
+                                          En curso
+                                        </span>
+                                      ) : oc.estadoEfectivo === "FINALIZADA" && !oc.suspendido ? (
+                                        <span className="inline-flex items-center rounded-full bg-black/5 px-2 py-0.5 text-[10.5px] font-semibold text-[#6E6B63] dark:bg-white/10 dark:text-[#9E9B93]">
+                                          Finalizada
+                                        </span>
+                                      ) : null}
                                       {oc.saacEventId ? (
                                         <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E8F1EC] px-2 py-0.5 text-[10.5px] font-semibold text-[#2D6A4F] dark:bg-[#1E3B2E] dark:text-[#8CC6A8]">
                                           <Tent className="h-3 w-3" strokeWidth={1.75} />
@@ -1865,7 +1894,9 @@ export function AgendaWorkspace({
                                   type="button"
                                   onClick={() => manejarClickOcurrencia(oc)}
                                   title={tooltipCompleto}
-                                  className="flex w-full items-start gap-1.5 rounded-md border border-teal-200/80 bg-teal-50/70 px-1.5 py-1 text-left text-[11.5px] leading-tight text-[#005A70] transition hover:bg-teal-100/70 dark:border-teal-800/60 dark:bg-teal-950/35 dark:text-[#7DD3DF] dark:hover:bg-teal-950/60"
+                                  className={`flex w-full items-start gap-1.5 rounded-md border border-teal-200/80 bg-teal-50/70 px-1.5 py-1 text-left text-[11.5px] leading-tight text-[#005A70] transition hover:bg-teal-100/70 dark:border-teal-800/60 dark:bg-teal-950/35 dark:text-[#7DD3DF] dark:hover:bg-teal-950/60 ${
+                                    oc.estadoEfectivo === "FINALIZADA" ? "opacity-50 hover:opacity-85" : ""
+                                  }`}
                                 >
                                   <span className="shrink-0 font-bold tabular-nums">
                                     {oc.horaInicio}
@@ -1884,7 +1915,9 @@ export function AgendaWorkspace({
                                   type="button"
                                   onClick={() => manejarClickOcurrencia(oc)}
                                   title={tooltipCompleto}
-                                  className="flex w-full items-start gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-left text-[11.5px] leading-tight text-[#57534E] transition hover:border-[#E6E3DC] hover:bg-[#F5F3EE] hover:text-[#1C1B18] dark:text-[#B8B4AC] dark:hover:border-[#2B2E2C] dark:hover:bg-[#242725] dark:hover:text-[#F3F2EE]"
+                                  className={`flex w-full items-start gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-left text-[11.5px] leading-tight text-[#57534E] transition hover:border-[#E6E3DC] hover:bg-[#F5F3EE] hover:text-[#1C1B18] dark:text-[#B8B4AC] dark:hover:border-[#2B2E2C] dark:hover:bg-[#242725] dark:hover:text-[#F3F2EE] ${
+                                    oc.estadoEfectivo === "FINALIZADA" ? "opacity-50 hover:opacity-85" : ""
+                                  }`}
                                 >
                                   <span
                                     aria-hidden="true"
@@ -1910,7 +1943,9 @@ export function AgendaWorkspace({
                                 type="button"
                                 onClick={() => manejarClickOcurrencia(oc)}
                                 title={tooltipCompleto}
-                                className={`block w-full rounded-lg border px-1.5 py-1 text-left text-[11.5px] leading-tight shadow-[0_1px_2px_rgba(28,27,24,0.04)] transition hover:opacity-95 ${
+                                className={`block w-full rounded-lg border px-1.5 py-1 text-left text-[11.5px] leading-tight shadow-[0_1px_2px_rgba(28,27,24,0.04)] transition ${
+                                  oc.estadoEfectivo === "FINALIZADA" ? "opacity-50 hover:opacity-85" : "hover:opacity-95"
+                                } ${
                                   oc.suspendido
                                     ? "border-[#F3C6C6] bg-[#FDECEC] text-[#B91C1C] line-through dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
                                     : oc.tipo === "REPROGRAMACION"
@@ -2981,21 +3016,37 @@ export function AgendaWorkspace({
               </select>
             </div>
 
-            <div>
-              <label
-                htmlFor="cron-hora"
-                className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
-              >
-                Horario *
-              </label>
-              <input
-                id="cron-hora"
-                type="time"
-                required
-                value={cronHora}
-                onChange={(e) => setCronHora(e.target.value)}
-                className="min-h-[46px] w-full rounded-xl bg-[#F2EFE9] px-3 text-base tabular-nums text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              />
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="min-w-0">
+                <label
+                  htmlFor="cron-hora"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Hora inicio *
+                </label>
+                <CleanTimePicker
+                  id="cron-hora"
+                  required
+                  value={cronHora}
+                  onChange={setCronHora}
+                  ariaLabel="Hora de inicio"
+                />
+              </div>
+              <div className="min-w-0">
+                <label
+                  htmlFor="cron-hora-fin"
+                  className="mb-1 block text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]"
+                >
+                  Hora fin
+                </label>
+                <CleanTimePicker
+                  id="cron-hora-fin"
+                  value={cronHoraFin}
+                  onChange={setCronHoraFin}
+                  placeholder="Opcional"
+                  ariaLabel="Hora de fin"
+                />
+              </div>
             </div>
           </div>
 
@@ -3458,6 +3509,21 @@ export function AgendaWorkspace({
             </div>
           ) : (
             <div className="min-w-0 space-y-2">
+              <div className="min-w-0">
+                <label
+                  htmlFor="evt-fin-time-puntual"
+                  className="mb-1 block text-sm font-semibold text-[var(--text)]"
+                >
+                  Hora de fin (opcional)
+                </label>
+                <CleanTimePicker
+                  id="evt-fin-time-puntual"
+                  value={evtFechaFinTime}
+                  onChange={setEvtFechaFinTime}
+                  placeholder="Sin hora de fin"
+                  ariaLabel="Hora de fin"
+                />
+              </div>
               <label
                 htmlFor="evt-espacio"
                 className="block text-sm font-semibold text-[var(--text)]"
@@ -3608,7 +3674,13 @@ export function AgendaWorkspace({
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]">
                     Mover fecha / horario o cambiar estado
                   </p>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  {reunionActiva.estadoEfectivo === "FINALIZADA" ||
+                  reunionActiva.estado === "REALIZADA" ? (
+                    <div className="rounded-xl border border-amber-300/80 bg-amber-50/80 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200">
+                      Esta reunión ya figura como finalizada; podés reprogramarla si el cambio se registró tarde.
+                    </div>
+                  ) : null}
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     <div className="min-w-0">
                       <CleanDatePicker
                         required
@@ -3620,9 +3692,17 @@ export function AgendaWorkspace({
                     <div className="min-w-0">
                       <CleanTimePicker
                         required
-                        ariaLabel="Nueva hora"
+                        ariaLabel="Hora de inicio"
                         value={editReuFechaTime}
                         onChange={setEditReuFechaTime}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <CleanTimePicker
+                        ariaLabel="Hora de fin"
+                        placeholder="Hora fin"
+                        value={editReuFechaFinTime}
+                        onChange={setEditReuFechaFinTime}
                       />
                     </div>
                   </div>

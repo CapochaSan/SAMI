@@ -49,6 +49,7 @@ import {
   type ActionSheetItem
 } from "../../components/mobile/ActionBottomSheet";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
+import { CleanTimePicker } from "../../components/ui/CleanTimePicker";
 import {
   coincideTextoNormalizado,
   HighlightedText
@@ -149,6 +150,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   const [editMinId, setEditMinId] = useState("");
   const [editDia, setEditDia] = useState("");
   const [editHora, setEditHora] = useState("");
+  const [editHoraFin, setEditHoraFin] = useState("");
   const [editFreq, setEditFreq] = useState<FrecuenciaCelulaDto>("SEMANAL");
   const [editLugar, setEditLugar] = useState("");
   const [guardandoEdit, setGuardandoEdit] = useState(false);
@@ -315,6 +317,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     setEditMinId(celula.ministerioId ?? "");
     setEditDia(celula.diaSemana === null ? "" : String(celula.diaSemana));
     setEditHora(celula.horario ?? "");
+    setEditHoraFin(celula.horaFin ?? "");
     setEditFreq(celula.frecuencia);
     setEditLugar(celula.lugar);
     setModalEditar(true);
@@ -332,6 +335,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         ministerioId: editMinId || null,
         diaSemana: editDia === "" ? null : Number(editDia),
         horario: editHora.trim() || null,
+        horaFin: editHoraFin.trim() || null,
         frecuencia: editFreq,
         lugar: editLugar.trim()
       });
@@ -1827,36 +1831,73 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             </select>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <select
-              value={editDia}
-              onChange={(e) => setEditDia(e.target.value)}
-              className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-2 text-sm dark:border-[#2B2E2C] dark:bg-[#242725]"
-            >
-              <option value="">Día a definir</option>
-              {DIAS_SEMANA.map((d, idx) => (
-                <option key={d} value={idx}>
-                  {d}
-                </option>
-              ))}
-            </select>
-            <input
-              type="time"
-              value={editHora}
-              onChange={(e) => setEditHora(e.target.value)}
-              className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-2 text-sm tabular-nums dark:border-[#2B2E2C] dark:bg-[#242725]"
-            />
-            <select
-              value={editFreq}
-              onChange={(e) =>
-                setEditFreq(e.target.value as FrecuenciaCelulaDto)
-              }
-              className="min-h-[42px] rounded-xl border border-[#E6E3DC] bg-white px-2 text-sm dark:border-[#2B2E2C] dark:bg-[#242725]"
-            >
-              <option value="SEMANAL">Semanal</option>
-              <option value="QUINCENAL">Quincenal</option>
-              <option value="MENSUAL">Mensual</option>
-            </select>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="min-w-0">
+              <label className="mb-1 block text-xs font-semibold text-[var(--text)]">
+                Día
+              </label>
+              <select
+                value={editDia}
+                onChange={(e) => setEditDia(e.target.value)}
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-sm dark:border-[#2B2E2C] dark:bg-[#242725]"
+              >
+                <option value="">Día a definir</option>
+                {DIAS_SEMANA.map((d, idx) => (
+                  <option key={d} value={idx}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-0">
+              <label className="mb-1 block text-xs font-semibold text-[var(--text)]">
+                Frecuencia
+              </label>
+              <select
+                value={editFreq}
+                onChange={(e) =>
+                  setEditFreq(e.target.value as FrecuenciaCelulaDto)
+                }
+                className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-sm dark:border-[#2B2E2C] dark:bg-[#242725]"
+              >
+                <option value="SEMANAL">Semanal</option>
+                <option value="QUINCENAL">Quincenal</option>
+                <option value="MENSUAL">Mensual</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="min-w-0">
+              <label
+                htmlFor="edit-cel-hora"
+                className="mb-1 block text-xs font-semibold text-[var(--text)]"
+              >
+                Hora de inicio
+              </label>
+              <CleanTimePicker
+                id="edit-cel-hora"
+                ariaLabel="Hora de inicio de la célula"
+                value={editHora}
+                onChange={setEditHora}
+                placeholder="Ej. 20:00"
+              />
+            </div>
+            <div className="min-w-0">
+              <label
+                htmlFor="edit-cel-hora-fin"
+                className="mb-1 block text-xs font-semibold text-[var(--text)]"
+              >
+                Hora de fin (opcional)
+              </label>
+              <CleanTimePicker
+                id="edit-cel-hora-fin"
+                ariaLabel="Hora de fin de la célula"
+                value={editHoraFin}
+                onChange={setEditHoraFin}
+                placeholder="Ej. 21:30"
+              />
+            </div>
           </div>
 
           <div>

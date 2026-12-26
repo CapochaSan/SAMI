@@ -592,4 +592,69 @@ describe("IntegracionSaacService", () => {
       })
     );
   });
+
+  it("importarVisitantes ignora telefono vacío o equivalente canónico aun con allowOverwrite=true", async () => {
+    const updateMock = vi.fn().mockResolvedValue({ id: "p-tapia" });
+    const auditCreateMock = vi.fn().mockResolvedValue({ id: "aud-tapia" });
+    const prismaMock = {
+      personaRecord: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: "p-tapia",
+            dni: "30555666",
+            nombre: "Ana Luisa",
+            apellido: "Tapia",
+            fechaNacimiento: null,
+            sexo: SexoDb.FEMENINO,
+            telefonoNormalizado: "+5493572541892",
+            domicilio: null,
+            tutorNombre: null,
+            telefonoEmergencia: "+5493572683346",
+            estado: EstadoPersonaDb.MIEMBRO_BAUTIZADO
+          }
+        ]),
+        update: updateMock
+      },
+      auditoriaSistemaRecord: {
+        create: auditCreateMock
+      }
+    };
+    const service = new IntegracionSaacService(prismaMock as never);
+
+    // 1. teléfono nulo o vacío: jamás borra ni audita
+    await service.importarVisitantes({
+      eventId: "camp-tapia",
+      eventName: "Campa 2026",
+      fieldsToSync: ["telefono", "telefonoEmergencia"],
+      allowOverwrite: true,
+      personas: [
+        {
+          samiPersonaId: "p-tapia",
+          nombreCompleto: "Tapia Ana Luisa",
+          telefono: "",
+          telefonoEmergencia: null
+        }
+      ]
+    });
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(auditCreateMock).not.toHaveBeenCalled();
+
+    // 2. formato local equivalente ("3572541892" vs "+5493572541892"): sin conflicto ni escritura
+    await service.importarVisitantes({
+      eventId: "camp-tapia",
+      eventName: "Campa 2026",
+      fieldsToSync: ["telefono", "telefonoEmergencia"],
+      allowOverwrite: true,
+      personas: [
+        {
+          samiPersonaId: "p-tapia",
+          nombreCompleto: "Tapia Ana Luisa",
+          telefono: "3572541892",
+          telefonoEmergencia: "3572683346"
+        }
+      ]
+    });
+    expect(updateMock).not.toHaveBeenCalled();
+    expect(auditCreateMock).not.toHaveBeenCalled();
+  });
 });

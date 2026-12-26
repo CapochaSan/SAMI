@@ -32,7 +32,12 @@ import {
   TipoEventoAgendaDto,
   VisibilidadAgendaDto
 } from "@sami/contracts";
-import { obtenerFechaHoyArgentina } from "@sami/domain";
+import {
+  calcularDuracionDesdeHoras,
+  obtenerFechaHoyArgentina,
+  resolverEstadoEfectivoReunion,
+  sumarMinutosAHora
+} from "@sami/domain";
 import { PrismaService } from "../prisma/prisma.service";
 
 interface CronogramaRow {
@@ -48,6 +53,7 @@ interface CronogramaRow {
   semana_del_mes: number | null;
   semanas_excluidas: string;
   hora_inicio: string;
+  hora_fin?: string | null;
   duracion_minutos: number;
   lugar: string;
   espacio_comun_id: string | null;
@@ -283,6 +289,7 @@ export class AgendaService {
         c.semana_del_mes,
         c.semanas_excluidas,
         c.hora_inicio,
+        c.hora_fin,
         c.duracion_minutos,
         c.lugar,
         c.espacio_comun_id,
@@ -355,6 +362,8 @@ export class AgendaService {
         semanaDelMes: c.semana_del_mes,
         semanasExcluidas: parsearSemanasExcluidas(c.semanas_excluidas),
         horaInicio: c.hora_inicio,
+        horaFin:
+          c.hora_fin ?? sumarMinutosAHora(c.hora_inicio, c.duracion_minutos),
         duracionMinutos: c.duracion_minutos,
         lugar: c.espacio_comun_nombre || c.lugar_libre || c.lugar,
         espacioComunId: c.espacio_comun_id,
@@ -436,32 +445,45 @@ export class AgendaService {
       }
     }
 
+    const ahora = new Date();
     const todasReuniones: ReunionAgendaDto[] = reunionRows
       .filter((r) => esVisiblePorPrivacidad(r.visibilidad, r.ministerio_id))
-      .map((r) => ({
-        id: r.id,
-        ministerioId: r.ministerio_id,
-        ministerioNombre: r.ministerio_nombre,
-        ministerioColor: r.ministerio_color ?? "#005A70",
-        cronogramaOrigenId: r.cronograma_origen_id,
-        fechaOcurrenciaOriginal: r.fecha_ocurrencia_original
-          ? formatearFechaUtcDate(r.fecha_ocurrencia_original)
-          : null,
-        tipo: r.tipo,
-        estado: r.estado,
-        titulo: r.titulo,
-        descripcion: r.descripcion,
-        fechaInicio: r.fecha_inicio.toISOString(),
-        fechaFin: r.fecha_fin ? r.fecha_fin.toISOString() : null,
-        lugar: r.espacio_comun_nombre || r.lugar_libre || r.lugar,
-        espacioComunId: r.espacio_comun_id,
-        espacioComunNombre: r.espacio_comun_nombre,
-        lugarLibre: r.lugar_libre || "",
-        visibilidad: r.visibilidad ?? "PUBLICO_CONGREGACION",
-        motivoCambio: r.motivo_cambio,
-        saacEventId: r.saac_event_id ?? null,
-        notas: notasPorReunion.get(r.id) ?? []
-      }));
+      .map((r) => {
+        const eff = resolverEstadoEfectivoReunion({
+          estadoPersistido: r.estado,
+          fechaHoraInicio: r.fecha_inicio,
+          fechaHoraFin: r.fecha_fin,
+          ahora
+        });
+        return {
+          id: r.id,
+          ministerioId: r.ministerio_id,
+          ministerioNombre: r.ministerio_nombre,
+          ministerioColor: r.ministerio_color ?? "#005A70",
+          cronogramaOrigenId: r.cronograma_origen_id,
+          fechaOcurrenciaOriginal: r.fecha_ocurrencia_original
+            ? formatearFechaUtcDate(r.fecha_ocurrencia_original)
+            : null,
+          tipo: r.tipo,
+          estado: r.estado,
+          estadoEfectivo: eff.estadoEfectivo,
+          autoFinalizada: eff.autoFinalizada,
+          enCurso: eff.enCurso,
+          titulo: r.titulo,
+          descripcion: r.descripcion,
+          fechaInicio: r.fecha_inicio.toISOString(),
+          fechaFin: r.fecha_fin ? r.fecha_fin.toISOString() : null,
+          fechaHoraFin: eff.fechaHoraFinEfectiva.toISOString(),
+          lugar: r.espacio_comun_nombre || r.lugar_libre || r.lugar,
+          espacioComunId: r.espacio_comun_id,
+          espacioComunNombre: r.espacio_comun_nombre,
+          lugarLibre: r.lugar_libre || "",
+          visibilidad: r.visibilidad ?? "PUBLICO_CONGREGACION",
+          motivoCambio: r.motivo_cambio,
+          saacEventId: r.saac_event_id ?? null,
+          notas: notasPorReunion.get(r.id) ?? []
+        };
+      });
 
     // Índices de excepciones y suspensiones globales
     const suspensionesGlobales = todasReuniones.filter(
@@ -564,16 +586,31 @@ export class AgendaService {
         const suspendidaPorGlobal = !esGeneral && Boolean(suspGlobal);
         const suspendido = Boolean(suspIndividual) || suspendidaPorGlobal;
 
+        const horaFinCron =
+          cron.horaFin ?? sumarMinutosAHora(cron.horaInicio, cron.duracionMinutos);
+        const effCron = resolverEstadoEfectivoReunion({
+          estadoPersistido: suspendido ? "CANCELADA" : "PROGRAMADA",
+          fechaHoraInicio: parsearFechaHora(`${fechaStr}T${cron.horaInicio}`),
+          fechaHoraFin: parsearFechaHora(`${fechaStr}T${horaFinCron}`),
+          duracionDefaultMinutos: cron.duracionMinutos || 120,
+          ahora
+        });
+
         ocurrencias.push({
           clave: `cron:${cron.id}:${fechaStr}`,
           origen: "CRONOGRAMA",
           fecha: fechaStr,
           horaInicio: cron.horaInicio,
+          horaFin: horaFinCron,
+          fechaHoraFin: effCron.fechaHoraFinEfectiva.toISOString(),
           titulo: cron.titulo,
           descripcion: cron.descripcion,
           lugar: cron.lugar,
           tipo: esGeneral ? "REUNION_GENERAL" : "ACTIVIDAD_REGULAR",
           estado: suspendido ? "SUSPENDIDA" : "PROGRAMADA",
+          estadoEfectivo: effCron.estadoEfectivo,
+          autoFinalizada: effCron.autoFinalizada,
+          enCurso: effCron.enCurso,
           suspendido,
           motivoEstado: suspIndividual
             ? suspIndividual.motivoCambio || suspIndividual.titulo
@@ -609,16 +646,32 @@ export class AgendaService {
         if (exc && exc.tipo === "REPROGRAMACION") continue;
         const suspIndividual = exc && exc.tipo === "SUSPENSION" ? exc : null;
 
+        const horaFinSub =
+          cronograma.horaFin ??
+          sumarMinutosAHora(cronograma.horaInicio, cronograma.duracionMinutos);
+        const effSub = resolverEstadoEfectivoReunion({
+          estadoPersistido: suspIndividual ? "CANCELADA" : "PROGRAMADA",
+          fechaHoraInicio: parsearFechaHora(`${fechaStr}T${cronograma.horaInicio}`),
+          fechaHoraFin: parsearFechaHora(`${fechaStr}T${horaFinSub}`),
+          duracionDefaultMinutos: cronograma.duracionMinutos || 120,
+          ahora
+        });
+
         ocurrencias.push({
           clave: `sub:${cronograma.id}:${fechaStr}`,
           origen: "SUSCRIPCION_GENERAL",
           fecha: fechaStr,
           horaInicio: cronograma.horaInicio,
+          horaFin: horaFinSub,
+          fechaHoraFin: effSub.fechaHoraFinEfectiva.toISOString(),
           titulo: cronograma.titulo,
           descripcion: cronograma.descripcion,
           lugar: cronograma.lugar,
           tipo: "SERVICIO_SUSCRIPTO",
           estado: suspIndividual ? "SUSPENDIDA" : "PROGRAMADA",
+          estadoEfectivo: effSub.estadoEfectivo,
+          autoFinalizada: effSub.autoFinalizada,
+          enCurso: effSub.enCurso,
           suspendido: Boolean(suspIndividual),
           motivoEstado: suspIndividual
             ? suspIndividual.motivoCambio || suspIndividual.titulo
@@ -688,6 +741,10 @@ export class AgendaService {
               lugar: r.lugar,
               tipo: r.tipo,
               estado: r.estado,
+              estadoEfectivo: r.estadoEfectivo,
+              autoFinalizada: r.autoFinalizada,
+              enCurso: r.enCurso,
+              fechaHoraFin: r.fechaHoraFin,
               suspendido:
                 r.estado === "CANCELADA" ||
                 r.tipo === "SUSPENSION" ||
@@ -729,6 +786,10 @@ export class AgendaService {
         lugar: r.lugar,
         tipo: r.tipo,
         estado: r.estado,
+        estadoEfectivo: r.estadoEfectivo,
+        autoFinalizada: r.autoFinalizada,
+        enCurso: r.enCurso,
+        fechaHoraFin: r.fechaHoraFin,
         suspendido:
           r.estado === "CANCELADA" ||
           r.tipo === "SUSPENSION" ||
@@ -800,6 +861,14 @@ export class AgendaService {
       ? ""
       : (params.datos.lugarLibre ?? params.datos.lugar ?? "").trim();
 
+    const duracionCalculada = params.datos.horaFin
+      ? calcularDuracionDesdeHoras(params.datos.horaInicio, params.datos.horaFin)
+      : null;
+    const duracionFinal = duracionCalculada ?? params.datos.duracionMinutos ?? 90;
+    const horaFinFinal =
+      params.datos.horaFin ??
+      sumarMinutosAHora(params.datos.horaInicio, duracionFinal);
+
     await this.validarSuperposicionCronograma({
       iglesiaId: params.iglesiaId,
       espacioComunId,
@@ -808,13 +877,13 @@ export class AgendaService {
       semanaDelMes,
       semanasExcluidas: params.datos.semanasExcluidas ?? [],
       horaInicio: params.datos.horaInicio,
-      duracionMinutos: params.datos.duracionMinutos ?? 90
+      duracionMinutos: duracionFinal
     });
 
     await this.prisma.$executeRaw`
       INSERT INTO cronogramas_actividad (
         id, iglesia_id, ministerio_id, titulo, descripcion, frecuencia,
-        dia_semana, semana_del_mes, semanas_excluidas, hora_inicio,
+        dia_semana, semana_del_mes, semanas_excluidas, hora_inicio, hora_fin,
         duracion_minutos, lugar, espacio_comun_id, lugar_libre,
         visibilidad, activo, creado_por_id, creado_en, actualizado_en
       ) VALUES (
@@ -828,7 +897,8 @@ export class AgendaService {
         ${semanaDelMes},
         ${semanasExcluidasStr},
         ${params.datos.horaInicio},
-        ${params.datos.duracionMinutos ?? 90},
+        ${horaFinFinal},
+        ${duracionFinal},
         ${lugarLibre || params.datos.lugar || ""},
         ${espacioComunId},
         ${lugarLibre},
@@ -863,6 +933,7 @@ export class AgendaService {
         semana_del_mes: number | null;
         semanas_excluidas: string;
         hora_inicio: string;
+        hora_fin?: string | null;
         duracion_minutos: number;
         lugar: string;
         espacio_comun_id: string | null;
@@ -872,7 +943,7 @@ export class AgendaService {
       }>
     >`
       SELECT id, ministerio_id, titulo, descripcion, frecuencia, dia_semana,
-             semana_del_mes, semanas_excluidas, hora_inicio, duracion_minutos,
+             semana_del_mes, semanas_excluidas, hora_inicio, hora_fin, duracion_minutos,
              lugar, espacio_comun_id, lugar_libre, visibilidad, activo
       FROM cronogramas_actividad
       WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
@@ -910,6 +981,19 @@ export class AgendaService {
       ? ""
       : (params.datos.lugarLibre ?? params.datos.lugar ?? actual.lugar_libre).trim();
 
+    const nextHoraInicio = params.datos.horaInicio ?? actual.hora_inicio;
+    const nextHoraFin =
+      params.datos.horaFin !== undefined
+        ? params.datos.horaFin
+        : actual.hora_fin ?? null;
+    const nextDuracion = nextHoraFin
+      ? (calcularDuracionDesdeHoras(nextHoraInicio, nextHoraFin) ??
+        params.datos.duracionMinutos ??
+        actual.duracion_minutos)
+      : (params.datos.duracionMinutos ?? actual.duracion_minutos);
+    const nextHoraFinPersist =
+      nextHoraFin ?? sumarMinutosAHora(nextHoraInicio, nextDuracion);
+
     if (params.datos.activo !== false) {
       await this.validarSuperposicionCronograma({
         iglesiaId: params.iglesiaId,
@@ -919,8 +1003,8 @@ export class AgendaService {
         frecuencia: nextFrec,
         semanaDelMes: nextSemana,
         semanasExcluidas: nextSemanasExcluidas,
-        horaInicio: params.datos.horaInicio ?? actual.hora_inicio,
-        duracionMinutos: params.datos.duracionMinutos ?? actual.duracion_minutos
+        horaInicio: nextHoraInicio,
+        duracionMinutos: nextDuracion
       });
     }
 
@@ -933,8 +1017,9 @@ export class AgendaService {
         dia_semana = ${params.datos.diaSemana ?? actual.dia_semana},
         semana_del_mes = ${nextSemana},
         semanas_excluidas = ${serializarSemanasExcluidas(nextSemanasExcluidas)},
-        hora_inicio = ${params.datos.horaInicio ?? actual.hora_inicio},
-        duracion_minutos = ${params.datos.duracionMinutos ?? actual.duracion_minutos},
+        hora_inicio = ${nextHoraInicio},
+        hora_fin = ${nextHoraFinPersist},
+        duracion_minutos = ${nextDuracion},
         lugar = ${nextLugarLibre || params.datos.lugar || actual.lugar},
         espacio_comun_id = ${nextEspacioComunId},
         lugar_libre = ${nextLugarLibre},
@@ -1070,9 +1155,8 @@ export class AgendaService {
     }
 
     const fechaInicio = parsearFechaHora(params.datos.fechaInicio);
-    const fechaFin = params.datos.fechaFin
-      ? parsearFechaHora(params.datos.fechaFin)
-      : null;
+    const finRaw = params.datos.fechaFin ?? params.datos.fechaHoraFin;
+    const fechaFin = finRaw ? parsearFechaHora(finRaw) : null;
     const fechaOrig = params.datos.fechaOcurrenciaOriginal
       ? parsearFechaIsoSimple(params.datos.fechaOcurrenciaOriginal)
       : null;
@@ -1173,23 +1257,34 @@ export class AgendaService {
     const nextFechaInicio = params.datos.fechaInicio
       ? parsearFechaHora(params.datos.fechaInicio)
       : actual.fecha_inicio;
+    const finPatchRaw =
+      params.datos.fechaFin !== undefined
+        ? params.datos.fechaFin
+        : params.datos.fechaHoraFin;
     const nextFechaFin =
-      params.datos.fechaFin === undefined
+      finPatchRaw === undefined
         ? actual.fecha_fin
-        : params.datos.fechaFin
-          ? parsearFechaHora(params.datos.fechaFin)
+        : finPatchRaw
+          ? parsearFechaHora(finPatchRaw)
           : null;
 
-    // Si se movió la fecha/hora sin especificar estado explícito, marcar como REPROGRAMADA
+    // Permitir reprogramar reuniones finalizadas/auto-finalizadas:
+    // si la nueva fecha/hora fin queda en el futuro, volver a REPROGRAMADA (o PROGRAMADA)
     let nextEstado: EstadoEventoAgendaDto =
       params.datos.estado ?? actual.estado;
-    if (
-      !params.datos.estado &&
-      params.datos.fechaInicio &&
-      nextFechaInicio.getTime() !== actual.fecha_inicio.getTime() &&
-      actual.estado === "PROGRAMADA"
-    ) {
-      nextEstado = "REPROGRAMADA";
+    const seReprogramo =
+      Boolean(params.datos.fechaInicio || finPatchRaw !== undefined) &&
+      (nextFechaInicio.getTime() !== actual.fecha_inicio.getTime() ||
+        (nextFechaFin?.getTime() ?? null) !== (actual.fecha_fin?.getTime() ?? null));
+    if (!params.datos.estado && seReprogramo) {
+      const finEfectiva =
+        nextFechaFin ?? new Date(nextFechaInicio.getTime() + 120 * 60_000);
+      if (
+        actual.estado === "PROGRAMADA" ||
+        (actual.estado === "REALIZADA" && finEfectiva.getTime() > Date.now())
+      ) {
+        nextEstado = "REPROGRAMADA";
+      }
     }
 
     const nextEspacioComunId =
@@ -1520,6 +1615,7 @@ export class AgendaService {
         semana_del_mes: number | null;
         semanas_excluidas: string;
         hora_inicio: string;
+        hora_fin?: string | null;
         duracion_minutos: number;
       }>
     >`
@@ -1621,6 +1717,7 @@ export class AgendaService {
         semana_del_mes: number | null;
         semanas_excluidas: string;
         hora_inicio: string;
+        hora_fin?: string | null;
         duracion_minutos: number;
       }>
     >`

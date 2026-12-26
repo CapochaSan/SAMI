@@ -11,7 +11,7 @@ import {
   TipoSeguimientoDb,
   VisibilidadAgendaDb
 } from "@prisma/client";
-import { sanitizePhone } from "@sami/contracts";
+import { formatWhatsAppUrl, sanitizePhone } from "@sami/contracts";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 import {
@@ -499,7 +499,11 @@ export class IntegracionSaacService {
           diff.push({ campo: label, antes: antesStr, despues: despuesStr });
         };
 
-        const shouldUpdate = (current: unknown, incoming: unknown): boolean => {
+        const shouldUpdate = (
+          current: unknown,
+          incoming: unknown,
+          isPhone = false
+        ): boolean => {
           if (incoming === null || incoming === undefined || incoming === "") {
             return false;
           }
@@ -507,6 +511,13 @@ export class IntegracionSaacService {
             current === null || current === undefined || current === "";
           if (isEmpty) return true;
           if (!allowOverwrite) return false;
+          if (isPhone) {
+            const curWa = formatWhatsAppUrl(current);
+            const incWa = formatWhatsAppUrl(incoming);
+            if (curWa && incWa && curWa === incWa) {
+              return false;
+            }
+          }
           const curStr =
             current instanceof Date
               ? current.toISOString().slice(0, 10)
@@ -557,7 +568,7 @@ export class IntegracionSaacService {
         }
         if (
           includeField("telefono") &&
-          shouldUpdate(existente.telefonoNormalizado, telefonoNormalizado) &&
+          shouldUpdate(existente.telefonoNormalizado, telefonoNormalizado, true) &&
           telefonoNormalizado
         ) {
           registrarCambio(
@@ -594,7 +605,7 @@ export class IntegracionSaacService {
         }
         if (
           includeField("telefonoEmergencia") &&
-          shouldUpdate(existente.telefonoEmergencia, telEmergNorm) &&
+          shouldUpdate(existente.telefonoEmergencia, telEmergNorm, true) &&
           telEmergNorm
         ) {
           registrarCambio(

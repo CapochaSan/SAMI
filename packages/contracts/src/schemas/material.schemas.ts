@@ -39,6 +39,37 @@ export const AlcanceMaterialSchema = z.enum([
 
 export type AlcanceMaterialDto = z.infer<typeof AlcanceMaterialSchema>;
 
+export const CategoriaBibliotecaSchema = z.enum([
+  "ESTUDIO_BIBLICO",
+  "GUIA_CELULA",
+  "DEVOCIONAL",
+  "CAPACITACION",
+  "RECURSO_MINISTERIAL",
+  "LIBRO_MEDIA"
+]);
+
+export type CategoriaBibliotecaDto = z.infer<typeof CategoriaBibliotecaSchema>;
+
+export const AsignarMaterialMinisterioSchema = z.object({
+  ministerioId: z
+    .string({ required_error: "Seleccioná un ministerio." })
+    .trim()
+    .min(1, "Seleccioná un ministerio.")
+});
+
+export type AsignarMaterialMinisterioDto = z.infer<
+  typeof AsignarMaterialMinisterioSchema
+>;
+
+export const CambiarVisibilidadBibliotecaSchema = z.object({
+  esPublicoIglesia: z.boolean(),
+  soloLideres: z.boolean().optional()
+});
+
+export type CambiarVisibilidadBibliotecaDto = z.infer<
+  typeof CambiarVisibilidadBibliotecaSchema
+>;
+
 export const EstadoPublicacionMaterialSchema = z.enum([
   "BORRADOR",
   "PUBLICADO"
@@ -83,6 +114,10 @@ const MaterialBaseSchema = z.object({
   alcance: AlcanceMaterialSchema.optional().default("CELULAS"),
   estadoPublicacion:
     EstadoPublicacionMaterialSchema.optional().default("PUBLICADO"),
+  esPublicoIglesia: z.boolean().optional(),
+  soloLideres: z.boolean().optional(),
+  categoria: CategoriaBibliotecaSchema.nullable().optional(),
+  autorNombre: z.string().trim().max(140).nullable().optional(),
   serieId: z.string().trim().min(1).nullable().optional(),
   ordenEnSerie: z.coerce.number().int().min(0).max(9999).optional().default(0),
   etiquetas: z.array(z.string().trim().min(1).max(48)).max(20).optional(),
@@ -156,6 +191,11 @@ export interface MaterialItemDto {
   visibilidad: VisibilidadMaterialDto;
   alcance: AlcanceMaterialDto;
   estadoPublicacion: EstadoPublicacionMaterialDto;
+  esPublicoIglesia?: boolean;
+  soloLideres?: boolean;
+  categoria?: CategoriaBibliotecaDto | null;
+  autorNombre?: string | null;
+  ministerios?: Array<{ id: string; nombre: string }>;
   etiquetas: string[];
   storagePath: string | null;
   urlExterna: string | null;

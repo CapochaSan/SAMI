@@ -69,6 +69,12 @@ export const CrearCronogramaSchema = z
       .string({ required_error: "Ingresá el horario (HH:mm)." })
       .trim()
       .regex(HORA_HH_MM_REGEX, "Usá formato de hora 24h válido (ej. 20:30)."),
+    horaFin: z
+      .string()
+      .trim()
+      .regex(HORA_HH_MM_REGEX, "Usá formato de hora 24h válido (ej. 22:00).")
+      .nullable()
+      .optional(),
     duracionMinutos: z
       .number()
       .int()
@@ -103,29 +109,54 @@ export const CrearCronogramaSchema = z
           "Para actividades mensuales indicá qué semana del mes (ej. 1er, 2do, 3er, 4to o último)."
       });
     }
+    if (data.horaFin && data.horaFin <= data.horaInicio) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["horaFin"],
+        message:
+          "La hora de finalización debe ser posterior a la hora de inicio."
+      });
+    }
   });
 
 export type CrearCronogramaDto = z.infer<typeof CrearCronogramaSchema>;
 
-export const ActualizarCronogramaSchema = z.object({
-  titulo: z.string().trim().min(2).max(140).optional(),
-  descripcion: z.string().trim().max(500).optional(),
-  frecuencia: FrecuenciaCronogramaSchema.optional(),
-  diaSemana: z.number().int().min(0).max(6).optional(),
-  semanaDelMes: z.number().int().min(1).max(5).nullable().optional(),
-  semanasExcluidas: z.array(z.number().int().min(1).max(5)).max(4).optional(),
-  horaInicio: z
-    .string()
-    .trim()
-    .regex(HORA_HH_MM_REGEX, "Usá formato de hora 24h válido (ej. 20:30).")
-    .optional(),
-  duracionMinutos: z.number().int().min(15).max(720).optional(),
-  lugar: z.string().trim().max(140).optional(),
-  espacioComunId: z.string().trim().min(1).nullable().optional(),
-  lugarLibre: z.string().trim().max(140).optional(),
-  visibilidad: VisibilidadAgendaSchema.optional(),
-  activo: z.boolean().optional()
-});
+export const ActualizarCronogramaSchema = z
+  .object({
+    titulo: z.string().trim().min(2).max(140).optional(),
+    descripcion: z.string().trim().max(500).optional(),
+    frecuencia: FrecuenciaCronogramaSchema.optional(),
+    diaSemana: z.number().int().min(0).max(6).optional(),
+    semanaDelMes: z.number().int().min(1).max(5).nullable().optional(),
+    semanasExcluidas: z.array(z.number().int().min(1).max(5)).max(4).optional(),
+    horaInicio: z
+      .string()
+      .trim()
+      .regex(HORA_HH_MM_REGEX, "Usá formato de hora 24h válido (ej. 20:30).")
+      .optional(),
+    horaFin: z
+      .string()
+      .trim()
+      .regex(HORA_HH_MM_REGEX, "Usá formato de hora 24h válido (ej. 22:00).")
+      .nullable()
+      .optional(),
+    duracionMinutos: z.number().int().min(15).max(720).optional(),
+    lugar: z.string().trim().max(140).optional(),
+    espacioComunId: z.string().trim().min(1).nullable().optional(),
+    lugarLibre: z.string().trim().max(140).optional(),
+    visibilidad: VisibilidadAgendaSchema.optional(),
+    activo: z.boolean().optional()
+  })
+  .superRefine((data, ctx) => {
+    if (data.horaInicio && data.horaFin && data.horaFin <= data.horaInicio) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["horaFin"],
+        message:
+          "La hora de finalización debe ser posterior a la hora de inicio."
+      });
+    }
+  });
 
 export type ActualizarCronogramaDto = z.infer<
   typeof ActualizarCronogramaSchema
@@ -148,68 +179,114 @@ export type SuscribirMinisterioCronogramaDto = z.infer<
   typeof SuscribirMinisterioCronogramaSchema
 >;
 
-export const CrearReunionAgendaSchema = z.object({
-  ministerioId: z.string().trim().min(1).nullable().optional(),
-  cronogramaOrigenId: z.string().trim().min(1).nullable().optional(),
-  fechaOcurrenciaOriginal: z
-    .string()
-    .trim()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Usá formato de fecha AAAA-MM-DD.")
-    .nullable()
-    .optional(),
-  tipo: TipoEventoAgendaSchema.default("REUNION_EQUIPO"),
-  titulo: z
-    .string({ required_error: "Ingresá un título para la reunión o evento." })
-    .trim()
-    .min(2, "El título debe tener al menos 2 caracteres.")
-    .max(160, "El título no puede superar los 160 caracteres."),
-  descripcion: z
-    .string()
-    .trim()
-    .max(1000, "La descripción no puede superar los 1000 caracteres.")
-    .optional()
-    .default(""),
-  fechaInicio: z
-    .string({ required_error: "Indicá la fecha y horario de inicio." })
-    .trim()
-    .min(10, "Indicá una fecha y horario válidos."),
-  fechaFin: z.string().trim().nullable().optional(),
-  lugar: z
-    .string()
-    .trim()
-    .max(140, "El lugar no puede superar los 140 caracteres.")
-    .optional()
-    .default(""),
-  espacioComunId: z.string().trim().min(1).nullable().optional(),
-  lugarLibre: z
-    .string()
-    .trim()
-    .max(140, "El lugar libre no puede superar los 140 caracteres.")
-    .optional()
-    .default(""),
-  motivoCambio: z
-    .string()
-    .trim()
-    .max(500, "El motivo no puede superar los 500 caracteres.")
-    .nullable()
-    .optional(),
-  visibilidad: VisibilidadAgendaSchema.optional().default("PUBLICO_CONGREGACION")
-});
+export const CrearReunionAgendaSchema = z
+  .object({
+    ministerioId: z.string().trim().min(1).nullable().optional(),
+    cronogramaOrigenId: z.string().trim().min(1).nullable().optional(),
+    fechaOcurrenciaOriginal: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Usá formato de fecha AAAA-MM-DD.")
+      .nullable()
+      .optional(),
+    tipo: TipoEventoAgendaSchema.default("REUNION_EQUIPO"),
+    titulo: z
+      .string({ required_error: "Ingresá un título para la reunión o evento." })
+      .trim()
+      .min(2, "El título debe tener al menos 2 caracteres.")
+      .max(160, "El título no puede superar los 160 caracteres."),
+    descripcion: z
+      .string()
+      .trim()
+      .max(1000, "La descripción no puede superar los 1000 caracteres.")
+      .optional()
+      .default(""),
+    fechaInicio: z
+      .string({ required_error: "Indicá la fecha y horario de inicio." })
+      .trim()
+      .min(10, "Indicá una fecha y horario válidos."),
+    fechaFin: z.string().trim().nullable().optional(),
+    fechaHoraFin: z.string().trim().nullable().optional(),
+    lugar: z
+      .string()
+      .trim()
+      .max(140, "El lugar no puede superar los 140 caracteres.")
+      .optional()
+      .default(""),
+    espacioComunId: z.string().trim().min(1).nullable().optional(),
+    lugarLibre: z
+      .string()
+      .trim()
+      .max(140, "El lugar libre no puede superar los 140 caracteres.")
+      .optional()
+      .default(""),
+    motivoCambio: z
+      .string()
+      .trim()
+      .max(500, "El motivo no puede superar los 500 caracteres.")
+      .nullable()
+      .optional(),
+    visibilidad: VisibilidadAgendaSchema.optional().default("PUBLICO_CONGREGACION")
+  })
+  .superRefine((data, ctx) => {
+    const finRaw = data.fechaFin ?? data.fechaHoraFin;
+    if (!finRaw) return;
+    const ini = new Date(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(data.fechaInicio)
+        ? `${data.fechaInicio}-03:00`
+        : data.fechaInicio
+    );
+    const fin = new Date(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(finRaw)
+        ? `${finRaw}-03:00`
+        : finRaw
+    );
+    if (!Number.isNaN(ini.getTime()) && !Number.isNaN(fin.getTime()) && fin <= ini) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["fechaFin"],
+        message: "La hora de finalización debe ser posterior a la hora de inicio."
+      });
+    }
+  });
 
 export type CrearReunionAgendaDto = z.infer<typeof CrearReunionAgendaSchema>;
 
-export const ActualizarReunionAgendaSchema = z.object({
-  titulo: z.string().trim().min(2).max(160).optional(),
-  descripcion: z.string().trim().max(1000).optional(),
-  fechaInicio: z.string().trim().min(10).optional(),
-  fechaFin: z.string().trim().nullable().optional(),
-  lugar: z.string().trim().max(140).optional(),
-  espacioComunId: z.string().trim().min(1).nullable().optional(),
-  lugarLibre: z.string().trim().max(140).optional(),
-  estado: EstadoEventoAgendaSchema.optional(),
-  motivoCambio: z.string().trim().max(500).nullable().optional(),
-  visibilidad: VisibilidadAgendaSchema.optional()
-});
+export const ActualizarReunionAgendaSchema = z
+  .object({
+    titulo: z.string().trim().min(2).max(160).optional(),
+    descripcion: z.string().trim().max(1000).optional(),
+    fechaInicio: z.string().trim().min(10).optional(),
+    fechaFin: z.string().trim().nullable().optional(),
+    fechaHoraFin: z.string().trim().nullable().optional(),
+    lugar: z.string().trim().max(140).optional(),
+    espacioComunId: z.string().trim().min(1).nullable().optional(),
+    lugarLibre: z.string().trim().max(140).optional(),
+    estado: EstadoEventoAgendaSchema.optional(),
+    motivoCambio: z.string().trim().max(500).nullable().optional(),
+    visibilidad: VisibilidadAgendaSchema.optional()
+  })
+  .superRefine((data, ctx) => {
+    const finRaw = data.fechaFin ?? data.fechaHoraFin;
+    if (!data.fechaInicio || !finRaw) return;
+    const ini = new Date(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(data.fechaInicio)
+        ? `${data.fechaInicio}-03:00`
+        : data.fechaInicio
+    );
+    const fin = new Date(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(finRaw)
+        ? `${finRaw}-03:00`
+        : finRaw
+    );
+    if (!Number.isNaN(ini.getTime()) && !Number.isNaN(fin.getTime()) && fin <= ini) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["fechaFin"],
+        message: "La hora de finalización debe ser posterior a la hora de inicio."
+      });
+    }
+  });
 
 export type ActualizarReunionAgendaDto = z.infer<
   typeof ActualizarReunionAgendaSchema
@@ -276,6 +353,7 @@ export interface CronogramaActividadDto {
   semanaDelMes: number | null;
   semanasExcluidas?: number[];
   horaInicio: string;
+  horaFin?: string | null;
   duracionMinutos: number;
   lugar: string;
   espacioComunId?: string | null;
@@ -299,6 +377,10 @@ export interface ReunionAgendaDto {
   descripcion: string;
   fechaInicio: string;
   fechaFin: string | null;
+  fechaHoraFin?: string | null;
+  estadoEfectivo?: "PROGRAMADA" | "REPROGRAMADA" | "CANCELADA" | "FINALIZADA";
+  autoFinalizada?: boolean;
+  enCurso?: boolean;
   lugar: string;
   espacioComunId?: string | null;
   espacioComunNombre?: string | null;
@@ -329,6 +411,10 @@ export interface OcurrenciaCalendarioDto {
     | "SERVICIO_SUSCRIPTO"
     | TipoEventoAgendaDto;
   estado: EstadoEventoAgendaDto | "SUSPENDIDA";
+  estadoEfectivo?: "PROGRAMADA" | "REPROGRAMADA" | "CANCELADA" | "FINALIZADA";
+  autoFinalizada?: boolean;
+  enCurso?: boolean;
+  fechaHoraFin?: string | null;
   suspendido: boolean;
   motivoEstado: string | null;
   ministerioId: string | null;

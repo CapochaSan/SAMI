@@ -1378,17 +1378,32 @@ export function DashboardView() {
                       </p>
                     ) : (
                       <div className="mt-2 divide-y divide-[var(--border)] border-t border-[var(--border)]">
-                        {eventosMostradosMobile.map((ev) => (
+                        {eventosMostradosMobile.map((ev) => {
+                          const finalizada = ev.estadoEfectivo === "FINALIZADA";
+                          const enCurso = Boolean(ev.enCurso);
+                          return (
                           <Link
                             key={ev.clave}
                             href="/agenda"
-                            className="block py-2.5 transition active:bg-black/[0.02]"
+                            className={`block py-2.5 transition active:bg-black/[0.02] ${
+                              finalizada ? "opacity-50 hover:opacity-85" : ""
+                            }`}
                           >
-                            <p className="truncate text-[14.5px] font-medium text-[var(--text)]">
-                              <span className="mr-1.5 text-[12px] font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
+                            <p className="flex items-center gap-1.5 truncate text-[14.5px] font-medium text-[var(--text)]">
+                              <span className="shrink-0 text-[12px] font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
                                 {ev.fecha.slice(5)} · {ev.horaInicio}
+                                {ev.horaFin ? `–${ev.horaFin}` : ""}
                               </span>
-                              <span>{ev.titulo}</span>
+                              <span className="truncate">{ev.titulo}</span>
+                              {enCurso ? (
+                                <span className="shrink-0 rounded-full bg-[#0F4C5C]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#0F4C5C] dark:text-[#7DD3DF]">
+                                  En curso
+                                </span>
+                              ) : finalizada ? (
+                                <span className="shrink-0 rounded-full bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)] dark:bg-white/10">
+                                  Finalizada
+                                </span>
+                              ) : null}
                             </p>
                             {ev.ministerioNombre || ev.lugar ? (
                               <p className="mt-0.5 truncate text-[12.5px] text-[var(--text-muted)]">
@@ -1398,7 +1413,8 @@ export function DashboardView() {
                               </p>
                             ) : null}
                           </Link>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </section>
@@ -1443,16 +1459,33 @@ export function DashboardView() {
                       </p>
                     ) : (
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        {eventosMostrados.map((ev) => (
+                        {eventosMostrados.map((ev) => {
+                          const finalizada = ev.estadoEfectivo === "FINALIZADA";
+                          const enCurso = Boolean(ev.enCurso);
+                          return (
                           <Link
                             key={ev.clave}
                             href="/agenda"
-                            className="flex flex-col justify-between rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3 transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#242725]/70"
+                            className={`flex flex-col justify-between rounded-xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-3 transition hover:border-[#005A70]/40 dark:border-[#2B2E2C] dark:bg-[#242725]/70 ${
+                              finalizada ? "opacity-50 hover:opacity-85" : ""
+                            }`}
                           >
                             <div className="space-y-0.5">
-                              <p className="text-xs font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
-                                {ev.fecha} · {ev.horaInicio}
-                              </p>
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-semibold tabular-nums text-[#005A70] dark:text-[#67C6D4]">
+                                  {ev.fecha} · {ev.horaInicio}
+                                  {ev.horaFin ? ` – ${ev.horaFin} hs` : " hs"}
+                                </p>
+                                {enCurso ? (
+                                  <span className="shrink-0 rounded-full bg-[#0F4C5C]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#0F4C5C] dark:text-[#7DD3DF]">
+                                    En curso
+                                  </span>
+                                ) : finalizada ? (
+                                  <span className="shrink-0 rounded-full bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold text-[#6E6B63] dark:bg-white/10 dark:text-[#9E9B93]">
+                                    Finalizada
+                                  </span>
+                                ) : null}
+                              </div>
                               <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                                 {ev.titulo}
                               </p>
@@ -1465,7 +1498,8 @@ export function DashboardView() {
                               </p>
                             ) : null}
                           </Link>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </BentoCard>

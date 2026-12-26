@@ -40,6 +40,7 @@ import {
 import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
 import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
+import { CleanTimePicker } from "../../components/ui/CleanTimePicker";
 import {
   coincideTextoNormalizado,
   HighlightedText
@@ -90,6 +91,7 @@ const COLORES_CELULA = [
 export function formatearHorarioCelula(c: {
   diaSemana: number | null;
   horario: string | null;
+  horaFin?: string | null;
   frecuencia: FrecuenciaCelulaDto;
 }): string {
   const partes: string[] = [];
@@ -97,7 +99,9 @@ export function formatearHorarioCelula(c: {
     partes.push(DIAS_SEMANA[c.diaSemana]!);
   }
   if (c.horario) {
-    partes.push(`${c.horario} hs`);
+    partes.push(
+      c.horaFin ? `${c.horario} – ${c.horaFin} hs` : `${c.horario} hs`
+    );
   }
   partes.push(ETIQUETA_FRECUENCIA[c.frecuencia] ?? "Semanal");
   return partes.join(" · ");
@@ -191,6 +195,7 @@ export function CelulasView() {
   const [ministerioId, setMinisterioId] = useState("");
   const [diaSemana, setDiaSemana] = useState<string>("4");
   const [horario, setHorario] = useState("20:00");
+  const [horaFin, setHoraFin] = useState("");
   const [frecuencia, setFrecuencia] = useState<FrecuenciaCelulaDto>("SEMANAL");
   const [lugar, setLugar] = useState("");
   const [colorAcento, setColorAcento] = useState("#005A70");
@@ -543,6 +548,7 @@ export function CelulasView() {
         ministerioId: ministerioId || null,
         diaSemana: diaSemana === "" ? null : Number(diaSemana),
         horario: horario.trim() || null,
+        horaFin: horaFin.trim() || null,
         frecuencia,
         lugar: lugar.trim(),
         colorAcento,
@@ -552,6 +558,7 @@ export function CelulasView() {
       setNombre("");
       setDescripcion("");
       setMinisterioId("");
+      setHoraFin("");
       setLugar("");
       setEncargadosIds([]);
       setBusquedaEncargado("");
@@ -1918,20 +1925,38 @@ export function CelulasView() {
             </div>
           </div>
 
-          <div className="min-w-0 overflow-hidden">
-            <label
-              htmlFor="cel-hora"
-              className="mb-1 block text-xs font-semibold text-[var(--text)]"
-            >
-              Horario
-            </label>
-            <input
-              id="cel-hora"
-              type="time"
-              value={horario}
-              onChange={(e) => setHorario(e.target.value)}
-              className="ios-time-input rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <label
+                htmlFor="cel-hora"
+                className="mb-1 block text-xs font-semibold text-[var(--text)]"
+              >
+                Hora de inicio
+              </label>
+              <CleanTimePicker
+                id="cel-hora"
+                ariaLabel="Hora de inicio de la célula"
+                value={horario}
+                onChange={setHorario}
+                placeholder="Ej. 20:00"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label
+                htmlFor="cel-hora-fin"
+                className="mb-1 block text-xs font-semibold text-[var(--text)]"
+              >
+                Hora de fin (opcional)
+              </label>
+              <CleanTimePicker
+                id="cel-hora-fin"
+                ariaLabel="Hora de fin de la célula"
+                value={horaFin}
+                onChange={setHoraFin}
+                placeholder="Ej. 21:30"
+              />
+            </div>
           </div>
 
           <div className="min-w-0">

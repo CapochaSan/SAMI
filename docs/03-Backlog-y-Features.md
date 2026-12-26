@@ -185,6 +185,15 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 13 (Fase 8 Ecosistema) — Biblioteca General, Agenda `horaFin`, Caché de Personas y Defensa Telefónica S2S ✅
+
+- [x] **Directorio `/personas` con persistencia y SWR:** Sincronización de filtros/búsqueda/orden/página en URL (`router.replace`), respaldo en `sessionStorage` (`sami:personas:lastState`), caché en memoria (`staleTime = 60s`), restauración de scroll al volver desde la ficha e invalidación tras editar, promover, cambiar estado, eliminar o importar.
+- [x] **Agenda y Células con `horaFin` / `fechaHoraFin` y auto-finalización:** Helper puro `resolverEstadoEfectivoReunion` en `@sami/domain` (cierre por defecto 2h), selectores `CleanTimePicker` para hora de fin en Agenda y Células, reprogramación permitida de reuniones finalizadas (`REPROGRAMADA`) con aviso contextual y estilo atenuado (`opacity-50` + badges `En curso` / `Finalizada`).
+- [x] **Portal de Biblioteca General (`/biblioteca`):** Evolución de `Material` (`esPublicoIglesia`, `soloLideres`, `categoria`, `autorNombre`) y tabla pivote `materiales_biblioteca_ministerio` sin duplicar archivos; RBAC estricto en `apps/api` vía `PermisosMinisterioService.resolverAlcanceUsuario`, auditoría y UI editorial de estantes horizontales / vista lista.
+- [x] **Defensa S2S de teléfonos en `integracion-saac`:** Comparación canónica vía `formatWhatsAppUrl` y rechazo de sobrescrituras vacías o equivalentes incluso con `allowOverwrite: true`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

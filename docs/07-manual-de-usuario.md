@@ -53,7 +53,7 @@ Desde cualquier pantalla:
 - Escribí parte de un nombre, apellido, teléfono o ministerio — funciona aunque no pongas tildes o escribas una letra mal.
 
 ### 3.3 Directorio de Personas (`/personas`) y Ficha Individual (`/personas/[id]`)
-- **Filtrar y ordenar:** Podés filtrar por situación congregacional, sexo, rango de edad y participación en ministerios. Tocá los encabezados de la tabla (con las flechitas) para ordenar alfabéticamente o por fecha.
+- **Filtrar y ordenar:** Podés filtrar por situación congregacional, sexo, rango de edad y participación en ministerios. Tocá los encabezados de la tabla (con las flechitas) para ordenar alfabéticamente o por fecha. Al entrar a una ficha y volver atrás, SAMI **recuerda automáticamente tu búsqueda, filtros, orden, página y posición de scroll** sin recargas bruscas.
 - **Editar datos:** Dentro de la ficha de una persona, tocá **"Editar datos"** para actualizar teléfono, correo, fecha de nacimiento, sexo, estado civil, primera visita o fecha de bautismo.
 - **Avanzar etapa o Promover a Miembro Bautizado:** Desde la ficha podés registrar avances de etapa o promover directamente a `Miembro Bautizado` dejando una breve nota pastoral.
 - **Vínculos familiares:** Podés vincular a la persona con su grupo familiar indicando si es `Padre`, `Madre`, `Esposo`, `Esposa`, `Hijo` o `Integrante`.
@@ -87,6 +87,12 @@ Cada ministerio cuenta con **3 niveles de participación**:
 - **Cronogramas fijos:** Podés programar actividades semanales (ej. *Adolescentes: todos los viernes 21:00*) o mensuales (ej. *Matrimonios: 3er viernes de cada mes*), e incluso múltiples horarios para un mismo ministerio (ej. *Música: ensayos martes y servicio domingos*).
 - **Reuniones Generales:** Los administradores cargan las reuniones generales (ej. *Reunión General Domingos 10:00*, *Estudio y Oración Miércoles*) y los ministerios de servicio (Música, Ujieres, Multimedia) pueden **suscribirse** para cubrir ese servicio.
 - **Excepciones y reprogramaciones:** Podés mover una fecha puntual, suspender actividades por un evento especial (ej. fin de semana aniversario) o agregar/editar/eliminar notas de cada reunión de equipo.
+- **Horarios de cierre y auto-finalización:** Las reuniones, horarios fijos y células aceptan **hora de fin opcional** (`CleanTimePicker`). Cuando una reunión supera su horario de cierre (o 2 horas por defecto), pasa visualmente a estado **Finalizada** (atenuada) y sigue pudiendo **reprogramarse** desde el botón de estado con un aviso contextual.
+
+### 3.6.1 Portal de Biblioteca General (`/biblioteca`)
+- Reuní en un solo lugar los materiales **públicos de la iglesia** y los **recursos privados de tus ministerios** (sin duplicar archivos).
+- Explorá por **Estantes** (categorías con lomo editorial y colecciones por serie) o en vista **Lista**, filtrando por alcance (`Todo`, `Público`, `Mis ministerios`), ministerio, categoría o buscador.
+- Si sos líder o administrador, podés **publicar un recurso en la Biblioteca General**, restringirlo a **Solo líderes** o asignarlo/quitarlo de otros ministerios que gestiones.
 
 ### 3.7 Bandeja de Seguimiento y Suscripciones
 - Cada líder ve las personas nuevas o a las que está **suscripto para hacer seguimiento**, evitando que todos vean o contacten a la misma persona por duplicado.

@@ -37,6 +37,13 @@ export const CrearCelulaSchema = z.object({
     .optional()
     .nullable()
     .or(z.literal("").transform(() => null)),
+  horaFin: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Usá formato horario HH:MM (ej. 21:30).")
+    .optional()
+    .nullable()
+    .or(z.literal("").transform(() => null)),
   frecuencia: FrecuenciaCelulaSchema.optional().default("SEMANAL"),
   lugar: z.string().trim().max(180).optional().default(""),
   colorAcento: z
@@ -62,6 +69,13 @@ export const ActualizarCelulaSchema = z.object({
   ministerioId: z.string().trim().min(1).optional().nullable(),
   diaSemana: z.number().int().min(0).max(6).optional().nullable(),
   horario: z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Usá formato horario HH:MM.")
+    .optional()
+    .nullable()
+    .or(z.literal("").transform(() => null)),
+  horaFin: z
     .string()
     .trim()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Usá formato horario HH:MM.")
@@ -156,6 +170,7 @@ export interface CelulaResumenDto {
   ministerioColor: string | null;
   diaSemana: number | null;
   horario: string | null;
+  horaFin?: string | null;
   frecuencia: FrecuenciaCelulaDto;
   lugar: string;
   colorAcento: string;

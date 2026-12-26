@@ -12,6 +12,7 @@ import {
   HelpCircle,
   Home,
   LayoutGrid,
+  Library,
   Lock,
   LogOut,
   Menu,
@@ -117,6 +118,18 @@ const NAV_ITEMS: NavItem[] = [
     label: "Células",
     shortLabel: "Células",
     Icon: BookOpen,
+    roles: [
+      RolSistema.ADMIN_PASTOR,
+      RolSistema.ADMIN_SISTEMA,
+      RolSistema.PASTOR_ANCIANO,
+      RolSistema.LIDER_MINISTERIO,
+      RolSistema.SERVIDOR
+    ]
+  },
+  {
+    href: "/biblioteca",
+    label: "Biblioteca",
+    Icon: Library,
     roles: [
       RolSistema.ADMIN_PASTOR,
       RolSistema.ADMIN_SISTEMA,

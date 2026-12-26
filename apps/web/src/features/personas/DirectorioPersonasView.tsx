@@ -11,7 +11,7 @@ import {
   X
 } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -47,6 +47,14 @@ import {
   FiltrosAvanzadosModal,
   FiltrosAvanzadosPersonaState
 } from "./FiltrosAvanzadosPersona";
+import {
+  clearPersonasLastState,
+  getCachedPersonas,
+  invalidatePersonasCache,
+  readPersonasLastState,
+  savePersonasLastState,
+  setCachedPersonas
+} from "./personas-directory-cache";
 import { ImportarLoteModal } from "./ImportarLoteModal";
 
 type PersonaSortKey = "nombre" | "telefono" | "edad" | "estado" | "fechaVisita";
@@ -76,15 +84,67 @@ export function DirectorioPersonasView() {
   const puedeImportar =
     usuario?.rol === RolSistema.ADMIN_PASTOR ||
     usuario?.rol === RolSistema.LIDER_MINISTERIO;
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const estadoInicial = (searchParams.get("estado") ?? "") as
-    | EstadoPersonaDto
-    | "";
 
-  const [filtros, setFiltros] = useState<FiltrosAvanzadosPersonaState>({
-    ...FILTROS_PERSONA_VACIOS,
-    estado: estadoInicial
-  });
+  const initialFromUrl = useMemo(() => {
+    const q = searchParams.get("q") ?? "";
+    const estado = (searchParams.get("estado") ?? "") as EstadoPersonaDto | "";
+    const sexo = (searchParams.get("sexo") ?? "") as FiltrosAvanzadosPersonaState["sexo"];
+    const edadMin = searchParams.get("edadMin") ?? "";
+    const edadMax = searchParams.get("edadMax") ?? "";
+    const participacionMinisterio = (searchParams.get("pm") ?? "TODOS") as FiltrosAvanzadosPersonaState["participacionMinisterio"];
+    const ministerioId = searchParams.get("ministerioId") ?? "";
+    const rolMinisterio = (searchParams.get("rolMin") ?? "") as FiltrosAvanzadosPersonaState["rolMinisterio"];
+    const participacionCelula = (searchParams.get("pc") ?? "TODOS") as NonNullable<FiltrosAvanzadosPersonaState["participacionCelula"]>;
+    const celulaId = searchParams.get("celulaId") ?? "";
+    const filtroServicio = (searchParams.get("servicio") ?? "") as NonNullable<FiltrosAvanzadosPersonaState["filtroServicio"]>;
+    const sinDiscipulador = searchParams.get("sinDisc") === "1";
+    const sortBy = (searchParams.get("sortBy") ?? "nombre") as PersonaSortKey;
+    const sortDir = (searchParams.get("sortDir") === "desc" ? "desc" : "asc") as "asc" | "desc";
+    const pageRaw = Number(searchParams.get("page") ?? "1");
+    const sizeRaw = Number(searchParams.get("pageSize") ?? "25");
+    return {
+      q,
+      filtros: {
+        ...FILTROS_PERSONA_VACIOS,
+        estado,
+        sexo,
+        edadMin,
+        edadMax,
+        participacionMinisterio:
+          participacionMinisterio === "EN_MINISTERIO" ||
+          participacionMinisterio === "SIN_MINISTERIO"
+            ? participacionMinisterio
+            : "TODOS",
+        ministerioId,
+        rolMinisterio,
+        participacionCelula:
+          participacionCelula === "EN_CELULA" ||
+          participacionCelula === "SIN_CELULA"
+            ? participacionCelula
+            : "TODOS",
+        celulaId,
+        filtroServicio:
+          filtroServicio === "SIRVIENDO" || filtroServicio === "SIN_SERVICIO"
+            ? filtroServicio
+            : "",
+        sinDiscipulador
+      } as FiltrosAvanzadosPersonaState,
+      sort: {
+        key: ["nombre", "telefono", "edad", "estado", "fechaVisita"].includes(sortBy)
+          ? sortBy
+          : "nombre",
+        dir: sortDir
+      } as SortState<PersonaSortKey>,
+      page: Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1,
+      pageSize: [15, 25, 50, 100].includes(sizeRaw) ? sizeRaw : 25
+    };
+  }, []);
+
+  const [filtros, setFiltros] = useState<FiltrosAvanzadosPersonaState>(
+    initialFromUrl.filtros
+  );
   const [modalFiltrosAbierto, setModalFiltrosAbierto] = useState(false);
   const [modalImportarAbierto, setModalImportarAbierto] = useState(false);
   const [menuAccionesAbierto, setMenuAccionesAbierto] = useState(false);
@@ -93,21 +153,73 @@ export function DirectorioPersonasView() {
   const [refreshTick, setRefreshTick] = useState(0);
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
   const [celulas, setCelulas] = useState<CelulaResumenDto[]>([]);
-  const [busqueda, setBusqueda] = useState("");
+  const [busqueda, setBusqueda] = useState(initialFromUrl.q);
   const busquedaDebounced = useDebounce(busqueda, 300);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [page, setPage] = useState(initialFromUrl.page);
+  const [pageSize, setPageSize] = useState(initialFromUrl.pageSize);
+  const isFirstFilterEffect = useRef(true);
+  const restoredScrollRef = useRef(false);
 
-  const [sort, setSort] = useState<SortState<PersonaSortKey>>({
-    key: "nombre",
-    dir: "asc"
-  });
+  const [sort, setSort] = useState<SortState<PersonaSortKey>>(initialFromUrl.sort);
 
-  const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const currentQueryString = useMemo(() => {
+    const params = new URLSearchParams();
+    if (busquedaDebounced.trim()) params.set("q", busquedaDebounced.trim());
+    if (filtros.estado) params.set("estado", filtros.estado);
+    if (filtros.sexo) params.set("sexo", filtros.sexo);
+    if (filtros.edadMin.trim()) params.set("edadMin", filtros.edadMin.trim());
+    if (filtros.edadMax.trim()) params.set("edadMax", filtros.edadMax.trim());
+    if (filtros.participacionMinisterio !== "TODOS") {
+      params.set("pm", filtros.participacionMinisterio);
+    }
+    if (filtros.ministerioId) params.set("ministerioId", filtros.ministerioId);
+    if (filtros.rolMinisterio) params.set("rolMin", filtros.rolMinisterio);
+    if (filtros.participacionCelula && filtros.participacionCelula !== "TODOS") {
+      params.set("pc", filtros.participacionCelula);
+    }
+    if (filtros.celulaId) params.set("celulaId", filtros.celulaId);
+    if (filtros.filtroServicio) params.set("servicio", filtros.filtroServicio);
+    if (filtros.sinDiscipulador) params.set("sinDisc", "1");
+    if (sort.key !== "nombre") params.set("sortBy", sort.key);
+    if (sort.dir !== "asc") params.set("sortDir", sort.dir);
+    if (page > 1) params.set("page", String(page));
+    if (pageSize !== 25) params.set("pageSize", String(pageSize));
+    return params.toString();
+  }, [busquedaDebounced, filtros, sort, page, pageSize]);
+
+  const fetchCacheKey = useMemo(() => {
+    const params = new URLSearchParams();
+    if (busquedaDebounced.trim()) params.set("q", busquedaDebounced.trim());
+    if (filtros.estado) params.set("estado", filtros.estado);
+    if (filtros.sexo) params.set("sexo", filtros.sexo);
+    if (filtros.edadMin.trim()) params.set("edadMin", filtros.edadMin.trim());
+    if (filtros.edadMax.trim()) params.set("edadMax", filtros.edadMax.trim());
+    if (filtros.participacionMinisterio !== "TODOS") {
+      params.set("pm", filtros.participacionMinisterio);
+    }
+    if (filtros.ministerioId) params.set("ministerioId", filtros.ministerioId);
+    if (filtros.rolMinisterio) params.set("rolMin", filtros.rolMinisterio);
+    if (filtros.participacionCelula && filtros.participacionCelula !== "TODOS") {
+      params.set("pc", filtros.participacionCelula);
+    }
+    if (filtros.celulaId) params.set("celulaId", filtros.celulaId);
+    if (filtros.filtroServicio) params.set("servicio", filtros.filtroServicio);
+    if (filtros.sinDiscipulador) params.set("sinDisc", "1");
+    return params.toString();
+  }, [busquedaDebounced, filtros]);
+
+  const initialCacheHit = getCachedPersonas(fetchCacheKey);
+
+  const [personas, setPersonas] = useState<PersonaListaItemDto[]>(
+    () => initialCacheHit?.entry.items ?? []
+  );
+  const [cargando, setCargando] = useState<boolean>(() => !initialCacheHit);
+  const [revalidando, setRevalidando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [exportando, setExportando] = useState(false);
-  const [usandoBusquedaDifusa, setUsandoBusquedaDifusa] = useState(false);
+  const [usandoBusquedaDifusa, setUsandoBusquedaDifusa] = useState<boolean>(
+    () => initialCacheHit?.entry.usandoBusquedaDifusa ?? false
+  );
 
   useEffect(() => {
     if (!menuAccionesAbierto) return;
@@ -156,6 +268,43 @@ export function DirectorioPersonasView() {
       filtros.sinDiscipulador
   );
 
+  // Sync state to URL Search Params & sessionStorage without resetting scroll
+  useEffect(() => {
+    const activeUrlQs = searchParams.toString();
+    if (currentQueryString !== activeUrlQs) {
+      const nextUrl = currentQueryString
+        ? `/personas?${currentQueryString}`
+        : "/personas";
+      router.replace(nextUrl, { scroll: false });
+    }
+    const prev = readPersonasLastState();
+    savePersonasLastState({
+      queryString: currentQueryString,
+      scrollY: prev && prev.queryString === currentQueryString ? prev.scrollY : 0
+    });
+  }, [currentQueryString, router, searchParams]);
+
+  // Restore scroll position once cached/loaded data renders
+  useEffect(() => {
+    if (cargando || restoredScrollRef.current) return;
+    const saved = readPersonasLastState();
+    if (saved && saved.scrollY > 0 && saved.queryString === currentQueryString) {
+      restoredScrollRef.current = true;
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: saved.scrollY, behavior: "instant" as ScrollBehavior });
+      });
+    } else {
+      restoredScrollRef.current = true;
+    }
+  }, [cargando, currentQueryString]);
+
+  const persistScrollBeforeNavigate = () => {
+    savePersonasLastState({
+      queryString: currentQueryString,
+      scrollY: typeof window !== "undefined" ? window.scrollY : 0
+    });
+  };
+
   useEffect(() => {
     const controller = new AbortController();
     const termino = busquedaDebounced.trim();
@@ -168,8 +317,23 @@ export function DirectorioPersonasView() {
         ? Number(filtros.edadMax)
         : undefined;
 
+    const cached = getCachedPersonas(fetchCacheKey);
+    if (cached && refreshTick === 0) {
+      setPersonas(cached.entry.items);
+      setUsandoBusquedaDifusa(cached.entry.usandoBusquedaDifusa);
+      setCargando(false);
+      if (cached.isFresh) {
+        setRevalidando(false);
+        return () => controller.abort();
+      }
+      setRevalidando(true);
+    }
+
     async function cargarPersonas() {
-      setCargando(true);
+      if (!cached || refreshTick > 0) {
+        if (!cached) setCargando(true);
+        else setRevalidando(true);
+      }
       setError(null);
       try {
         if (termino.length >= 2 && !tieneFiltrosExtra) {
@@ -180,29 +344,32 @@ export function DirectorioPersonasView() {
             estado: filtros.estado,
             signal: controller.signal
           });
-          setPersonas(
-            resDifuso.personas.map((p) => ({
-              id: p.id,
-              nombre: p.nombre,
-              apellido: p.apellido,
-              nombreCompleto: p.nombreCompleto,
-              telefono: p.telefono,
-              email: p.email,
-              fechaVisita: p.fechaVisita,
-              fechaNacimiento: null,
-              sexo: null,
-              estadoCivil: null,
-              edad: null,
-              categoriaEtaria: null,
-              estado: p.estado,
-              estadoPrevio: null,
-              fechaBautismo: null,
-              bautismoAprobadoPorId: null,
-              tipoIncorporacion: null,
-              iglesiaOrigen: null,
-              ministerios: []
-            }))
-          );
+          const mapped = resDifuso.personas.map((p) => ({
+            id: p.id,
+            nombre: p.nombre,
+            apellido: p.apellido,
+            nombreCompleto: p.nombreCompleto,
+            telefono: p.telefono,
+            email: p.email,
+            fechaVisita: p.fechaVisita,
+            fechaNacimiento: null,
+            sexo: null,
+            estadoCivil: null,
+            edad: null,
+            categoriaEtaria: null,
+            estado: p.estado,
+            estadoPrevio: null,
+            fechaBautismo: null,
+            bautismoAprobadoPorId: null,
+            tipoIncorporacion: null,
+            iglesiaOrigen: null,
+            ministerios: []
+          }));
+          setPersonas(mapped);
+          setCachedPersonas(fetchCacheKey, {
+            items: mapped,
+            usandoBusquedaDifusa: true
+          });
         } else {
           setUsandoBusquedaDifusa(false);
           const res = await samiWebApi.listarPersonas({
@@ -216,6 +383,10 @@ export function DirectorioPersonasView() {
             signal: controller.signal
           });
           setPersonas(res.items);
+          setCachedPersonas(fetchCacheKey, {
+            items: res.items,
+            usandoBusquedaDifusa: false
+          });
         }
       } catch (err: unknown) {
         if (
@@ -234,6 +405,7 @@ export function DirectorioPersonasView() {
       } finally {
         if (!controller.signal.aborted) {
           setCargando(false);
+          setRevalidando(false);
         }
       }
     }
@@ -243,6 +415,7 @@ export function DirectorioPersonasView() {
       controller.abort();
     };
   }, [
+    fetchCacheKey,
     filtros.estado,
     filtros.sexo,
     filtros.edadMin,
@@ -289,6 +462,10 @@ export function DirectorioPersonasView() {
   }, [personasOrdenadas, page, pageSize]);
 
   useEffect(() => {
+    if (isFirstFilterEffect.current) {
+      isFirstFilterEffect.current = false;
+      return;
+    }
     setPage(1);
   }, [busquedaDebounced, filtros, sort]);
 
@@ -347,6 +524,9 @@ export function DirectorioPersonasView() {
   function limpiarTodo() {
     setBusqueda("");
     setFiltros(FILTROS_PERSONA_VACIOS);
+    setPage(1);
+    clearPersonasLastState();
+    router.replace("/personas", { scroll: false });
   }
 
   async function manejarExportarFiltradas(formato: "pdf" | "csv") {
@@ -759,7 +939,10 @@ export function DirectorioPersonasView() {
         abierto={modalImportarAbierto}
         ministerios={ministerios}
         onCerrar={() => setModalImportarAbierto(false)}
-        onImportado={() => setRefreshTick((n) => n + 1)}
+        onImportado={() => {
+          invalidatePersonasCache();
+          setRefreshTick((n) => n + 1);
+        }}
       />
 
       <FiltrosAvanzadosModal
@@ -778,6 +961,13 @@ export function DirectorioPersonasView() {
           className="rounded-2xl border border-[#F3C6C6] bg-[#FDECEC] p-4 text-base font-medium text-[#B91C1C] dark:border-[#5C2B2B] dark:bg-[#3A1E1E] dark:text-[#F8B4B4]"
         >
           {error}
+        </div>
+      ) : null}
+
+      {revalidando && !cargando ? (
+        <div className="flex items-center gap-2 rounded-xl border border-[#E6E3DC] bg-white px-3.5 py-2 text-xs font-medium text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#005A70]" />
+          Actualizando listado en segundo plano...
         </div>
       ) : null}
 
@@ -802,6 +992,7 @@ export function DirectorioPersonasView() {
               <Link
                 key={persona.id}
                 href={`/personas/${persona.id}`}
+                onClick={persistScrollBeforeNavigate}
                 className="flex min-h-[68px] items-center gap-3 px-3.5 py-3 transition active:bg-[#F5F3EE] [@media(hover:hover)]:hover:bg-[#FAF8F4] dark:active:bg-[#242725] [@media(hover:hover)]:dark:hover:bg-[#222524]"
               >
                 <span
@@ -902,6 +1093,7 @@ export function DirectorioPersonasView() {
                         <div className="min-w-0">
                           <Link
                             href={`/personas/${persona.id}`}
+                            onClick={persistScrollBeforeNavigate}
                             className="block truncate text-base font-semibold text-[#1C1B18] hover:text-[#005A70] dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
                           >
                             {persona.nombreCompleto}
@@ -943,6 +1135,7 @@ export function DirectorioPersonasView() {
                     <td className="whitespace-nowrap px-5 py-2.5 text-right">
                       <Link
                         href={`/personas/${persona.id}`}
+                        onClick={persistScrollBeforeNavigate}
                         className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
                       >
                         <span>Ver ficha</span>
