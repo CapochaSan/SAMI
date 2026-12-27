@@ -81,7 +81,8 @@ export type ProveedorAuthDto = z.infer<typeof ProveedorAuthSchema>;
 export const EstadoVinculacionSchema = z.enum([
   "SIN_IGLESIA",
   "PENDIENTE_APROBACION",
-  "ACTIVO_EN_IGLESIA"
+  "ACTIVO_EN_IGLESIA",
+  "SOLO_CAMPAMENTO"
 ]);
 export type EstadoVinculacionDto = z.infer<typeof EstadoVinculacionSchema>;
 

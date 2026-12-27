@@ -193,3 +193,6 @@ export type {
   EstadoEfectivoReunionResult,
   ResolverEstadoEfectivoInput
 } from "./agenda/estado-reunion";
+
+// Bounded Context: Campamentos (Convergencia Ecosistema v2.0.0)
+export * from "./campamentos";

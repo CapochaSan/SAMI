@@ -105,3 +105,53 @@ Podés usar el archivo [`render.yaml`](file:///c:/Users/Santiago/Documents/Santi
 1. Abrí `https://TU-SERVICIO.onrender.com/api/v1/health` → debe responder `{"status":"ok","servicio":"sami-api",...}`.
 2. Abrí `https://TU-PROYECTO.vercel.app/robots.txt` y `/sitemap.xml` → deben reflejar tu dominio real.
 3. Probá iniciar sesión con correo o con Google y creá un visitante de prueba sin teléfono para validar la conexión punta a punta.
+
+---
+
+## Runbook de Migración ETL (`SAAC → SAMI v2.0.0`, Variante C.1)
+
+Antes de ejecutar contra producción, probar **obligatoriamente** en local con backups restaurados de SAAC y SAMI (sin apuntar a Supabase ni Render).
+
+### 1. Variables de entorno requeridas
+```bash
+export SAAC_SOURCE_DATABASE_URL="postgresql://user:pass@host:5432/saac_backup"
+export DATABASE_URL="postgresql://user:pass@host:5432/sami_v2"
+export DIRECT_URL="postgresql://user:pass@host:5432/sami_v2"
+# Opcionales:
+export ETL_IGLESIA_ID="iglesia-rio-de-vida-rio-ii"
+export ETL_LEGACY_ADMIN_EMAIL="santyvagnich@gmail.com"
+```
+
+### 2. Aplicar migraciones de esquema en SAMI
+```bash
+pnpm --filter @sami/api prisma:deploy
+```
+
+### 3. Ejecutar simulación (`--dry-run`, cero escrituras)
+```bash
+pnpm --filter @sami/api etl:dry-run
+```
+- Revisar el reporte generado en `apps/api/prisma/scripts/reports/etl-dry-run-<timestamp>.md` (ignorado por Git).
+- Verificar todos los casos **`MATCH_BY_NAME_ONLY`** y los conflictos no destructivos. Si hace falta resolver casos dudosos manualmente, crear `overrides.json`:
+  ```json
+  { "42": { "action": "LINK", "samiPersonaId": "uuid-sami" }, "55": { "action": "CREATE" } }
+  ```
+
+### 4. Ejecutar migración idempotente (`--apply`)
+```bash
+pnpm --filter @sami/api etl:apply -- --overrides ./overrides.json
+```
+*(Si ya se verificó y se desea aceptar coincidencias únicas por nombre sin overrides, usar `--allow-name-only-match`.)*
+- Al finalizar, `--apply` ejecuta automáticamente `etl:reconcile` y valida:
+  - Conteo de campamentos, inscripciones y asistentes.
+  - Sumas exactas al centavo (`Pagos`, `Ventas`, `Ofrendas`, `Subsidios`, `Egresos` y `Saldo en Caja`).
+  - Balance acampante por acampante (`tarifa`, `pagado`, `saldo` con **0 centavos de tolerancia**).
+  - Conteos de grupos, transporte y cronograma.
+  - Integridad de seguridad (**RN-06** intacto, 0 teléfonos `.0`, 0 usuarios `SOLO_CAMPAMENTO` privilegiados).
+
+### 5. Verificación independiente y prueba de idempotencia
+```bash
+pnpm --filter @sami/api etl:reconcile
+# Correr --apply una segunda vez debe arrojar exactamente los mismos conteos y sumas (exit 0)
+pnpm --filter @sami/api etl:apply -- --overrides ./overrides.json
+```

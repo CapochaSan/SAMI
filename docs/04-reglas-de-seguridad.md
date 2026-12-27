@@ -110,3 +110,14 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
 - **`GET /api/v1/integracion/saac/usuarios/verificar?email=...`:** devuelve exclusivamente `{ exists, usuario?: { id, email, nombre, avatarUrl, activo } }`. Jamás expone `passwordHash`, tokens, `esSuperAdmin` ni información **RN-06**.
 - **Tickets SSO:** expiración corta de **60 segundos** y consumo de **un solo uso** para impedir reutilización o intercepción.
 - **Política no destructiva:** ninguna operación entrante desde SAAC puede degradar estados eclesiásticos ni sobrescribir datos ya cargados con valores nulos o vacíos.
+
+---
+
+## 9. Seguridad del Bounded Context `campamentos` (SAMI v2.0.0 — [ADR-005](./adr/005-convergencia-ecosistema-v2.md))
+
+- **Aislamiento de colaboradores externos (`SOLO_CAMPAMENTO`):** `IglesiaActivaGuard` rechaza inmediatamente con `403 Forbidden` a cualquier usuario con `estadoVinculacion === "SOLO_CAMPAMENTO"` en todas las rutas del Core de SAMI, impidiendo lectura o escritura congregacional.
+- **Autorización por campamento y anti-IDOR (`CampamentoAccesoGuard` + `@RolesCampamento`):**
+  - Verifica que el `:campamentoId` exista; si no existe o pertenece a otra iglesia no autorizada, responde `403 Forbidden` neutro sin enumerar recursos.
+  - Concede acceso directo solo a `ADMIN_PASTOR` o `esSuperAdmin` activos de la iglesia dueña del campamento (`ACTIVO_EN_IGLESIA`).
+  - Para colaboradores internos/externos exige un registro activo en `camp_equipos_staff` para ese `:campamentoId` y que `rolCampamento` figure en los roles declarados por `@RolesCampamento(...)` (por ejemplo, `COCINA` recibe `403` ante endpoints de `TESORERO`).
+- **Aislamiento inviolable RN-06:** `campamentos` y `ICampamentosUnitOfWork` no importan ni referencian `INotaPastoralRepository`, `NotaPastoralConfidencial`, `AccesoCompartidoNota` ni `AuditoriaAccesoConfidencial`.

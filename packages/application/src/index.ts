@@ -178,3 +178,6 @@ export { ObtenerPerfilUsuarioUseCase } from "./use-cases/auth/obtener-perfil-usu
 export type { ObtenerPerfilUsuarioInput } from "./use-cases/auth/obtener-perfil-usuario.use-case";
 export { AdministrarUsuarioUseCase } from "./use-cases/auth/administrar-usuario.use-case";
 export type { AdministrarUsuarioResultado } from "./use-cases/auth/administrar-usuario.use-case";
+
+// Bounded Context: Campamentos (Convergencia Ecosistema v2.0.0)
+export * from "./campamentos";

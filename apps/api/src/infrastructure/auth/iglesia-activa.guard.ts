@@ -7,10 +7,10 @@ import {
 import { AuthenticatedUser } from "./jwt.strategy";
 
 /**
- * Guardia de frontera multi-contexto (Bloque 4D):
- * Bloquea con 403 Forbidden cualquier petición operativa cuyo JWT corresponda a una cuenta
- * sin iglesia vinculada (estadoVinculacion === 'SIN_IGLESIA'), garantizando aislamiento
- * absoluto entre usuarios nuevos/tutorial y datos reales de la congregación.
+ * Guardia de frontera multi-contexto (Bloque 4D + Convergencia v2.0.0):
+ * Bloquea con 403 Forbidden cualquier petición operativa sobre SAMI Core cuyo JWT
+ * corresponda a una cuenta sin iglesia vinculada ('SIN_IGLESIA', 'PENDIENTE_APROBACION')
+ * o a un colaborador externo exclusivo de campamentos ('SOLO_CAMPAMENTO').
  */
 @Injectable()
 export class IglesiaActivaGuard implements CanActivate {
@@ -19,6 +19,15 @@ export class IglesiaActivaGuard implements CanActivate {
       .switchToHttp()
       .getRequest<{ user?: AuthenticatedUser }>();
     const user = request.user;
+
+    if (user?.estadoVinculacion === "SOLO_CAMPAMENTO") {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: "Esta cuenta tiene acceso exclusivo al módulo de Campamentos.",
+        detail:
+          "No podés acceder a los datos congregacionales de SAMI desde una cuenta de colaborador externo de campamento."
+      });
+    }
 
     if (
       !user ||

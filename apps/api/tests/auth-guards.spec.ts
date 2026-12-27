@@ -136,6 +136,37 @@ describe("Guards RBAC y Filtro de Errores HTTP (+30 UX en español)", () => {
 
       expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
     });
+
+    it("bloquea con 403 Forbidden en español a usuarios SOLO_CAMPAMENTO en rutas del Core de SAMI", () => {
+      const guard = new IglesiaActivaGuard();
+      const ctx = {
+        switchToHttp: () => ({
+          getRequest: () => ({
+            user: {
+              userId: "usr-ext",
+              email: "cocina@externo.com",
+              rol: RolSistema.SERVIDOR,
+              personaId: null,
+              iglesiaId: "ig-1",
+              estadoVinculacion: "SOLO_CAMPAMENTO"
+            }
+          })
+        })
+      } as unknown as ExecutionContext;
+
+      try {
+        guard.canActivate(ctx);
+        expect.fail("Debió bloquear a usuario SOLO_CAMPAMENTO");
+      } catch (error) {
+        expect(error).toBeInstanceOf(ForbiddenException);
+        const body = (error as ForbiddenException).getResponse() as {
+          statusCode: number;
+          message: string;
+        };
+        expect(body.statusCode).toBe(403);
+        expect(body.message).toContain("Campamentos");
+      }
+    });
   });
 
   describe("DomainExceptionFilter", () => {

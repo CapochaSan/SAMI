@@ -44,6 +44,7 @@ import {
   USUARIO_REPOSITORY
 } from "./auth.tokens";
 import { BcryptPasswordHasher } from "./bcrypt-password-hasher";
+import { CampamentoAccesoGuard } from "./campamento-acceso.guard";
 import { GoogleIdTokenVerifier } from "./google-id-token.verifier";
 import { IglesiaActivaGuard } from "./iglesia-activa.guard";
 import { JwtAuthGuard } from "./jwt-auth.guard";
@@ -66,6 +67,7 @@ import { SuperAdminGuard } from "./super-admin.guard";
     SuperAdminGuard,
     SuperAdminBootstrapService,
     IglesiaActivaGuard,
+    CampamentoAccesoGuard,
     AuditoriaAlertasService,
     AuditoriaSistemaService,
     SmtpEmailNotificationStrategy,
@@ -204,6 +206,7 @@ import { SuperAdminGuard } from "./super-admin.guard";
     SuperAdminGuard,
     SuperAdminBootstrapService,
     IglesiaActivaGuard,
+    CampamentoAccesoGuard,
     USUARIO_REPOSITORY,
     PERSONA_REPOSITORY,
     IGLESIA_REPOSITORY,

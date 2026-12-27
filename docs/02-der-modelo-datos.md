@@ -157,4 +157,72 @@ erDiagram
         uuid ministerio_id FK
         uuid asignado_por_usuario_id
     }
+
+    IGLESIA ||--o{ CAMP_CAMPAMENTOS : "organiza"
+    MINISTERIO ||--o{ CAMP_CAMPAMENTOS : "vincula_opcional"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_EQUIPOS_STAFF : "equipo"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_INVITACIONES_EXTERNAS : "invitaciones"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_PLANES_CUOTAS : "planes"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_INSCRIPCIONES : "inscriptos"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_PAGOS : "pagos"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_MOVIMIENTOS_CAJA : "caja"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_GRUPOS : "grupos"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_VEHICULOS : "vehiculos"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_CRONOGRAMA_CATEGORIAS : "categorias"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_CRONOGRAMA_ACTIVIDADES : "actividades"
+    PERSONA ||--o{ CAMP_INSCRIPCIONES : "identidad_unica"
+    USUARIO ||--o{ CAMP_EQUIPOS_STAFF : "participa_staff"
+    CAMP_INSCRIPCIONES ||--o{ CAMP_PAGOS : "abona"
+    CAMP_PLANES_CUOTAS ||--o{ CAMP_INSCRIPCIONES : "plan_opcional"
+    CAMP_INSCRIPCIONES ||--o{ CAMP_INSCRIPCIONES_GRUPOS : "asignacion_nm"
+    CAMP_GRUPOS ||--o{ CAMP_INSCRIPCIONES_GRUPOS : "incluye"
+    CAMP_VEHICULOS ||--o{ CAMP_PASAJEROS_VEHICULOS : "transporta"
+    CAMP_INSCRIPCIONES ||--o{ CAMP_PASAJEROS_VEHICULOS : "viaja"
+    CAMP_CRONOGRAMA_CATEGORIAS ||--o{ CAMP_CRONOGRAMA_ACTIVIDADES : "clasifica"
+
+    CAMP_CAMPAMENTOS {
+        uuid id PK
+        uuid iglesia_id FK
+        uuid reunion_agenda_id FK UK "1:1 opcional"
+        int legacy_saac_id UK "ETL idempotente"
+        decimal costo_base "Decimal(12,2)"
+        decimal costo_profe "Decimal(12,2)"
+        enum estado "BORRADOR | ACTIVO | FINALIZADO | ARCHIVADO"
+        boolean permitir_solapamiento_cronograma
+        json hitos_cronograma_por_dia
+    }
+
+    CAMP_EQUIPOS_STAFF {
+        uuid id PK
+        uuid campamento_id FK
+        uuid usuario_id FK
+        enum rol_campamento "6 roles"
+        boolean activo
+    }
+
+    CAMP_INSCRIPCIONES {
+        uuid id PK
+        uuid campamento_id FK
+        uuid persona_id FK
+        uuid plan_cuotas_id FK "Nullable por defecto"
+        enum rol "5 roles"
+        decimal costo_personalizado "Nullable"
+        int legacy_saac_id
+    }
+
+    CAMP_PAGOS {
+        uuid id PK
+        uuid campamento_id FK
+        uuid inscripcion_id FK
+        decimal monto "Decimal(12,2)"
+        int legacy_saac_id
+    }
+
+    CAMP_MOVIMIENTOS_CAJA {
+        uuid id PK
+        uuid campamento_id FK
+        enum tipo "VENTA | OFRENDA | EGRESO | AJUSTE"
+        decimal monto "Decimal(12,2)"
+        int legacy_saac_id
+    }
 ```

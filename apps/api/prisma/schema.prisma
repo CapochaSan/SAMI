@@ -126,6 +126,7 @@ enum EstadoVinculacionDb {
   SIN_IGLESIA
   PENDIENTE_APROBACION
   ACTIVO_EN_IGLESIA
+  SOLO_CAMPAMENTO
 }
 
 enum EstadoInvitacionDb {
@@ -171,6 +172,7 @@ model IglesiaRecord {
   periodosReceso  PeriodoRecesoRecord[]
   codigosUnion    CodigoUnionIglesiaRecord[]
   subgrupos       SubgrupoMinisterioRecord[]
+  campamentos     Campamento[]
 
   @@index([activo])
   @@map("iglesias")
@@ -220,6 +222,7 @@ model PersonaRecord {
   integrantesFamilia     IntegranteFamiliaRecord[]
   asignacionesSubgrupo   AsignacionSubgrupoRecord[]
   asistenciasSubgrupo    AsistenciaSubgrupoRecord[]
+  inscripcionesCampamento InscripcionCampamento[]
   usuario                UsuarioRecord?
 
   @@index([estado])
@@ -294,6 +297,10 @@ model UsuarioRecord {
   suscripcionesPush            SuscripcionPushRecord[]
   auditoriasSistema            AuditoriaSistemaRecord[]
   preferenciaNotificacionAdmin PreferenciaNotificacionAdmin?
+  equiposCampamento                 EquipoCampamento[]
+  invitacionesCampamentoEmitidas    InvitacionExternaCampamento[] @relation("InvitacionCampamentoCreadaPor")
+  pagosCampamentoRegistrados        PagoCampamento[]              @relation("PagoCampamentoRegistrador")
+  movimientosCajaCampamentoRegistrados MovimientoCajaCampamento[] @relation("MovimientoCajaCampamentoRegistrador")
 
   @@index([rol])
   @@index([activo])
@@ -420,6 +427,7 @@ model MinisterioRecord {
   subgrupos                   SubgrupoMinisterioRecord[]
   materiales                  Material[]
   materialesBiblioteca        MaterialBibliotecaMinisterioRecord[]
+  campamentos                 Campamento[]
 
   @@index([activo])
   @@index([titularId])
@@ -684,6 +692,7 @@ model ReunionAgendaRecord {
   espacioComun     EspacioComunRecord?        @relation(fields: [espacioComunId], references: [id], onDelete: SetNull)
   notas            NotaReunionRecord[]
   materiales       Material[]
+  campamento       Campamento?
 
   @@index([iglesiaId, fechaInicio])
   @@index([ministerioId, fechaInicio])
@@ -1215,4 +1224,344 @@ model PreferenciaNotificacionAdmin {
   usuario UsuarioRecord @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@map("preferencias_notificacion_admin")
+}
+
+// =============================================================================
+// Bounded Context: Campamentos (Convergencia Ecosistema v2.0.0 — Variante C.1)
+// Aislamiento estricto RN-06: cero FK o referencia a tablas confidenciales.
+// =============================================================================
+
+enum EstadoCampamento {
+  BORRADOR
+  ACTIVO
+  FINALIZADO
+  ARCHIVADO
+}
+
+enum RolParticipanteCampamento {
+  ACAMPANTE
+  PROFE
+  COCINA
+  ORGANIZADOR
+  INVITADO
+}
+
+enum RolEquipoCampamento {
+  ADMIN_CAMPAMENTO
+  TESORERO
+  PROFE
+  COCINA
+  LOGISTICA
+  SOLO_LECTURA
+}
+
+enum TipoMovimientoCajaCampamento {
+  VENTA
+  OFRENDA
+  EGRESO
+  AJUSTE
+}
+
+model Campamento {
+  id                             String           @id @default(uuid())
+  iglesiaId                      String           @map("iglesia_id")
+  ministerioId                   String?          @map("ministerio_id")
+  reunionAgendaId                String?          @unique @map("reunion_agenda_id")
+  nombre                         String           @db.VarChar(160)
+  descripcion                    String           @default("") @db.Text
+  lugar                          String           @default("") @db.VarChar(200)
+  ubicacionUrl                   String?          @map("ubicacion_url") @db.VarChar(500)
+  coordenadas                    String?          @db.VarChar(80)
+  esGeneralIglesia               Boolean          @default(true) @map("es_general_iglesia")
+  fechaInicio                    DateTime         @map("fecha_inicio") @db.Date
+  fechaFin                       DateTime         @map("fecha_fin") @db.Date
+  horaInicio                     String?          @map("hora_inicio") @db.VarChar(5)
+  horaFin                        String?          @map("hora_fin") @db.VarChar(5)
+  costoBase                      Decimal          @default(0) @map("costo_base") @db.Decimal(12, 2)
+  costoProfe                     Decimal          @default(0) @map("costo_profe") @db.Decimal(12, 2)
+  estado                         EstadoCampamento @default(BORRADOR)
+  permitirSolapamientoCronograma Boolean          @default(true) @map("permitir_solapamiento_cronograma")
+  hitosCronogramaPorDia          Json?            @map("hitos_cronograma_por_dia")
+  legacySaacId                   Int?             @unique @map("legacy_saac_id")
+  creadoEn                       DateTime         @default(now()) @map("creado_en")
+  actualizadoEn                  DateTime         @updatedAt @map("actualizado_en")
+
+  iglesia        IglesiaRecord                   @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
+  ministerio     MinisterioRecord?               @relation(fields: [ministerioId], references: [id], onDelete: SetNull)
+  reunionAgenda  ReunionAgendaRecord?            @relation(fields: [reunionAgendaId], references: [id], onDelete: SetNull)
+  equipos        EquipoCampamento[]
+  invitaciones   InvitacionExternaCampamento[]
+  planesCuotas   PlanCuotasCampamento[]
+  inscripciones  InscripcionCampamento[]
+  pagos          PagoCampamento[]
+  movimientos    MovimientoCajaCampamento[]
+  grupos         GrupoCampamento[]
+  vehiculos      VehiculoCampamento[]
+  categorias     CategoriaActividadCampamento[]
+  actividades    ActividadCronogramaCampamento[]
+
+  @@index([iglesiaId, estado])
+  @@index([ministerioId])
+  @@index([fechaInicio, fechaFin])
+  @@map("camp_campamentos")
+}
+
+model EquipoCampamento {
+  id            String              @id @default(uuid())
+  campamentoId  String              @map("campamento_id")
+  usuarioId     String              @map("usuario_id")
+  rolCampamento RolEquipoCampamento @map("rol_campamento")
+  activo        Boolean             @default(true)
+  creadoEn      DateTime            @default(now()) @map("creado_en")
+  actualizadoEn DateTime            @updatedAt @map("actualizado_en")
+
+  campamento Campamento    @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  usuario    UsuarioRecord @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([campamentoId, usuarioId])
+  @@index([usuarioId, activo])
+  @@map("camp_equipos_staff")
+}
+
+model InvitacionExternaCampamento {
+  id                 String              @id @default(uuid())
+  campamentoId       String              @map("campamento_id")
+  email              String              @db.VarChar(254)
+  rolCampamento      RolEquipoCampamento @map("rol_campamento")
+  token              String              @unique @db.VarChar(128)
+  expiraEn           DateTime            @map("expira_en")
+  usadaEn            DateTime?           @map("usada_en")
+  revocada           Boolean             @default(false)
+  creadaPorUsuarioId String              @map("creada_por_usuario_id")
+  creadoEn           DateTime            @default(now()) @map("creado_en")
+
+  campamento Campamento    @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  creadaPor  UsuarioRecord @relation("InvitacionCampamentoCreadaPor", fields: [creadaPorUsuarioId], references: [id], onDelete: Restrict)
+
+  @@index([campamentoId, email])
+  @@index([expiraEn, revocada])
+  @@map("camp_invitaciones_externas")
+}
+
+model PlanCuotasCampamento {
+  id             String   @id @default(uuid())
+  campamentoId   String   @map("campamento_id")
+  nombre         String   @db.VarChar(120)
+  descripcion    String   @default("") @db.Text
+  cantidadCuotas Int      @map("cantidad_cuotas")
+  montoTotal     Decimal  @map("monto_total") @db.Decimal(12, 2)
+  detalleCuotas  Json?    @map("detalle_cuotas")
+  activo         Boolean  @default(true)
+  legacySaacId   Int?     @unique @map("legacy_saac_id")
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+
+  campamento    Campamento              @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  inscripciones InscripcionCampamento[]
+
+  @@index([campamentoId, activo])
+  @@map("camp_planes_cuotas")
+}
+
+model InscripcionCampamento {
+  id                         String                    @id @default(uuid())
+  campamentoId               String                    @map("campamento_id")
+  personaId                  String                    @map("persona_id")
+  rol                        RolParticipanteCampamento @default(ACAMPANTE)
+  estadoInscripcion          String                    @default("PENDIENTE") @map("estado_inscripcion") @db.VarChar(40)
+  asiste                     Boolean                   @default(true)
+  planCuotasId               String?                   @map("plan_cuotas_id")
+  costoPersonalizado         Decimal?                  @map("costo_personalizado") @db.Decimal(12, 2)
+  habitacion                 String?                   @db.VarChar(120)
+  restriccionesAlimentarias  String?                   @map("restricciones_alimentarias") @db.Text
+  menuEspecial               String?                   @map("menu_especial") @db.VarChar(200)
+  alergias                   String?                   @db.Text
+  medicacion                 String?                   @db.Text
+  obraSocial                 String?                   @map("obra_social") @db.VarChar(160)
+  grupoSanguineo             String?                   @map("grupo_sanguineo") @db.VarChar(20)
+  observacionesMedicas       String?                   @map("observaciones_medicas") @db.Text
+  contactoEmergenciaNombre   String?                   @map("contacto_emergencia_nombre") @db.VarChar(200)
+  contactoEmergenciaTelefono String?                   @map("contacto_emergencia_telefono") @db.VarChar(50)
+  legacySaacId               Int?                      @unique @map("legacy_saac_id")
+  creadoEn                   DateTime                  @default(now()) @map("creado_en")
+  actualizadoEn              DateTime                  @updatedAt @map("actualizado_en")
+
+  campamento      Campamento                   @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  persona         PersonaRecord                @relation(fields: [personaId], references: [id], onDelete: Restrict)
+  planCuotas      PlanCuotasCampamento?        @relation(fields: [planCuotasId], references: [id], onDelete: SetNull)
+  pagos           PagoCampamento[]
+  movimientosCaja MovimientoCajaCampamento[]
+  grupos          InscripcionGrupoCampamento[]
+  vehiculos       PasajeroVehiculoCampamento[]
+
+  @@unique([campamentoId, personaId])
+  @@index([campamentoId, rol])
+  @@index([personaId])
+  @@index([planCuotasId])
+  @@map("camp_inscripciones")
+}
+
+model PagoCampamento {
+  id                     String   @id @default(uuid())
+  campamentoId           String   @map("campamento_id")
+  inscripcionId          String   @map("inscripcion_id")
+  monto                  Decimal  @db.Decimal(12, 2)
+  fecha                  DateTime @default(now())
+  medioPago              String?  @map("medio_pago") @db.VarChar(60)
+  concepto               String?  @db.VarChar(200)
+  cuotaNumero            Int?     @map("cuota_numero")
+  comprobante            String?  @db.VarChar(200)
+  registradoPorUsuarioId String   @map("registrado_por_usuario_id")
+  legacySaacId           Int?     @unique @map("legacy_saac_id")
+  creadoEn               DateTime @default(now()) @map("creado_en")
+
+  campamento    Campamento            @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  inscripcion   InscripcionCampamento @relation(fields: [inscripcionId], references: [id], onDelete: Cascade)
+  registradoPor UsuarioRecord         @relation("PagoCampamentoRegistrador", fields: [registradoPorUsuarioId], references: [id], onDelete: Restrict)
+
+  @@index([campamentoId, fecha])
+  @@index([inscripcionId])
+  @@map("camp_pagos")
+}
+
+model MovimientoCajaCampamento {
+  id                     String                       @id @default(uuid())
+  campamentoId           String                       @map("campamento_id")
+  inscripcionId          String?                      @map("inscripcion_id")
+  tipo                   TipoMovimientoCajaCampamento
+  categoria              String?                      @db.VarChar(80)
+  descripcion            String                       @db.Text
+  monto                  Decimal                      @db.Decimal(12, 2)
+  fecha                  DateTime                     @default(now())
+  medioPago              String?                      @map("medio_pago") @db.VarChar(60)
+  registradoPorUsuarioId String                       @map("registrado_por_usuario_id")
+  legacyTabla            String?                      @map("legacy_tabla") @db.VarChar(40)
+  legacySaacId           Int?                         @map("legacy_saac_id")
+  creadoEn               DateTime                     @default(now()) @map("creado_en")
+
+  campamento    Campamento             @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  inscripcion   InscripcionCampamento? @relation(fields: [inscripcionId], references: [id], onDelete: SetNull)
+  registradoPor UsuarioRecord          @relation("MovimientoCajaCampamentoRegistrador", fields: [registradoPorUsuarioId], references: [id], onDelete: Restrict)
+
+  @@unique([legacyTabla, legacySaacId])
+  @@index([campamentoId, tipo, fecha])
+  @@index([inscripcionId])
+  @@map("camp_movimientos_caja")
+}
+
+model GrupoCampamento {
+  id              String   @id @default(uuid())
+  campamentoId    String   @map("campamento_id")
+  nombre          String   @db.VarChar(120)
+  tipo            String   @default("EQUIPO") @db.VarChar(30)
+  capacidad       Int?
+  restriccionSexo String?  @map("restriccion_sexo") @db.VarChar(16)
+  color           String?  @db.VarChar(24)
+  descripcion     String   @default("") @db.Text
+  legacyClave     String?  @unique @map("legacy_clave") @db.VarChar(240)
+  legacySaacId    Int?     @map("legacy_saac_id")
+  creadoEn        DateTime @default(now()) @map("creado_en")
+  actualizadoEn   DateTime @updatedAt @map("actualizado_en")
+
+  campamento    Campamento                   @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  inscripciones InscripcionGrupoCampamento[]
+
+  @@index([campamentoId, tipo])
+  @@index([legacySaacId])
+  @@map("camp_grupos")
+}
+
+model InscripcionGrupoCampamento {
+  id            String   @id @default(uuid())
+  inscripcionId String   @map("inscripcion_id")
+  grupoId       String   @map("grupo_id")
+  esCapitan     Boolean  @default(false) @map("es_capitan")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+
+  inscripcion InscripcionCampamento @relation(fields: [inscripcionId], references: [id], onDelete: Cascade)
+  grupo       GrupoCampamento       @relation(fields: [grupoId], references: [id], onDelete: Cascade)
+
+  @@unique([inscripcionId, grupoId])
+  @@index([grupoId])
+  @@map("camp_inscripciones_grupos")
+}
+
+model VehiculoCampamento {
+  id                  String   @id @default(uuid())
+  campamentoId        String   @map("campamento_id")
+  nombre              String   @db.VarChar(120)
+  tipo                String   @default("COLECTIVO") @db.VarChar(30)
+  capacidadAsientos   Int      @map("capacidad_asientos")
+  patente             String?  @db.VarChar(24)
+  tramo               String   @default("AMBOS") @db.VarChar(16)
+  responsableNombre   String?  @map("responsable_nombre") @db.VarChar(160)
+  responsableTelefono String?  @map("responsable_telefono") @db.VarChar(50)
+  observaciones       String?  @db.Text
+  legacySaacId        Int?     @unique @map("legacy_saac_id")
+  creadoEn            DateTime @default(now()) @map("creado_en")
+  actualizadoEn       DateTime @updatedAt @map("actualizado_en")
+
+  campamento Campamento                   @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  pasajeros  PasajeroVehiculoCampamento[]
+
+  @@index([campamentoId])
+  @@map("camp_vehiculos")
+}
+
+model PasajeroVehiculoCampamento {
+  id             String   @id @default(uuid())
+  vehiculoId     String   @map("vehiculo_id")
+  inscripcionId  String   @map("inscripcion_id")
+  viajaIda       Boolean  @default(false) @map("viaja_ida")
+  viajaVuelta    Boolean  @default(false) @map("viaja_vuelta")
+  presenteIda    Boolean  @default(false) @map("presente_ida")
+  presenteVuelta Boolean  @default(false) @map("presente_vuelta")
+  creadoEn       DateTime @default(now()) @map("creado_en")
+
+  vehiculo    VehiculoCampamento    @relation(fields: [vehiculoId], references: [id], onDelete: Cascade)
+  inscripcion InscripcionCampamento @relation(fields: [inscripcionId], references: [id], onDelete: Cascade)
+
+  @@unique([vehiculoId, inscripcionId])
+  @@index([inscripcionId])
+  @@map("camp_pasajeros_vehiculos")
+}
+
+model CategoriaActividadCampamento {
+  id           String   @id @default(uuid())
+  campamentoId String   @map("campamento_id")
+  nombre       String   @db.VarChar(80)
+  color        String   @default("#1F5E4B") @db.VarChar(24)
+  icono        String?  @db.VarChar(40)
+  orden        Int      @default(0)
+  legacySaacId Int?     @unique @map("legacy_saac_id")
+  creadoEn     DateTime @default(now()) @map("creado_en")
+
+  campamento  Campamento                      @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  actividades ActividadCronogramaCampamento[]
+
+  @@index([campamentoId, orden])
+  @@map("camp_cronograma_categorias")
+}
+
+model ActividadCronogramaCampamento {
+  id            String   @id @default(uuid())
+  campamentoId  String   @map("campamento_id")
+  categoriaId   String?  @map("categoria_id")
+  titulo        String   @db.VarChar(160)
+  descripcion   String   @default("") @db.Text
+  lugar         String   @default("") @db.VarChar(160)
+  fecha         DateTime @db.Date
+  horaInicio    String   @map("hora_inicio") @db.VarChar(5)
+  horaFin       String   @map("hora_fin") @db.VarChar(5)
+  responsable   String?  @db.VarChar(160)
+  legacySaacId  Int?     @unique @map("legacy_saac_id")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  campamento Campamento                    @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  categoria  CategoriaActividadCampamento? @relation(fields: [categoriaId], references: [id], onDelete: SetNull)
+
+  @@index([campamentoId, fecha, horaInicio])
+  @@index([categoriaId])
+  @@map("camp_cronograma_actividades")
 }

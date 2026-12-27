@@ -58,3 +58,18 @@ SAMI es la **fuente de verdad pastoral y congregacional** del ecosistema. Se int
 - Registra participaciones históricas de eventos/campamentos en la ficha de cada persona.
 - Emite tickets SSO de un solo uso (TTL 60s) para abrir SAAC sin duplicar contraseñas.
 - Verifica existencia de emails de usuario para el equipo de SAAC sin exponer hashes ni datos RN-06.
+
+---
+
+## 5. Convergencia v2.0.0 — Estado `SOLO_CAMPAMENTO` y Roles de Campamento (ADR-005)
+
+Como parte de los cimientos de **SAMI v2.0.0 ("Ecosistema Unificado" — Variante C.1)**, el enum `EstadoVinculacion` incorpora **`SOLO_CAMPAMENTO`** para colaboradores externos que operan exclusivamente dentro de un campamento asignado (sin acceso al Core de SAMI ni a RN-06).
+
+| Rol (`RolEquipoCampamento`) | Alcance en el Campamento Asignado | Acceso a SAMI Core | Acceso a RN-06 |
+| :--- | :--- | :---: | :---: |
+| **`ADMIN_CAMPAMENTO`** | Gestión integral del campamento, equipo, inscripciones, cronograma, logística y finanzas. | Solo si también es `ACTIVO_EN_IGLESIA` | No implícito |
+| **`TESORERO`** | Pagos, planes de cuotas, movimientos de caja (`VENTA`, `OFRENDA`, `EGRESO`, `AJUSTE`) y balances. | No (si es `SOLO_CAMPAMENTO`) | No |
+| **`PROFE`** | Listado de acampantes, grupos, asistencia, transporte y cronograma. | No (si es `SOLO_CAMPAMENTO`) | No |
+| **`COCINA`** | Fichas alimentarias, alergias, restricciones médicas y conteo de comensales. | No (si es `SOLO_CAMPAMENTO`) | No |
+| **`LOGISTICA`** | Grupos, habitaciones, vehículos, asientos y pase de lista IDA/VUELTA. | No (si es `SOLO_CAMPAMENTO`) | No |
+| **`SOLO_LECTURA`** | Consulta del campamento asignado sin permisos de escritura. | No (si es `SOLO_CAMPAMENTO`) | No |

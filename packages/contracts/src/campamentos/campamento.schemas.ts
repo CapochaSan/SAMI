@@ -1,0 +1,644 @@
+import { z } from "zod";
+import { sanitizePhone } from "../utils/phone";
+
+const FECHA_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+const HORA_HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function horaAMinutos(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
+const TelefonoOpcionalSaneadoSchema = z
+  .union([z.string(), z.number(), z.null(), z.undefined()])
+  .transform((raw) => sanitizePhone(raw))
+  .refine((val) => val === null || (val.length >= 6 && val.length <= 25), {
+    message: "Ingresá un número de teléfono válido."
+  });
+
+const FechaIsoSchema = z
+  .string({ required_error: "Indicá una fecha." })
+  .trim()
+  .regex(FECHA_ISO_RE, "La fecha debe tener formato YYYY-MM-DD.");
+
+const HoraHHMMSchema = z
+  .string({ required_error: "Indicá un horario." })
+  .trim()
+  .regex(HORA_HHMM_RE, "El horario debe tener formato HH:MM (00:00 a 23:59).");
+
+const HoraOpcionalSchema = z
+  .string()
+  .trim()
+  .regex(HORA_HHMM_RE, "El horario debe tener formato HH:MM.")
+  .optional()
+  .nullable()
+  .or(z.literal("").transform(() => null));
+
+const MontoNoNegativoSchema = z
+  .number({
+    required_error: "Ingresá un monto.",
+    invalid_type_error: "El monto debe ser numérico."
+  })
+  .finite("Ingresá un monto válido.")
+  .min(0, "El monto no puede ser negativo.")
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) <= 1e-6, {
+    message: "El monto no puede tener más de 2 decimales."
+  });
+
+const MontoPositivoSchema = z
+  .number({
+    required_error: "Ingresá un monto.",
+    invalid_type_error: "El monto debe ser numérico."
+  })
+  .finite("Ingresá un monto válido.")
+  .gt(0, "El monto debe ser mayor a cero.")
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) <= 1e-6, {
+    message: "El monto no puede tener más de 2 decimales."
+  });
+
+// --- Enums compartidos ---
+
+export const EstadoCampamentoSchema = z.enum(
+  ["BORRADOR", "ACTIVO", "FINALIZADO", "ARCHIVADO"],
+  {
+    errorMap: () => ({ message: "Seleccioná un estado de campamento válido." })
+  }
+);
+export type EstadoCampamentoDto = z.infer<typeof EstadoCampamentoSchema>;
+
+export const RolParticipanteCampamentoSchema = z.enum(
+  ["ACAMPANTE", "PROFE", "COCINA", "ORGANIZADOR", "INVITADO"],
+  {
+    errorMap: () => ({ message: "Seleccioná un rol de participante válido." })
+  }
+);
+export type RolParticipanteCampamentoDto = z.infer<
+  typeof RolParticipanteCampamentoSchema
+>;
+
+export const RolEquipoCampamentoSchema = z.enum(
+  [
+    "ADMIN_CAMPAMENTO",
+    "TESORERO",
+    "PROFE",
+    "COCINA",
+    "LOGISTICA",
+    "SOLO_LECTURA"
+  ],
+  {
+    errorMap: () => ({ message: "Seleccioná un rol de equipo válido." })
+  }
+);
+export type RolEquipoCampamentoDto = z.infer<typeof RolEquipoCampamentoSchema>;
+
+export const TipoMovimientoCajaCampamentoSchema = z.enum(
+  ["VENTA", "OFRENDA", "EGRESO", "AJUSTE"],
+  {
+    errorMap: () => ({ message: "Seleccioná un tipo de movimiento válido." })
+  }
+);
+export type TipoMovimientoCajaCampamentoDto = z.infer<
+  typeof TipoMovimientoCajaCampamentoSchema
+>;
+
+export const TipoGrupoCampamentoSchema = z.enum([
+  "EQUIPO",
+  "HABITACION",
+  "DEVOCIONAL",
+  "SERVICIO",
+  "OTRO"
+]);
+export type TipoGrupoCampamentoDto = z.infer<typeof TipoGrupoCampamentoSchema>;
+
+export const TipoVehiculoCampamentoSchema = z.enum([
+  "COLECTIVO",
+  "TRAFIC",
+  "COMBI",
+  "AUTO",
+  "OTRO"
+]);
+export type TipoVehiculoCampamentoDto = z.infer<
+  typeof TipoVehiculoCampamentoSchema
+>;
+
+export const TramoVehiculoCampamentoSchema = z.enum(["IDA", "VUELTA", "AMBOS"]);
+export type TramoVehiculoCampamentoDto = z.infer<
+  typeof TramoVehiculoCampamentoSchema
+>;
+
+// --- 1. Campamento ---
+
+export const CrearCampamentoSchema = z
+  .object({
+    nombre: z
+      .string({ required_error: "Ingresá el nombre del campamento." })
+      .trim()
+      .min(2, "El nombre debe tener al menos 2 caracteres.")
+      .max(160, "El nombre no puede superar los 160 caracteres."),
+    descripcion: z.string().trim().max(2000).optional().default(""),
+    lugar: z.string().trim().max(200).optional().default(""),
+    ministerioId: z.string().trim().min(1).optional().nullable(),
+    fechaInicio: FechaIsoSchema,
+    fechaFin: FechaIsoSchema,
+    horaInicio: HoraOpcionalSchema,
+    horaFin: HoraOpcionalSchema,
+    costoBase: MontoNoNegativoSchema,
+    costoProfe: MontoNoNegativoSchema,
+    permitirSolapamientoCronograma: z.boolean().optional().default(true),
+    hitosCronogramaPorDia: z.record(z.unknown()).optional().nullable()
+  })
+  .refine((data) => data.fechaFin >= data.fechaInicio, {
+    message: "La fecha de fin no puede ser anterior a la fecha de inicio.",
+    path: ["fechaFin"]
+  });
+
+export type CrearCampamentoInputDto = z.infer<typeof CrearCampamentoSchema>;
+
+export const ActualizarCampamentoSchema = z
+  .object({
+    nombre: z.string().trim().min(2).max(160).optional(),
+    descripcion: z.string().trim().max(2000).optional(),
+    lugar: z.string().trim().max(200).optional(),
+    ministerioId: z.string().trim().min(1).optional().nullable(),
+    fechaInicio: FechaIsoSchema.optional(),
+    fechaFin: FechaIsoSchema.optional(),
+    horaInicio: HoraOpcionalSchema,
+    horaFin: HoraOpcionalSchema,
+    costoBase: MontoNoNegativoSchema.optional(),
+    costoProfe: MontoNoNegativoSchema.optional(),
+    estado: EstadoCampamentoSchema.optional(),
+    permitirSolapamientoCronograma: z.boolean().optional(),
+    hitosCronogramaPorDia: z.record(z.unknown()).optional().nullable()
+  })
+  .refine(
+    (data) =>
+      !data.fechaInicio || !data.fechaFin || data.fechaFin >= data.fechaInicio,
+    {
+      message: "La fecha de fin no puede ser anterior a la fecha de inicio.",
+      path: ["fechaFin"]
+    }
+  );
+
+export type ActualizarCampamentoInputDto = z.infer<
+  typeof ActualizarCampamentoSchema
+>;
+
+export interface CampamentoDto {
+  id: string;
+  iglesiaId: string;
+  ministerioId: string | null;
+  reunionAgendaId: string | null;
+  nombre: string;
+  descripcion: string;
+  lugar: string;
+  fechaInicio: string;
+  fechaFin: string;
+  horaInicio: string | null;
+  horaFin: string | null;
+  costoBase: number;
+  costoProfe: number;
+  estado: EstadoCampamentoDto;
+  permitirSolapamientoCronograma: boolean;
+  hitosCronogramaPorDia: Record<string, unknown> | null;
+  legacySaacId: number | null;
+  creadoEn: string;
+  actualizadoEn: string;
+}
+
+// --- 2. Inscripción ---
+
+export const CrearInscripcionCampamentoSchema = z.object({
+  personaId: z
+    .string({ required_error: "Seleccioná una persona para inscribir." })
+    .trim()
+    .min(1, "Seleccioná una persona para inscribir."),
+  rol: RolParticipanteCampamentoSchema.default("ACAMPANTE"),
+  asiste: z.boolean().optional().default(true),
+  planCuotasId: z.string().trim().min(1).optional().nullable(),
+  costoPersonalizado: MontoNoNegativoSchema.optional().nullable(),
+  habitacion: z.string().trim().max(120).optional().nullable(),
+  restriccionesAlimentarias: z.string().trim().max(500).optional().nullable(),
+  alergias: z.string().trim().max(500).optional().nullable(),
+  medicacion: z.string().trim().max(500).optional().nullable(),
+  obraSocial: z.string().trim().max(160).optional().nullable(),
+  grupoSanguineo: z.string().trim().max(20).optional().nullable(),
+  observacionesMedicas: z.string().trim().max(1500).optional().nullable(),
+  contactoEmergenciaNombre: z.string().trim().max(200).optional().nullable(),
+  contactoEmergenciaTelefono: TelefonoOpcionalSaneadoSchema.optional()
+});
+
+export type CrearInscripcionCampamentoInputDto = z.infer<
+  typeof CrearInscripcionCampamentoSchema
+>;
+
+export const ActualizarInscripcionCampamentoSchema =
+  CrearInscripcionCampamentoSchema.omit({ personaId: true }).partial();
+
+export type ActualizarInscripcionCampamentoInputDto = z.infer<
+  typeof ActualizarInscripcionCampamentoSchema
+>;
+
+export interface InscripcionCampamentoDto {
+  id: string;
+  campamentoId: string;
+  personaId: string;
+  rol: RolParticipanteCampamentoDto;
+  asiste: boolean;
+  planCuotasId: string | null;
+  costoPersonalizado: number | null;
+  tarifaAplicable: number;
+  totalPagado: number;
+  saldoPendiente: number;
+  habitacion: string | null;
+  restriccionesAlimentarias: string | null;
+  alergias: string | null;
+  medicacion: string | null;
+  obraSocial: string | null;
+  grupoSanguineo: string | null;
+  observacionesMedicas: string | null;
+  contactoEmergenciaNombre: string | null;
+  contactoEmergenciaTelefono: string | null;
+  legacySaacId: number | null;
+}
+
+// --- 3. Plan de cuotas ---
+
+export const CuotaPlanItemSchema = z.object({
+  numero: z.number().int().min(1),
+  descripcion: z.string().trim().min(1).max(120),
+  monto: MontoPositivoSchema,
+  vencimiento: FechaIsoSchema
+});
+
+export const CrearPlanCuotasCampamentoSchema = z.object({
+  nombre: z
+    .string({ required_error: "Ingresá un nombre para el plan de cuotas." })
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(120),
+  descripcion: z.string().trim().max(500).optional().default(""),
+  cantidadCuotas: z.number().int().min(1).max(24),
+  montoTotal: MontoNoNegativoSchema,
+  detalleCuotas: z.array(CuotaPlanItemSchema).max(24).optional().nullable(),
+  activo: z.boolean().optional().default(true)
+});
+
+export type CrearPlanCuotasCampamentoInputDto = z.infer<
+  typeof CrearPlanCuotasCampamentoSchema
+>;
+
+export const ActualizarPlanCuotasCampamentoSchema =
+  CrearPlanCuotasCampamentoSchema.partial();
+
+export type ActualizarPlanCuotasCampamentoInputDto = z.infer<
+  typeof ActualizarPlanCuotasCampamentoSchema
+>;
+
+export interface PlanCuotasCampamentoDto {
+  id: string;
+  campamentoId: string;
+  nombre: string;
+  descripcion: string;
+  cantidadCuotas: number;
+  montoTotal: number;
+  detalleCuotas: Array<{
+    numero: number;
+    descripcion: string;
+    monto: number;
+    vencimiento: string;
+  }> | null;
+  activo: boolean;
+}
+
+// --- 4. Pago ---
+
+export const CrearPagoCampamentoSchema = z.object({
+  inscripcionId: z
+    .string({ required_error: "Seleccioná el participante del pago." })
+    .trim()
+    .min(1),
+  monto: MontoPositivoSchema,
+  fecha: FechaIsoSchema.optional(),
+  medioPago: z.string().trim().max(60).optional().nullable(),
+  concepto: z.string().trim().max(200).optional().nullable(),
+  cuotaNumero: z.number().int().min(1).max(24).optional().nullable(),
+  comprobante: z.string().trim().max(200).optional().nullable()
+});
+
+export type CrearPagoCampamentoInputDto = z.infer<
+  typeof CrearPagoCampamentoSchema
+>;
+
+export interface PagoCampamentoDto {
+  id: string;
+  campamentoId: string;
+  inscripcionId: string;
+  monto: number;
+  fecha: string;
+  medioPago: string | null;
+  concepto: string | null;
+  cuotaNumero: number | null;
+  registradoPorUsuarioId: string;
+  legacySaacId: number | null;
+}
+
+// --- 5. Movimiento de caja ---
+
+export const CrearMovimientoCajaCampamentoSchema = z.object({
+  tipo: TipoMovimientoCajaCampamentoSchema,
+  categoria: z.string().trim().max(80).optional().nullable(),
+  descripcion: z
+    .string({ required_error: "Ingresá una descripción del movimiento." })
+    .trim()
+    .min(2, "La descripción debe tener al menos 2 caracteres.")
+    .max(300),
+  monto: MontoPositivoSchema,
+  fecha: FechaIsoSchema.optional(),
+  medioPago: z.string().trim().max(60).optional().nullable()
+});
+
+export type CrearMovimientoCajaCampamentoInputDto = z.infer<
+  typeof CrearMovimientoCajaCampamentoSchema
+>;
+
+export interface MovimientoCajaCampamentoDto {
+  id: string;
+  campamentoId: string;
+  tipo: TipoMovimientoCajaCampamentoDto;
+  categoria: string | null;
+  descripcion: string;
+  monto: number;
+  fecha: string;
+  medioPago: string | null;
+  registradoPorUsuarioId: string;
+  legacySaacId: number | null;
+}
+
+// --- 6. Grupos ---
+
+export const CrearGrupoCampamentoSchema = z.object({
+  nombre: z
+    .string({ required_error: "Ingresá el nombre del grupo." })
+    .trim()
+    .min(2)
+    .max(120),
+  tipo: TipoGrupoCampamentoSchema.default("EQUIPO"),
+  capacidad: z.number().int().min(1).max(500).optional().nullable(),
+  restriccionSexo: z.enum(["M", "F", "MIXTO"]).optional().nullable(),
+  color: z.string().trim().max(24).optional().nullable(),
+  descripcion: z.string().trim().max(500).optional().default("")
+});
+
+export type CrearGrupoCampamentoInputDto = z.infer<
+  typeof CrearGrupoCampamentoSchema
+>;
+
+export const ActualizarGrupoCampamentoSchema =
+  CrearGrupoCampamentoSchema.partial();
+
+export type ActualizarGrupoCampamentoInputDto = z.infer<
+  typeof ActualizarGrupoCampamentoSchema
+>;
+
+export const AsignarGrupoCampamentoSchema = z.object({
+  inscripcionId: z.string().trim().min(1),
+  grupoId: z.string().trim().min(1),
+  esCapitan: z.boolean().optional().default(false)
+});
+
+export type AsignarGrupoCampamentoInputDto = z.infer<
+  typeof AsignarGrupoCampamentoSchema
+>;
+
+export interface GrupoCampamentoDto {
+  id: string;
+  campamentoId: string;
+  nombre: string;
+  tipo: TipoGrupoCampamentoDto;
+  capacidad: number | null;
+  restriccionSexo: string | null;
+  color: string | null;
+  descripcion: string;
+  legacySaacId: number | null;
+}
+
+// --- 7. Vehículos / Transporte ---
+
+export const CrearVehiculoCampamentoSchema = z.object({
+  nombre: z
+    .string({ required_error: "Ingresá el nombre del vehículo." })
+    .trim()
+    .min(2)
+    .max(120),
+  tipo: TipoVehiculoCampamentoSchema.default("COLECTIVO"),
+  capacidadAsientos: z.number().int().min(1).max(120),
+  patente: z.string().trim().max(24).optional().nullable(),
+  tramo: TramoVehiculoCampamentoSchema.default("AMBOS"),
+  responsableNombre: z.string().trim().max(160).optional().nullable(),
+  responsableTelefono: TelefonoOpcionalSaneadoSchema.optional(),
+  observaciones: z.string().trim().max(600).optional().nullable()
+});
+
+export type CrearVehiculoCampamentoInputDto = z.infer<
+  typeof CrearVehiculoCampamentoSchema
+>;
+
+export const ActualizarVehiculoCampamentoSchema =
+  CrearVehiculoCampamentoSchema.partial();
+
+export type ActualizarVehiculoCampamentoInputDto = z.infer<
+  typeof ActualizarVehiculoCampamentoSchema
+>;
+
+export const AsignarPasajeroVehiculoSchema = z.object({
+  vehiculoId: z.string().trim().min(1),
+  inscripcionId: z.string().trim().min(1),
+  presenteIda: z.boolean().optional().default(false),
+  presenteVuelta: z.boolean().optional().default(false)
+});
+
+export type AsignarPasajeroVehiculoInputDto = z.infer<
+  typeof AsignarPasajeroVehiculoSchema
+>;
+
+export interface VehiculoCampamentoDto {
+  id: string;
+  campamentoId: string;
+  nombre: string;
+  tipo: TipoVehiculoCampamentoDto;
+  capacidadAsientos: number;
+  patente: string | null;
+  tramo: TramoVehiculoCampamentoDto;
+  responsableNombre: string | null;
+  responsableTelefono: string | null;
+  observaciones: string | null;
+  legacySaacId: number | null;
+}
+
+// --- 8. Categoría de Actividad ---
+
+export const CrearCategoriaActividadCampamentoSchema = z.object({
+  nombre: z
+    .string({ required_error: "Ingresá el nombre de la categoría." })
+    .trim()
+    .min(2)
+    .max(80),
+  color: z.string().trim().max(24).optional().default("#1F5E4B"),
+  icono: z.string().trim().max(40).optional().nullable(),
+  orden: z.number().int().min(0).max(999).optional().default(0)
+});
+
+export type CrearCategoriaActividadCampamentoInputDto = z.infer<
+  typeof CrearCategoriaActividadCampamentoSchema
+>;
+
+export interface CategoriaActividadCampamentoDto {
+  id: string;
+  campamentoId: string;
+  nombre: string;
+  color: string;
+  icono: string | null;
+  orden: number;
+}
+
+// --- 9. Actividad de Cronograma ---
+
+export const CrearActividadCronogramaCampamentoSchema = z
+  .object({
+    categoriaId: z.string().trim().min(1).optional().nullable(),
+    titulo: z
+      .string({ required_error: "Ingresá el título de la actividad." })
+      .trim()
+      .min(2)
+      .max(160),
+    descripcion: z.string().trim().max(1500).optional().default(""),
+    lugar: z.string().trim().max(160).optional().default(""),
+    fecha: FechaIsoSchema,
+    horaInicio: HoraHHMMSchema,
+    horaFin: HoraHHMMSchema,
+    responsable: z.string().trim().max(160).optional().nullable()
+  })
+  .refine((d) => horaAMinutos(d.horaFin) > horaAMinutos(d.horaInicio), {
+    message: "La hora de fin debe ser posterior a la hora de inicio.",
+    path: ["horaFin"]
+  });
+
+export type CrearActividadCronogramaCampamentoInputDto = z.infer<
+  typeof CrearActividadCronogramaCampamentoSchema
+>;
+
+export const ActualizarActividadCronogramaCampamentoSchema = z
+  .object({
+    categoriaId: z.string().trim().min(1).optional().nullable(),
+    titulo: z.string().trim().min(2).max(160).optional(),
+    descripcion: z.string().trim().max(1500).optional(),
+    lugar: z.string().trim().max(160).optional(),
+    fecha: FechaIsoSchema.optional(),
+    horaInicio: HoraHHMMSchema.optional(),
+    horaFin: HoraHHMMSchema.optional(),
+    responsable: z.string().trim().max(160).optional().nullable()
+  })
+  .refine(
+    (d) =>
+      !d.horaInicio ||
+      !d.horaFin ||
+      horaAMinutos(d.horaFin) > horaAMinutos(d.horaInicio),
+    {
+      message: "La hora de fin debe ser posterior a la hora de inicio.",
+      path: ["horaFin"]
+    }
+  );
+
+export type ActualizarActividadCronogramaCampamentoInputDto = z.infer<
+  typeof ActualizarActividadCronogramaCampamentoSchema
+>;
+
+export interface ActividadCronogramaCampamentoDto {
+  id: string;
+  campamentoId: string;
+  categoriaId: string | null;
+  titulo: string;
+  descripcion: string;
+  lugar: string;
+  fecha: string;
+  horaInicio: string;
+  horaFin: string;
+  responsable: string | null;
+  legacySaacId: number | null;
+}
+
+// --- 10. Equipo / Staff ---
+
+export const AsignarEquipoCampamentoSchema = z.object({
+  usuarioId: z
+    .string({ required_error: "Seleccioná un usuario para el equipo." })
+    .trim()
+    .min(1),
+  rolCampamento: RolEquipoCampamentoSchema,
+  activo: z.boolean().optional().default(true)
+});
+
+export type AsignarEquipoCampamentoInputDto = z.infer<
+  typeof AsignarEquipoCampamentoSchema
+>;
+
+export const ActualizarEquipoCampamentoSchema = z.object({
+  rolCampamento: RolEquipoCampamentoSchema.optional(),
+  activo: z.boolean().optional()
+});
+
+export type ActualizarEquipoCampamentoInputDto = z.infer<
+  typeof ActualizarEquipoCampamentoSchema
+>;
+
+export interface EquipoCampamentoDto {
+  id: string;
+  campamentoId: string;
+  usuarioId: string;
+  rolCampamento: RolEquipoCampamentoDto;
+  activo: boolean;
+}
+
+// --- 11. Invitación Externa ---
+
+export const CrearInvitacionExternaCampamentoSchema = z.object({
+  email: z
+    .string({ required_error: "Ingresá el correo electrónico del colaborador." })
+    .trim()
+    .toLowerCase()
+    .email("El correo electrónico ingresado no tiene un formato válido."),
+  rolCampamento: RolEquipoCampamentoSchema,
+  diasVigencia: z.number().int().min(1).max(30).optional().default(7)
+});
+
+export type CrearInvitacionExternaCampamentoInputDto = z.infer<
+  typeof CrearInvitacionExternaCampamentoSchema
+>;
+
+export const AceptarInvitacionExternaCampamentoSchema = z.object({
+  token: z
+    .string({ required_error: "Falta el token de la invitación." })
+    .trim()
+    .min(8, "El enlace de invitación no es válido."),
+  nombre: z.string().trim().min(2).max(120).optional(),
+  password: z
+    .string()
+    .min(8, "La contraseña debe tener al menos 8 caracteres.")
+    .max(128)
+    .optional()
+});
+
+export type AceptarInvitacionExternaCampamentoInputDto = z.infer<
+  typeof AceptarInvitacionExternaCampamentoSchema
+>;
+
+export interface InvitacionExternaCampamentoDto {
+  id: string;
+  campamentoId: string;
+  email: string;
+  rolCampamento: RolEquipoCampamentoDto;
+  expiraEn: string;
+  usadaEn: string | null;
+  revocada: boolean;
+  creadaPorUsuarioId: string;
+}

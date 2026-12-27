@@ -17,7 +17,8 @@ export type ProveedorAuth = (typeof ProveedorAuth)[keyof typeof ProveedorAuth];
 export const EstadoVinculacion = {
   SIN_IGLESIA: "SIN_IGLESIA",
   PENDIENTE_APROBACION: "PENDIENTE_APROBACION",
-  ACTIVO_EN_IGLESIA: "ACTIVO_EN_IGLESIA"
+  ACTIVO_EN_IGLESIA: "ACTIVO_EN_IGLESIA",
+  SOLO_CAMPAMENTO: "SOLO_CAMPAMENTO"
 } as const;
 
 export type EstadoVinculacion =
@@ -200,6 +201,10 @@ export class Usuario {
       this._estadoVinculacion === EstadoVinculacion.ACTIVO_EN_IGLESIA &&
       this._iglesiaId !== null
     );
+  }
+
+  public esSoloCampamento(): boolean {
+    return this._estadoVinculacion === EstadoVinculacion.SOLO_CAMPAMENTO;
   }
 
   public vincularAIglesia(params: {

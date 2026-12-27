@@ -38,6 +38,7 @@
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pdfkit": "^0.15.2",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "swagger-ui-express": "^5.0.1",
@@ -50,11 +51,13 @@
     "@types/nodemailer": "^6.4.16",
     "@types/passport-jwt": "^4.0.1",
     "@types/pdfkit": "^0.17.7",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^6.0.2",
     "@types/web-push": "^3.6.4",
     "prisma": "5.22.0",
     "supertest": "^7.0.0",
     "ts-node": "^10.9.2",
+    "tsx": "^4.23.16",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"
   }

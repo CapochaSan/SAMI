@@ -69,3 +69,13 @@ flowchart TD
 - **Backend:** NestJS 10, Passport JWT, bcryptjs, Swagger/OpenAPI (`1.7.0`), Prisma ORM 5, PostgreSQL 16 (Supabase), `pdfkit`, `nodemailer`/Brevo HTTPS, `web-push` (VAPID).
 - **Frontend Web:** Next.js 14 (App Router), Tailwind CSS, Lucide React, `@dnd-kit/core`, `recharts`, `xlsx`, `qrcode.react`, `jsqr`.
 - **Mobile:** React Native + Expo (`expo-secure-store`, `expo-notifications`).
+
+---
+
+## 6. Bounded Context `campamentos` (SAMI v2.0.0 Fase 1 — [ADR-005](./adr/005-convergencia-ecosistema-v2.md))
+
+Siguiendo la **Variante C.1** (1 PostgreSQL + 1 NestJS/Prisma + 2 PWAs futuras: `apps/web` y `apps/saac`), el monorepo incorpora los cimientos del dominio de campamentos:
+- **`packages/domain/src/campamentos/`:** 0 dependencias externas. Value Objects (`MontoMonetario` en centavos enteros, `RangoHorario`), State (`IEstadoCampamentoState`), Strategy (`IPoliticaSolapamientoStrategy`), Factories (`CampamentoFactory`, `InscripcionCampamentoFactory`), entidades y puertos de repositorio.
+- **`packages/contracts/src/campamentos/`:** esquemas Zod + DTOs compartidos reutilizando `sanitizePhone` y mensajes en español (+30 UX).
+- **`packages/application/src/campamentos/`:** `ICampamentosUnitOfWork` (aislado de `INotaPastoralRepository`) y casos de uso base (`CrearCampamentoUseCase`, `InscribirParticipanteCampamentoUseCase`, `CrearActividadCronogramaUseCase`).
+- **`apps/api`:** 13 tablas `camp_*` con `legacySaacId` para el ETL idempotente de Fase 2, `EstadoVinculacion.SOLO_CAMPAMENTO`, `IglesiaActivaGuard` endurecido y `CampamentoAccesoGuard` + `@RolesCampamento(...)`.

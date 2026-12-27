@@ -26,3 +26,6 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# ETL dry-run reports (pueden contener datos personales reales)
+apps/api/prisma/scripts/reports/
