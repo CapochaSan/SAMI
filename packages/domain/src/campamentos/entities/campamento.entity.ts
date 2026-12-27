@@ -45,6 +45,11 @@ export interface CampamentoProps {
   nombre: string;
   descripcion?: string;
   lugar?: string;
+  ubicacionUrl?: string | null;
+  coordenadas?: string | null;
+  esGeneralIglesia?: boolean;
+  sincronizarAgendaSami?: boolean;
+  emergenciaInfo?: Record<string, unknown> | null;
   fechaInicio: string;
   fechaFin: string;
   horaInicio?: string | null;
@@ -66,6 +71,11 @@ export class Campamento {
   private _nombre: string;
   private _descripcion: string;
   private _lugar: string;
+  private _ubicacionUrl: string | null;
+  private _coordenadas: string | null;
+  private _esGeneralIglesia: boolean;
+  private _sincronizarAgendaSami: boolean;
+  private _emergenciaInfo: Record<string, unknown> | null;
   private _fechaInicio: string;
   private _fechaFin: string;
   private _horaInicio: string | null;
@@ -118,6 +128,11 @@ export class Campamento {
     this._nombre = nombre;
     this._descripcion = (props.descripcion ?? "").trim();
     this._lugar = (props.lugar ?? "").trim();
+    this._ubicacionUrl = props.ubicacionUrl?.trim() || null;
+    this._coordenadas = props.coordenadas?.trim() || null;
+    this._esGeneralIglesia = props.esGeneralIglesia ?? true;
+    this._sincronizarAgendaSami = props.sincronizarAgendaSami ?? false;
+    this._emergenciaInfo = props.emergenciaInfo ?? null;
     this._fechaInicio = fechaInicio;
     this._fechaFin = fechaFin;
     this._horaInicio = props.horaInicio?.trim() || null;
@@ -152,6 +167,26 @@ export class Campamento {
 
   public get lugar(): string {
     return this._lugar;
+  }
+
+  public get ubicacionUrl(): string | null {
+    return this._ubicacionUrl;
+  }
+
+  public get coordenadas(): string | null {
+    return this._coordenadas;
+  }
+
+  public get esGeneralIglesia(): boolean {
+    return this._esGeneralIglesia;
+  }
+
+  public get sincronizarAgendaSami(): boolean {
+    return this._sincronizarAgendaSami;
+  }
+
+  public get emergenciaInfo(): Record<string, unknown> | null {
+    return this._emergenciaInfo;
   }
 
   public get fechaInicio(): string {
@@ -221,6 +256,11 @@ export class Campamento {
     nombre?: string;
     descripcion?: string;
     lugar?: string;
+    ubicacionUrl?: string | null;
+    coordenadas?: string | null;
+    esGeneralIglesia?: boolean;
+    sincronizarAgendaSami?: boolean;
+    emergenciaInfo?: Record<string, unknown> | null;
     ministerioId?: string | null;
     fechaInicio?: string;
     fechaFin?: string;
@@ -280,6 +320,21 @@ export class Campamento {
     if (params.lugar !== undefined) {
       this._lugar = params.lugar.trim();
     }
+    if (params.ubicacionUrl !== undefined) {
+      this._ubicacionUrl = params.ubicacionUrl?.trim() || null;
+    }
+    if (params.coordenadas !== undefined) {
+      this._coordenadas = params.coordenadas?.trim() || null;
+    }
+    if (params.esGeneralIglesia !== undefined) {
+      this._esGeneralIglesia = params.esGeneralIglesia;
+    }
+    if (params.sincronizarAgendaSami !== undefined) {
+      this._sincronizarAgendaSami = params.sincronizarAgendaSami;
+    }
+    if (params.emergenciaInfo !== undefined) {
+      this._emergenciaInfo = params.emergenciaInfo;
+    }
     if (params.ministerioId !== undefined) {
       this._ministerioId = params.ministerioId?.trim() || null;
     }
@@ -308,5 +363,12 @@ export class Campamento {
 
   public vincularReunionAgenda(reunionAgendaId: string | null): void {
     this._reunionAgendaId = reunionAgendaId?.trim() || null;
+  }
+
+  public actualizarEmergenciaInfo(
+    info: Record<string, unknown> | null
+  ): void {
+    this.asegurarModificable();
+    this._emergenciaInfo = info;
   }
 }

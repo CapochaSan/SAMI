@@ -24,6 +24,7 @@ import {
   HighlightedText
 } from "../../shared/ui/HighlightedText";
 import { EstadoBadge } from "./estado-badge";
+import { FamilyTreeConnectors } from "../../shared/ui/EditorialIllustrations";
 
 const ETIQUETA_ROL_FAMILIAR: Record<RolFamiliarDto, string> = {
   ESPOSO: "Esposo",
@@ -717,7 +718,12 @@ export function GrupoFamiliarCard({
           Esta persona todavía no está vinculada a un grupo familiar.
         </p>
       ) : (
-        <div className="divide-y divide-[#EFECE6] rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+        <>
+          <FamilyTreeConnectors
+            integrantes={grupoFamiliar.integrantes}
+            personaActualId={personaId}
+          />
+          <div className="divide-y divide-[#EFECE6] rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
           {grupoFamiliar.integrantes.map((miembro) => (
             <div
               key={miembro.personaId}
@@ -780,7 +786,8 @@ export function GrupoFamiliarCard({
               ) : null}
             </div>
           ))}
-        </div>
+          </div>
+        </>
       )}
     </section>
   );

@@ -62,10 +62,16 @@ export class DomainExceptionFilter implements ExceptionFilter {
     switch (exception.codigo) {
       case "EMAIL_DUPLICADO":
       case "MIEMBRO_MINISTERIO_DUPLICADO":
+      case "INSCRIPCION_DUPLICADA":
+      case "SOLAPAMIENTO_CRONOGRAMA":
+      case "CUPO_VEHICULO_EXCEDIDO":
         return HttpStatus.CONFLICT;
       case "PERSONA_NO_ENCONTRADA":
       case "MINISTERIO_NO_ENCONTRADO":
       case "NOTA_CONFIDENCIAL_NO_ENCONTRADA":
+      case "CAMPAMENTO_NO_ENCONTRADO":
+      case "INSCRIPCION_NO_ENCONTRADA":
+      case "RECURSO_CAMPAMENTO_NO_ENCONTRADO":
         return HttpStatus.NOT_FOUND;
       case "BAUTISMO_REQUERIDO":
       case "BAUTISMO_TRASLADO_INVALIDO":
@@ -74,6 +80,10 @@ export class DomainExceptionFilter implements ExceptionFilter {
       case "EXCEPCION_ADMIN_INCOMPLETA":
       case "AUDITORIA_TRANSICION_REQUERIDA":
       case "COMPARTICION_INVALIDA":
+      case "ACTIVIDAD_FUERA_DE_RANGO":
+      case "CAMPAMENTO_ARCHIVADO":
+      case "POZO_OFRENDAS_INSUFICIENTE":
+      case "INVITACION_EXTERNA_INVALIDA":
         return HttpStatus.UNPROCESSABLE_ENTITY;
       default:
         return HttpStatus.BAD_REQUEST;

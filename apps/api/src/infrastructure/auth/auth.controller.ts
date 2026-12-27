@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -6,9 +7,12 @@ import {
   HttpStatus,
   Inject,
   Optional,
+  Patch,
   Post,
+  UnauthorizedException,
   UseGuards
 } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import {
   ApiBearerAuth,
   ApiBody,
@@ -19,6 +23,8 @@ import {
 import {
   AutenticarConGoogleUseCase,
   CompletarRegistroConCodigoUseCase,
+  IPasswordHasher,
+  ITokenService,
   IUsuarioRepository,
   LoginUseCase,
   ObtenerPerfilUsuarioUseCase,
@@ -26,7 +32,11 @@ import {
   SolicitarCodigoRegistroUseCase
 } from "@sami/application";
 import {
+  ActualizarMiPerfilDto,
+  ActualizarMiPerfilSchema,
   AuthResponseDto,
+  CambiarMiPasswordDto,
+  CambiarMiPasswordSchema,
   CreateUsuarioDto,
   CreateUsuarioSchema,
   LoginGoogleDto,
@@ -36,12 +46,14 @@ import {
   RolSistema,
   SolicitarCodigoRegistroDto,
   SolicitarCodigoRegistroSchema,
+  SsoExchangeRequestDto,
+  SsoExchangeRequestSchema,
   UsuarioPerfilDto,
   VerificarCodigoYCrearUsuarioDto,
   VerificarCodigoYCrearUsuarioSchema
 } from "@sami/contracts";
 import { ZodValidationPipe } from "../http/zod-validation.pipe";
-import { USUARIO_REPOSITORY } from "./auth.tokens";
+import { PASSWORD_HASHER, TOKEN_SERVICE, USUARIO_REPOSITORY } from "./auth.tokens";
 import {
   AuthResponseSwaggerDto,
   CreateUsuarioSwaggerDto,
@@ -56,6 +68,8 @@ import { Roles } from "./roles.decorator";
 import { RolesGuard } from "./roles.guard";
 import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
 import { AdminNotificacionesService } from "../notifications/admin-notificaciones.service";
+import { PrismaService } from "../prisma/prisma.service";
+import { SsoTicketService } from "./sso-ticket.service";
 
 @ApiTags("Autenticación y RBAC")
 @Controller("auth")
@@ -80,8 +94,120 @@ export class AuthController {
     private readonly adminNotifService?: AdminNotificacionesService,
     @Optional()
     @Inject(AuditoriaSistemaService)
-    private readonly auditoriaService?: AuditoriaSistemaService
+    private readonly auditoriaService?: AuditoriaSistemaService,
+    @Optional()
+    @Inject(PrismaService)
+    private readonly prisma?: PrismaService,
+    @Optional()
+    @Inject(SsoTicketService)
+    private readonly ssoTicketService?: SsoTicketService,
+    @Optional()
+    @Inject(TOKEN_SERVICE)
+    private readonly tokenService?: ITokenService,
+    @Optional()
+    @Inject(PASSWORD_HASHER)
+    private readonly passwordHasher?: IPasswordHasher
   ) {}
+
+  private async enriquecerPerfilCampamentos(
+    perfil: UsuarioPerfilDto
+  ): Promise<UsuarioPerfilDto> {
+    const accesoTotalCampamentos =
+      perfil.estadoVinculacion === "ACTIVO_EN_IGLESIA" &&
+      (perfil.rol === RolSistema.ADMIN_PASTOR || perfil.esSuperAdmin === true);
+
+    let campamentosAsignados: UsuarioPerfilDto["campamentosAsignados"] = [];
+    let nombre: string | null = perfil.nombre ?? null;
+    let apellido: string | null = perfil.apellido ?? null;
+
+    if (this.prisma) {
+      const [asignaciones, usuarioMeta] = await Promise.all([
+        this.prisma.equipoCampamento.findMany({
+          where: {
+            usuarioId: perfil.id,
+            activo: true
+          },
+          select: {
+            campamentoId: true,
+            rolCampamento: true,
+            campamento: {
+              select: {
+                nombre: true,
+                fechaInicio: true,
+                estado: true
+              }
+            }
+          },
+          orderBy: { campamento: { fechaInicio: "desc" } }
+        }),
+        this.prisma.usuarioRecord?.findUnique
+          ? this.prisma.usuarioRecord.findUnique({
+              where: { id: perfil.id },
+              select: {
+                avatarUrl: true,
+                configuracionDashboard: true,
+                persona: {
+                  select: {
+                    nombre: true,
+                    apellido: true
+                  }
+                }
+              }
+            })
+          : Promise.resolve(null)
+      ]);
+
+      campamentosAsignados = asignaciones.map((a) => ({
+        campamentoId: a.campamentoId,
+        nombre: a.campamento.nombre,
+        anio: a.campamento.fechaInicio.getUTCFullYear(),
+        estado: a.campamento.estado,
+        rolCampamento: a.rolCampamento
+      }));
+
+      if (usuarioMeta?.persona) {
+        nombre = usuarioMeta.persona.nombre;
+        apellido = usuarioMeta.persona.apellido;
+      } else if (
+        usuarioMeta?.configuracionDashboard &&
+        typeof usuarioMeta.configuracionDashboard === "object" &&
+        !Array.isArray(usuarioMeta.configuracionDashboard)
+      ) {
+        const dash = usuarioMeta.configuracionDashboard as Record<
+          string,
+          unknown
+        >;
+        const perfilCuenta = dash.perfilCuenta;
+        if (
+          perfilCuenta &&
+          typeof perfilCuenta === "object" &&
+          !Array.isArray(perfilCuenta)
+        ) {
+          const pc = perfilCuenta as Record<string, unknown>;
+          if (typeof pc.nombre === "string" && pc.nombre.trim()) {
+            nombre = pc.nombre.trim();
+          }
+          if (typeof pc.apellido === "string" && pc.apellido.trim()) {
+            apellido = pc.apellido.trim();
+          }
+        }
+      }
+    }
+
+    const nombreCompleto = [nombre, apellido]
+      .filter((part): part is string => Boolean(part && part.trim()))
+      .join(" ")
+      .trim();
+
+    return {
+      ...perfil,
+      nombre,
+      apellido,
+      nombreCompleto: nombreCompleto || null,
+      accesoTotalCampamentos,
+      campamentosAsignados
+    };
+  }
 
   @Post("login")
   @HttpCode(HttpStatus.OK)
@@ -244,6 +370,77 @@ export class AuthController {
     return res;
   }
 
+  @Post("sso-ticket")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Emitir ticket efímero de un solo uso (60s) para salto SSO hacia SAAC"
+  })
+  public emitirSsoTicket(
+    @CurrentUser() usuarioActual: AuthenticatedUser
+  ): { ticket: string; expiresInSeconds: number } {
+    if (!this.ssoTicketService) {
+      throw new UnauthorizedException("El servicio SSO no está disponible.");
+    }
+    return this.ssoTicketService.emitir(usuarioActual.userId);
+  }
+
+  @Post("sso-exchange")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Canjear ticket SSO interno de un solo uso por sesión JWT estándar"
+  })
+  public async canjearSsoTicket(
+    @Body(new ZodValidationPipe(SsoExchangeRequestSchema))
+    body: SsoExchangeRequestDto
+  ): Promise<AuthResponseDto> {
+    if (!this.ssoTicketService || !this.tokenService) {
+      throw new UnauthorizedException("El servicio SSO no está disponible.");
+    }
+
+    const { usuarioId } = this.ssoTicketService.consumir(body.ticket);
+    const usuario = await this.usuarioRepository.buscarPorId(usuarioId);
+
+    if (!usuario || !usuario.activo) {
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: "La cuenta asociada al enlace no está activa o no existe."
+      });
+    }
+
+    const tokens = await this.tokenService.generarTokens({
+      sub: usuario.id,
+      email: usuario.email.valor,
+      rol: usuario.rol,
+      personaId: usuario.personaId,
+      iglesiaId: usuario.iglesiaId,
+      estadoVinculacion: usuario.estadoVinculacion,
+      esSuperAdmin: usuario.esSuperAdmin
+    });
+
+    const perfilBase: UsuarioPerfilDto = {
+      id: usuario.id,
+      email: usuario.email.valor,
+      rol: usuario.rol,
+      activo: usuario.activo,
+      esAncianoOPastor: usuario.esAncianoOPastor,
+      esSuperAdmin: usuario.esSuperAdmin,
+      personaId: usuario.personaId,
+      iglesiaId: usuario.iglesiaId,
+      proveedorAuth: usuario.proveedorAuth,
+      estadoVinculacion: usuario.estadoVinculacion,
+      avatarUrl: usuario.avatarUrl ?? null
+    };
+
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      expiresIn: tokens.expiresIn,
+      usuario: await this.enriquecerPerfilCampamentos(perfilBase)
+    };
+  }
+
   @Get("me")
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -264,9 +461,171 @@ export class AuthController {
   public async me(
     @CurrentUser() usuarioActual: AuthenticatedUser
   ): Promise<UsuarioPerfilDto> {
-    return this.obtenerPerfilUsuarioUseCase.ejecutar({
+    const perfil = await this.obtenerPerfilUsuarioUseCase.ejecutar({
       usuarioId: usuarioActual.userId
     });
+    return this.enriquecerPerfilCampamentos(perfil);
+  }
+
+  @Patch("mi-perfil")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Actualizar datos básicos de perfil propio (accesible para SOLO_CAMPAMENTO)"
+  })
+  public async actualizarMiPerfil(
+    @CurrentUser() usuarioActual: AuthenticatedUser,
+    @Body(new ZodValidationPipe(ActualizarMiPerfilSchema))
+    body: ActualizarMiPerfilDto
+  ): Promise<UsuarioPerfilDto> {
+    if (!this.prisma) {
+      throw new BadRequestException("El servicio de perfil no está disponible.");
+    }
+
+    const usuario = await this.prisma.usuarioRecord.findUnique({
+      where: { id: usuarioActual.userId },
+      select: {
+        id: true,
+        personaId: true,
+        configuracionDashboard: true
+      }
+    });
+
+    if (!usuario) {
+      throw new UnauthorizedException("Tu cuenta no fue encontrada.");
+    }
+
+    const hasNombre = body.nombre !== undefined;
+    const hasApellido = body.apellido !== undefined;
+    const hasAvatar = body.avatarUrl !== undefined;
+
+    if (usuario.personaId && (hasNombre || hasApellido)) {
+      await this.prisma.personaRecord.update({
+        where: { id: usuario.personaId },
+        data: {
+          ...(hasNombre ? { nombre: body.nombre } : {}),
+          ...(hasApellido ? { apellido: body.apellido } : {})
+        }
+      });
+    }
+
+    const usuarioUpdateData: Prisma.UsuarioRecordUpdateInput = {};
+
+    if (hasAvatar) {
+      usuarioUpdateData.avatarUrl =
+        body.avatarUrl && body.avatarUrl.trim() ? body.avatarUrl.trim() : null;
+    }
+
+    if (!usuario.personaId && (hasNombre || hasApellido)) {
+      const existingDash =
+        usuario.configuracionDashboard &&
+        typeof usuario.configuracionDashboard === "object" &&
+        !Array.isArray(usuario.configuracionDashboard)
+          ? { ...(usuario.configuracionDashboard as Record<string, unknown>) }
+          : {};
+      const existingPerfilCuenta =
+        existingDash.perfilCuenta &&
+        typeof existingDash.perfilCuenta === "object" &&
+        !Array.isArray(existingDash.perfilCuenta)
+          ? { ...(existingDash.perfilCuenta as Record<string, unknown>) }
+          : {};
+
+      usuarioUpdateData.configuracionDashboard = {
+        ...existingDash,
+        perfilCuenta: {
+          ...existingPerfilCuenta,
+          ...(hasNombre ? { nombre: body.nombre } : {}),
+          ...(hasApellido ? { apellido: body.apellido } : {})
+        }
+      } as Prisma.InputJsonValue;
+    }
+
+    if (Object.keys(usuarioUpdateData).length > 0) {
+      await this.prisma.usuarioRecord.update({
+        where: { id: usuario.id },
+        data: usuarioUpdateData
+      });
+    }
+
+    const perfil = await this.obtenerPerfilUsuarioUseCase.ejecutar({
+      usuarioId: usuarioActual.userId
+    });
+    return this.enriquecerPerfilCampamentos(perfil);
+  }
+
+  @Patch("cambiar-password")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Cambiar contraseña de la cuenta propia (solo cuentas LOCAL)"
+  })
+  public async cambiarMiPassword(
+    @CurrentUser() usuarioActual: AuthenticatedUser,
+    @Body(new ZodValidationPipe(CambiarMiPasswordSchema))
+    body: CambiarMiPasswordDto
+  ): Promise<{ ok: boolean; mensaje: string }> {
+    if (!this.prisma || !this.passwordHasher) {
+      throw new BadRequestException(
+        "El servicio de cambio de contraseña no está disponible."
+      );
+    }
+
+    const usuario = await this.prisma.usuarioRecord.findUnique({
+      where: { id: usuarioActual.userId },
+      select: {
+        id: true,
+        email: true,
+        proveedorAuth: true,
+        passwordHash: true,
+        iglesiaId: true
+      }
+    });
+
+    if (!usuario) {
+      throw new UnauthorizedException("Tu cuenta no fue encontrada.");
+    }
+
+    if (usuario.proveedorAuth === "GOOGLE") {
+      throw new BadRequestException(
+        "Tu cuenta usa inicio de sesión con Google. Gestioná tu contraseña desde tu cuenta de Google."
+      );
+    }
+
+    const valida = await this.passwordHasher.comparar(
+      body.passwordActual,
+      usuario.passwordHash
+    );
+    if (!valida) {
+      throw new BadRequestException("La contraseña actual no es correcta.");
+    }
+
+    if (body.passwordActual === body.nuevaPassword) {
+      throw new BadRequestException(
+        "La nueva contraseña debe ser diferente a la actual."
+      );
+    }
+
+    const nuevoHash = await this.passwordHasher.hash(body.nuevaPassword);
+    await this.prisma.usuarioRecord.update({
+      where: { id: usuario.id },
+      data: { passwordHash: nuevoHash }
+    });
+
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.id,
+      modulo: "AUTH",
+      accion: "USUARIO_PASSWORD_CAMBIADA",
+      entidad: "Usuario",
+      entidadId: usuario.id,
+      resumen: `El usuario ${usuario.email} actualizó su contraseña.`
+    });
+
+    return {
+      ok: true,
+      mensaje: "Tu contraseña se actualizó correctamente."
+    };
   }
 
   @Get("usuarios-activos")

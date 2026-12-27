@@ -1,4 +1,5 @@
 export * from "./enums/campamento.enums";
+export * from "./constants/categorias-iniciales";
 export * from "./value-objects/monto-monetario.vo";
 export * from "./value-objects/rango-horario.vo";
 export * from "./states/estado-campamento.state";

@@ -18,11 +18,12 @@ import {
   Menu,
   Moon,
   Plus,
+  ScrollText,
   Search,
   Settings,
-  ShieldCheck,
   Sun,
   Tent,
+  UserCog,
   Users,
   UsersRound
 } from "lucide-react";
@@ -169,14 +170,14 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: "/usuarios",
     label: "Usuarios",
-    Icon: ShieldCheck,
+    Icon: UserCog,
     roles: [RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA]
   },
   {
     href: "/admin/auditoria",
     label: "Auditoría",
     shortLabel: "Auditoría",
-    Icon: ShieldCheck,
+    Icon: ScrollText,
     roles: [RolSistema.ADMIN_PASTOR, RolSistema.ADMIN_SISTEMA]
   },
   {
@@ -490,7 +491,13 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   }, [esRutaPublica, cargando, usuario, router]);
 
   useEffect(() => {
-    if (esRutaPublica || !usuario || usuario.esAncianoOPastor || isDemoMode) {
+    if (
+      esRutaPublica ||
+      !usuario ||
+      usuario.estadoVinculacion === "SOLO_CAMPAMENTO" ||
+      usuario.esAncianoOPastor ||
+      isDemoMode
+    ) {
       return;
     }
 
@@ -526,7 +533,12 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   }, [esRutaPublica, usuario, isDemoMode]);
 
   useEffect(() => {
-    if (esRutaPublica || !usuario || isDemoMode) {
+    if (
+      esRutaPublica ||
+      !usuario ||
+      usuario.estadoVinculacion === "SOLO_CAMPAMENTO" ||
+      isDemoMode
+    ) {
       return;
     }
     if (usuario.rol === RolSistema.ADMIN_PASTOR) {
@@ -620,7 +632,13 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
 
   // Prefetch suave en segundo plano
   useEffect(() => {
-    if (esRutaPublica || !usuario || itemsVisibles.length === 0) return;
+    if (
+      esRutaPublica ||
+      !usuario ||
+      usuario.estadoVinculacion === "SOLO_CAMPAMENTO" ||
+      itemsVisibles.length === 0
+    )
+      return;
     const timer = window.setTimeout(() => {
       for (const item of itemsVisibles) {
         if (item.href !== pathname) {
@@ -773,6 +791,101 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
 
   if (cargando || !usuario) {
     return <SamiFluidLoader visible={true} />;
+  }
+
+  if (usuario.estadoVinculacion === "SOLO_CAMPAMENTO") {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--background)] px-4 py-10 text-[var(--foreground)]">
+        <div className="w-full max-w-md rounded-2xl border border-[#E6E3DC] bg-white p-7 text-center dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <div className="mx-auto mb-5 flex justify-center">
+            <BrandLogo variant="sidebar" />
+          </div>
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#E9F2EC] text-[#2D6A4F] dark:bg-[#1A2F24] dark:text-[#74A57F]">
+            <Tent className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <h1 className="text-[22px] font-semibold leading-snug tracking-[-0.02em] text-[#1C1B18] dark:text-[#F3F2EE]">
+            Tu cuenta está habilitada para Campamentos (SAAC)
+          </h1>
+          <p className="mt-2.5 text-[15px] leading-relaxed text-[#6E6B63] dark:text-[#9E9B93]">
+            Esta cuenta pertenece al equipo operativo de campamentos y no tiene
+            acceso a los módulos congregacionales de SAMI.
+          </p>
+          <p className="mt-2 text-[13px] text-[#6E6B63] dark:text-[#9E9B93]">
+            Sesión iniciada como{" "}
+            <span className="font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+              {usuario.email}
+            </span>
+          </p>
+          <div className="mt-6 flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => void abrirSaacConSso()}
+              disabled={abriendoSaac}
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#2D6A4F] px-5 text-[15px] font-semibold text-white transition hover:bg-[#23543E] disabled:opacity-60"
+            >
+              <Tent className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                {abriendoSaac
+                  ? "Preparando acceso..."
+                  : "Abrir SAAC (Campamentos)"}
+              </span>
+              <ExternalLink className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                router.replace("/login");
+              }}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#E6E3DC] bg-transparent px-5 text-[15px] font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:text-[#F3F2EE] dark:hover:bg-[#262927]"
+            >
+              <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>Cerrar sesión</span>
+            </button>
+          </div>
+        </div>
+
+        <BottomSheet
+          open={Boolean(saacSsoSheet)}
+          title="Listo para abrir SAAC"
+          subtitle={
+            saacSsoSheet?.conTicket
+              ? "Tu acceso compartido está preparado"
+              : "Enlace externo a SAAC (Campamentos)"
+          }
+          onClose={() => setSaacSsoSheet(null)}
+        >
+          <div className="space-y-4">
+            <p className="text-[14px] leading-relaxed text-[var(--text-muted)]">
+              {saacSsoSheet?.mensaje ??
+                "Tocá el botón para abrir SAAC en una pestaña externa o en la app instalada."}
+            </p>
+            <div className="flex flex-col gap-2">
+              {saacSsoSheet ? (
+                <a
+                  href={saacSsoSheet.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setSaacSsoSheet(null)}
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#2D6A4F] px-4 text-sm font-semibold text-white transition hover:bg-[#23543E]"
+                >
+                  <Tent className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Abrir SAAC en ventana externa</span>
+                  <ExternalLink className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                </a>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setSaacSsoSheet(null)}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--text)]"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </BottomSheet>
+      </div>
+    );
   }
 
 

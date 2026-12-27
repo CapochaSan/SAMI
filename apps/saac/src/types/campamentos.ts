@@ -1,0 +1,205 @@
+export {
+  formatWhatsAppUrl,
+  RolSistema,
+  sanitizePhone
+} from "@sami/contracts";
+
+export type {
+  ActividadCronogramaCampamentoDto,
+  ActualizarActividadCronogramaCampamentoInputDto,
+  ActualizarCampamentoInputDto,
+  ActualizarCategoriaActividadCampamentoInputDto,
+  ActualizarConfigCronogramaInputDto,
+  ActualizarEmergenciaCampamentoInputDto,
+  ActualizarEquipoCampamentoInputDto,
+  ActualizarGrupoCampamentoInputDto,
+  ActualizarHabitacionInscripcionInputDto,
+  ActualizarIdentidadInscripcionInputDto,
+  ActualizarInscripcionCampamentoInputDto,
+  ActualizarPlanCuotasCampamentoInputDto,
+  ActualizarSaludInscripcionInputDto,
+  ActualizarVehiculoCampamentoInputDto,
+  AnularPagoCampamentoInputDto,
+  AsignarEquipoCampamentoInputDto,
+  AsignarGrupoCampamentoInputDto,
+  AsignarPasajeroVehiculoInputDto,
+  AsignarPlanCuotasMasivoInputDto,
+  AuthResponseDto,
+  CampamentoAsignadoResumenDto,
+  CampamentoDto,
+  CategoriaActividadCampamentoDto,
+  CrearActividadCronogramaCampamentoInputDto,
+  CrearCampamentoInputDto,
+  CrearCategoriaActividadCampamentoInputDto,
+  CrearGrupoCampamentoInputDto,
+  CrearInscripcionFlexibleInputDto,
+  CrearInvitacionExternaCampamentoInputDto,
+  CrearMovimientoCajaExtendidoInputDto,
+  CrearPagoCampamentoInputDto,
+  CrearPlanCuotasCampamentoInputDto,
+  CrearVehiculoCampamentoInputDto,
+  EquipoCampamentoDto,
+  EstadoCampamentoDto,
+  EstadoCuentaInscripcionDto,
+  EstadoVinculacionDto,
+  GrupoCampamentoDto,
+  ImportarInscripcionesLoteInputDto,
+  InvitacionExternaCampamentoDto,
+  InvitacionExternaPublicaDto,
+  MovimientoCajaCampamentoDto,
+  PagoCampamentoDto,
+  PaseListaVehiculoInputDto,
+  PersonaDisponibleCampamentoDto,
+  PlanCuotasCampamentoDto,
+  ReporteCocinaDto,
+  ReporteFinancieroDto,
+  ReporteHabitacionesDto,
+  ReporteMedicoDto,
+  ReporteSeguroDto,
+  ResumenFinancieroCampamentoDto,
+  RolEquipoCampamentoDto,
+  RolParticipanteCampamentoDto,
+  TipoGrupoCampamentoDto,
+  TipoMovimientoCajaCampamentoDto,
+  TipoVehiculoCampamentoDto,
+  TramoVehiculoCampamentoDto,
+  UsuarioPerfilDto,
+  VehiculoCampamentoDto
+} from "@sami/contracts";
+
+import type {
+  CampamentoDto,
+  EstadoCampamentoDto,
+  GrupoCampamentoDto,
+  RolEquipoCampamentoDto,
+  RolParticipanteCampamentoDto,
+  VehiculoCampamentoDto
+} from "@sami/contracts";
+
+export type AppSection =
+  | "dashboard"
+  | "campers"
+  | "finance"
+  | "health"
+  | "subgroups"
+  | "transport"
+  | "schedule"
+  | "reports"
+  | "team"
+  | "camp_settings"
+  | "settings";
+
+export type CampamentoListItem = CampamentoDto & {
+  rolCampamento: RolEquipoCampamentoDto;
+};
+
+export interface InscripcionDetalle {
+  id: string;
+  campamentoId: string;
+  personaId: string;
+  nombre: string;
+  apellido: string;
+  dni: string | null;
+  fechaNacimiento: string | null;
+  sexo: string | null;
+  telefono: string | null;
+  domicilio: string | null;
+  tutorNombre: string | null;
+  telefonoEmergencia: string | null;
+  rol: RolParticipanteCampamentoDto;
+  estadoInscripcion: string;
+  asiste: boolean;
+  planCuotasId: string | null;
+  costoPersonalizado: string | null;
+  habitacion: string | null;
+  restriccionesAlimentarias: string | null;
+  menuEspecial: string | null;
+  alergias: string | null;
+  medicacion: string | null;
+  obraSocial: string | null;
+  grupoSanguineo: string | null;
+  observacionesMedicas: string | null;
+  contactoEmergenciaNombre: string | null;
+  contactoEmergenciaTelefono: string | null;
+  legacySaacId: number | null;
+}
+
+export interface EquipoCampamentoDetalle {
+  id: string;
+  campamentoId: string;
+  usuarioId: string;
+  rolCampamento: RolEquipoCampamentoDto;
+  activo: boolean;
+  email: string;
+  estadoVinculacion: string;
+}
+
+export type GrupoConIntegrantes = GrupoCampamentoDto & {
+  integrantesIds: string[];
+  capitanesIds?: string[];
+};
+
+export type VehiculoConPasajeros = VehiculoCampamentoDto & {
+  pasajeros: Array<{
+    inscripcionId: string;
+    viajaIda: boolean;
+    viajaVuelta: boolean;
+    presenteIda: boolean;
+    presenteVuelta: boolean;
+  }>;
+};
+
+export interface ImportarLoteResultado {
+  creadas: number;
+  yaInscriptas: number;
+  errores: string[];
+}
+
+export const ESTADO_CAMPAMENTO_LABELS: Record<EstadoCampamentoDto, string> = {
+  BORRADOR: "Borrador",
+  ACTIVO: "Activo",
+  FINALIZADO: "Finalizado",
+  ARCHIVADO: "Archivado"
+};
+
+export const ROL_EQUIPO_LABELS: Record<RolEquipoCampamentoDto, string> = {
+  ADMIN_CAMPAMENTO: "Administrador",
+  TESORERO: "Tesorero",
+  PROFE: "Profe / Líder",
+  COCINA: "Cocina",
+  LOGISTICA: "Logística",
+  MEDICO: "Salud / Médico",
+  PIEZAS: "Habitaciones",
+  SOLO_LECTURA: "Solo lectura"
+};
+
+export const ROL_PARTICIPANTE_LABELS: Record<RolParticipanteCampamentoDto, string> = {
+  ACAMPANTE: "Acampante",
+  PROFE: "Profe",
+  COCINA: "Cocina",
+  ORGANIZADOR: "Organizador",
+  INVITADO: "Invitado"
+};
+
+export interface EmergenciaContacto {
+  nombre: string;
+  rol?: string;
+  telefono?: string | null;
+}
+
+export interface EmergenciaHospital {
+  nombre: string;
+  direccion?: string;
+  telefono?: string | null;
+  coordenadas?: string | null;
+  notas?: string;
+}
+
+export interface EmergenciaInfo {
+  hospitalCercano?: string | null;
+  direccionPredio?: string | null;
+  coordenadas?: string | null;
+  contactos?: EmergenciaContacto[];
+  hospitales?: EmergenciaHospital[];
+  notas?: string | null;
+}

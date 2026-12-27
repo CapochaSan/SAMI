@@ -83,6 +83,8 @@ export const RolEquipoCampamentoSchema = z.enum(
     "PROFE",
     "COCINA",
     "LOGISTICA",
+    "MEDICO",
+    "PIEZAS",
     "SOLO_LECTURA"
   ],
   {
@@ -137,6 +139,11 @@ export const CrearCampamentoSchema = z
       .max(160, "El nombre no puede superar los 160 caracteres."),
     descripcion: z.string().trim().max(2000).optional().default(""),
     lugar: z.string().trim().max(200).optional().default(""),
+    ubicacionUrl: z.string().trim().max(500).optional().nullable(),
+    coordenadas: z.string().trim().max(80).optional().nullable(),
+    esGeneralIglesia: z.boolean().optional().default(true),
+    sincronizarAgendaSami: z.boolean().optional().default(false),
+    emergenciaInfo: z.record(z.unknown()).optional().nullable(),
     ministerioId: z.string().trim().min(1).optional().nullable(),
     fechaInicio: FechaIsoSchema,
     fechaFin: FechaIsoSchema,
@@ -159,6 +166,11 @@ export const ActualizarCampamentoSchema = z
     nombre: z.string().trim().min(2).max(160).optional(),
     descripcion: z.string().trim().max(2000).optional(),
     lugar: z.string().trim().max(200).optional(),
+    ubicacionUrl: z.string().trim().max(500).optional().nullable(),
+    coordenadas: z.string().trim().max(80).optional().nullable(),
+    esGeneralIglesia: z.boolean().optional(),
+    sincronizarAgendaSami: z.boolean().optional(),
+    emergenciaInfo: z.record(z.unknown()).optional().nullable(),
     ministerioId: z.string().trim().min(1).optional().nullable(),
     fechaInicio: FechaIsoSchema.optional(),
     fechaFin: FechaIsoSchema.optional(),
@@ -191,6 +203,11 @@ export interface CampamentoDto {
   nombre: string;
   descripcion: string;
   lugar: string;
+  ubicacionUrl: string | null;
+  coordenadas: string | null;
+  esGeneralIglesia: boolean;
+  sincronizarAgendaSami: boolean;
+  emergenciaInfo: Record<string, unknown> | null;
   fechaInicio: string;
   fechaFin: string;
   horaInicio: string | null;
@@ -338,6 +355,7 @@ export interface PagoCampamentoDto {
   medioPago: string | null;
   concepto: string | null;
   cuotaNumero: number | null;
+  comprobante?: string | null;
   registradoPorUsuarioId: string;
   legacySaacId: number | null;
 }
@@ -370,6 +388,7 @@ export interface MovimientoCajaCampamentoDto {
   monto: number;
   fecha: string;
   medioPago: string | null;
+  inscripcionId?: string | null;
   registradoPorUsuarioId: string;
   legacySaacId: number | null;
 }
@@ -641,4 +660,365 @@ export interface InvitacionExternaCampamentoDto {
   usadaEn: string | null;
   revocada: boolean;
   creadaPorUsuarioId: string;
+}
+
+// --- 12. Esquemas y DTOs extendidos Fase 3 ---
+
+export const CambiarEstadoCampamentoSchema = z.object({
+  estado: EstadoCampamentoSchema
+});
+export type CambiarEstadoCampamentoInputDto = z.infer<
+  typeof CambiarEstadoCampamentoSchema
+>;
+
+export const ContactoEmergenciaCampamentoSchema = z.object({
+  nombre: z.string().trim().min(1).max(160),
+  rol: z.string().trim().max(100).optional().default(""),
+  telefono: TelefonoOpcionalSaneadoSchema.optional()
+});
+
+export const HospitalCampamentoSchema = z.object({
+  nombre: z.string().trim().min(1).max(160),
+  direccion: z.string().trim().max(240).optional().default(""),
+  telefono: TelefonoOpcionalSaneadoSchema.optional(),
+  coordenadas: z.string().trim().max(80).optional().nullable(),
+  notas: z.string().trim().max(400).optional().default("")
+});
+
+export const ActualizarEmergenciaCampamentoSchema = z.object({
+  hospitalCercano: z.string().trim().max(200).optional().nullable(),
+  direccionPredio: z.string().trim().max(255).optional().nullable(),
+  coordenadas: z.string().trim().max(80).optional().nullable(),
+  contactos: z.array(ContactoEmergenciaCampamentoSchema).max(30).optional().default([]),
+  hospitales: z.array(HospitalCampamentoSchema).max(20).optional().default([]),
+  notas: z.string().trim().max(2000).optional().nullable()
+});
+export type ActualizarEmergenciaCampamentoInputDto = z.infer<
+  typeof ActualizarEmergenciaCampamentoSchema
+>;
+
+export const PersonaNuevaInscripcionSchema = z.object({
+  nombre: z.string().trim().min(1, "Ingresá el nombre.").max(100),
+  apellido: z.string().trim().min(1, "Ingresá el apellido.").max(100),
+  dni: z.string().trim().max(20).optional().nullable(),
+  fechaNacimiento: FechaIsoSchema.optional().nullable(),
+  sexo: z.enum(["MASCULINO", "FEMENINO", "M", "F"]).optional().nullable(),
+  telefono: TelefonoOpcionalSaneadoSchema.optional(),
+  domicilio: z.string().trim().max(255).optional().nullable(),
+  tutorNombre: z.string().trim().max(200).optional().nullable(),
+  telefonoEmergencia: TelefonoOpcionalSaneadoSchema.optional()
+});
+
+export const CrearInscripcionFlexibleSchema = z
+  .object({
+    personaId: z.string().trim().min(1).optional(),
+    personaNueva: PersonaNuevaInscripcionSchema.optional(),
+    rol: RolParticipanteCampamentoSchema.default("ACAMPANTE"),
+    asiste: z.boolean().optional().default(true),
+    costoPersonalizado: MontoNoNegativoSchema.optional().nullable(),
+    habitacion: z.string().trim().max(120).optional().nullable(),
+    restriccionesAlimentarias: z.string().trim().max(500).optional().nullable(),
+    menuEspecial: z.string().trim().max(200).optional().nullable(),
+    alergias: z.string().trim().max(500).optional().nullable(),
+    medicacion: z.string().trim().max(500).optional().nullable(),
+    obraSocial: z.string().trim().max(160).optional().nullable(),
+    grupoSanguineo: z.string().trim().max(20).optional().nullable(),
+    observacionesMedicas: z.string().trim().max(1500).optional().nullable(),
+    contactoEmergenciaNombre: z.string().trim().max(200).optional().nullable(),
+    contactoEmergenciaTelefono: TelefonoOpcionalSaneadoSchema.optional()
+  })
+  .refine((d) => Boolean(d.personaId) !== Boolean(d.personaNueva), {
+    message:
+      "Indicá una persona existente (personaId) o los datos para crear una nueva (personaNueva)."
+  });
+export type CrearInscripcionFlexibleInputDto = z.infer<
+  typeof CrearInscripcionFlexibleSchema
+>;
+
+export const ActualizarIdentidadInscripcionSchema = z.object({
+  nombre: z.string().trim().min(1).max(100).optional(),
+  apellido: z.string().trim().min(1).max(100).optional(),
+  dni: z.string().trim().max(20).optional().nullable(),
+  fechaNacimiento: FechaIsoSchema.optional().nullable(),
+  sexo: z.enum(["MASCULINO", "FEMENINO", "M", "F"]).optional().nullable(),
+  telefono: TelefonoOpcionalSaneadoSchema.optional(),
+  domicilio: z.string().trim().max(255).optional().nullable(),
+  tutorNombre: z.string().trim().max(200).optional().nullable(),
+  telefonoEmergencia: TelefonoOpcionalSaneadoSchema.optional()
+});
+export type ActualizarIdentidadInscripcionInputDto = z.infer<
+  typeof ActualizarIdentidadInscripcionSchema
+>;
+
+export const ActualizarSaludInscripcionSchema = z.object({
+  obraSocial: z.string().trim().max(160).optional().nullable(),
+  grupoSanguineo: z.string().trim().max(20).optional().nullable(),
+  alergias: z.string().trim().max(500).optional().nullable(),
+  restriccionesAlimentarias: z.string().trim().max(500).optional().nullable(),
+  menuEspecial: z.string().trim().max(200).optional().nullable(),
+  medicacion: z.string().trim().max(500).optional().nullable(),
+  observacionesMedicas: z.string().trim().max(1500).optional().nullable()
+});
+export type ActualizarSaludInscripcionInputDto = z.infer<
+  typeof ActualizarSaludInscripcionSchema
+>;
+
+export const ActualizarHabitacionInscripcionSchema = z.object({
+  habitacion: z.string().trim().max(120).nullable()
+});
+export type ActualizarHabitacionInscripcionInputDto = z.infer<
+  typeof ActualizarHabitacionInscripcionSchema
+>;
+
+export const ImportarInscripcionesLoteSchema = z.object({
+  filas: z
+    .array(
+      PersonaNuevaInscripcionSchema.extend({
+        rol: RolParticipanteCampamentoSchema.optional().default("ACAMPANTE"),
+        obraSocial: z.string().trim().max(160).optional().nullable(),
+        grupoSanguineo: z.string().trim().max(20).optional().nullable(),
+        alergias: z.string().trim().max(500).optional().nullable(),
+        restriccionesAlimentarias: z
+          .string()
+          .trim()
+          .max(500)
+          .optional()
+          .nullable(),
+        menuEspecial: z.string().trim().max(200).optional().nullable(),
+        medicacion: z.string().trim().max(500).optional().nullable()
+      })
+    )
+    .min(1, "Ingresá al menos una fila para importar.")
+    .max(500, "El máximo por lote es de 500 filas.")
+});
+export type ImportarInscripcionesLoteInputDto = z.infer<
+  typeof ImportarInscripcionesLoteSchema
+>;
+
+export const AnularPagoCampamentoSchema = z.object({
+  motivo: z
+    .string({ required_error: "Ingresá el motivo de la anulación." })
+    .trim()
+    .min(3, "Ingresá un motivo de al menos 3 caracteres.")
+    .max(400)
+});
+export type AnularPagoCampamentoInputDto = z.infer<
+  typeof AnularPagoCampamentoSchema
+>;
+
+export const CrearMovimientoCajaExtendidoSchema =
+  CrearMovimientoCajaCampamentoSchema.extend({
+    inscripcionId: z.string().trim().min(1).optional().nullable(),
+    esSubsidioOfrenda: z.boolean().optional().default(false)
+  });
+export type CrearMovimientoCajaExtendidoInputDto = z.infer<
+  typeof CrearMovimientoCajaExtendidoSchema
+>;
+
+export const AsignarPlanCuotasMasivoSchema = z.object({
+  inscripcionIds: z
+    .array(z.string().trim().min(1))
+    .min(1, "Seleccioná al menos una inscripción.")
+    .max(500),
+  planCuotasId: z.string().trim().min(1).nullable()
+});
+export type AsignarPlanCuotasMasivoInputDto = z.infer<
+  typeof AsignarPlanCuotasMasivoSchema
+>;
+
+export const PaseListaVehiculoSchema = z.object({
+  inscripcionId: z.string().trim().min(1),
+  presenteIda: z.boolean().optional(),
+  presenteVuelta: z.boolean().optional()
+});
+export type PaseListaVehiculoInputDto = z.infer<
+  typeof PaseListaVehiculoSchema
+>;
+
+export const ActualizarCategoriaActividadCampamentoSchema =
+  CrearCategoriaActividadCampamentoSchema.partial();
+export type ActualizarCategoriaActividadCampamentoInputDto = z.infer<
+  typeof ActualizarCategoriaActividadCampamentoSchema
+>;
+
+export const ActualizarConfigCronogramaSchema = z.object({
+  permitirSolapamientoCronograma: z.boolean().optional(),
+  hitosCronogramaPorDia: z
+    .record(
+      z.array(
+        z.object({
+          icono: z.string().trim().min(1).max(40),
+          titulo: z.string().trim().min(1).max(80).optional(),
+          color: z.string().trim().max(24).optional()
+        })
+      ).max(4, "Podés asignar hasta 4 hitos por día.")
+    )
+    .optional()
+    .nullable()
+});
+export type ActualizarConfigCronogramaInputDto = z.infer<
+  typeof ActualizarConfigCronogramaSchema
+>;
+
+export interface EstadoCuentaInscripcionDto {
+  inscripcionId: string;
+  personaId: string;
+  nombreCompleto: string;
+  dni: string | null;
+  rol: RolParticipanteCampamentoDto;
+  asiste: boolean;
+  planCuotasId: string | null;
+  tarifaAplicable: string;
+  pagosDirectos: string;
+  ventasAsignadas: string;
+  subsidiosOfrendaAsignados: string;
+  totalCreditos: string;
+  saldoPendiente: string;
+  excedente: string;
+  porcentajeCubierto: number;
+  estadoPago: "COMPLETAMENTE_PAGO" | "PARCIALMENTE_PAGO" | "SIN_SALDO_A_FAVOR";
+}
+
+export interface ResumenFinancieroCampamentoDto {
+  campamentoId: string;
+  nombre: string;
+  costoBase: string;
+  costoProfe: string;
+  totalInscriptos: number;
+  totalPagos: string;
+  totalVentas: string;
+  totalOfrendasPozo: string;
+  totalSubsidiosAsignados: string;
+  saldoDisponiblePozoOfrendas: string;
+  totalEgresos: string;
+  totalAjustesOtros: string;
+  saldoCaja: string;
+  totalPresupuesto: string;
+  totalRecaudadoImputado: string;
+  saldoPendienteGlobal: string;
+  totalPagosEfectivo?: string;
+  totalPagosTransferencia?: string;
+  egresosEfectivo?: string;
+  egresosTransferencia?: string;
+  estadoCuotasResumen?: {
+    alDia: number;
+    conPagosParciales: number;
+    conCuotasVencidas: number;
+    sinPlanAsignado: number;
+  };
+  estadosCuenta: EstadoCuentaInscripcionDto[];
+}
+
+export interface PersonaDisponibleCampamentoDto {
+  personaId: string;
+  nombre: string;
+  apellido: string;
+  nombreCompleto: string;
+  dni: string | null;
+  fechaNacimiento: string | null;
+  sexo: string | null;
+  telefono: string | null;
+  tutorNombre: string | null;
+  telefonoEmergencia: string | null;
+  yaInscripta: boolean;
+  inscripcionId: string | null;
+  sugerenciaMedica: {
+    obraSocial: string | null;
+    grupoSanguineo: string | null;
+    alergias: string | null;
+    restriccionesAlimentarias: string | null;
+    menuEspecial: string | null;
+    medicacion: string | null;
+  } | null;
+}
+
+export interface InvitacionExternaPublicaDto {
+  campamentoId: string;
+  campamentoNombre: string;
+  rolCampamento: RolEquipoCampamentoDto;
+  expiraEn: string;
+  estado: "VIGENTE" | "USADA" | "REVOCADA" | "EXPIRADA";
+}
+
+export interface ReporteSeguroDto {
+  campamentoId: string;
+  nombre: string;
+  totalAsistentes: number;
+  items: Array<{
+    inscripcionId: string;
+    personaId: string;
+    apellido: string;
+    nombre: string;
+    dni: string | null;
+    fechaNacimiento: string | null;
+    edad: number | null;
+    sexo: string | null;
+    rol: RolParticipanteCampamentoDto;
+  }>;
+}
+
+export interface ReporteMedicoDto {
+  campamentoId: string;
+  nombre: string;
+  total: number;
+  items: Array<{
+    inscripcionId: string;
+    apellido: string;
+    nombre: string;
+    rol: RolParticipanteCampamentoDto;
+    obraSocial: string | null;
+    grupoSanguineo: string | null;
+    alergias: string | null;
+    medicacion: string | null;
+    observacionesMedicas: string | null;
+    contactoEmergenciaNombre: string | null;
+    contactoEmergenciaTelefono: string | null;
+  }>;
+}
+
+export interface ReporteCocinaDto {
+  campamentoId: string;
+  nombre: string;
+  totalComensales: number;
+  totalConRestriccion: number;
+  conteoPorMenuEspecial: Record<string, number>;
+  items: Array<{
+    inscripcionId: string;
+    apellido: string;
+    nombre: string;
+    rol: RolParticipanteCampamentoDto;
+    restriccionesAlimentarias: string | null;
+    alergias: string | null;
+    menuEspecial: string | null;
+  }>;
+}
+
+export interface ReporteFinancieroDto {
+  resumen: ResumenFinancieroCampamentoDto;
+  deudores: EstadoCuentaInscripcionDto[];
+  pagos: PagoCampamentoDto[];
+  movimientos: MovimientoCajaCampamentoDto[];
+}
+
+export interface ReporteHabitacionesDto {
+  campamentoId: string;
+  nombre: string;
+  habitaciones: Array<{
+    habitacion: string;
+    cantidad: number;
+    integrantes: Array<{
+      inscripcionId: string;
+      apellido: string;
+      nombre: string;
+      sexo: string | null;
+      rol: RolParticipanteCampamentoDto;
+    }>;
+  }>;
+  sinAsignar: Array<{
+    inscripcionId: string;
+    apellido: string;
+    nombre: string;
+    sexo: string | null;
+    rol: RolParticipanteCampamentoDto;
+  }>;
 }

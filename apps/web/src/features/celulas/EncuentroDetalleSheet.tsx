@@ -389,7 +389,7 @@ export function EncuentroDetalleSheet({
                   value={notasGenerales}
                   onChange={(e) => setNotasGenerales(e.target.value)}
                   placeholder="Resumen del encuentro, pedidos de oración compartidos, próximos pasos..."
-                  className="box-border w-full max-w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] p-3 text-base text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none disabled:opacity-75 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  className="box-border w-full max-w-full rounded-r-xl rounded-l-sm border border-[#E6E3DC] border-l-[3px] border-l-[#005A70]/55 bg-[#FCFBF7] px-3.5 py-3 text-base leading-relaxed text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none disabled:opacity-75 dark:border-[#2B2E2C] dark:border-l-[#67C6D4]/60 dark:bg-[#202321] dark:text-[#F3F2EE]"
                 />
               </div>
             </div>

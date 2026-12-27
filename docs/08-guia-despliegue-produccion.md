@@ -57,7 +57,7 @@ Podés usar el archivo [`render.yaml`](file:///c:/Users/Santiago/Documents/Santi
 | `JWT_ACCESS_EXPIRES_IN_SECONDS` | `604800` (7 días) |
 | `JWT_REFRESH_EXPIRES_IN_SECONDS` | `2592000` (30 días) |
 | `ENCRYPTION_MASTER_KEY` | **64 caracteres hexadecimales** (generar con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) — **¡Guardala en un lugar seguro! Si se pierde, las notas cifradas RN-06 no se pueden recuperar.** |
-| `CORS_ORIGIN` | URL exacta de Vercel, ej. `https://sami-riodevida.vercel.app` (admite varias separadas por coma) |
+| `CORS_ORIGIN` | Ambas URLs de Vercel separadas por coma: `https://sami-riodevida.vercel.app,https://saac-gules.vercel.app` |
 | `WEB_APP_URL` | Misma URL exacta de Vercel (`https://sami-riodevida.vercel.app`) |
 | `GOOGLE_CLIENT_ID` | Tu Client ID de Google Cloud Console |
 | `BREVO_API_KEY` | API Key de Brevo (`xkeysib-...`, desde *SMTP & API → API Keys*). Se usa por HTTPS (puerto 443) porque Render Free bloquea los puertos SMTP salientes (25/465/587) |
@@ -91,12 +91,37 @@ Podés usar el archivo [`render.yaml`](file:///c:/Users/Santiago/Documents/Santi
 
 ---
 
-## Paso 4: Habilitar el dominio en Google Cloud Console (Login con Google)
+## Paso 3B: Segundo Frontend (`apps/saac` — Campamentos PWA) en Vercel
+
+1. En Vercel, hacé clic en **Add New → Project** e importá **el mismo repositorio de SAMI**.
+2. Configurá:
+   - **Framework Preset:** `Vite`
+   - **Root Directory:** `apps/saac`
+   - **Install Command:** `pnpm install --frozen-lockfile`
+   - **Build Command:** `pnpm --filter @sami/saac build` *(ejecuta `@sami/contracts` automáticamente vía Turborepo / alias).*
+   - **Output Directory:** `dist`
+3. Variables de entorno en Vercel (`apps/saac`):
+   - `VITE_API_BASE_URL` = `https://TU-SERVICIO.onrender.com/api/v1`
+   - `VITE_SAMI_WEB_URL` = `https://TU-PROYECTO-SAMI.vercel.app`
+   - `VITE_GOOGLE_CLIENT_ID` = el mismo `GOOGLE_CLIENT_ID` configurado en Render.
+4. Agregá la URL definitiva de SAAC en `CORS_ORIGIN` de Render (separada por coma junto con la de `apps/web`).
+
+---
+
+## Paso 4: Habilitar ambos dominios en Google Cloud Console (Login con Google)
 
 1. Entrá a **Google Cloud Console → APIs y servicios → Credenciales** y abrí tu **ID de cliente de OAuth 2.0**.
-2. En **Orígenes autorizados de JavaScript**, agregá:
-   - `https://TU-PROYECTO.vercel.app` (y tu dominio personalizado si tenés uno).
+2. En **Orígenes autorizados de JavaScript**, agregá **ambos** dominios:
+   - `https://TU-PROYECTO-SAMI.vercel.app` (y tu dominio personalizado si tenés uno).
+   - `https://TU-PROYECTO-SAAC.vercel.app` (ej. `https://saac-gules.vercel.app`).
 3. Guardá los cambios (puede demorar unos 5 minutos en propagarse).
+
+### Checklist resumido de Cutover (Fase 5)
+1. Respaldar ambas BD de producción (Supabase SAMI y PostgreSQL SAAC) y congelar escrituras en SAAC v1.
+2. Ejecutar `pnpm --filter @sami/api prisma:deploy` en Render/Supabase.
+3. Correr `etl:dry-run`, revisar `MATCH_BY_NAME_ONLY` / `personasACrear`, y ejecutar `etl:apply` + `etl:reconcile` verificando 0 centavos de diferencia.
+4. Apuntar el dominio de SAAC en Vercel al proyecto `apps/saac` (`VITE_API_BASE_URL` → Render NestJS) y validar SSO desde `apps/web`.
+5. Retirar el backend FastAPI y las variables S2S legacy una vez estabilizado el cutover.
 
 ---
 

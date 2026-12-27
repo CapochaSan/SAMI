@@ -38,6 +38,7 @@ import {
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { MaterialesClasePanel } from "../celulas/MaterialesClasePanel";
+import { DeskCalendarTaco } from "../../shared/ui/EditorialIllustrations";
 import { CleanDatePicker } from "../../components/ui/CleanDatePicker";
 import { CleanTimePicker } from "../../components/ui/CleanTimePicker";
 import {
@@ -1676,14 +1677,15 @@ export function AgendaWorkspace({
                                       : "border-[#E6E3DC] bg-[#F7F5F0]/80 text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
                                 }`}
                               >
-                                <span
-                                  aria-hidden="true"
-                                  style={{
-                                    backgroundColor: oc.suspendido
+                                <DeskCalendarTaco
+                                  fechaIso={fechaSeleccionadaMobile}
+                                  accentColor={
+                                    oc.suspendido
                                       ? "#B91C1C"
                                       : oc.colorAcento || colorAcento
-                                  }}
-                                  className="mt-0.5 h-10 w-1 shrink-0 rounded-full"
+                                  }
+                                  compact
+                                  dimmed={oc.estadoEfectivo === "FINALIZADA"}
                                 />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center justify-between gap-2">
@@ -2032,21 +2034,28 @@ export function AgendaWorkspace({
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-3"
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: r.ministerioColor }}
-                    />
-                    <span
-                      className={`text-base font-semibold ${
-                        r.estado === "CANCELADA"
-                          ? "text-[#78746C] line-through"
-                          : "text-[#1C1B18] dark:text-[#F3F2EE]"
-                      }`}
-                    >
-                      {r.titulo}
-                    </span>
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <DeskCalendarTaco
+                    fechaIso={r.fechaInicio}
+                    accentColor={
+                      r.estado === "CANCELADA" ||
+                      r.tipo === "SUSPENSION_GLOBAL"
+                        ? "#B91C1C"
+                        : r.ministerioColor || colorAcento
+                    }
+                    dimmed={r.estado === "REALIZADA" || r.estado === "CANCELADA"}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`text-base font-semibold ${
+                          r.estado === "CANCELADA"
+                            ? "text-[#78746C] line-through"
+                            : "text-[#1C1B18] dark:text-[#F3F2EE]"
+                        }`}
+                      >
+                        {r.titulo}
+                      </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                         r.estado === "CANCELADA" ||
@@ -2107,6 +2116,7 @@ export function AgendaWorkspace({
                       Motivo: {r.motivoCambio}
                     </p>
                   ) : null}
+                  </div>
                 </div>
 
                 <button

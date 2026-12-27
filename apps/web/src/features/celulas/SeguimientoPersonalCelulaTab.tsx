@@ -525,7 +525,7 @@ export function SeguimientoPersonalCelulaTab({
 
                 {revelada ? (
                   <>
-                    <p className="whitespace-pre-line rounded-xl bg-[#F7F5F0] p-3.5 text-sm leading-relaxed text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]">
+                    <p className="whitespace-pre-line rounded-r-xl rounded-l-sm border border-[#ECE7DC] border-l-[3px] border-l-[#005A70]/55 bg-[#FCFBF7] px-4 py-3 text-sm leading-relaxed text-[#1C1B18] dark:border-[#2B2E2C] dark:border-l-[#67C6D4]/60 dark:bg-[#202321] dark:text-[#F3F2EE]">
                       {nota.contenido}
                     </p>
 

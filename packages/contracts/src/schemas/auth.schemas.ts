@@ -86,6 +86,18 @@ export const EstadoVinculacionSchema = z.enum([
 ]);
 export type EstadoVinculacionDto = z.infer<typeof EstadoVinculacionSchema>;
 
+export const CampamentoAsignadoResumenSchema = z.object({
+  campamentoId: z.string(),
+  nombre: z.string(),
+  anio: z.number().int(),
+  estado: z.string(),
+  rolCampamento: z.string()
+});
+
+export type CampamentoAsignadoResumenDto = z.infer<
+  typeof CampamentoAsignadoResumenSchema
+>;
+
 export const UsuarioPerfilSchema = z.object({
   id: z.string(),
   email: z.string().email(),
@@ -97,7 +109,12 @@ export const UsuarioPerfilSchema = z.object({
   iglesiaId: z.string().nullable().optional().default(null),
   proveedorAuth: ProveedorAuthSchema.optional().default("LOCAL"),
   estadoVinculacion: EstadoVinculacionSchema.optional().default("SIN_IGLESIA"),
-  avatarUrl: z.string().nullable().optional().default(null)
+  avatarUrl: z.string().nullable().optional().default(null),
+  nombre: z.string().nullable().optional(),
+  apellido: z.string().nullable().optional(),
+  nombreCompleto: z.string().nullable().optional(),
+  accesoTotalCampamentos: z.boolean().optional(),
+  campamentosAsignados: z.array(CampamentoAsignadoResumenSchema).optional()
 });
 
 export type UsuarioPerfilDto = z.infer<typeof UsuarioPerfilSchema>;
@@ -182,3 +199,75 @@ export const ActualizarPermisosUsuarioSchema = z.object({
 export type ActualizarPermisosUsuarioDto = z.infer<
   typeof ActualizarPermisosUsuarioSchema
 >;
+
+export const SsoExchangeRequestSchema = z.object({
+  ticket: z
+    .string({ required_error: "Falta el ticket de acceso." })
+    .trim()
+    .min(10, "El ticket de acceso no es válido.")
+});
+
+export type SsoExchangeRequestDto = z.infer<typeof SsoExchangeRequestSchema>;
+
+export interface SsoTicketResponseDto {
+  ticket: string;
+  expiresInSeconds: number;
+}
+
+export const ActualizarMiPerfilSchema = z.object({
+  nombre: z
+    .string()
+    .trim()
+    .min(1, "El nombre no puede estar vacío.")
+    .max(80, "El nombre no puede superar los 80 caracteres.")
+    .optional(),
+  apellido: z
+    .string()
+    .trim()
+    .min(1, "El apellido no puede estar vacío.")
+    .max(80, "El apellido no puede superar los 80 caracteres.")
+    .optional(),
+  avatarUrl: z
+    .string()
+    .trim()
+    .max(500, "La URL del avatar no puede superar los 500 caracteres.")
+    .refine(
+      (val) =>
+        val === "" ||
+        val.startsWith("https://") ||
+        val.startsWith("http://") ||
+        val.startsWith("/"),
+      "La URL de la foto debe comenzar con https://, http:// o /."
+    )
+    .nullable()
+    .optional()
+});
+
+export type ActualizarMiPerfilDto = z.infer<typeof ActualizarMiPerfilSchema>;
+
+export const CambiarMiPasswordSchema = z
+  .object({
+    passwordActual: z
+      .string({
+        required_error: "Ingresá tu contraseña actual."
+      })
+      .min(1, "Ingresá tu contraseña actual."),
+    nuevaPassword: z
+      .string({
+        required_error: "Ingresá tu nueva contraseña."
+      })
+      .min(8, "La nueva contraseña debe tener al menos 8 caracteres.")
+      .max(128, "La nueva contraseña no puede superar los 128 caracteres."),
+    confirmarPassword: z.string().optional()
+  })
+  .refine(
+    (data) =>
+      data.confirmarPassword === undefined ||
+      data.nuevaPassword === data.confirmarPassword,
+    {
+      message: "Las contraseñas nuevas no coinciden.",
+      path: ["confirmarPassword"]
+    }
+  );
+
+export type CambiarMiPasswordDto = z.infer<typeof CambiarMiPasswordSchema>;

@@ -25,6 +25,8 @@ export const RolEquipoCampamento = {
   PROFE: "PROFE",
   COCINA: "COCINA",
   LOGISTICA: "LOGISTICA",
+  MEDICO: "MEDICO",
+  PIEZAS: "PIEZAS",
   SOLO_LECTURA: "SOLO_LECTURA"
 } as const;
 

@@ -1383,9 +1383,9 @@ export function CelulasView() {
                           </span>
                         ) : null}
                         {e.notasGenerales ? (
-                          <span className="line-clamp-1">
+                          <p className="mt-2 line-clamp-2 w-full rounded-r-lg border-l-2 border-[#005A70]/45 bg-[#FAF8F3] px-3 py-1.5 text-[12.5px] leading-relaxed text-[#4F4C45] dark:border-[#67C6D4]/50 dark:bg-[#232624] dark:text-[#CFCBC2]">
                             {e.notasGenerales}
-                          </span>
+                          </p>
                         ) : null}
                       </div>
                     </div>

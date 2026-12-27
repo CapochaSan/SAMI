@@ -627,3 +627,13 @@ html.dark .sami-skeleton-block::after {
     animation: none !important;
   }
 }
+
+/* Utilidad para ocultar barras nativas en tiras horizontales de chips manteniendo scroll táctil */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

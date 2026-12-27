@@ -35,6 +35,7 @@ import { ActionBottomSheet } from "../../components/mobile/ActionBottomSheet";
 import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
 import { OdometerNumber } from "../../components/ui/OdometerNumber";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
+import { PastoralVaultHeaderIllustration } from "../../shared/ui/EditorialIllustrations";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { useAuth } from "../auth/AuthContext";
 import { CompartirConsejeriaModal } from "./CompartirConsejeriaModal";
@@ -593,6 +594,7 @@ export function ConsejeriaView() {
         }}
         headerSlot={
           <div className="space-y-2.5 pb-1 md:space-y-4 md:pb-0">
+            <PastoralVaultHeaderIllustration />
             <header className="flex scroll-mt-20 flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
               <div>
                 <div className="flex items-center justify-between gap-2 sm:flex-wrap sm:justify-start sm:gap-2.5">

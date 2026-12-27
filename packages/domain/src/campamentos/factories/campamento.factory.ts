@@ -13,6 +13,11 @@ export interface CrearCampamentoParams {
   nombre: string;
   descripcion?: string;
   lugar?: string;
+  ubicacionUrl?: string | null;
+  coordenadas?: string | null;
+  esGeneralIglesia?: boolean;
+  sincronizarAgendaSami?: boolean;
+  emergenciaInfo?: Record<string, unknown> | null;
   fechaInicio: string;
   fechaFin: string;
   horaInicio?: string | null;
@@ -33,6 +38,11 @@ export class CampamentoFactory {
       nombre: params.nombre,
       descripcion: params.descripcion,
       lugar: params.lugar,
+      ubicacionUrl: params.ubicacionUrl ?? null,
+      coordenadas: params.coordenadas ?? null,
+      esGeneralIglesia: params.esGeneralIglesia ?? true,
+      sincronizarAgendaSami: params.sincronizarAgendaSami ?? false,
+      emergenciaInfo: params.emergenciaInfo ?? null,
       fechaInicio: params.fechaInicio,
       fechaFin: params.fechaFin,
       horaInicio: params.horaInicio ?? null,

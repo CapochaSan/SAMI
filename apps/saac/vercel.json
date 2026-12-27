@@ -1,0 +1,16 @@
+{
+  "headers": [
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/((?!assets/|brand/|sw\\.js$|manifest\\.webmanifest$|manifest\\.json$|favicon|apple-touch-icon|robots\\.txt$).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

@@ -53,6 +53,7 @@ import { NestJwtTokenService } from "./nest-jwt-token.service";
 import { RolesGuard } from "./roles.guard";
 import { SuperAdminBootstrapService } from "./super-admin-bootstrap.service";
 import { SuperAdminGuard } from "./super-admin.guard";
+import { SsoTicketService } from "./sso-ticket.service";
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { SuperAdminGuard } from "./super-admin.guard";
     SuperAdminBootstrapService,
     IglesiaActivaGuard,
     CampamentoAccesoGuard,
+    SsoTicketService,
     AuditoriaAlertasService,
     AuditoriaSistemaService,
     SmtpEmailNotificationStrategy,
@@ -207,6 +209,7 @@ import { SuperAdminGuard } from "./super-admin.guard";
     SuperAdminBootstrapService,
     IglesiaActivaGuard,
     CampamentoAccesoGuard,
+    SsoTicketService,
     USUARIO_REPOSITORY,
     PERSONA_REPOSITORY,
     IGLESIA_REPOSITORY,

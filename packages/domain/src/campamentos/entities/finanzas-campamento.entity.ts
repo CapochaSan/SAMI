@@ -184,3 +184,210 @@ export function calcularBalanceCampamento(
     balanceTotal
   };
 }
+
+export interface InscripcionParaResumenFinanciero {
+  id: string;
+  rol: string;
+  costoPersonalizado: MontoMonetario | null;
+}
+
+export interface PagoParaResumenFinanciero {
+  inscripcionId: string;
+  monto: MontoMonetario;
+}
+
+export interface MovimientoParaResumenFinanciero {
+  tipo: TipoMovimientoCajaCampamento;
+  categoria: string | null;
+  inscripcionId: string | null;
+  monto: MontoMonetario;
+}
+
+export interface EstadoCuentaInscripcion {
+  inscripcionId: string;
+  tarifaAplicable: MontoMonetario;
+  pagosDirectos: MontoMonetario;
+  ventasAsignadas: MontoMonetario;
+  subsidiosOfrendaAsignados: MontoMonetario;
+  totalCreditos: MontoMonetario;
+  saldoPendiente: MontoMonetario;
+  excedente: MontoMonetario;
+  porcentajeCubierto: number;
+  estadoPago: "COMPLETAMENTE_PAGO" | "PARCIALMENTE_PAGO" | "SIN_SALDO_A_FAVOR";
+}
+
+export interface ResumenFinancieroConsolidado {
+  totalPagos: MontoMonetario;
+  totalVentas: MontoMonetario;
+  totalOfrendasPozo: MontoMonetario;
+  totalSubsidiosAsignados: MontoMonetario;
+  saldoDisponiblePozoOfrendas: MontoMonetario;
+  totalEgresos: MontoMonetario;
+  totalAjustesOtros: MontoMonetario;
+  saldoCaja: MontoMonetario;
+  totalPresupuesto: MontoMonetario;
+  totalRecaudadoImputado: MontoMonetario;
+  saldoPendienteGlobal: MontoMonetario;
+  estadosCuenta: EstadoCuentaInscripcion[];
+}
+
+export function validarDisponibilidadPozoOfrendas(
+  totalOfrendasPozo: MontoMonetario,
+  totalSubsidiosActuales: MontoMonetario,
+  montoNuevo: MontoMonetario
+): void {
+  const disponible = totalOfrendasPozo.restar(totalSubsidiosActuales);
+  const resultante = disponible.restar(montoNuevo);
+  if (resultante.esNegativo()) {
+    throw new DomainError(
+      "POZO_OFRENDAS_INSUFICIENTE",
+      `No hay saldo suficiente en el pozo de ofrendas. Disponible: $${disponible.aDecimal().toFixed(2)}, solicitado: $${montoNuevo.aDecimal().toFixed(2)}.`,
+      {
+        disponibleCentavos: disponible.centavos,
+        solicitadoCentavos: montoNuevo.centavos
+      }
+    );
+  }
+}
+
+/**
+ * Calcula con aritmética entera exacta el resumen financiero completo del campamento
+ * y el estado de cuenta individual de cada inscripción (paridad exacta con etl-reconcile.ts):
+ *   saldoCaja = totalPagos + totalVentas + totalOfrendasPozo - totalEgresos
+ */
+export function calcularResumenFinancieroCampamento(params: {
+  costoBase: MontoMonetario;
+  costoProfe: MontoMonetario;
+  inscripciones: ReadonlyArray<InscripcionParaResumenFinanciero>;
+  pagos: ReadonlyArray<PagoParaResumenFinanciero>;
+  movimientos: ReadonlyArray<MovimientoParaResumenFinanciero>;
+}): ResumenFinancieroConsolidado {
+  let totalPagos = MontoMonetario.cero();
+  const pagosPorInsc = new Map<string, MontoMonetario>();
+  for (const p of params.pagos) {
+    totalPagos = totalPagos.sumar(p.monto);
+    const prev = pagosPorInsc.get(p.inscripcionId) ?? MontoMonetario.cero();
+    pagosPorInsc.set(p.inscripcionId, prev.sumar(p.monto));
+  }
+
+  let totalVentas = MontoMonetario.cero();
+  let totalOfrendasPozo = MontoMonetario.cero();
+  let totalSubsidiosAsignados = MontoMonetario.cero();
+  let totalEgresos = MontoMonetario.cero();
+  let totalAjustesOtros = MontoMonetario.cero();
+
+  const ventasPorInsc = new Map<string, MontoMonetario>();
+  const subsidiosPorInsc = new Map<string, MontoMonetario>();
+
+  for (const m of params.movimientos) {
+    switch (m.tipo) {
+      case TipoMovimientoCajaCampamento.VENTA:
+        totalVentas = totalVentas.sumar(m.monto);
+        if (m.inscripcionId) {
+          const prev = ventasPorInsc.get(m.inscripcionId) ?? MontoMonetario.cero();
+          ventasPorInsc.set(m.inscripcionId, prev.sumar(m.monto));
+        }
+        break;
+      case TipoMovimientoCajaCampamento.OFRENDA:
+        totalOfrendasPozo = totalOfrendasPozo.sumar(m.monto);
+        break;
+      case TipoMovimientoCajaCampamento.EGRESO:
+        totalEgresos = totalEgresos.sumar(m.monto);
+        break;
+      case TipoMovimientoCajaCampamento.AJUSTE:
+        if (m.categoria === "SUBSIDIO_OFRENDA") {
+          totalSubsidiosAsignados = totalSubsidiosAsignados.sumar(m.monto);
+          if (m.inscripcionId) {
+            const prev =
+              subsidiosPorInsc.get(m.inscripcionId) ?? MontoMonetario.cero();
+            subsidiosPorInsc.set(m.inscripcionId, prev.sumar(m.monto));
+          }
+        } else {
+          totalAjustesOtros = totalAjustesOtros.sumar(m.monto);
+        }
+        break;
+    }
+  }
+
+  const saldoDisponiblePozoOfrendas = totalOfrendasPozo.restar(
+    totalSubsidiosAsignados
+  );
+  const saldoCaja = totalPagos
+    .sumar(totalVentas)
+    .sumar(totalOfrendasPozo)
+    .restar(totalEgresos);
+
+  let totalPresupuesto = MontoMonetario.cero();
+  let totalRecaudadoImputado = MontoMonetario.cero();
+  let totalPendiente = MontoMonetario.cero();
+
+  const estadosCuenta: EstadoCuentaInscripcion[] = params.inscripciones.map(
+    (insc) => {
+      const tarifaAplicable =
+        insc.costoPersonalizado !== null
+          ? insc.costoPersonalizado
+          : insc.rol === "PROFE"
+            ? params.costoProfe
+            : params.costoBase;
+      const pagosDirectos = pagosPorInsc.get(insc.id) ?? MontoMonetario.cero();
+      const ventasAsignadas =
+        ventasPorInsc.get(insc.id) ?? MontoMonetario.cero();
+      const subsidiosOfrendaAsignados =
+        subsidiosPorInsc.get(insc.id) ?? MontoMonetario.cero();
+      const totalCreditos = pagosDirectos
+        .sumar(ventasAsignadas)
+        .sumar(subsidiosOfrendaAsignados);
+
+      const diff = tarifaAplicable.restar(totalCreditos);
+      const saldoPendiente = diff.esNegativo() ? MontoMonetario.cero() : diff;
+      const excedente = diff.esNegativo()
+        ? totalCreditos.restar(tarifaAplicable)
+        : MontoMonetario.cero();
+
+      let porcentajeCubierto = 100;
+      if (tarifaAplicable.esMayorQueCero()) {
+        const raw = (totalCreditos.centavos / tarifaAplicable.centavos) * 100;
+        porcentajeCubierto = Math.min(100, Math.round(raw * 100) / 100);
+      }
+
+      const estadoPago: EstadoCuentaInscripcion["estadoPago"] =
+        saldoPendiente.esCero()
+          ? "COMPLETAMENTE_PAGO"
+          : totalCreditos.esMayorQueCero()
+            ? "PARCIALMENTE_PAGO"
+            : "SIN_SALDO_A_FAVOR";
+
+      totalPresupuesto = totalPresupuesto.sumar(tarifaAplicable);
+      totalRecaudadoImputado = totalRecaudadoImputado.sumar(totalCreditos);
+      totalPendiente = totalPendiente.sumar(saldoPendiente);
+
+      return {
+        inscripcionId: insc.id,
+        tarifaAplicable,
+        pagosDirectos,
+        ventasAsignadas,
+        subsidiosOfrendaAsignados,
+        totalCreditos,
+        saldoPendiente,
+        excedente,
+        porcentajeCubierto,
+        estadoPago
+      };
+    }
+  );
+
+  return {
+    totalPagos,
+    totalVentas,
+    totalOfrendasPozo,
+    totalSubsidiosAsignados,
+    saldoDisponiblePozoOfrendas,
+    totalEgresos,
+    totalAjustesOtros,
+    saldoCaja,
+    totalPresupuesto,
+    totalRecaudadoImputado,
+    saldoPendienteGlobal: totalPendiente,
+    estadosCuenta
+  };
+}

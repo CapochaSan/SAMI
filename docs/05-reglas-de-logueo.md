@@ -48,7 +48,8 @@ Toda cuenta en SAMI se encuentra en uno de estos dos estados reflejados en su JW
 | Estado | `iglesiaId` | Qué puede hacer el usuario |
 | :--- | :---: | :--- |
 | **`SIN_IGLESIA`** | `null` | Ingresa al **Modo Tutorial / Demostración** con datos ficticios locales para explorar la interfaz. **`IglesiaActivaGuard` bloquea con `403` cualquier acceso a la base de datos real.** |
-| **`ACTIVO_EN_IGLESIA`** | ID válido | Opera normalmente sobre los datos de su congregación según su `RolSistema` y permisos de ministerio asignados. |
+| **`SOLO_CAMPAMENTO`** | ID válido | Colaborador externo invitado exclusivamente a uno o más campamentos en **`apps/saac`**. En **`apps/web`** se muestra una pantalla limpia de redirección hacia SAAC (sin loops `403`); **`IglesiaActivaGuard` bloquea con `403` todo acceso al Core de SAMI y bóveda RN-06**. En `apps/saac` se oculta el botón *"Volver a SAMI"*. |
+| **`ACTIVO_EN_IGLESIA`** | ID válido | Opera normalmente sobre los datos de su congregación según su `RolSistema` y permisos de ministerio asignados, además de los campamentos habilitados. |
 
 ### Cómo pasar de `SIN_IGLESIA` a `ACTIVO_EN_IGLESIA`
 1. **Por Invitación oficial (flujo habitual):**
@@ -91,16 +92,17 @@ Desde la sección **Usuarios (`/usuarios`)**, un `ADMIN_PASTOR` puede:
 
 ---
 
-## 5. Single Sign-On (SSO) hacia SAAC sin Pisar la PWA de SAMI
-
-Para permitir que los usuarios ingresen a **SAAC** (`https://saac-gules.vercel.app`) sin duplicar contraseñas:
-1. Desde **Login mobile**: enlace externo directo (`target="_blank" rel="noopener noreferrer"`) sin ticket para no reemplazar la app de SAMI.
-2. Desde el menú **`UnifiedSideMenu` → Abrir SAAC (Campamentos)**:
-   - Se abre la pestaña/ventana de forma **sincrónica** en el click handler (`window.open('about:blank', '_blank', 'noopener,noreferrer')`) para evitar bloqueos de popup en iOS Safari / PWA standalone.
-   - El frontend solicita un ticket efímero a `POST /api/v1/integracion/saac/sso-ticket` (TTL **60 segundos**, un solo uso).
-   - Se redirige esa nueva pestaña hacia `https://saac-gules.vercel.app/auth/sso?ticket=...`.
-   - SAAC valida el ticket servidor-a-servidor contra `POST /api/v1/integracion/saac/sso-validate` con `X-Ecosistema-Key`.
-3. **Service Worker (`sw.js`):** ignora cualquier navegación o petición con origen distinto a `self.location.origin` para no interceptar nunca a SAAC.
+## 5. Single Sign-On (SSO) Interno (`apps/web` → `apps/saac`) e Invitaciones Externas
+1. **SSO Interno sin `X-Ecosistema-Key` (Variante C.1):**
+   - Desde **`UnifiedSideMenu` → Abrir SAAC (Campamentos)** (o desde la pantalla `SOLO_CAMPAMENTO` en `apps/web`), se abre la pestaña de forma **sincrónica** en el click handler (`window.open("", "_blank")`) para evitar el Popup Blocker en iOS Safari / PWA standalone.
+   - `apps/web` solicita un ticket efímero a `POST /api/v1/auth/sso-ticket` (protegido por `JwtAuthGuard`, TTL **60 segundos**, un solo uso).
+   - Redirige a `${NEXT_PUBLIC_SAAC_URL}/auth/sso?ticket=...`.
+   - `apps/saac` canjea el ticket vía `POST /api/v1/auth/sso-exchange` (público, con rate limit), que lo consume de forma atómica y devuelve `{ accessToken, refreshToken, expiresIn, usuario }` con `estadoVinculacion`, `accesoTotalCampamentos` y `campamentosAsignados`. Un segundo intento con el mismo ticket o pasado los 60s devuelve `401`.
+2. **Invitaciones Externas de Campamento (`/invitacion/:token`):**
+   - Un `ADMIN_CAMPAMENTO` emite el enlace desde **Equipo → Invitaciones externas** (`POST /api/v1/campamentos/:id/invitaciones-externas`) y puede revocar invitaciones pendientes (`DELETE .../:invitacionId`).
+   - La ruta pública `/invitacion/:token` consulta `GET /api/v1/campamentos/invitaciones/:token` y acepta con `POST .../aceptar`.
+   - Si el correo no existe, crea la cuenta en estado **`SOLO_CAMPAMENTO`** con `rol: MIEMBRO` y la vincula al equipo del campamento; si el correo ya existe en SAMI, **conserva intactos su rol y `estadoVinculacion` previos**.
+3. **Service Worker (`sw.js`):** ignora cualquier petición con origen distinto a `self.location.origin` y no cachea rutas `/api/*` ni RN-06. Al cerrar sesión en `apps/saac`, se purga por completo IndexedDB (`saac-v2-db`).
 
 ---
 

@@ -384,12 +384,20 @@ export function BibliotecaPortalView() {
           : "CELULAS";
 
       if (upFile) {
+        if (upFile.size > 25 * 1024 * 1024) {
+          setUploadError("El archivo supera el máximo permitido de 25 MB.");
+          setUploading(false);
+          return;
+        }
         const fd = new FormData();
-        fd.append("archivo", upFile);
+        fd.append("file", upFile);
         fd.append("titulo", upTitulo.trim());
         if (upDescripcion.trim()) fd.append("descripcion", upDescripcion.trim());
         if (upAutor.trim()) fd.append("autorNombre", upAutor.trim());
         fd.append("tipo", catMeta.defaultTipo);
+        if (catMeta.defaultTipo === "OTRO") {
+          fd.append("tipoPersonalizado", "Recurso ministerial");
+        }
         fd.append("categoria", upCategoria);
         fd.append("visibilidad", vis);
         fd.append("alcance", alc);
@@ -472,7 +480,17 @@ export function BibliotecaPortalView() {
           className="absolute inset-y-0 left-[9px] w-px bg-black/10 dark:bg-white/10"
         />
 
-        <div className="flex flex-1 flex-col justify-between p-3 pl-5">
+        {/* Canto derecho sutil simulando hojas de papel */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-[3px] right-0 flex w-[6px] justify-evenly border-l border-[#E4DDD0] bg-[#F5F1E8] dark:border-[#322D26] dark:bg-[#191714]"
+        >
+          <span className="h-full w-px bg-[#DDD5C6] dark:bg-[#2C2721]" />
+          <span className="h-full w-px bg-[#DDD5C6] dark:bg-[#2C2721]" />
+          <span className="h-full w-px bg-[#DDD5C6] dark:bg-[#2C2721]" />
+        </span>
+
+        <div className="flex flex-1 flex-col justify-between p-3 pl-5 pr-4">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-1">
               <span
@@ -618,7 +636,7 @@ export function BibliotecaPortalView() {
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 touch-pan-x">
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 touch-pan-x">
             {(
               [
                 { id: "TODO", label: "Todo" },
@@ -744,29 +762,40 @@ export function BibliotecaPortalView() {
                     COLECCIONES Y SERIES
                   </h2>
                 </div>
-                <div className="flex gap-3 overflow-x-auto overscroll-x-contain border-b-[3px] border-[#D6CFC2] pb-4 touch-pan-x snap-x dark:border-[#342F29]">
+                <div className="no-scrollbar flex gap-4 overflow-x-auto overscroll-x-contain border-b-[3px] border-[#D6CFC2] pb-4 shadow-[0_6px_10px_-6px_rgba(28,26,23,0.22)] touch-pan-x snap-x dark:border-[#342F29] dark:shadow-[0_6px_12px_-6px_rgba(0,0,0,0.65)]">
                   {series.map((s, idx) => {
                     const color =
                       CATEGORIAS_META[idx % CATEGORIAS_META.length]!.spineColor;
+                    const totalLecciones = s.totalMateriales ?? 0;
                     return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => setSerieFilter(s.id)}
-                        className="relative flex min-h-[92px] w-[220px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-xl border border-[#DDD6C8] bg-[#EFECE4] p-3.5 pl-5 text-left transition hover:border-[#0F4C5C]/50 dark:border-[#342F29] dark:bg-[#23201C]"
-                      >
+                      <div key={s.id} className="relative w-[220px] shrink-0 snap-start pr-2 pb-1.5">
+                        {/* Volúmenes apilados sutiles detrás */}
                         <span
                           aria-hidden="true"
-                          style={{ backgroundColor: color }}
-                          className="absolute inset-y-0 left-0 w-[10px]"
+                          className="absolute inset-y-1.5 left-2 right-0 rounded-xl border border-[#DDD6C8] bg-[#E8E2D6] dark:border-[#342F29] dark:bg-[#191714]"
                         />
-                        <p className="line-clamp-2 text-[14.5px] font-semibold leading-snug text-[#1C1A17] dark:text-[#F4F1EA]">
-                          {s.titulo}
-                        </p>
-                        <p className="mt-2 text-[12px] font-semibold tabular-nums text-[#6E675C] dark:text-[#A39C90]">
-                          {s.totalMateriales ?? 0} lecciones
-                        </p>
-                      </button>
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-0.5 left-1 right-1 top-1 rounded-xl border border-[#DDD6C8] bg-[#EBE6DC] dark:border-[#342F29] dark:bg-[#1D1B17]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSerieFilter(s.id)}
+                          className="relative flex min-h-[92px] w-full flex-col justify-between overflow-hidden rounded-xl border border-[#DDD6C8] bg-[#EFECE4] p-3.5 pl-5 text-left transition hover:-translate-y-0.5 hover:border-[#0F4C5C]/50 dark:border-[#342F29] dark:bg-[#23201C]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            style={{ backgroundColor: color }}
+                            className="absolute inset-y-0 left-0 w-[10px]"
+                          />
+                          <p className="line-clamp-2 text-[14.5px] font-semibold leading-snug text-[#1C1A17] dark:text-[#F4F1EA]">
+                            {s.titulo}
+                          </p>
+                          <p className="mt-2 text-[12px] font-semibold tabular-nums text-[#6E675C] dark:text-[#A39C90]">
+                            {totalLecciones} {totalLecciones === 1 ? "lección" : "lecciones"}
+                          </p>
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -808,7 +837,7 @@ export function BibliotecaPortalView() {
                     {libros.length}
                   </span>
                 </div>
-                <div className="flex gap-3.5 overflow-x-auto overscroll-x-contain border-b-[3px] border-[#D6CFC2] pb-4 touch-pan-x snap-x dark:border-[#342F29]">
+                <div className="no-scrollbar flex gap-3.5 overflow-x-auto overscroll-x-contain border-b-[3px] border-[#D6CFC2] pb-4 shadow-[0_6px_10px_-6px_rgba(28,26,23,0.22)] touch-pan-x snap-x dark:border-[#342F29] dark:shadow-[0_6px_12px_-6px_rgba(0,0,0,0.65)]">
                   {libros.map((item) => renderLibroCard(item))}
                 </div>
               </section>

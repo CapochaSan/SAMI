@@ -18,6 +18,7 @@ import {
   UsuarioActivoItemDto
 } from "../../shared/contracts";
 import { useAuth } from "../auth/AuthContext";
+import { PastoralVaultHeaderIllustration } from "../../shared/ui/EditorialIllustrations";
 import { CompartirConsejeriaModal } from "./CompartirConsejeriaModal";
 import { CompromisoConfidencialidadModal } from "./CompromisoConfidencialidadModal";
 import { NotaConfidencialCard } from "./NotaConfidencialCard";
@@ -104,6 +105,10 @@ export function NotasConfidencialesPersonaPanel({
 
   return (
     <div className="space-y-4">
+      <PastoralVaultHeaderIllustration
+        title="Carpeta Confidencial · RN-06"
+        subtitle={`Expediente reservado de ${personaNombre}`}
+      />
       <div
         role="note"
         className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B7DDE3] bg-[#E6F2F4] px-5 py-3.5 dark:border-[#1E4B55] dark:bg-[#0F2A30]"

@@ -53,6 +53,13 @@ const REGLAS_AUTH_RATE_LIMIT: ReglaRateLimit[] = [
     maxSolicitudes: 20,
     mensaje:
       "Demasiados intentos de acceso con Google. Esperá unos minutos."
+  },
+  {
+    prefijo: "/api/v1/auth/sso-exchange",
+    ventanaMs: 15 * 60 * 1000,
+    maxSolicitudes: esProduccion ? 20 : 500,
+    mensaje:
+      "Demasiados intentos de intercambio de acceso SSO. Esperá unos minutos."
   }
 ];
 

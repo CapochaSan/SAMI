@@ -1252,6 +1252,8 @@ enum RolEquipoCampamento {
   PROFE
   COCINA
   LOGISTICA
+  MEDICO
+  PIEZAS
   SOLO_LECTURA
 }
 
@@ -1273,6 +1275,8 @@ model Campamento {
   ubicacionUrl                   String?          @map("ubicacion_url") @db.VarChar(500)
   coordenadas                    String?          @db.VarChar(80)
   esGeneralIglesia               Boolean          @default(true) @map("es_general_iglesia")
+  sincronizarAgendaSami          Boolean          @default(false) @map("sincronizar_agenda_sami")
+  emergenciaInfo                 Json?            @map("emergencia_info")
   fechaInicio                    DateTime         @map("fecha_inicio") @db.Date
   fechaFin                       DateTime         @map("fecha_fin") @db.Date
   horaInicio                     String?          @map("hora_inicio") @db.VarChar(5)

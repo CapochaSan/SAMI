@@ -11,11 +11,11 @@ import {
   Patch,
   Post,
   Query,
-  UploadedFile,
+  UploadedFiles,
   UseGuards,
   UseInterceptors
 } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import {
   ApiBearerAuth,
   ApiConsumes,
@@ -172,6 +172,16 @@ function normalizarEtiquetas(raw: unknown): string[] {
     }
   }
   return resultado;
+}
+
+function parseOptionalBoolean(raw: unknown): boolean | undefined {
+  if (typeof raw === "boolean") return raw;
+  if (typeof raw === "string") {
+    const norm = raw.trim().toLowerCase();
+    if (norm === "true" || norm === "1") return true;
+    if (norm === "false" || norm === "0") return false;
+  }
+  return undefined;
 }
 
 function validarConZod<T>(
@@ -928,9 +938,15 @@ export class MaterialesController {
     RolSistema.LIDER_MINISTERIO
   )
   @UseInterceptors(
-    FileInterceptor("file", {
-      limits: { fileSize: MAX_MATERIAL_BYTES }
-    })
+    FileFieldsInterceptor(
+      [
+        { name: "file", maxCount: 1 },
+        { name: "archivo", maxCount: 1 }
+      ],
+      {
+        limits: { fileSize: MAX_MATERIAL_BYTES + 1024 * 1024 }
+      }
+    )
   )
   @ApiConsumes("multipart/form-data", "application/json")
   @ApiOperation({
@@ -939,8 +955,10 @@ export class MaterialesController {
   public async crear(
     @CurrentUser() usuario: AuthenticatedUser,
     @Body() rawBody: Record<string, unknown>,
-    @UploadedFile() file?: ArchivoSubido
+    @UploadedFiles()
+    files?: { file?: ArchivoSubido[]; archivo?: ArchivoSubido[] }
   ): Promise<{ material: MaterialItemDto; mensaje: string }> {
+    const file = files?.file?.[0] ?? files?.archivo?.[0];
     const iglesiaId = usuario.iglesiaId!;
     const etiquetasNorm = normalizarEtiquetas(rawBody?.etiquetas);
     const celulaIdsNorm = normalizarListaStrings(rawBody?.celulaIds, 100);
@@ -962,6 +980,18 @@ export class MaterialesController {
       visibilidad: rawBody?.visibilidad || "SOLO_LIDERES_CELULA",
       alcance: rawBody?.alcance || "CELULAS",
       estadoPublicacion: rawBody?.estadoPublicacion || "PUBLICADO",
+      esPublicoIglesia: parseOptionalBoolean(rawBody?.esPublicoIglesia),
+      soloLideres: parseOptionalBoolean(rawBody?.soloLideres),
+      categoria:
+        typeof rawBody?.categoria === "string" &&
+        rawBody.categoria.trim().length > 0
+          ? rawBody.categoria.trim()
+          : null,
+      autorNombre:
+        typeof rawBody?.autorNombre === "string" &&
+        rawBody.autorNombre.trim().length > 0
+          ? rawBody.autorNombre.trim()
+          : null,
       serieId:
         typeof rawBody?.serieId === "string" && rawBody.serieId.trim().length > 0
           ? rawBody.serieId.trim()

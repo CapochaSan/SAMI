@@ -1,65 +1,63 @@
 # 02 - Arquitectura y Stack Tecnológico de SAMI
 
-> **Versión:** `v1.7.0` · **"Ecosistema"**
+> **Versión:** `v2.0.0` · **"Ecosistema Unificado"** (Variante C.1)
 
 ## 1. Estilo Arquitectónico
 SAMI adopta **Clean Architecture / Arquitectura Hexagonal** dentro de un **monorepo Turborepo + pnpm workspaces**, con `strict: true` heredado desde `tsconfig.base.json`.
 
 ### Regla Invariante de Dependencias
 Todas las dependencias apuntan hacia adentro:
-- `packages/domain`: **0 dependencias externas**. Entidades, agregados, Value Objects, máquina de estados (`IEstadoPersonaState`), fábricas (`PersonaFactory`, `MinisterioFactory`), excepciones y puertos.
-- `packages/contracts`: Esquemas Zod y DTOs de frontera compartidos entre API, Web y Mobile.
-- `packages/application`: Casos de uso y puertos (`IUnitOfWork`, `IUsuarioRepository`, `IPasswordHasher`, `ITokenService`, `ICipherService`, `RevertirAuditoriaStrategy`).
-- `apps/api`: Adaptadores HTTP NestJS 10 (JWT, RBAC, `SuperAdminGuard`, `IglesiaActivaGuard`, `EcosistemaKeyGuard`, Swagger, cron `@nestjs/schedule`) y persistencia Prisma ORM 5 sobre PostgreSQL 16 (Supabase).
-- `apps/web`: Portal Web Next.js 14 (App Router + Tailwind CSS + PWA instalable con Service Worker y Web Push).
+- `packages/domain`: **0 dependencias externas**. Entidades, agregados, Value Objects (`MontoMonetario` en centavos enteros, `RangoHorario`), máquinas de estado (`IEstadoPersonaState`, `IEstadoCampamentoState`), fábricas, excepciones y puertos.
+- `packages/contracts`: Esquemas Zod y DTOs de frontera compartidos entre API, Web, SAAC y Mobile.
+- `packages/application`: Casos de uso y puertos (`IUnitOfWork`, `ICampamentosBackendUnitOfWork`, `IUsuarioRepository`, `IPasswordHasher`, `ITokenService`, `ICipherService`, `RevertirAuditoriaStrategy`).
+- `apps/api`: Adaptadores HTTP NestJS 10 (JWT, RBAC, `SuperAdminGuard`, `IglesiaActivaGuard`, `CampamentoAccesoGuard`, `SsoTicketService`, Swagger, cron `@nestjs/schedule`) y persistencia Prisma ORM 5 sobre una única base PostgreSQL 16 (Supabase).
+- `apps/web`: Portal Web Next.js 14 (App Router + Tailwind CSS + PWA instalable con Service Worker y Web Push, paleta **Petróleo**).
+- `apps/saac`: PWA independiente de **Campamentos** (React 18 + Vite 5 + Tailwind CSS + Dexie IndexedDB offline-first, paleta **Verde Salvia**), desplegada en su propio proyecto Vercel y conectada de forma nativa a `/api/v1/auth/*` y `/api/v1/campamentos/*`.
 - `apps/mobile`: App móvil React Native + Expo con recepción rápida, células, clases, agenda `.ics`, tareas, familias y Expo Push.
 
 ---
 
-## 2. Arquitectura General e Integración S2S / SSO
+## 2. Arquitectura General Unificada (Variante C.1) y SSO Interno
 
 ```mermaid
 flowchart TD
-    REQ["Solicitud Web / Mobile"] --> MW["Security Headers + Rate Limit"]
-    MW --> AUTH["JwtAuthGuard + IglesiaActivaGuard"]
-    AUTH --> RBAC["RolesGuard / PermisosMinisterioService"]
-    RBAC -->|Operación Regular| OPS["Casos de Uso (@sami/application)"]
+    WEB["apps/web (SAMI · Next.js 14 · Petróleo)"] -->|JWT + SSO Ticket 60s| MW["Security Headers + Rate Limit"]
+    SAAC["apps/saac (SAAC · Vite PWA · Verde Salvia)"] -->|JWT + Offline Sync Queue| MW
+    MOB["apps/mobile (Expo)"] -->|JWT| MW
+
+    MW --> AUTH["JwtAuthGuard + IglesiaActivaGuard / CampamentoAccesoGuard"]
+    AUTH --> RBAC["RolesGuard / PermisosMinisterioService / @RolesCampamento"]
+    RBAC -->|Operación Congregacional| OPS["Casos de Uso Core (@sami/application)"]
+    RBAC -->|Campamentos| CAMP["CampamentosModule (/api/v1/campamentos/*)"]
     RBAC -->|Rollback Auditoría| SA["SuperAdminGuard + RevertirAuditoriaService"]
     RBAC -->|Bóveda RN-06| ACL["Propiedad + ACL + Aes256GcmCipherService"]
 
-    S2S["SAAC FastAPI Backend"] -->|"X-Ecosistema-Key"| EKEY["EcosistemaKeyGuard (integracion-saac)"]
-    EKEY --> SYNC["Personas / Visitantes / Participaciones / SSO / Verificar Email"]
-
     OPS --> UOW["PrismaUnitOfWork ($transaction)"]
+    CAMP --> UOW
     SA --> UOW
-    SYNC --> UOW
     ACL --> UOW
 
-    UOW --> PUB[("Tablas Operativas + AuditoriaSistemaRecord")]
-    UOW --> VAULT[("NotaPastoralConfidencial + AuditoriaAccesoConfidencial")]
+    UOW --> PUB[("PostgreSQL Único: Core + 13 tablas camp_* + AuditoriaSistema")]
+    UOW --> VAULT[("NotaPastoralConfidencial + AuditoriaAccesoConfidencial (RN-06)")]
 ```
 
 ---
 
-## 3. Módulo de Integración S2S (`integracion-saac`) y SSO
-- Autenticado por cabecera `X-Ecosistema-Key` (o sesión `ADMIN_PASTOR` / `esSuperAdmin` cuando corresponde).
-- **Endpoints activos:**
-  - `GET /api/v1/integracion/saac/personas`: listado enriquecido (`dni`, `sexo`, `edad`, `estadoEclesiastico`, `domicilio`, `tutorNombre`, `telefonoEmergencia`, `ministerios`, `celula`, `tieneDni` y `filtrosDisponibles`). Nunca omite personas sin DNI y excluye estrictamente datos RN-06.
-  - `POST /api/v1/integracion/saac/visitantes`: carga en lote optimizada en memoria, matching en cascada (`samiPersonaId` → `dni` → nombre normalizado tokenizado), acciones explícitas `VINCULAR` / `CREAR` y política no destructiva.
-  - `POST /api/v1/integracion/saac/participaciones`: registro idempotente de participación en eventos/campamentos, completando únicamente campos vacíos (`telefono`, `fechaNacimiento`, etc.).
-  - `POST /api/v1/integracion/saac/sso-ticket` y `POST /api/v1/integracion/saac/sso-validate`: ticket de un solo uso con TTL de 60 segundos para acceder a SAAC sin compartir contraseñas.
-  - `POST /api/v1/integracion/saac/agenda-sync` y `DELETE /api/v1/integracion/saac/agenda-sync/:saacEventId`: upsert/eliminación idempotente por `saacEventId` de campamentos como `ACTIVIDAD_ESPECIAL` multi-día en `reuniones_agenda` (Iglesia General o por ministerio), proyectada en cada día del rango con badge **`Campamento`**.
-  - `GET /api/v1/integracion/saac/usuarios/verificar?email=...`: informa existencia y perfil básico (`id`, `email`, `nombre`, `avatarUrl`, `activo`) sin exponer `passwordHash` ni notas RN-06.
+## 3. SSO Interno y Compatibilidad Legacy
+- **SSO Interno (`apps/web` → `apps/saac`):**
+  - `POST /api/v1/auth/sso-ticket` (`JwtAuthGuard`): emite ticket efímero de 60 segundos y un solo uso en `SsoTicketService`.
+  - `POST /api/v1/auth/sso-exchange` (público, con rate limit): consume el ticket atómicamente y devuelve `{ accessToken, refreshToken, expiresIn, usuario }` estándar de SAMI (incluyendo `estadoVinculacion`, `accesoTotalCampamentos` y `campamentosAsignados`).
+- **Módulo legacy `integracion-saac` (`/api/v1/integracion/saac/*`):** se mantiene temporalmente para transición hasta el cutover definitivo (Fase 5).
 
 ---
 
-## 4. Capa Web Mobile-First y PWA (`apps/web`)
-- **`SwipeableTabPager`:** pager horizontal con arrastre 1:1 estilo iOS (`scroll-snap-type: x mandatory`), indicador continuo por `requestAnimationFrame` y scroll vertical independiente por pestaña. Propagado a Ministerios (`[id]`), Ficha de Persona (construyendo tabs dinámicamente según RBAC/RN-06), Consejería y Ayuda.
-- **`UnifiedSideMenu` + `useEdgeSwipeDrawer`:** drawer lateral derecho unificado con el de SAAC, activable tocando el botón de menú o deslizando desde el borde derecho.
-- **`PullToRefresh`:** recarga nativa deslizando hacia abajo en `scrollTop === 0`.
-- **`AppSplashScreen` (`SamiFluidLoader`):** pantalla de arranque editorial con logo **`Escudo Circular Petróleo`** por defecto y paleta petróleo.
-- **Soporte Dark Mode iOS Safari / PWA:** `color-scheme: light/dark`, `background-color: var(--background)` en `html, body`, script inline pre-hidratación anti-FOUC en `layout.tsx` y deduplicación de `<meta name="theme-color">` y `<meta name="apple-mobile-web-app-status-bar-style">`.
-- **Service Worker (`sw.js`):** excluye estrictamente rutas RN-06 y orígenes externos (como SAAC).
+## 4. Capa Web & Campamentos Offline-First (`apps/web` y `apps/saac`)
+- **`apps/web`:** `SwipeableTabPager`, `UnifiedSideMenu` + `useEdgeSwipeDrawer`, `PullToRefresh`, `AppSplashScreen` (`Escudo Circular Petróleo`), Dark Mode iOS anti-FOUC y pantalla dedicada para `SOLO_CAMPAMENTO`.
+- **`apps/saac` (Offline-First):**
+  - **Repository/Adapter Pattern (`src/lib/offline/campamento-offline-store.ts`):** IndexedDB (Dexie `saac-v2-db` v2) particionado por `campamentoId` (inscripciones, salud/cocina, grupos, vehículos, cronograma y resumen financiero). Purga total al ejecutar `logout()`.
+  - **Queue/Command Pattern (`src/lib/offline/offline-sync-queue.ts`):** cola FIFO idempotente con coalescing por `${campamentoId}:${vehiculoId}:${inscripcionId}` para pase de lista `IDA`/`VUELTA`, actualización optimista y drenado automático al recuperar señal (deteniéndose sin perder datos ante `401`/`403`).
+  - **Exportaciones:** cronograma diario en **JPEG** (`html-to-image`) y **PDF** (`jspdf`); 5 reportes operativos exportables en **PDF** y **Excel/CSV** (`xlsx`).
+  - **Service Worker (`sw.js`):** acotado estrictamente a `url.origin === self.location.origin` y sin cachear `/api/*` ni datos RN-06.
 
 ---
 
@@ -72,10 +70,18 @@ flowchart TD
 
 ---
 
-## 6. Bounded Context `campamentos` (SAMI v2.0.0 Fase 1 — [ADR-005](./adr/005-convergencia-ecosistema-v2.md))
+## 6. Bounded Context `campamentos` (SAMI v2.0.0 Fases 1–3 — [ADR-005](./adr/005-convergencia-ecosistema-v2.md))
 
-Siguiendo la **Variante C.1** (1 PostgreSQL + 1 NestJS/Prisma + 2 PWAs futuras: `apps/web` y `apps/saac`), el monorepo incorpora los cimientos del dominio de campamentos:
-- **`packages/domain/src/campamentos/`:** 0 dependencias externas. Value Objects (`MontoMonetario` en centavos enteros, `RangoHorario`), State (`IEstadoCampamentoState`), Strategy (`IPoliticaSolapamientoStrategy`), Factories (`CampamentoFactory`, `InscripcionCampamentoFactory`), entidades y puertos de repositorio.
-- **`packages/contracts/src/campamentos/`:** esquemas Zod + DTOs compartidos reutilizando `sanitizePhone` y mensajes en español (+30 UX).
-- **`packages/application/src/campamentos/`:** `ICampamentosUnitOfWork` (aislado de `INotaPastoralRepository`) y casos de uso base (`CrearCampamentoUseCase`, `InscribirParticipanteCampamentoUseCase`, `CrearActividadCronogramaUseCase`).
-- **`apps/api`:** 13 tablas `camp_*` con `legacySaacId` para el ETL idempotente de Fase 2, `EstadoVinculacion.SOLO_CAMPAMENTO`, `IglesiaActivaGuard` endurecido y `CampamentoAccesoGuard` + `@RolesCampamento(...)`.
+Siguiendo la **Variante C.1** (1 PostgreSQL + 1 NestJS/Prisma + 2 PWAs futuras: `apps/web` y `apps/saac`), el monorepo incorpora el dominio, el ETL idempotente y el **backend REST completo** de campamentos:
+- **`packages/domain/src/campamentos/`:** 0 dependencias externas. Value Objects (`MontoMonetario` en centavos enteros, `RangoHorario`), State (`IEstadoCampamentoState`), Strategy (`IPoliticaSolapamientoStrategy`), Factories (`CampamentoFactory`, `InscripcionCampamentoFactory`), `CATEGORIAS_CRONOGRAMA_INICIALES`, cálculo financiero exacto (`calcularResumenFinancieroCampamento`, `validarDisponibilidadPozoOfrendas`) y puertos de repositorio.
+- **`packages/contracts/src/campamentos/`:** esquemas Zod + DTOs compartidos reutilizando `sanitizePhone`, mensajes en español (+30 UX), resumen de permisos en `UsuarioPerfilSchema` (`accesoTotalCampamentos`, `campamentosAsignados`) y DTOs de reportes y finanzas.
+- **`packages/application/src/campamentos/`:** `ICampamentosBackendUnitOfWork`, `ICampamentosStorePort`, `ICampamentosAgendaSyncPort` y los 6 servicios de casos de uso (`GestionCampamentosUseCases`, `EquipoInvitacionesCampamentoUseCases`, `InscripcionesCampamentoUseCases`, `FinanzasCampamentoUseCases`, `LogisticaCronogramaUseCases`, `ReportesCampamentoUseCases`), aislados de `INotaPastoralRepository`.
+- **`apps/api` (`CampamentosModule`):** 13 tablas `camp_*` con `legacySaacId`, `EstadoVinculacion.SOLO_CAMPAMENTO`, `IglesiaActivaGuard` endurecido, `CampamentoAccesoGuard` + `@RolesCampamento(...)` (incluyendo `MEDICO` y `PIEZAS`), sincronización nativa 1:1 con `ReunionAgendaRecord` en transacción Prisma, migraciones idempotentes (`20261226203000`, `20261226210000`, `20261227123000`) y pipeline ETL (`apps/api/prisma/scripts/etl-saac-to-sami.ts`).
+- **Mapa REST `/api/v1/campamentos` (controlador público registrado antes del `:campamentoId`):**
+  - Invitaciones públicas: `GET /invitaciones/:token`, `POST /invitaciones/:token/aceptar`
+  - Campamentos y equipo: `GET/POST /`, `GET/PATCH/DELETE /:campamentoId`, `PATCH /:campamentoId/estado`, `GET/PATCH /:campamentoId/emergencia`, `GET/POST/PATCH/DELETE /:campamentoId/equipo[/:usuarioId]`, `GET/POST /:campamentoId/invitaciones-externas`
+  - Inscripciones: `GET /:campamentoId/personas-disponibles`, `GET/POST /:campamentoId/inscripciones`, `POST /:campamentoId/inscripciones/importar`, `PATCH /:campamentoId/inscripciones/:inscripcionId[/identidad|/salud|/habitacion]`
+  - Finanzas: `GET /:campamentoId/finanzas/resumen`, `GET/POST/DELETE /:campamentoId/pagos[/:pagoId]`, `GET/POST/DELETE /:campamentoId/movimientos[/:movimientoId]`, `GET/POST/PATCH/DELETE /:campamentoId/planes-cuotas[/:planId]`, `POST /:campamentoId/planes-cuotas/asignar`
+  - Logística y cronograma: `GET/POST/PATCH/DELETE /:campamentoId/grupos[/:grupoId]`, `POST /:campamentoId/grupos/asignaciones`, `DELETE /:campamentoId/grupos/:grupoId/integrantes/:inscripcionId`, `GET/POST/PATCH/DELETE /:campamentoId/vehiculos[/:vehiculoId]`, `POST /:campamentoId/vehiculos/pasajeros`, `DELETE /:campamentoId/vehiculos/:vehiculoId/pasajeros/:inscripcionId`, `PATCH /:campamentoId/vehiculos/:vehiculoId/pase-lista`, `GET/POST/PATCH/DELETE /:campamentoId/cronograma/categorias[/:categoriaId]`, `GET/POST/PATCH/DELETE /:campamentoId/cronograma/actividades[/:actividadId]`, `PATCH /:campamentoId/cronograma/configuracion`
+  - Reportes: `GET /:campamentoId/reportes/{seguro,medico,cocina,financiero,habitaciones}`
+- **Legacy S2S preservado:** `/api/v1/integracion/saac/*` permanece activo hasta el cutover de Fase 4/5.

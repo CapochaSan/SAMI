@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es" data-theme="verde-salvia">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+
+    <!-- Native iOS & Android PWA Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="SAAC · Río de Vida" />
+    <meta name="theme-color" content="#F2F6F3" />
+    <meta
+      name="description"
+      content="SAAC · Iglesia Río de Vida (Río II) - Gestión de Campamentos integrada a SAMI v2.0.0"
+    />
+
+    <!-- Pre-hydration theme script (anti-FOUC iOS Safari dark/light) -->
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem("saac-app-preferences");
+          var parsed = raw ? JSON.parse(raw) : null;
+          var state = (parsed && parsed.state) || {};
+          var brand = state.brandTheme || "verde-salvia";
+          var darkThemes = { "bosque-nocturno": "#101B16", "mono-oscuro": "#111113" };
+          var lightColors = {
+            "crema-bosque": "#FAF8F5",
+            "verde-salvia": "#F2F6F3",
+            "tierra-arena": "#FBF6F0",
+            "mono-claro": "#FFFFFF"
+          };
+          var isDark = Boolean(darkThemes[brand]) || state.theme === "dark";
+          var root = document.documentElement;
+          root.setAttribute("data-theme", brand);
+          root.style.colorScheme = isDark ? "dark" : "light";
+          if (isDark) root.classList.add("dark");
+          else root.classList.remove("dark");
+          var bg = darkThemes[brand] || lightColors[brand] || "#F2F6F3";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", bg);
+          var statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+          if (statusMeta) statusMeta.setAttribute("content", isDark ? "black-translucent" : "default");
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- PWA Manifest & Icons -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/brand/rdv-verde-salvia.webp" />
+    <link rel="icon" type="image/webp" href="/brand/rdv-verde-salvia.webp" />
+    <link rel="shortcut icon" type="image/webp" href="/brand/rdv-verde-salvia.webp" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <title>SAAC · Río de Vida (Río II)</title>
+  </head>
+  <body class="bg-canvas-light text-stone-900 antialiased selection:bg-pine-100 selection:text-pine-900 dark:bg-canvas-dark dark:text-stone-100">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
