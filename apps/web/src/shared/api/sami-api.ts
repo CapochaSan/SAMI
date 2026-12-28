@@ -2513,7 +2513,7 @@ export const samiWebApi = {
     if (soloActivas) params.set("soloActivas", "true");
     if (ministerioId) params.set("ministerioId", ministerioId);
     const qs = params.toString();
-    return webApiRequest(`/series-material${qs ? `?${qs}` : ""}`, {
+    return webApiRequest(`/materiales/series${qs ? `?${qs}` : ""}`, {
       method: "GET",
       requireAuth: true
     });
@@ -2525,7 +2525,7 @@ export const samiWebApi = {
     serie: import("../contracts").SerieMaterialDto;
     mensaje: string;
   }> {
-    return webApiRequest("/series-material", {
+    return webApiRequest("/materiales/series", {
       method: "POST",
       body: payload,
       requireAuth: true
@@ -2539,17 +2539,19 @@ export const samiWebApi = {
     serie: import("../contracts").SerieMaterialDto;
     mensaje: string;
   }> {
-    return webApiRequest(`/series-material/${id}`, {
+    return webApiRequest(`/materiales/series/${id}`, {
       method: "PATCH",
       body: payload,
       requireAuth: true
     });
   },
 
-  eliminarSerieMaterial(
-    id: string
-  ): Promise<{ eliminada: boolean; mensaje: string }> {
-    return webApiRequest(`/series-material/${id}`, {
+  eliminarSerieMaterial(id: string): Promise<{
+    eliminada: boolean;
+    materialesPreservados: number;
+    mensaje: string;
+  }> {
+    return webApiRequest(`/materiales/series/${id}`, {
       method: "DELETE",
       requireAuth: true
     });
@@ -2666,6 +2668,26 @@ export const samiWebApi = {
   ): Promise<{ eliminado: boolean; mensaje: string }> {
     return webApiRequest(`/materiales/${id}`, {
       method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  obtenerStorageMonitor(
+    refresh = false
+  ): Promise<import("../contracts").StorageMonitorResponseDto> {
+    const qs = refresh ? "?refresh=true" : "";
+    return webApiRequest(`/admin/auditoria/storage${qs}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  eliminarArchivoHuerfanoStorage(
+    payload: import("../contracts").EliminarArchivoHuerfanoInputDto
+  ): Promise<{ ok: true; mensaje: string }> {
+    return webApiRequest("/admin/auditoria/storage/archivo", {
+      method: "DELETE",
+      body: payload,
       requireAuth: true
     });
   },

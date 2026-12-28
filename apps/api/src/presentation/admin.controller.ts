@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -15,10 +16,13 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
   ActualizarPreferenciasAlertasAuditoriaDto,
   ActualizarPreferenciasAlertasAuditoriaSchema,
+  EliminarArchivoHuerfanoInputDto,
+  EliminarArchivoHuerfanoSchema,
   PreferenciasAlertasAuditoriaDto,
   RevertirAuditoriaDto,
   RevertirAuditoriaSchema,
-  RolSistema
+  RolSistema,
+  StorageMonitorResponseDto
 } from "@sami/contracts";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
@@ -36,6 +40,7 @@ import {
   PreferenciasNotifAdminDto
 } from "../infrastructure/notifications/admin-notificaciones.service";
 import { DigestSemanalService } from "../infrastructure/notifications/digest-semanal.service";
+import { StorageMonitorService } from "../infrastructure/storage/storage-monitor.service";
 
 @ApiTags("Administración y Auditoría")
 @ApiBearerAuth()
@@ -51,7 +56,9 @@ export class AdminController {
     @Inject(RevertirAuditoriaService)
     private readonly revertirAuditoriaService: RevertirAuditoriaService,
     @Inject(AuditoriaAlertasService)
-    private readonly auditoriaAlertasService: AuditoriaAlertasService
+    private readonly auditoriaAlertasService: AuditoriaAlertasService,
+    @Inject(StorageMonitorService)
+    private readonly storageMonitorService: StorageMonitorService
   ) {}
 
   @Get("auditoria")
@@ -108,6 +115,39 @@ export class AdminController {
       usuario.userId,
       body
     );
+  }
+
+  @Get("auditoria/storage")
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, SuperAdminGuard)
+  @SoloSuperAdmin()
+  @ApiOperation({
+    summary:
+      "Monitor de uso de espacio de Supabase Storage (exclusivo Super Admin)"
+  })
+  public async obtenerMetricasStorage(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("refresh") refresh?: string
+  ): Promise<StorageMonitorResponseDto> {
+    return this.storageMonitorService.obtenerMetricas({
+      iglesiaId: usuario.iglesiaId!,
+      forceRefresh: refresh === "true" || refresh === "1"
+    });
+  }
+
+  @Delete("auditoria/storage/archivo")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, SuperAdminGuard)
+  @SoloSuperAdmin()
+  @ApiOperation({
+    summary:
+      "Eliminar archivo huérfano no referenciado en Storage (exclusivo Super Admin)"
+  })
+  public async eliminarArchivoHuerfanoStorage(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body(new ZodValidationPipe(EliminarArchivoHuerfanoSchema))
+    body: EliminarArchivoHuerfanoInputDto
+  ) {
+    return this.storageMonitorService.eliminarArchivoHuerfano(usuario, body);
   }
 
   @Post("auditoria/:id/revertir")

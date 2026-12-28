@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Check, Upload } from "lucide-react";
+import { AlertCircle, Check, Plus, Trash2, Upload } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -87,6 +87,7 @@ export interface MaterialFormModalProps {
   ministeriosGestionables: Array<{ id: string; nombre: string }>;
   /** Preselección de ministerio cuando se abre desde un ministerio específico */
   ministerioIdDefault?: string;
+  onSerieCreated?: (serie: SerieMaterialDto) => void;
   onSaved: (message: string, updated?: MaterialItemDto) => Promise<void> | void;
 }
 
@@ -97,6 +98,7 @@ export function MaterialFormModal({
   series,
   ministeriosGestionables,
   ministerioIdDefault = "",
+  onSerieCreated,
   onSaved
 }: MaterialFormModalProps) {
   const isEditing = Boolean(editingItem);
@@ -112,11 +114,17 @@ export function MaterialFormModal({
   // 2. Clasificación
   const [categoria, setCategoria] =
     useState<CategoriaBibliotecaDto>("ESTUDIO_BIBLICO");
-  const [serieId, setSerieId] = useState("");
-  const [ordenEnSerie, setOrdenEnSerie] = useState("0");
   const [etiquetas, setEtiquetas] = useState("");
 
-  // 3. Avanzado
+  // 3. Avanzado (multi-serie N:M + visibilidad + ministerios)
+  const [seriesLocales, setSeriesLocales] = useState<SerieMaterialDto[]>(series);
+  const [seriesAsignadas, setSeriesAsignadas] = useState<
+    Array<{ serieId: string; ordenLeccion: string }>
+  >([]);
+  const [serieToAdd, setSerieToAdd] = useState("");
+  const [creandoSerieInline, setCreandoSerieInline] = useState(false);
+  const [nuevaSerieNombre, setNuevaSerieNombre] = useState("");
+  const [guardandoSerie, setGuardandoSerie] = useState(false);
   const [ministerioIds, setMinisterioIds] = useState<string[]>([]);
   const [esPublico, setEsPublico] = useState(true);
   const [soloLideres, setSoloLideres] = useState(false);
@@ -126,11 +134,19 @@ export function MaterialFormModal({
   const [basicoInvalid, setBasicoInvalid] = useState(false);
 
   useEffect(() => {
+    setSeriesLocales(series);
+  }, [series]);
+
+  useEffect(() => {
     if (!open) return;
     setActiveTab("basico");
     setError(null);
     setBasicoInvalid(false);
     setFile(null);
+    setSerieToAdd("");
+    setCreandoSerieInline(false);
+    setNuevaSerieNombre("");
+    setSeriesLocales(series);
 
     if (editingItem) {
       setTitulo(editingItem.titulo);
@@ -138,8 +154,24 @@ export function MaterialFormModal({
       setDescripcion(editingItem.descripcion ?? "");
       setUrlExterna(editingItem.urlExterna ?? "");
       setCategoria(editingItem.categoria ?? "ESTUDIO_BIBLICO");
-      setSerieId(editingItem.serieId ?? "");
-      setOrdenEnSerie(String(editingItem.ordenEnSerie ?? 0));
+      const initialSeries =
+        editingItem.series && editingItem.series.length > 0
+          ? editingItem.series.map((s) => ({
+              serieId: s.serieId,
+              ordenLeccion:
+                s.ordenLeccion !== null && s.ordenLeccion !== undefined
+                  ? String(s.ordenLeccion)
+                  : "0"
+            }))
+          : editingItem.serieId
+            ? [
+                {
+                  serieId: editingItem.serieId,
+                  ordenLeccion: String(editingItem.ordenEnSerie ?? 0)
+                }
+              ]
+            : [];
+      setSeriesAsignadas(initialSeries);
       setEtiquetas((editingItem.etiquetas ?? []).join(", "));
       const linkedIds = Array.from(
         new Set([
@@ -156,14 +188,68 @@ export function MaterialFormModal({
       setDescripcion("");
       setUrlExterna("");
       setCategoria("ESTUDIO_BIBLICO");
-      setSerieId("");
-      setOrdenEnSerie("0");
+      setSeriesAsignadas([]);
       setEtiquetas("");
       setMinisterioIds(ministerioIdDefault ? [ministerioIdDefault] : []);
       setEsPublico(!ministerioIdDefault);
       setSoloLideres(false);
     }
-  }, [open, editingItem, ministerioIdDefault]);
+  }, [open, editingItem, ministerioIdDefault, series]);
+
+  const agregarSerie = (id: string) => {
+    if (!id) return;
+    setSeriesAsignadas((prev) =>
+      prev.some((x) => x.serieId === id)
+        ? prev
+        : [...prev, { serieId: id, ordenLeccion: "0" }]
+    );
+    setSerieToAdd("");
+  };
+
+  const quitarSerie = (id: string) => {
+    setSeriesAsignadas((prev) => prev.filter((x) => x.serieId !== id));
+  };
+
+  const cambiarOrdenSerie = (id: string, val: string) => {
+    setSeriesAsignadas((prev) =>
+      prev.map((x) => (x.serieId === id ? { ...x, ordenLeccion: val } : x))
+    );
+  };
+
+  const handleCrearSerieInline = async () => {
+    const nombreLimpio = nuevaSerieNombre.trim();
+    if (nombreLimpio.length < 2) {
+      setError("Ingresá un nombre de al menos 2 caracteres para la serie.");
+      return;
+    }
+    setGuardandoSerie(true);
+    setError(null);
+    try {
+      const res = await samiWebApi.crearSerieMaterial({
+        nombre: nombreLimpio,
+        titulo: nombreLimpio,
+        orden: 0,
+        activa: true,
+        ministerioId: ministerioIdDefault || null
+      });
+      setSeriesLocales((prev) => [...prev, res.serie]);
+      setSeriesAsignadas((prev) => [
+        ...prev,
+        { serieId: res.serie.id, ordenLeccion: "0" }
+      ]);
+      onSerieCreated?.(res.serie);
+      setNuevaSerieNombre("");
+      setCreandoSerieInline(false);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No se pudo crear la serie."
+      );
+    } finally {
+      setGuardandoSerie(false);
+    }
+  };
 
   const toggleMinisterio = (id: string) => {
     setMinisterioIds((prev) =>
@@ -210,7 +296,12 @@ export function MaterialFormModal({
       : ministerioIds.length > 0
         ? "MINISTERIO"
         : "CELULAS";
-    const ordenNum = Math.max(0, Math.round(Number(ordenEnSerie) || 0));
+    const seriesPayload = seriesAsignadas.map((s) => ({
+      serieId: s.serieId,
+      ordenLeccion: Math.max(0, Math.round(Number(s.ordenLeccion) || 0))
+    }));
+    const seriePrincipal = seriesPayload[0] ?? null;
+    const ordenNum = seriePrincipal ? seriePrincipal.ordenLeccion : 0;
     const ministerioPrincipalId = ministerioIds[0] ?? null;
 
     setSaving(true);
@@ -232,7 +323,8 @@ export function MaterialFormModal({
         fd.append("esPublicoIglesia", String(esPublico));
         fd.append("soloLideres", String(soloLideres));
         fd.append("ordenEnSerie", String(ordenNum));
-        if (serieId) fd.append("serieId", serieId);
+        fd.append("series", JSON.stringify(seriesPayload));
+        if (seriePrincipal) fd.append("serieId", seriePrincipal.serieId);
         else if (isEditing) fd.append("serieId", "");
         if (ministerioPrincipalId) fd.append("ministerioId", ministerioPrincipalId);
         else if (isEditing) fd.append("ministerioId", "");
@@ -262,7 +354,8 @@ export function MaterialFormModal({
           ordenEnSerie: ordenNum,
           esPublicoIglesia: esPublico,
           soloLideres,
-          serieId: serieId || null,
+          serieId: seriePrincipal ? seriePrincipal.serieId : null,
+          series: seriesPayload,
           ministerioId: ministerioPrincipalId,
           ministerioIds,
           etiquetas: etiquetasArr,
@@ -504,39 +597,6 @@ export function MaterialFormModal({
               </select>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_110px]">
-              <div>
-                <label className="mb-1 block text-xs font-semibold">
-                  Serie / Colección (opcional)
-                </label>
-                <select
-                  value={serieId}
-                  onChange={(e) => setSerieId(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3 text-[15px] md:text-sm dark:border-[#342F29] dark:bg-[#23201C]"
-                >
-                  <option value="">Sin serie</option>
-                  {series.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.titulo}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold">
-                  Orden
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={9999}
-                  value={ordenEnSerie}
-                  onChange={(e) => setOrdenEnSerie(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3 text-[15px] tabular-nums md:text-sm dark:border-[#342F29] dark:bg-[#23201C]"
-                />
-              </div>
-            </div>
-
             <div>
               <label className="mb-1 block text-xs font-semibold">
                 Etiquetas (separadas por coma)
@@ -549,11 +609,126 @@ export function MaterialFormModal({
                 className="h-11 w-full rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3 text-[15px] md:text-sm dark:border-[#342F29] dark:bg-[#23201C]"
               />
             </div>
+
+            <p className="text-xs text-[#6E675C] dark:text-[#A39C90]">
+              Podés asignar una o varias colecciones/series en la pestaña{" "}
+              <button
+                type="button"
+                onClick={() => setActiveTab("avanzado")}
+                className="font-semibold text-[#0F4C5C] underline dark:text-[#7DD3DF]"
+              >
+                3. Avanzado
+              </button>
+              .
+            </p>
           </div>
         ) : null}
 
         {activeTab === "avanzado" ? (
           <div className="space-y-4">
+            {/* Colecciones y Series (N:M) */}
+            <div className="space-y-2.5 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] p-3.5 dark:border-[#342F29] dark:bg-[#23201C]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#6E675C] dark:text-[#A39C90]">
+                  Colecciones y Series ({seriesAsignadas.length})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setCreandoSerieInline((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F4C5C] hover:underline dark:text-[#7DD3DF]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>{creandoSerieInline ? "Cancelar" : "+ Crear serie"}</span>
+                </button>
+              </div>
+
+              {creandoSerieInline ? (
+                <div className="flex items-center gap-2 rounded-lg border border-[#0F4C5C]/30 bg-[#0F4C5C]/5 p-2">
+                  <input
+                    type="text"
+                    value={nuevaSerieNombre}
+                    onChange={(e) => setNuevaSerieNombre(e.target.value)}
+                    placeholder="Nombre de la nueva serie..."
+                    className="h-10 min-w-0 flex-1 rounded-lg border border-[#DDD6C8] bg-[#FCFBF8] px-3 text-[15px] md:text-sm dark:border-[#342F29] dark:bg-[#1F1D1A]"
+                  />
+                  <button
+                    type="button"
+                    disabled={guardandoSerie}
+                    onClick={() => void handleCrearSerieInline()}
+                    className="inline-flex h-10 shrink-0 items-center rounded-lg bg-[#0F4C5C] px-3 text-xs font-semibold text-white disabled:opacity-60"
+                  >
+                    {guardandoSerie ? "Creando..." : "Crear"}
+                  </button>
+                </div>
+              ) : null}
+
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Agregar a una serie"
+                  value={serieToAdd}
+                  onChange={(e) => agregarSerie(e.target.value)}
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3 text-[15px] md:text-sm dark:border-[#342F29] dark:bg-[#1F1D1A]"
+                >
+                  <option value="">Agregar a una colección / serie...</option>
+                  {seriesLocales
+                    .filter(
+                      (s) => !seriesAsignadas.some((x) => x.serieId === s.id)
+                    )
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nombre ?? s.titulo}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              {seriesAsignadas.length === 0 ? (
+                <p className="text-xs text-[#8A8275]">
+                  Sin series asignadas. Un material puede pertenecer a varias
+                  colecciones a la vez.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {seriesAsignadas.map((asig) => {
+                    const metaSerie = seriesLocales.find(
+                      (s) => s.id === asig.serieId
+                    );
+                    return (
+                      <div
+                        key={asig.serieId}
+                        className="flex items-center gap-2 rounded-lg border border-[#E6E0D4] bg-[#EFECE4]/60 px-3 py-2 dark:border-[#342F29] dark:bg-[#1F1D1A]"
+                      >
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-[#1C1A17] dark:text-[#F4F1EA]">
+                          {metaSerie?.nombre ?? metaSerie?.titulo ?? "Serie"}
+                        </span>
+                        <label className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-[#6E675C] dark:text-[#A39C90]">
+                          <span>Lección</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={9999}
+                            value={asig.ordenLeccion}
+                            onChange={(e) =>
+                              cambiarOrdenSerie(asig.serieId, e.target.value)
+                            }
+                            className="h-9 w-16 rounded-lg border border-[#DDD6C8] bg-[#FCFBF8] px-2 text-center text-[13px] tabular-nums dark:border-[#342F29] dark:bg-[#23201C]"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => quitarSerie(asig.serieId)}
+                          aria-label="Quitar de esta serie"
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#8C6239] hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2.5 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] p-3.5 dark:border-[#342F29] dark:bg-[#23201C]">
               <p className="text-xs font-bold uppercase tracking-wider text-[#6E675C] dark:text-[#A39C90]">
                 Visibilidad y publicación

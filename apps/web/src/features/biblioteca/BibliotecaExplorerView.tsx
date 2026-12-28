@@ -34,6 +34,7 @@ import { useDebounce } from "../../shared/hooks/useDebounce";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { useAuth } from "../auth/AuthContext";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
+import { GestionSeriesModal } from "./GestionSeriesModal";
 import {
   CAT_BIBLIOTECA_MAP,
   CATEGORIAS_BIBLIOTECA_META,
@@ -123,6 +124,7 @@ export function BibliotecaExplorerView({
   const [selectedItem, setSelectedItem] = useState<MaterialItemDto | null>(null);
   const [previewItem, setPreviewItem] = useState<MaterialItemDto | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [gestionSeriesOpen, setGestionSeriesOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MaterialItemDto | null>(null);
   const [assignMinisterioId, setAssignMinisterioId] = useState("");
   const [mutating, setMutating] = useState(false);
@@ -384,7 +386,23 @@ export function BibliotecaExplorerView({
               {item.titulo}
             </h3>
 
-            {item.serieTitulo || item.autorNombre ? (
+            {item.series && item.series.length > 0 ? (
+              <div className="flex flex-wrap gap-1">
+                {item.series.slice(0, 2).map((s) => (
+                  <span
+                    key={s.serieId}
+                    className="inline-flex max-w-[116px] truncate rounded bg-[#EFECE4] px-1.5 py-0.5 text-[10px] font-medium text-[#5C564C] dark:bg-[#2A2621] dark:text-[#B9B1A4]"
+                  >
+                    {s.titulo}
+                  </span>
+                ))}
+                {item.series.length > 2 ? (
+                  <span className="text-[10px] font-semibold text-[#8A8275]">
+                    +{item.series.length - 2}
+                  </span>
+                ) : null}
+              </div>
+            ) : item.serieTitulo || item.autorNombre ? (
               <p className="line-clamp-2 text-[11.5px] leading-tight text-[#6E675C] dark:text-[#A39C90]">
                 {item.serieTitulo || item.autorNombre}
               </p>
@@ -648,14 +666,37 @@ export function BibliotecaExplorerView({
         ) : viewMode === "estantes" ? (
           <div className="space-y-7">
             {/* Colecciones / Series */}
-            {series.length > 0 && !serieFilter ? (
+            {(series.length > 0 || puedeSubir) && !serieFilter ? (
               <section className="space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h2 className="flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-[0.12em] text-[#6E675C] dark:text-[#A39C90]">
                     <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
                     COLECCIONES Y SERIES
                   </h2>
+                  {puedeSubir ? (
+                    <button
+                      type="button"
+                      onClick={() => setGestionSeriesOpen(true)}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#DDD6C8] bg-[#FCFBF8] px-2.5 text-xs font-semibold text-[#0F4C5C] transition hover:border-[#0F4C5C]/50 dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#7DD3DF]"
+                    >
+                      <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>Gestionar series</span>
+                    </button>
+                  ) : null}
                 </div>
+                {series.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#D6CFC2] bg-[#FCFBF8] px-4 py-3 text-xs text-[#6E675C] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#A39C90]">
+                    No hay colecciones creadas todavía. Usá{" "}
+                    <button
+                      type="button"
+                      onClick={() => setGestionSeriesOpen(true)}
+                      className="font-semibold text-[#0F4C5C] underline dark:text-[#7DD3DF]"
+                    >
+                      Gestionar series
+                    </button>{" "}
+                    para agrupar materiales.
+                  </div>
+                ) : (
                 <div
                   data-horizontal-scroll="true"
                   className="no-scrollbar flex gap-4 overflow-x-auto overscroll-x-contain border-b-[3px] border-[#D6CFC2] pb-4 shadow-[0_6px_10px_-6px_rgba(28,26,23,0.22)] [touch-action:pan-x_pan-y] snap-x dark:border-[#342F29] dark:shadow-[0_6px_12px_-6px_rgba(0,0,0,0.65)]"
@@ -665,7 +706,8 @@ export function BibliotecaExplorerView({
                       CATEGORIAS_BIBLIOTECA_META[
                         idx % CATEGORIAS_BIBLIOTECA_META.length
                       ]!.spineColor;
-                    const totalLecciones = s.totalMateriales ?? 0;
+                    const totalLecciones =
+                      s.cantidadMateriales ?? s.totalMateriales ?? 0;
                     return (
                       <div
                         key={s.id}
@@ -690,7 +732,7 @@ export function BibliotecaExplorerView({
                             className="absolute inset-y-0 left-0 w-[10px]"
                           />
                           <p className="line-clamp-2 text-[14.5px] font-semibold leading-snug text-[#1C1A17] dark:text-[#F4F1EA]">
-                            {s.titulo}
+                            {s.nombre ?? s.titulo}
                           </p>
                           <p className="mt-2 text-[12px] font-semibold tabular-nums text-[#6E675C] dark:text-[#A39C90]">
                             {totalLecciones}{" "}
@@ -701,6 +743,7 @@ export function BibliotecaExplorerView({
                     );
                   })}
                 </div>
+                )}
               </section>
             ) : null}
 
@@ -803,7 +846,17 @@ export function BibliotecaExplorerView({
                   Solo Líderes
                 </span>
               ) : null}
-              {selectedItem.serieTitulo ? (
+              {selectedItem.series && selectedItem.series.length > 0 ? (
+                selectedItem.series.map((s) => (
+                  <span
+                    key={s.serieId}
+                    className="rounded-full border border-[#DDD6C8] px-2.5 py-0.5 text-xs font-medium text-[#5C564C] dark:border-[#342F29] dark:text-[#B9B1A4]"
+                  >
+                    Serie: {s.titulo}
+                    {s.ordenLeccion ? ` (#${s.ordenLeccion})` : ""}
+                  </span>
+                ))
+              ) : selectedItem.serieTitulo ? (
                 <span className="rounded-full border border-[#DDD6C8] px-2.5 py-0.5 text-xs font-medium text-[#5C564C] dark:border-[#342F29] dark:text-[#B9B1A4]">
                   Serie: {selectedItem.serieTitulo}
                 </span>
@@ -981,11 +1034,26 @@ export function BibliotecaExplorerView({
         series={series}
         ministeriosGestionables={ministeriosGestionables}
         ministerioIdDefault={esMinisterio ? ministerioIdFijo : ""}
+        onSerieCreated={(nueva) => {
+          setSeries((prev) => [...prev, nueva]);
+        }}
         onSaved={async (msg, updated) => {
           setToast(msg);
           if (updated && selectedItem?.id === updated.id) {
             setSelectedItem(updated);
           }
+          await cargar();
+        }}
+      />
+
+      <GestionSeriesModal
+        open={gestionSeriesOpen}
+        onClose={() => setGestionSeriesOpen(false)}
+        series={series}
+        ministeriosGestionables={ministeriosGestionables}
+        ministerioIdDefault={esMinisterio ? ministerioIdFijo : ""}
+        onChanged={async (msg) => {
+          if (msg) setToast(msg);
           await cargar();
         }}
       />

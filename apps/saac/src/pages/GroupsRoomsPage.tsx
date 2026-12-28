@@ -5,6 +5,7 @@ import {
   BookOpen,
   Crown,
   Download,
+  FileSpreadsheet,
   HandHelping,
   LayoutGrid,
   List,
@@ -26,9 +27,14 @@ import {
 import { DragDropBoard } from "@/components/subgroups/DragDropBoard";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useGruposQuery, useInscripcionesQuery } from "@/hooks/useCampamentosQueries";
-import { formatDateAR, normalizeSearch } from "@/lib/format";
+import {
+  buildGruposExcelReport,
+  exportGruposEditorialPdf,
+  exportReportToExcel,
+  type GrupoCardPdfItem
+} from "@/lib/exporters";
+import { normalizeSearch } from "@/lib/format";
 import { campPermisos, canEditCampamentoContent } from "@/lib/permissions";
-import { exportRowsToPdf } from "@/lib/report-export";
 import { campamentosAdapter } from "@/services/campamentos.adapter";
 import { useAppStore } from "@/store/useAppStore";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -494,38 +500,113 @@ export function GroupsRoomsPage({
   };
 
   const handleExportPdf = () => {
-    const lines: string[] = [];
-    for (const g of gruposFiltrados) {
+    const slug = `${activeTabMeta.label.toLowerCase()}-${activeCampamento.nombre
+      .toLowerCase()
+      .replace(/\s+/g, "-")}`;
+    const cards: GrupoCardPdfItem[] = gruposFiltrados.map((g) => {
+      const capSet = new Set(g.capitanesIds ?? []);
       const members = g.integrantesIds
         .map((id) => inscById.get(id))
         .filter((m): m is InscripcionDetalle => Boolean(m))
         .sort((a, b) =>
           `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`)
         );
-      const capText = g.capacidad ? `${members.length}/${g.capacidad}` : String(members.length);
-      lines.push(
-        `[${g.nombre.toUpperCase()}] (${capText} · ${g.restriccionSexo ?? "MIXTO"})`
-      );
-      if (members.length === 0) {
-        lines.push("  Sin integrantes asignados.");
-      } else {
-        for (const m of members) {
-          lines.push(
-            `  - ${m.apellido} ${m.nombre} · ${ROL_PARTICIPANTE_LABELS[m.rol]}`
-          );
-        }
+      let hombres = 0;
+      let mujeres = 0;
+      const edades: number[] = [];
+      for (const m of members) {
+        const s = normSexoShort(m.sexo);
+        if (s === "M") hombres += 1;
+        else if (s === "F") mujeres += 1;
+        const age = calcAgeFromIso(m.fechaNacimiento);
+        if (age !== null) edades.push(age);
       }
-      lines.push("");
-    }
+      const demoParts: string[] = [];
+      if (mujeres > 0 || hombres > 0) demoParts.push(`${mujeres} F · ${hombres} M`);
+      if (edades.length > 0) {
+        const avg = (edades.reduce((a, b) => a + b, 0) / edades.length).toFixed(1);
+        demoParts.push(`Edad prom. ${avg}`);
+      }
+      return {
+        nombre: g.nombre,
+        colorHex: g.color ?? "#1B4D3E",
+        reglaSexo:
+          g.restriccionSexo === "M"
+            ? "Solo M"
+            : g.restriccionSexo === "F"
+              ? "Solo F"
+              : "Mixto",
+        capacidad: g.capacidad,
+        referentes: members
+          .filter((m) => capSet.has(m.id))
+          .map((m) => `${m.apellido} ${m.nombre}`),
+        resumenDemografico: demoParts.length > 0 ? demoParts.join(" · ") : undefined,
+        integrantes: members.map((m) => ({
+          nombreCompleto: `${m.apellido} ${m.nombre}`,
+          rolLabel: ROL_PARTICIPANTE_LABELS[m.rol],
+          edad: calcAgeFromIso(m.fechaNacimiento),
+          esReferente: capSet.has(m.id),
+          alertaMedica: Boolean(
+            m.alergias?.trim() || m.medicacion?.trim() || m.restriccionesAlimentarias?.trim()
+          )
+        }))
+      };
+    });
+    const sinAsignar = asistentes
+      .filter((i) => !asignadosEnTab.has(i.id))
+      .sort((a, b) => `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`))
+      .map((u) => ({
+        nombreCompleto: `${u.apellido} ${u.nombre}`,
+        rolLabel: ROL_PARTICIPANTE_LABELS[u.rol]
+      }));
+
+    exportGruposEditorialPdf({
+      fileNameBase: slug,
+      title: activeTabMeta.label,
+      subtitle: `${gruposFiltrados.length} ${activeTabMeta.label.toLowerCase()} · ${asignadosEnTab.size} asignados · ${sinAsignar.length} sin asignar`,
+      campamentoNombre: activeCampamento.nombre,
+      badge: activeTabMeta.label.toUpperCase(),
+      cards,
+      sinAsignar
+    });
+  };
+
+  const handleExportExcel = async () => {
     const slug = `${activeTabMeta.label.toLowerCase()}-${activeCampamento.nombre
       .toLowerCase()
       .replace(/\s+/g, "-")}`;
-    exportRowsToPdf(
-      slug,
-      `${activeTabMeta.label} — ${activeCampamento.nombre}`,
-      `Generado ${formatDateAR(new Date().toISOString())} · ${gruposFiltrados.length} grupos · ${asignadosEnTab.size} asignados`,
-      lines.length > 0 ? lines : ["Sin grupos para exportar."]
-    );
+    const doc = buildGruposExcelReport({
+      fileNameBase: slug,
+      title: `${activeTabMeta.label} — ${activeCampamento.nombre}`,
+      campamentoNombre: activeCampamento.nombre,
+      grupos: gruposFiltrados.map((g) => {
+        const capSet = new Set(g.capitanesIds ?? []);
+        const members = g.integrantesIds
+          .map((id) => inscById.get(id))
+          .filter((m): m is InscripcionDetalle => Boolean(m))
+          .sort((a, b) =>
+            `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`)
+          );
+        return {
+          nombre: g.nombre,
+          reglaSexo:
+            g.restriccionSexo === "M"
+              ? "Solo M"
+              : g.restriccionSexo === "F"
+                ? "Solo F"
+                : "Mixto",
+          capacidad: g.capacidad,
+          integrantes: members.map((m) => ({
+            apellido: m.apellido,
+            nombre: m.nombre,
+            dni: m.dni,
+            rol: ROL_PARTICIPANTE_LABELS[m.rol],
+            esReferente: capSet.has(m.id)
+          }))
+        };
+      })
+    });
+    await exportReportToExcel(doc);
   };
 
   const unassignedCountTotal = useMemo(
@@ -548,6 +629,14 @@ export function GroupsRoomsPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleExportExcel()}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
+            <span>Exportar Excel</span>
+          </button>
           <button
             type="button"
             onClick={handleExportPdf}

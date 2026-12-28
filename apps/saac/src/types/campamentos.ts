@@ -26,12 +26,15 @@ export type {
   AsignarEquipoCampamentoInputDto,
   AsignarGrupoCampamentoInputDto,
   AsignarPasajeroVehiculoInputDto,
+  AsignarPasajerosLoteVehiculoInputDto,
   AsignarPlanCuotasMasivoInputDto,
   AsignarTarifaMasivaInputDto,
   AuthResponseDto,
   CampamentoAsignadoResumenDto,
   CampamentoDto,
   CategoriaActividadCampamentoDto,
+  ConflictoTramoVehiculoErrorDto,
+  ConflictoTramoVehiculoItemDto,
   CrearActividadCronogramaCampamentoInputDto,
   CrearCampamentoInputDto,
   CrearCategoriaActividadCampamentoInputDto,
@@ -72,7 +75,8 @@ export type {
   TipoVehiculoCampamentoDto,
   TramoVehiculoCampamentoDto,
   UsuarioPerfilDto,
-  VehiculoCampamentoDto
+  VehiculoCampamentoDto,
+  VehiculoConAvisosDto
 } from "@sami/contracts";
 
 import type {

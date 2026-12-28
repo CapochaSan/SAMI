@@ -18,6 +18,8 @@ export interface HttpErrorResponse {
   message: string;
   detail: string;
   codigo: string;
+  code: string;
+  [key: string]: unknown;
 }
 
 interface HttpResponseLike {
@@ -36,7 +38,9 @@ export class DomainExceptionFilter implements ExceptionFilter {
       statusCode,
       message: exception.message,
       detail: this.obtenerDetalleAmigable(statusCode, exception),
-      codigo: exception.codigo
+      codigo: exception.codigo,
+      code: exception.codigo,
+      ...(exception.detalles ?? {})
     };
 
     response.status(statusCode).json(body);
@@ -65,6 +69,7 @@ export class DomainExceptionFilter implements ExceptionFilter {
       case "INSCRIPCION_DUPLICADA":
       case "SOLAPAMIENTO_CRONOGRAMA":
       case "CUPO_VEHICULO_EXCEDIDO":
+      case "CONFLICTO_TRAMO_VEHICULO":
         return HttpStatus.CONFLICT;
       case "PERSONA_NO_ENCONTRADA":
       case "MINISTERIO_NO_ENCONTRADO":

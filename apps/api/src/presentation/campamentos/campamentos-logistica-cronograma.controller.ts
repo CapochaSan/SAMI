@@ -29,6 +29,8 @@ import {
   AsignarGrupoCampamentoSchema,
   AsignarPasajeroVehiculoInputDto,
   AsignarPasajeroVehiculoSchema,
+  AsignarPasajerosLoteVehiculoInputDto,
+  AsignarPasajerosLoteVehiculoSchema,
   CrearActividadCronogramaCampamentoInputDto,
   CrearActividadCronogramaCampamentoSchema,
   CrearCategoriaActividadCampamentoInputDto,
@@ -38,7 +40,8 @@ import {
   CrearVehiculoCampamentoInputDto,
   CrearVehiculoCampamentoSchema,
   PaseListaVehiculoInputDto,
-  PaseListaVehiculoSchema
+  PaseListaVehiculoSchema,
+  TramoVehiculoCampamentoDto
 } from "@sami/contracts";
 import {
   CampamentoAccesoGuard,
@@ -167,7 +170,7 @@ export class CampamentosLogisticaCronogramaController {
   @Post("vehiculos/pasajeros")
   @RolesCampamento("ADMIN_CAMPAMENTO", "LOGISTICA")
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "Asignar pasajero a vehículo validando cupo" })
+  @ApiOperation({ summary: "Asignar pasajero a vehículo validando cupo y conflictos por tramo" })
   public asignarPasajero(
     @Param("campamentoId") campamentoId: string,
     @Body(new ZodValidationPipe(AsignarPasajeroVehiculoSchema))
@@ -176,18 +179,53 @@ export class CampamentosLogisticaCronogramaController {
     return this.useCases.asignarPasajero(campamentoId, body);
   }
 
+  @Post("vehiculos/:vehiculoId/pasajeros")
+  @RolesCampamento("ADMIN_CAMPAMENTO", "LOGISTICA")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Asignar pasajero a un vehículo específico validando cupo y conflictos" })
+  public asignarPasajeroEnVehiculo(
+    @Param("campamentoId") campamentoId: string,
+    @Param("vehiculoId") vehiculoId: string,
+    @Body() rawBody: Record<string, unknown>
+  ) {
+    const body = AsignarPasajeroVehiculoSchema.parse({
+      ...(rawBody ?? {}),
+      vehiculoId
+    });
+    return this.useCases.asignarPasajero(campamentoId, body);
+  }
+
+  @Post("vehiculos/:vehiculoId/pasajeros/lote")
+  @RolesCampamento("ADMIN_CAMPAMENTO", "LOGISTICA")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Asignar múltiples pasajeros a un vehículo en un tramo (con opción de traslado)" })
+  public asignarPasajerosLote(
+    @Param("campamentoId") campamentoId: string,
+    @Param("vehiculoId") vehiculoId: string,
+    @Body(new ZodValidationPipe(AsignarPasajerosLoteVehiculoSchema))
+    body: AsignarPasajerosLoteVehiculoInputDto
+  ) {
+    return this.useCases.asignarPasajerosLote(campamentoId, vehiculoId, body);
+  }
+
   @Delete("vehiculos/:vehiculoId/pasajeros/:inscripcionId")
   @RolesCampamento("ADMIN_CAMPAMENTO", "LOGISTICA")
-  @ApiOperation({ summary: "Quitar pasajero de un vehículo" })
+  @ApiOperation({ summary: "Quitar pasajero de un vehículo (opcionalmente solo en IDA o VUELTA)" })
   public quitarPasajero(
     @Param("campamentoId") campamentoId: string,
     @Param("vehiculoId") vehiculoId: string,
-    @Param("inscripcionId") inscripcionId: string
+    @Param("inscripcionId") inscripcionId: string,
+    @Query("tramo") tramo?: string
   ) {
+    const tramoNorm =
+      tramo === "IDA" || tramo === "VUELTA" || tramo === "AMBOS"
+        ? (tramo as TramoVehiculoCampamentoDto)
+        : undefined;
     return this.useCases.quitarPasajero(
       campamentoId,
       vehiculoId,
-      inscripcionId
+      inscripcionId,
+      tramoNorm
     );
   }
 

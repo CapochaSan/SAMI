@@ -476,12 +476,40 @@ export const AsignarPasajeroVehiculoSchema = z.object({
   viajaIda: z.boolean().optional(),
   viajaVuelta: z.boolean().optional(),
   presenteIda: z.boolean().optional().default(false),
-  presenteVuelta: z.boolean().optional().default(false)
+  presenteVuelta: z.boolean().optional().default(false),
+  reemplazarExistente: z.boolean().optional().default(false)
 });
 
 export type AsignarPasajeroVehiculoInputDto = z.infer<
   typeof AsignarPasajeroVehiculoSchema
 >;
+
+export const AsignarPasajerosLoteVehiculoSchema = z.object({
+  inscripcionIds: z
+    .array(z.string().trim().min(1))
+    .min(1, "Seleccioná al menos un participante.")
+    .max(300, "Podés asignar hasta 300 participantes por vez."),
+  tramo: TramoVehiculoCampamentoSchema,
+  reemplazarExistente: z.boolean().optional().default(false)
+});
+
+export type AsignarPasajerosLoteVehiculoInputDto = z.infer<
+  typeof AsignarPasajerosLoteVehiculoSchema
+>;
+
+export interface ConflictoTramoVehiculoItemDto {
+  inscripcionId: string;
+  nombreCompleto: string;
+  tramo: "IDA" | "VUELTA";
+  vehiculoActualId: string;
+  vehiculoActualNombre: string;
+}
+
+export interface ConflictoTramoVehiculoErrorDto {
+  code: "CONFLICTO_TRAMO_VEHICULO";
+  message: string;
+  conflictos: ConflictoTramoVehiculoItemDto[];
+}
 
 export interface VehiculoCampamentoDto {
   id: string;
@@ -496,6 +524,10 @@ export interface VehiculoCampamentoDto {
   responsableTelefono: string | null;
   observaciones: string | null;
   legacySaacId: number | null;
+}
+
+export interface VehiculoConAvisosDto extends VehiculoCampamentoDto {
+  avisosAutoAsignacion?: string[];
 }
 
 // --- 8. Categoría de Actividad ---

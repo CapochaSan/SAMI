@@ -379,3 +379,72 @@ export function buildEstadisticasReport(
     ]
   };
 }
+
+export function buildGruposExcelReport(opts: {
+  fileNameBase: string;
+  title: string;
+  campamentoNombre: string;
+  grupos: Array<{
+    nombre: string;
+    reglaSexo: string;
+    capacidad?: number | null;
+    integrantes: Array<{
+      apellido: string;
+      nombre: string;
+      dni: string | null;
+      rol: string;
+      esReferente: boolean;
+    }>;
+  }>;
+}): StructuredReportDocument {
+  const rows: Array<Record<string, string | number>> = [];
+  for (const g of opts.grupos) {
+    if (g.integrantes.length === 0) {
+      rows.push({
+        grupo: g.nombre,
+        regla: g.reglaSexo,
+        capacidad: g.capacidad ?? "Sin límite",
+        apellido: "—",
+        nombre: "Sin integrantes",
+        dni: "—",
+        rol: "—",
+        referente: "No"
+      });
+      continue;
+    }
+    for (const m of g.integrantes) {
+      rows.push({
+        grupo: g.nombre,
+        regla: g.reglaSexo,
+        capacidad: g.capacidad ?? "Sin límite",
+        apellido: m.apellido,
+        nombre: m.nombre,
+        dni: formatDNI(m.dni) || "—",
+        rol: m.rol,
+        referente: m.esReferente ? "Sí" : "No"
+      });
+    }
+  }
+  return {
+    fileNameBase: opts.fileNameBase,
+    title: opts.title,
+    subtitle: `${opts.grupos.length} grupos · ${rows.length} filas`,
+    campamentoNombre: opts.campamentoNombre,
+    sheets: [
+      {
+        name: "Grupos",
+        columns: [
+          { key: "grupo", header: "Grupo" },
+          { key: "regla", header: "Regla", align: "center" },
+          { key: "capacidad", header: "Capacidad", align: "center" },
+          { key: "apellido", header: "Apellido" },
+          { key: "nombre", header: "Nombre" },
+          { key: "dni", header: "DNI", align: "right" },
+          { key: "rol", header: "Rol" },
+          { key: "referente", header: "Referente", align: "center" }
+        ],
+        rows
+      }
+    ]
+  };
+}

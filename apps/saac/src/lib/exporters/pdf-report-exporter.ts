@@ -154,6 +154,7 @@ export function buildReportPdf(docDef: StructuredReportDocument): jsPDF {
     autoTable(doc, {
       startY: cursorY,
       margin: { left: marginX, right: marginX, top: 21, bottom: 14 },
+      showFoot: "lastPage",
       head: [sheet.columns.map((c) => c.header)],
       body:
         bodyRows.length > 0

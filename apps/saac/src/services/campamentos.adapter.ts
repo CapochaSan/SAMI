@@ -20,6 +20,7 @@ import type {
   AsignarEquipoCampamentoInputDto,
   AsignarGrupoCampamentoInputDto,
   AsignarPasajeroVehiculoInputDto,
+  AsignarPasajerosLoteVehiculoInputDto,
   AsignarPlanCuotasMasivoInputDto,
   AsignarTarifaMasivaInputDto,
   AuthResponseDto,
@@ -59,7 +60,8 @@ import type {
   ReporteSeguroDto,
   ResumenFinancieroCampamentoDto,
   TarifaDiferenciadaCampamentoDto,
-  VehiculoCampamentoDto,
+  TramoVehiculoCampamentoDto,
+  VehiculoConAvisosDto,
   VehiculoConPasajeros
 } from "@/types/campamentos";
 
@@ -544,8 +546,8 @@ export const campamentosAdapter = {
   crearVehiculo(
     campamentoId: string,
     datos: CrearVehiculoCampamentoInputDto
-  ): Promise<VehiculoCampamentoDto> {
-    return apiRequest<VehiculoCampamentoDto>(
+  ): Promise<VehiculoConAvisosDto> {
+    return apiRequest<VehiculoConAvisosDto>(
       `/campamentos/${campamentoId}/vehiculos`,
       { method: "POST", body: datos }
     );
@@ -555,8 +557,8 @@ export const campamentosAdapter = {
     campamentoId: string,
     vehiculoId: string,
     datos: ActualizarVehiculoCampamentoInputDto
-  ): Promise<VehiculoCampamentoDto> {
-    return apiRequest<VehiculoCampamentoDto>(
+  ): Promise<VehiculoConAvisosDto> {
+    return apiRequest<VehiculoConAvisosDto>(
       `/campamentos/${campamentoId}/vehiculos/${vehiculoId}`,
       { method: "PATCH", body: datos }
     );
@@ -582,13 +584,26 @@ export const campamentosAdapter = {
     );
   },
 
+  asignarPasajerosLote(
+    campamentoId: string,
+    vehiculoId: string,
+    datos: AsignarPasajerosLoteVehiculoInputDto
+  ): Promise<{ asignados: number; trasladados: number }> {
+    return apiRequest<{ asignados: number; trasladados: number }>(
+      `/campamentos/${campamentoId}/vehiculos/${vehiculoId}/pasajeros/lote`,
+      { method: "POST", body: datos }
+    );
+  },
+
   quitarPasajero(
     campamentoId: string,
     vehiculoId: string,
-    inscripcionId: string
+    inscripcionId: string,
+    tramo?: TramoVehiculoCampamentoDto
   ): Promise<{ ok: true }> {
+    const qs = tramo ? `?tramo=${encodeURIComponent(tramo)}` : "";
     return apiRequest<{ ok: true }>(
-      `/campamentos/${campamentoId}/vehiculos/${vehiculoId}/pasajeros/${inscripcionId}`,
+      `/campamentos/${campamentoId}/vehiculos/${vehiculoId}/pasajeros/${inscripcionId}${qs}`,
       { method: "DELETE" }
     );
   },

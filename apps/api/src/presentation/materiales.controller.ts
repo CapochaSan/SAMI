@@ -7,6 +7,7 @@ import {
   Get,
   Inject,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -35,6 +36,8 @@ import {
   EstadoPublicacionMaterialDto,
   FormatoMaterialDto,
   MaterialItemDto,
+  MaterialSerieAsignacionDto,
+  MaterialSerieItemDto,
   RolSistema,
   SerieMaterialDto,
   TipoMaterialDto,
@@ -47,6 +50,7 @@ import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
+import { BibliotecaService } from "../infrastructure/biblioteca/biblioteca.service";
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 import { SupabaseStorageService } from "../infrastructure/storage/supabase-storage.service";
 
@@ -176,6 +180,47 @@ function normalizarEtiquetas(raw: unknown): string[] {
     }
   }
   return resultado;
+}
+
+function parseSeriesAsignaciones(raw: unknown): MaterialSerieAsignacionDto[] | undefined {
+  if (raw === undefined) return undefined;
+  let arr: unknown[] = [];
+  if (Array.isArray(raw)) {
+    arr = raw;
+  } else if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed) as unknown;
+        if (Array.isArray(parsed)) arr = parsed;
+      } catch {
+        return [];
+      }
+    }
+  }
+  const vistas = new Set<string>();
+  const out: MaterialSerieAsignacionDto[] = [];
+  for (const item of arr) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const serieId = String(obj.serieId ?? "").trim();
+    if (!serieId || vistas.has(serieId)) continue;
+    vistas.add(serieId);
+    const ordenRaw = obj.ordenLeccion;
+    const ordenNum =
+      ordenRaw !== undefined && ordenRaw !== null && ordenRaw !== ""
+        ? Number(ordenRaw)
+        : null;
+    out.push({
+      serieId,
+      ordenLeccion:
+        ordenNum !== null && Number.isFinite(ordenNum) && ordenNum >= 0
+          ? Math.round(ordenNum)
+          : null
+    });
+  }
+  return out.slice(0, 30);
 }
 
 function parseOptionalBoolean(raw: unknown): boolean | undefined {
@@ -376,23 +421,26 @@ export class SeriesMaterialController {
     const id = randomUUID();
     const ahora = new Date();
     const iglesiaId = usuario.iglesiaId!;
+    const tituloFinal = (dto.nombre ?? dto.titulo ?? "").trim();
 
     await this.prisma.$executeRaw`
       INSERT INTO series_material (
         id, iglesia_id, titulo, descripcion, orden, activa, created_at, updated_at
       ) VALUES (
-        ${id}, ${iglesiaId}, ${dto.titulo}, ${dto.descripcion ?? null}, ${dto.orden}, ${dto.activa}, ${ahora}, ${ahora}
+        ${id}, ${iglesiaId}, ${tituloFinal}, ${dto.descripcion ?? null}, ${dto.orden}, ${dto.activa}, ${ahora}, ${ahora}
       )
     `;
 
     return {
       serie: {
         id,
-        titulo: dto.titulo,
+        titulo: tituloFinal,
+        nombre: tituloFinal,
         descripcion: dto.descripcion ?? null,
         orden: dto.orden,
         activa: dto.activa,
         totalMateriales: 0,
+        cantidadMateriales: 0,
         createdAt: ahora.toISOString(),
         updatedAt: ahora.toISOString()
       },
@@ -469,6 +517,13 @@ export class SeriesMaterialController {
     @Param("id") id: string
   ): Promise<{ eliminada: boolean; mensaje: string }> {
     const iglesiaId = usuario.iglesiaId!;
+    try {
+      await this.prisma.$executeRaw`
+        DELETE FROM materiales_series WHERE serie_id = ${id}
+      `;
+    } catch {
+      // Tolerar entornos sin tabla pivote migrada
+    }
     const res = await this.prisma.$executeRaw`
       DELETE FROM series_material WHERE id = ${id} AND iglesia_id = ${iglesiaId}
     `;
@@ -487,7 +542,10 @@ export class MaterialesController {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(SupabaseStorageService)
-    private readonly storage: SupabaseStorageService
+    private readonly storage: SupabaseStorageService,
+    @Optional()
+    @Inject(BibliotecaService)
+    private readonly bibliotecaService?: BibliotecaService
   ) {}
 
   private async hidratarMateriales(
@@ -541,6 +599,41 @@ export class MaterialesController {
       // Tolerar entornos sin tabla pivote migrada
     }
 
+    const mapaSeries = new Map<string, MaterialSerieItemDto[]>();
+    try {
+      const serRows = await this.prisma.$queryRaw<
+        Array<{
+          material_id: string;
+          serie_id: string;
+          serie_titulo: string;
+          orden_leccion: number | null;
+        }>
+      >`
+        SELECT ms.material_id, ms.serie_id, s.titulo AS serie_titulo, ms.orden_leccion
+        FROM materiales_series ms
+        INNER JOIN series_material s ON s.id = ms.serie_id
+        WHERE ms.material_id = ANY(${ids}::text[])
+        ORDER BY ms.orden_leccion ASC NULLS LAST, s.titulo ASC
+      `;
+      for (const sr of serRows) {
+        const lista = mapaSeries.get(sr.material_id) ?? [];
+        if (!lista.some((x) => x.serieId === sr.serie_id)) {
+          lista.push({
+            serieId: sr.serie_id,
+            nombre: sr.serie_titulo,
+            titulo: sr.serie_titulo,
+            ordenLeccion:
+              sr.orden_leccion !== null && sr.orden_leccion !== undefined
+                ? Number(sr.orden_leccion)
+                : null
+          });
+        }
+        mapaSeries.set(sr.material_id, lista);
+      }
+    } catch {
+      // Tolerar entornos sin tabla pivote materiales_series migrada
+    }
+
     return Promise.all(
       rows.map(async (r) => {
         const urlDescarga = r.storage_path
@@ -558,10 +651,24 @@ export class MaterialesController {
           });
         }
 
+        const seriesLista = [...(mapaSeries.get(r.id) ?? [])];
+        if (
+          r.serie_id &&
+          !seriesLista.some((x) => x.serieId === r.serie_id)
+        ) {
+          seriesLista.push({
+            serieId: r.serie_id,
+            nombre: r.serie_titulo ?? "",
+            titulo: r.serie_titulo ?? "",
+            ordenLeccion: r.orden_en_serie > 0 ? r.orden_en_serie : null
+          });
+        }
+
         return {
           id: r.id,
-          serieId: r.serie_id,
-          serieTitulo: r.serie_titulo,
+          serieId: r.serie_id ?? seriesLista[0]?.serieId ?? null,
+          serieTitulo: r.serie_titulo ?? seriesLista[0]?.titulo ?? null,
+          series: seriesLista,
           titulo: r.titulo,
           descripcion: r.descripcion,
           tipo: r.tipo,
@@ -647,6 +754,183 @@ export class MaterialesController {
     } catch {
       // Tolerar entornos sin tabla pivote migrada
     }
+  }
+
+  private async sincronizarSeriesPivotMaterial(
+    materialId: string,
+    series: MaterialSerieAsignacionDto[],
+    client: Pick<PrismaService, "$executeRaw"> = this.prisma
+  ): Promise<void> {
+    try {
+      await client.$executeRaw`
+        DELETE FROM materiales_series
+        WHERE material_id = ${materialId}
+      `;
+      for (const s of series) {
+        await client.$executeRaw`
+          INSERT INTO materiales_series (
+            id, material_id, serie_id, orden_leccion
+          ) VALUES (
+            ${randomUUID()}, ${materialId}, ${s.serieId}, ${s.ordenLeccion ?? null}
+          )
+          ON CONFLICT (material_id, serie_id)
+          DO UPDATE SET orden_leccion = EXCLUDED.orden_leccion
+        `;
+      }
+    } catch {
+      // Tolerar entornos sin tabla pivote migrada
+    }
+  }
+
+  @Get("series")
+  @ApiOperation({ summary: "Listar colecciones y series visibles (con contador N:M)" })
+  public async listarSeries(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("ministerioId") ministerioId?: string
+  ): Promise<{ total: number; items: SerieMaterialDto[] }> {
+    if (this.bibliotecaService) {
+      const items = await this.bibliotecaService.listarSeries({
+        usuario,
+        ministerioId: ministerioId?.trim() || undefined
+      });
+      return { total: items.length, items };
+    }
+    const iglesiaId = usuario.iglesiaId!;
+    const rows = await this.prisma.$queryRaw<SerieRow[]>`
+      SELECT id, iglesia_id, titulo, descripcion, orden, activa, 0::int AS total_materiales, created_at, updated_at
+      FROM series_material
+      WHERE iglesia_id = ${iglesiaId} AND activa = true
+      ORDER BY orden ASC, titulo ASC
+    `;
+    const items = rows.map((r) => ({
+      id: r.id,
+      titulo: r.titulo,
+      nombre: r.titulo,
+      descripcion: r.descripcion,
+      orden: r.orden,
+      activa: r.activa,
+      totalMateriales: Number(r.total_materiales ?? 0),
+      cantidadMateriales: Number(r.total_materiales ?? 0),
+      createdAt: r.created_at.toISOString(),
+      updatedAt: r.updated_at.toISOString()
+    }));
+    return { total: items.length, items };
+  }
+
+  @Post("series")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO
+  )
+  @ApiOperation({ summary: "Crear una colección / serie de biblioteca" })
+  public async crearSerie(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: unknown
+  ) {
+    const dto = validarConZod<CrearSerieMaterialDto>(
+      CrearSerieMaterialSchema,
+      body
+    );
+    const nombre = (dto.nombre ?? dto.titulo ?? "").trim();
+    if (this.bibliotecaService) {
+      return this.bibliotecaService.crearSerie({
+        usuario,
+        nombre,
+        descripcion: dto.descripcion,
+        orden: dto.orden,
+        ministerioId: dto.ministerioId
+      });
+    }
+    const id = randomUUID();
+    const ahora = new Date();
+    await this.prisma.$executeRaw`
+      INSERT INTO series_material (id, iglesia_id, titulo, descripcion, orden, activa, created_at, updated_at)
+      VALUES (${id}, ${usuario.iglesiaId!}, ${nombre}, ${dto.descripcion ?? null}, ${dto.orden ?? 0}, true, ${ahora}, ${ahora})
+    `;
+    return {
+      serie: {
+        id,
+        titulo: nombre,
+        nombre,
+        descripcion: dto.descripcion ?? null,
+        orden: dto.orden ?? 0,
+        activa: true,
+        totalMateriales: 0,
+        cantidadMateriales: 0,
+        createdAt: ahora.toISOString(),
+        updatedAt: ahora.toISOString()
+      },
+      mensaje: "Colección creada correctamente."
+    };
+  }
+
+  @Patch("series/:id")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO
+  )
+  @ApiOperation({ summary: "Editar colección / serie de biblioteca" })
+  public async actualizarSerie(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") id: string,
+    @Body() body: unknown
+  ) {
+    const dto = validarConZod<ActualizarSerieMaterialDto>(
+      ActualizarSerieMaterialSchema,
+      body
+    );
+    if (this.bibliotecaService) {
+      return this.bibliotecaService.actualizarSerie({
+        usuario,
+        serieId: id,
+        nombre: dto.nombre ?? dto.titulo,
+        descripcion: dto.descripcion,
+        orden: dto.orden,
+        activa: dto.activa,
+        ministerioId: dto.ministerioId
+      });
+    }
+    throw new NotFoundException("Servicio de biblioteca no disponible.");
+  }
+
+  @Delete("series/:id")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO
+  )
+  @ApiOperation({
+    summary:
+      "Eliminar colección / serie desvinculando materiales_series sin borrar materiales ni archivos"
+  })
+  public async eliminarSerie(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") id: string
+  ) {
+    if (this.bibliotecaService) {
+      return this.bibliotecaService.eliminarSerie({
+        usuario,
+        serieId: id
+      });
+    }
+    const iglesiaId = usuario.iglesiaId!;
+    await this.prisma.$executeRaw`
+      DELETE FROM materiales_series WHERE serie_id = ${id}
+    `;
+    await this.prisma.$executeRaw`
+      UPDATE materiales SET serie_id = NULL, updated_at = NOW()
+      WHERE serie_id = ${id} AND iglesia_id = ${iglesiaId}
+    `;
+    await this.prisma.$executeRaw`
+      DELETE FROM series_material WHERE id = ${id} AND iglesia_id = ${iglesiaId}
+    `;
+    return {
+      eliminada: true,
+      materialesPreservados: 0,
+      mensaje: "Colección eliminada sin borrar materiales."
+    };
   }
 
   @Get("etiquetas")
@@ -1107,6 +1391,7 @@ export class MaterialesController {
           ? rawBody.serieId.trim()
           : null,
       ordenEnSerie: rawBody?.ordenEnSerie ?? 0,
+      series: parseSeriesAsignaciones(rawBody?.series),
       etiquetas: etiquetasNorm,
       urlExterna:
         typeof rawBody?.urlExterna === "string" &&
@@ -1193,6 +1478,24 @@ export class MaterialesController {
     );
     const minIdFinal = dto.ministerioId ?? ministerioIdsFinal[0] ?? null;
 
+    const seriesFinal: MaterialSerieAsignacionDto[] =
+      dto.series !== undefined
+        ? dto.series
+        : dto.serieId
+          ? [
+              {
+                serieId: dto.serieId,
+                ordenLeccion:
+                  dto.ordenEnSerie && dto.ordenEnSerie > 0
+                    ? dto.ordenEnSerie
+                    : null
+              }
+            ]
+          : [];
+    const serieIdLegacy = seriesFinal[0]?.serieId ?? dto.serieId ?? null;
+    const ordenLegacy =
+      seriesFinal[0]?.ordenLeccion ?? dto.ordenEnSerie ?? 0;
+
     const persistirCreacion = async (
       tx: Pick<PrismaService, "$executeRaw">
     ) => {
@@ -1207,7 +1510,7 @@ export class MaterialesController {
         ) VALUES (
           ${materialId},
           ${iglesiaId},
-          ${dto.serieId ?? null},
+          ${serieIdLegacy},
           ${dto.titulo},
           ${dto.descripcion ?? null},
           ${dto.tipo}::"TipoMaterial",
@@ -1224,7 +1527,7 @@ export class MaterialesController {
           ${storagePath},
           ${dto.urlExterna ?? null},
           ${tamanoBytes},
-          ${dto.ordenEnSerie ?? 0},
+          ${ordenLegacy},
           ${usuario.userId},
           ${dto.eventoId ?? null},
           ${minIdFinal},
@@ -1233,6 +1536,10 @@ export class MaterialesController {
           ${ahora}
         )
       `;
+
+      if (seriesFinal.length > 0) {
+        await this.sincronizarSeriesPivotMaterial(materialId, seriesFinal, tx);
+      }
 
       if (ministerioIdsFinal.length > 0) {
         await this.sincronizarMinisteriosPivotMaterial(
@@ -1362,6 +1669,9 @@ export class MaterialesController {
         50
       );
     }
+    if (rawBody?.series !== undefined) {
+      bodyNormalizado.series = parseSeriesAsignaciones(rawBody.series);
+    }
     for (const k of [
       "descripcion",
       "tipoPersonalizado",
@@ -1425,8 +1735,28 @@ export class MaterialesController {
       dto.autorNombre !== undefined
         ? dto.autorNombre?.trim() || null
         : (actual.autor_nombre ?? null);
-    const serieId = dto.serieId !== undefined ? dto.serieId : actual.serie_id;
-    const ordenEnSerie = dto.ordenEnSerie ?? actual.orden_en_serie;
+    const debeSincronizarSeries =
+      dto.series !== undefined || dto.serieId !== undefined;
+    const seriesPatchFinal: MaterialSerieAsignacionDto[] =
+      dto.series !== undefined
+        ? dto.series
+        : dto.serieId
+          ? [
+              {
+                serieId: dto.serieId,
+                ordenLeccion:
+                  dto.ordenEnSerie && dto.ordenEnSerie > 0
+                    ? dto.ordenEnSerie
+                    : null
+              }
+            ]
+          : [];
+    const serieId = debeSincronizarSeries
+      ? (seriesPatchFinal[0]?.serieId ?? null)
+      : actual.serie_id;
+    const ordenEnSerie = debeSincronizarSeries
+      ? (seriesPatchFinal[0]?.ordenLeccion ?? dto.ordenEnSerie ?? 0)
+      : (dto.ordenEnSerie ?? actual.orden_en_serie);
 
     let storagePathFinal = actual.storage_path;
     let formatoFinal: FormatoMaterialDto = dto.formato ?? actual.formato;
@@ -1528,6 +1858,10 @@ export class MaterialesController {
           updated_at = ${ahora}
         WHERE id = ${id} AND iglesia_id = ${iglesiaId}
       `;
+
+      if (debeSincronizarSeries) {
+        await this.sincronizarSeriesPivotMaterial(id, seriesPatchFinal, tx);
+      }
 
       if (debeSincronizarPivot) {
         await this.sincronizarMinisteriosPivotMaterial(

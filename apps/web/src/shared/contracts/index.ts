@@ -693,7 +693,16 @@ export type {
   EstadoPublicacionMaterialDto,
   FormatoMaterialDto,
   MaterialItemDto,
+  MaterialSerieAsignacionDto,
+  MaterialSerieItemDto,
   SerieMaterialDto,
+  StorageAlertStateDto,
+  StorageBucketMetricDto,
+  StorageCategoryMetricDto,
+  StorageFileCategoryDto,
+  StorageHeavyFileDto,
+  StorageMonitorResponseDto,
+  EliminarArchivoHuerfanoInputDto,
   TipoMaterialDto,
   VisibilidadMaterialDto,
   RevertirAuditoriaDto,
@@ -707,6 +716,11 @@ export type {
 } from "@sami/contracts";
 
 export {
+  MaterialSerieAsignacionSchema,
+  StorageAlertStateSchema,
+  StorageFileCategorySchema,
+  StorageMonitorResponseSchema,
+  EliminarArchivoHuerfanoSchema,
   RevertirAuditoriaSchema,
   ModoEntregaAlertaAuditoriaSchema,
   CategoriaAlertaAuditoriaSchema,

@@ -2591,6 +2591,18 @@ export class PrismaCampamentosStore
         "El vehículo o la inscripción no pertenecen a este campamento."
       );
     }
+    const existing = await this.db.pasajeroVehiculoCampamento.findUnique({
+      where: {
+        vehiculoId_inscripcionId: {
+          vehiculoId: datos.vehiculoId,
+          inscripcionId: datos.inscripcionId
+        }
+      },
+      select: { viajaIda: true, viajaVuelta: true }
+    });
+    const nextViajaIda = Boolean(existing?.viajaIda) || datos.viajaIda;
+    const nextViajaVuelta = Boolean(existing?.viajaVuelta) || datos.viajaVuelta;
+
     await this.db.pasajeroVehiculoCampamento.upsert({
       where: {
         vehiculoId_inscripcionId: {
@@ -2607,8 +2619,8 @@ export class PrismaCampamentosStore
         presenteVuelta: datos.presenteVuelta ?? false
       },
       update: {
-        viajaIda: datos.viajaIda,
-        viajaVuelta: datos.viajaVuelta,
+        viajaIda: nextViajaIda,
+        viajaVuelta: nextViajaVuelta,
         ...(datos.presenteIda !== undefined
           ? { presenteIda: datos.presenteIda }
           : {}),
@@ -2622,16 +2634,42 @@ export class PrismaCampamentosStore
   public async quitarPasajeroVehiculo(
     campamentoId: string,
     vehiculoId: string,
-    inscripcionId: string
+    inscripcionId: string,
+    tramo?: "IDA" | "VUELTA" | "AMBOS"
   ): Promise<void> {
     const veh = await this.db.vehiculoCampamento.findFirst({
       where: { id: vehiculoId, campamentoId },
       select: { id: true }
     });
     if (!veh) return;
-    await this.db.pasajeroVehiculoCampamento.deleteMany({
-      where: { vehiculoId, inscripcionId }
+    if (!tramo || tramo === "AMBOS") {
+      await this.db.pasajeroVehiculoCampamento.deleteMany({
+        where: { vehiculoId, inscripcionId }
+      });
+      return;
+    }
+    const existing = await this.db.pasajeroVehiculoCampamento.findUnique({
+      where: { vehiculoId_inscripcionId: { vehiculoId, inscripcionId } },
+      select: { id: true, viajaIda: true, viajaVuelta: true }
     });
+    if (!existing) return;
+    const nextIda = tramo === "IDA" ? false : existing.viajaIda;
+    const nextVuelta = tramo === "VUELTA" ? false : existing.viajaVuelta;
+    if (!nextIda && !nextVuelta) {
+      await this.db.pasajeroVehiculoCampamento.delete({
+        where: { id: existing.id }
+      });
+    } else {
+      await this.db.pasajeroVehiculoCampamento.update({
+        where: { id: existing.id },
+        data: {
+          viajaIda: nextIda,
+          viajaVuelta: nextVuelta,
+          ...(tramo === "IDA" ? { presenteIda: false } : {}),
+          ...(tramo === "VUELTA" ? { presenteVuelta: false } : {})
+        }
+      });
+    }
   }
 
   public async actualizarPaseLista(

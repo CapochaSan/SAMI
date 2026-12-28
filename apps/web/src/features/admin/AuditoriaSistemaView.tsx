@@ -30,6 +30,7 @@ import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
 import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { useAuth } from "../auth/AuthContext";
+import { AuditoriaStorageTab } from "./AuditoriaStorageTab";
 
 type AuditoriaItem = AuditoriaSistemaItemDto;
 
@@ -165,7 +166,7 @@ function esMetaOculta(clave: string): boolean {
 export function AuditoriaSistemaView() {
   const { usuario } = useAuth();
   const esSuperAdmin = Boolean(usuario?.esSuperAdmin);
-  const [subTab, setSubTab] = useState<"eventos" | "alertas">("eventos");
+  const [subTab, setSubTab] = useState<"eventos" | "alertas" | "almacenamiento">("eventos");
   const [items, setItems] = useState<AuditoriaItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -905,7 +906,9 @@ export function AuditoriaSistemaView() {
       <SwipeableTabPager
         ariaLabel="Secciones de Auditoría del Sistema"
         activeTabId={subTab}
-        onTabChange={(id) => setSubTab(id as "eventos" | "alertas")}
+        onTabChange={(id) =>
+          setSubTab(id as "eventos" | "alertas" | "almacenamiento")
+        }
         headerSlot={auditoriaHeaderSlot}
         tabs={[
           {
@@ -922,7 +925,16 @@ export function AuditoriaSistemaView() {
                 {esSuperAdmin ? <SuperAdminAlertasCard /> : null}
               </div>
             )
-          }
+          },
+          ...(esSuperAdmin
+            ? [
+                {
+                  id: "almacenamiento",
+                  label: "Almacenamiento",
+                  render: () => <AuditoriaStorageTab />
+                }
+              ]
+            : [])
         ]}
       />
 

@@ -117,6 +117,11 @@ import { SubgruposController } from "./subgrupos.controller";
 import { TareasMinisterioController } from "./tareas-ministerio.controller";
 import { BibliotecaController } from "./biblioteca.controller";
 import { BibliotecaService } from "../infrastructure/biblioteca/biblioteca.service";
+import { StorageMonitorService } from "../infrastructure/storage/storage-monitor.service";
+import {
+  LocalStorageMetricsFallbackAdapter,
+  SupabaseStorageMetricsAdapter
+} from "../infrastructure/storage/supabase-storage-metrics.adapter";
 import {
   MaterialesController,
   SeriesMaterialController
@@ -451,7 +456,10 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
       useFactory: (uow: IUnitOfWork) =>
         new EliminarNotaPastoralConfidencialUseCase(uow),
       inject: [UNIT_OF_WORK]
-    }
+    },
+    SupabaseStorageMetricsAdapter,
+    LocalStorageMetricsFallbackAdapter,
+    StorageMonitorService
   ]
 })
 export class PastoralModule {}

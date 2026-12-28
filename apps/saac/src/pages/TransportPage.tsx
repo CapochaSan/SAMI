@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  AlertTriangle,
   Bus,
   Check,
   ChevronDown,
@@ -10,6 +11,9 @@ import {
   Clock,
   Download,
   FileSpreadsheet,
+  Filter,
+  LayoutGrid,
+  List,
   MessageCircle,
   Pencil,
   Phone,
@@ -20,15 +24,26 @@ import {
   UserMinus,
   UserPlus,
   Users,
-  WifiOff
+  WifiOff,
+  X
 } from "lucide-react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Card } from "@/components/ui/Card";
 import { VehicleCardIllustration } from "@/components/ui/EditorialIllustrations";
 import {
+  useGruposQuery,
   useInscripcionesQuery,
   useVehiculosQuery
 } from "@/hooks/useCampamentosQueries";
+import {
+  buildAsignacionesPorInscripcion,
+  buildMiembrosPorGrupoMap,
+  detectarConflictosEnTramo,
+  estaEnVehiculoParaTramo,
+  filterParticipantesTransporte,
+  type ConflictoLocalTramo,
+  type FiltroEstadoAsignacion
+} from "@/lib/transporte-filters";
 import {
   buildTransporteVehicleReport,
   exportReportToExcel,
@@ -47,6 +62,7 @@ import {
   sanitizePhone,
   type CampamentoListItem,
   type InscripcionDetalle,
+  type RolParticipanteCampamentoDto,
   type TipoVehiculoCampamentoDto,
   type TramoVehiculoCampamentoDto,
   type VehiculoConPasajeros
@@ -81,6 +97,16 @@ const TRAMO_LABELS: Record<TramoVehiculoCampamentoDto, string> = {
 };
 
 const PAGE_SIZE = 10;
+const VEH_DENSITY_STORAGE_KEY = "saac:transporte:veh-density";
+
+function loadInitialDensity(): "compacta" | "expandida" {
+  try {
+    const raw = window.localStorage.getItem(VEH_DENSITY_STORAGE_KEY);
+    return raw === "expandida" ? "expandida" : "compacta";
+  } catch {
+    return "compacta";
+  }
+}
 
 export function TransportPage({
   activeCampamento,
@@ -104,10 +130,13 @@ export function TransportPage({
 
   const { data: vehiculos = [], isLoading } = useVehiculosQuery(activeCampamento.id);
   const { data: inscripciones = [] } = useInscripcionesQuery(activeCampamento.id);
+  const { data: grupos = [] } = useGruposQuery(activeCampamento.id);
 
   const [tab, setTab] = useState<"resumen" | "asignacion" | "pase_lista">("resumen");
   const [selectedVehId, setSelectedVehId] = useState<string | null>(null);
-  const [expandedVehId, setExpandedVehId] = useState<string | null>(null);
+  const [vehDensity, setVehDensity] = useState<"compacta" | "expandida">(loadInitialDensity);
+  const [expandedVehIds, setExpandedVehIds] = useState<Set<string>>(() => new Set());
+  const [vehPageSize, setVehPageSize] = useState<number>(9);
 
   // Pagination
   const [vehPage, setVehPage] = useState(1);
@@ -116,8 +145,22 @@ export function TransportPage({
 
   // Assignment tab state
   const [assignSearch, setAssignSearch] = useState("");
-  const [assignFilter, setAssignFilter] = useState<"ALL" | "ASIGNADOS" | "SIN_ASIGNAR">("ALL");
+  const [assignFilter, setAssignFilter] = useState<FiltroEstadoAsignacion>("ALL");
   const [assignTramo, setAssignTramo] = useState<TramoVehiculoCampamentoDto>("AMBOS");
+  const [assignFiltersOpen, setAssignFiltersOpen] = useState(false);
+  const [assignRol, setAssignRol] = useState<RolParticipanteCampamentoDto | "ALL">("ALL");
+  const [assignSexo, setAssignSexo] = useState<"ALL" | "M" | "F">("ALL");
+  const [assignEdadMin, setAssignEdadMin] = useState("");
+  const [assignEdadMax, setAssignEdadMax] = useState("");
+  const [assignEquipoId, setAssignEquipoId] = useState("");
+  const [selectedInscIds, setSelectedInscIds] = useState<Set<string>>(() => new Set());
+  const [batchSubmitting, setBatchSubmitting] = useState(false);
+  const [trasladoConfirm, setTrasladoConfirm] = useState<{
+    vehiculo: VehiculoConPasajeros;
+    inscripcionIds: string[];
+    tramo: TramoVehiculoCampamentoDto;
+    conflictos: ConflictoLocalTramo[];
+  } | null>(null);
 
   // Pase de lista tab state
   const [tramoPase, setTramoPase] = useState<"IDA" | "VUELTA">("IDA");
@@ -189,21 +232,61 @@ export function TransportPage({
     return { ida, vuelta, presIda, presVuelta };
   };
 
-  const vehTotalPages = Math.max(1, Math.ceil(vehiculos.length / PAGE_SIZE));
+  const vehTotalPages = Math.max(1, Math.ceil(vehiculos.length / vehPageSize));
   const safeVehPage = Math.min(vehPage, vehTotalPages);
   const vehSlice = useMemo(() => {
-    const start = (safeVehPage - 1) * PAGE_SIZE;
-    return vehiculos.slice(start, start + PAGE_SIZE);
-  }, [safeVehPage, vehiculos]);
+    const start = (safeVehPage - 1) * vehPageSize;
+    return vehiculos.slice(start, start + vehPageSize);
+  }, [safeVehPage, vehPageSize, vehiculos]);
+
+  const setDensityPersisted = (next: "compacta" | "expandida") => {
+    setVehDensity(next);
+    try {
+      window.localStorage.setItem(VEH_DENSITY_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const toggleVehExpanded = (id: string) => {
+    setExpandedVehIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allSliceExpanded =
+    vehSlice.length > 0 && vehSlice.every((v) => expandedVehIds.has(v.id));
+
+  const toggleExpandAllSlice = () => {
+    setExpandedVehIds((prev) => {
+      const next = new Set(prev);
+      if (allSliceExpanded) {
+        for (const v of vehSlice) next.delete(v.id);
+      } else {
+        for (const v of vehSlice) next.add(v.id);
+      }
+      return next;
+    });
+  };
 
   // Assignment candidates
-  const assignedToAnySet = useMemo(() => {
-    const s = new Set<string>();
-    for (const v of vehiculos) {
-      for (const p of v.pasajeros) s.add(p.inscripcionId);
-    }
-    return s;
-  }, [vehiculos]);
+  const asignacionesMap = useMemo(
+    () => buildAsignacionesPorInscripcion(vehiculos),
+    [vehiculos]
+  );
+
+  const equiposLista = useMemo(
+    () => grupos.filter((g) => g.tipo === "EQUIPO"),
+    [grupos]
+  );
+
+  const miembrosPorGrupo = useMemo(
+    () => buildMiembrosPorGrupoMap(grupos),
+    [grupos]
+  );
 
   const activeVehPassMap = useMemo(() => {
     const m = new Map<
@@ -215,24 +298,49 @@ export function TransportPage({
     return m;
   }, [activeVeh]);
 
-  const assignRows = useMemo(() => {
-    const q = normalizeSearch(assignSearch);
-    return inscripciones
-      .filter((i) => i.asiste)
-      .filter((i) => {
-        if (assignFilter === "ASIGNADOS" && !activeVehPassMap.has(i.id)) {
-          return false;
+  const assignRows = useMemo(
+    () =>
+      filterParticipantesTransporte({
+        inscripciones,
+        vehiculoActivoId: activeVeh?.id ?? "",
+        activeVehPassMap,
+        asignaciones: asignacionesMap,
+        miembrosPorGrupo,
+        filtros: {
+          query: assignSearch,
+          estado: assignFilter,
+          rol: assignRol,
+          sexo: assignSexo,
+          edadMin: assignEdadMin,
+          edadMax: assignEdadMax,
+          equipoId: assignEquipoId
         }
-        if (assignFilter === "SIN_ASIGNAR" && assignedToAnySet.has(i.id)) {
-          return false;
-        }
-        if (!q) return true;
-        return normalizeSearch(`${i.apellido} ${i.nombre} ${i.dni ?? ""}`).includes(q);
-      })
-      .sort((a, b) =>
-        `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`)
-      );
-  }, [activeVehPassMap, assignFilter, assignSearch, assignedToAnySet, inscripciones]);
+      }),
+    [
+      activeVeh?.id,
+      activeVehPassMap,
+      asignacionesMap,
+      assignEdadMax,
+      assignEdadMin,
+      assignEquipoId,
+      assignFilter,
+      assignRol,
+      assignSearch,
+      assignSexo,
+      inscripciones,
+      miembrosPorGrupo
+    ]
+  );
+
+  const activeFiltersCount = useMemo(() => {
+    let n = 0;
+    if (assignRol !== "ALL") n += 1;
+    if (assignSexo !== "ALL") n += 1;
+    if (assignEdadMin.trim()) n += 1;
+    if (assignEdadMax.trim()) n += 1;
+    if (assignEquipoId) n += 1;
+    return n;
+  }, [assignEdadMax, assignEdadMin, assignEquipoId, assignRol, assignSexo]);
 
   const assignTotalPages = Math.max(1, Math.ceil(assignRows.length / PAGE_SIZE));
   const safeAssignPage = Math.min(assignPage, assignTotalPages);
@@ -381,19 +489,35 @@ export function TransportPage({
         observaciones: vObs.trim() || null
       };
       if (editingVeh) {
-        await campamentosAdapter.actualizarVehiculo(
+        const updated = await campamentosAdapter.actualizarVehiculo(
           activeCampamento.id,
           editingVeh.id,
           payload
         );
-        showSnackbar({ message: "Vehículo actualizado.", tone: "success" });
+        const avisos = updated.avisosAutoAsignacion ?? [];
+        if (avisos.length > 0) {
+          showSnackbar({
+            message: `Vehículo actualizado. ${avisos.join(" ")}`,
+            tone: "warning"
+          });
+        } else {
+          showSnackbar({ message: "Vehículo actualizado.", tone: "success" });
+        }
       } else {
         const created = await campamentosAdapter.crearVehiculo(
           activeCampamento.id,
           payload
         );
         setSelectedVehId(created.id);
-        showSnackbar({ message: "Vehículo creado.", tone: "success" });
+        const avisos = created.avisosAutoAsignacion ?? [];
+        if (avisos.length > 0) {
+          showSnackbar({
+            message: `Vehículo creado. ${avisos.join(" ")}`,
+            tone: "warning"
+          });
+        } else {
+          showSnackbar({ message: "Vehículo creado.", tone: "success" });
+        }
       }
       await invalidate();
       setVehSheetOpen(false);
@@ -422,16 +546,79 @@ export function TransportPage({
     }
   };
 
+  const ejecutarAsignacionLote = async (
+    veh: VehiculoConPasajeros,
+    inscripcionIds: string[],
+    tramo: TramoVehiculoCampamentoDto,
+    reemplazarExistente: boolean
+  ) => {
+    setBatchSubmitting(true);
+    try {
+      const res = await campamentosAdapter.asignarPasajerosLote(
+        activeCampamento.id,
+        veh.id,
+        { inscripcionIds, tramo, reemplazarExistente }
+      );
+      await invalidate();
+      setSelectedInscIds(new Set());
+      setTrasladoConfirm(null);
+      showSnackbar({
+        message:
+          res.trasladados > 0
+            ? `${res.asignados} asignado${res.asignados === 1 ? "" : "s"} (${res.trasladados} trasladado${res.trasladados === 1 ? "" : "s"}).`
+            : `${res.asignados} pasajero${res.asignados === 1 ? "" : "s"} asignado${res.asignados === 1 ? "" : "s"} en ${tramo}.`,
+        tone: "success"
+      });
+    } catch (err) {
+      showSnackbar({
+        message:
+          err instanceof Error ? err.message : "No se pudo completar la asignación.",
+        tone: "error"
+      });
+    } finally {
+      setBatchSubmitting(false);
+    }
+  };
+
   const handleAssignPassenger = async (
     veh: VehiculoConPasajeros,
-    inscripcionId: string
+    inscripcionId: string,
+    reemplazarExistente = false
   ) => {
+    if (!reemplazarExistente) {
+      const conflictos = detectarConflictosEnTramo(
+        asignacionesMap,
+        veh.id,
+        inscripcionId,
+        assignTramo
+      );
+      if (conflictos.length > 0) {
+        setTrasladoConfirm({
+          vehiculo: veh,
+          inscripcionIds: [inscripcionId],
+          tramo: assignTramo,
+          conflictos
+        });
+        return;
+      }
+    }
+
     const counts = getVehCounts(veh);
     const existing = veh.pasajeros.find((p) => p.inscripcionId === inscripcionId);
-    const wantIda = assignTramo === "IDA" || assignTramo === "AMBOS";
-    const wantVuelta = assignTramo === "VUELTA" || assignTramo === "AMBOS";
+    const wantIda =
+      assignTramo === "IDA" || assignTramo === "AMBOS"
+        ? true
+        : Boolean(existing?.viajaIda);
+    const wantVuelta =
+      assignTramo === "VUELTA" || assignTramo === "AMBOS"
+        ? true
+        : Boolean(existing?.viajaVuelta);
 
-    if (wantIda && !existing?.viajaIda && counts.ida >= veh.capacidadAsientos) {
+    if (
+      (assignTramo === "IDA" || assignTramo === "AMBOS") &&
+      !existing?.viajaIda &&
+      counts.ida >= veh.capacidadAsientos
+    ) {
       showSnackbar({
         message: `"${veh.nombre}" alcanzó su capacidad máxima en el tramo IDA (${counts.ida}/${veh.capacidadAsientos}).`,
         tone: "warning"
@@ -439,7 +626,7 @@ export function TransportPage({
       return;
     }
     if (
-      wantVuelta &&
+      (assignTramo === "VUELTA" || assignTramo === "AMBOS") &&
       !existing?.viajaVuelta &&
       counts.vuelta >= veh.capacidadAsientos
     ) {
@@ -455,7 +642,29 @@ export function TransportPage({
       queryKey: ["vehiculos", activeCampamento.id],
       updater: (prev) =>
         prev.map((item) => {
-          if (item.id !== veh.id) return item;
+          if (item.id !== veh.id) {
+            if (!reemplazarExistente) return item;
+            return {
+              ...item,
+              pasajeros: item.pasajeros
+                .map((p) =>
+                  p.inscripcionId !== inscripcionId
+                    ? p
+                    : {
+                        ...p,
+                        viajaIda:
+                          assignTramo === "IDA" || assignTramo === "AMBOS"
+                            ? false
+                            : p.viajaIda,
+                        viajaVuelta:
+                          assignTramo === "VUELTA" || assignTramo === "AMBOS"
+                            ? false
+                            : p.viajaVuelta
+                      }
+                )
+                .filter((p) => p.viajaIda || p.viajaVuelta)
+            };
+          }
           const idx = item.pasajeros.findIndex(
             (p) => p.inscripcionId === inscripcionId
           );
@@ -489,7 +698,8 @@ export function TransportPage({
           viajaIda: wantIda,
           viajaVuelta: wantVuelta,
           presenteIda: existing?.presenteIda ?? false,
-          presenteVuelta: existing?.presenteVuelta ?? false
+          presenteVuelta: existing?.presenteVuelta ?? false,
+          reemplazarExistente
         }),
       onError: (err) => {
         showSnackbar({
@@ -500,29 +710,64 @@ export function TransportPage({
     }).catch(() => undefined);
   };
 
+  const handleBatchAssignClick = () => {
+    if (!activeVeh || selectedInscIds.size === 0) return;
+    const ids = Array.from(selectedInscIds);
+    const conflictos = ids.flatMap((id) =>
+      detectarConflictosEnTramo(asignacionesMap, activeVeh.id, id, assignTramo)
+    );
+    if (conflictos.length > 0) {
+      setTrasladoConfirm({
+        vehiculo: activeVeh,
+        inscripcionIds: ids,
+        tramo: assignTramo,
+        conflictos
+      });
+      return;
+    }
+    void ejecutarAsignacionLote(activeVeh, ids, assignTramo, false);
+  };
+
   const handleRemovePassenger = async (
     veh: VehiculoConPasajeros,
-    inscripcionId: string
+    inscripcionId: string,
+    tramo?: TramoVehiculoCampamentoDto
   ) => {
     void runOptimisticMutation<VehiculoConPasajeros[]>({
       queryClient,
       queryKey: ["vehiculos", activeCampamento.id],
       updater: (prev) =>
-        prev.map((item) =>
-          item.id !== veh.id
-            ? item
-            : {
-                ...item,
-                pasajeros: item.pasajeros.filter(
-                  (p) => p.inscripcionId !== inscripcionId
-                )
-              }
-        ),
+        prev.map((item) => {
+          if (item.id !== veh.id) return item;
+          if (!tramo || tramo === "AMBOS") {
+            return {
+              ...item,
+              pasajeros: item.pasajeros.filter(
+                (p) => p.inscripcionId !== inscripcionId
+              )
+            };
+          }
+          return {
+            ...item,
+            pasajeros: item.pasajeros
+              .map((p) =>
+                p.inscripcionId !== inscripcionId
+                  ? p
+                  : {
+                      ...p,
+                      viajaIda: tramo === "IDA" ? false : p.viajaIda,
+                      viajaVuelta: tramo === "VUELTA" ? false : p.viajaVuelta
+                    }
+              )
+              .filter((p) => p.viajaIda || p.viajaVuelta)
+          };
+        }),
       mutationFn: () =>
         campamentosAdapter.quitarPasajero(
           activeCampamento.id,
           veh.id,
-          inscripcionId
+          inscripcionId,
+          tramo
         ),
       onError: (err) => {
         showSnackbar({
@@ -739,11 +984,77 @@ export function TransportPage({
                 </Card>
               </div>
 
-              {/* Mobile: acordeón compacto */}
-              <div className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] md:hidden">
+              {/* Toolbar de densidad y paginación */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface)] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setDensityPersisted("compacta")}
+                      className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold ${
+                        vehDensity === "compacta"
+                          ? "bg-[var(--primary)] text-white"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      <List className="h-3.5 w-3.5" />
+                      <span>Compacta</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDensityPersisted("expandida")}
+                      className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold ${
+                        vehDensity === "expandida"
+                          ? "bg-[var(--primary)] text-white"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                      <span>Expandida</span>
+                    </button>
+                  </div>
+                  {vehDensity === "compacta" && vehSlice.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={toggleExpandAllSlice}
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12px] font-semibold text-[var(--text-muted)] hover:text-[var(--text)]"
+                    >
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform ${
+                          allSliceExpanded ? "rotate-180" : ""
+                        }`}
+                      />
+                      <span>{allSliceExpanded ? "Colapsar todo" : "Expandir todo"}</span>
+                    </button>
+                  )}
+                </div>
+
+                <label className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
+                  <span>Por página</span>
+                  <select
+                    value={vehPageSize}
+                    onChange={(e) => {
+                      setVehPageSize(Number(e.target.value));
+                      setVehPage(1);
+                    }}
+                    className="h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[12px] font-semibold tabular-nums text-[var(--text)]"
+                  >
+                    <option value={6}>6</option>
+                    <option value={9}>9</option>
+                    <option value={12}>12</option>
+                  </select>
+                </label>
+              </div>
+
+              {/* Mobile & Desktop Compacta: acordeón colapsable */}
+              <div
+                className={`divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] ${
+                  vehDensity === "expandida" ? "md:hidden" : ""
+                }`}
+              >
                 {vehSlice.map((v) => {
                   const counts = getVehCounts(v);
-                  const expanded = expandedVehId === v.id;
+                  const expanded = expandedVehIds.has(v.id);
                   const maxOcc =
                     v.tramo === "IDA"
                       ? counts.ida
@@ -761,7 +1072,7 @@ export function TransportPage({
                     <div key={v.id}>
                       <button
                         type="button"
-                        onClick={() => setExpandedVehId(expanded ? null : v.id)}
+                        onClick={() => toggleVehExpanded(v.id)}
                         className="min-h-[72px] w-full px-3.5 py-3 text-left"
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -938,8 +1249,9 @@ export function TransportPage({
                 })}
               </div>
 
-              {/* Desktop: tarjetas */}
-              <div className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-3">
+              {/* Desktop Expandida: tarjetas */}
+              {vehDensity === "expandida" && (
+                <div className="hidden gap-4 md:grid md:grid-cols-2 xl:grid-cols-3">
                 {vehSlice.map((v) => {
                   const counts = getVehCounts(v);
                   const phone = sanitizePhone(v.responsableTelefono);
@@ -1102,13 +1414,15 @@ export function TransportPage({
                     </Card>
                   );
                 })}
-              </div>
+                </div>
+              )}
 
               <PaginationBar
                 page={safeVehPage}
                 totalPages={vehTotalPages}
                 totalItems={vehiculos.length}
-                pageSize={PAGE_SIZE}
+                pageSize={vehPageSize}
+                itemLabel="vehículos"
                 onChange={setVehPage}
               />
             </div>
@@ -1116,14 +1430,15 @@ export function TransportPage({
 
           {/* TAB 2: ASIGNACIÓN DE PASAJEROS */}
           {tab === "asignacion" && activeVeh && (
-            <div className="space-y-4">
+            <div className={`space-y-4 ${selectedInscIds.size > 0 ? "pb-24" : ""}`}>
               <Card className="space-y-3 border-[var(--border)] bg-[var(--surface)] p-4 shadow-none">
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_auto]">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto]">
                   <select
                     value={activeVeh.id}
                     onChange={(e) => {
                       setSelectedVehId(e.target.value);
                       setAssignPage(1);
+                      setSelectedInscIds(new Set());
                     }}
                     aria-label="Seleccionar vehículo"
                     className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] font-semibold md:text-[14px]"
@@ -1146,7 +1461,7 @@ export function TransportPage({
                         key={t}
                         type="button"
                         onClick={() => setAssignTramo(t)}
-                        className={`min-h-[38px] rounded-lg px-3 text-[12px] font-semibold ${
+                        className={`min-h-[38px] flex-1 rounded-lg px-3 text-[12px] font-semibold ${
                           assignTramo === t
                             ? "bg-[var(--primary)] text-white"
                             : "text-[var(--text-muted)]"
@@ -1156,32 +1471,35 @@ export function TransportPage({
                       </button>
                     ))}
                   </div>
+                </div>
 
-                  <div className="flex items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5">
-                    {(
-                      [
-                        { id: "ALL", label: "Todos" },
-                        { id: "ASIGNADOS", label: "En este" },
-                        { id: "SIN_ASIGNAR", label: "Sin vehíc." }
-                      ] as const
-                    ).map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => {
-                          setAssignFilter(f.id);
-                          setAssignPage(1);
-                        }}
-                        className={`min-h-[38px] rounded-lg px-2.5 text-[12px] font-semibold ${
-                          assignFilter === f.id
-                            ? "bg-[var(--primary)] text-white"
-                            : "text-[var(--text-muted)]"
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: "ALL", label: "Todos" },
+                      { id: "ASIGNADOS", label: "En este" },
+                      { id: "SIN_ASIGNAR", label: "Sin vehículo" },
+                      { id: "SIN_IDA", label: "Sin IDA" },
+                      { id: "SIN_VUELTA", label: "Sin VUELTA" },
+                      { id: "OTRO_VEHICULO", label: "En otro" }
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => {
+                        setAssignFilter(f.id);
+                        setAssignPage(1);
+                      }}
+                      className={`min-h-[34px] rounded-full border px-3 text-[12px] font-semibold ${
+                        assignFilter === f.id
+                          ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                          : "border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
                 </div>
 
                 {(() => {
@@ -1202,19 +1520,182 @@ export function TransportPage({
                   );
                 })()}
 
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-                  <input
-                    type="text"
-                    value={assignSearch}
-                    onChange={(e) => {
-                      setAssignSearch(e.target.value);
-                      setAssignPage(1);
-                    }}
-                    placeholder="Buscar participante o DNI..."
-                    className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 text-[16px] md:text-[14px]"
-                  />
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-[200px] flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                    <input
+                      type="text"
+                      value={assignSearch}
+                      onChange={(e) => {
+                        setAssignSearch(e.target.value);
+                        setAssignPage(1);
+                      }}
+                      placeholder="Buscar participante o DNI..."
+                      className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 text-[16px] md:text-[14px]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAssignFiltersOpen((o) => !o)}
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-semibold ${
+                      assignFiltersOpen || activeFiltersCount > 0
+                        ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)]"
+                    }`}
+                  >
+                    <Filter className="h-4 w-4" />
+                    <span>Filtros</span>
+                    {activeFiltersCount > 0 && (
+                      <span className="rounded-full bg-[var(--primary)] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                        {activeFiltersCount}
+                      </span>
+                    )}
+                  </button>
                 </div>
+
+                {assignFiltersOpen && (
+                  <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 p-3 sm:grid-cols-3 lg:grid-cols-5">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                        Rol
+                      </label>
+                      <select
+                        value={assignRol}
+                        onChange={(e) => {
+                          setAssignRol(e.target.value as RolParticipanteCampamentoDto | "ALL");
+                          setAssignPage(1);
+                        }}
+                        className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px]"
+                      >
+                        <option value="ALL">Todos</option>
+                        {(Object.keys(ROL_PARTICIPANTE_LABELS) as RolParticipanteCampamentoDto[]).map(
+                          (k) => (
+                            <option key={k} value={k}>
+                              {ROL_PARTICIPANTE_LABELS[k]}
+                            </option>
+                          )
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                        Sexo
+                      </label>
+                      <select
+                        value={assignSexo}
+                        onChange={(e) => {
+                          setAssignSexo(e.target.value as "ALL" | "M" | "F");
+                          setAssignPage(1);
+                        }}
+                        className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px]"
+                      >
+                        <option value="ALL">Todos</option>
+                        <option value="F">Femenino</option>
+                        <option value="M">Masculino</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                        Edad mín.
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        value={assignEdadMin}
+                        onChange={(e) => {
+                          setAssignEdadMin(e.target.value);
+                          setAssignPage(1);
+                        }}
+                        placeholder="0"
+                        className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                        Edad máx.
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        value={assignEdadMax}
+                        onChange={(e) => {
+                          setAssignEdadMax(e.target.value);
+                          setAssignPage(1);
+                        }}
+                        placeholder="99"
+                        className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px] tabular-nums"
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <label className="mb-1 block text-[11px] font-semibold text-[var(--text-muted)]">
+                        Equipo
+                      </label>
+                      <select
+                        value={assignEquipoId}
+                        onChange={(e) => {
+                          setAssignEquipoId(e.target.value);
+                          setAssignPage(1);
+                        }}
+                        className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[13px]"
+                      >
+                        <option value="">Todos</option>
+                        {equiposLista.map((eq) => (
+                          <option key={eq.id} value={eq.id}>
+                            {eq.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {activeFiltersCount > 0 && (
+                      <div className="col-span-full flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAssignRol("ALL");
+                            setAssignSexo("ALL");
+                            setAssignEdadMin("");
+                            setAssignEdadMax("");
+                            setAssignEquipoId("");
+                            setAssignPage(1);
+                          }}
+                          className="text-[12px] font-semibold text-[var(--primary)] hover:underline"
+                        >
+                          Limpiar filtros
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {canManage && assignRows.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-[12px]">
+                    <span className="tabular-nums text-[var(--text-muted)]">
+                      {assignRows.length} participante{assignRows.length === 1 ? "" : "s"} coinciden
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedInscIds(new Set(assignRows.map((r) => r.id)))
+                        }
+                        className="font-semibold text-[var(--primary)] hover:underline"
+                      >
+                        Seleccionar todos (filtrados)
+                      </button>
+                      {selectedInscIds.size > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInscIds(new Set())}
+                          className="font-semibold text-[var(--text-muted)] hover:text-[var(--text)]"
+                        >
+                          Deseleccionar ({selectedInscIds.size})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </Card>
 
               <Card className="divide-y divide-[var(--border)] overflow-hidden border-[var(--border)] bg-[var(--surface)] shadow-none">
@@ -1225,49 +1706,121 @@ export function TransportPage({
                 ) : (
                   assignSlice.map((p) => {
                     const entry = activeVehPassMap.get(p.id);
+                    const enEsteParaTramo = estaEnVehiculoParaTramo(entry, assignTramo);
+                    const conflictos = detectarConflictosEnTramo(
+                      asignacionesMap,
+                      activeVeh.id,
+                      p.id,
+                      assignTramo
+                    );
+                    const isChecked = selectedInscIds.has(p.id);
+
                     return (
                       <div
                         key={p.id}
                         className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
                       >
-                        <div className="min-w-0">
-                          <p className="truncate text-[14px] font-semibold">
-                            {p.apellido} {p.nombre}
-                          </p>
-                          <p className="text-[12px] tabular-nums text-[var(--text-muted)]">
-                            {ROL_PARTICIPANTE_LABELS[p.rol]}
-                            {p.dni ? ` · DNI ${formatDNI(p.dni)}` : ""}
-                            {entry
-                              ? ` · En este: ${entry.viajaIda && entry.viajaVuelta ? "IDA y VTA" : entry.viajaIda ? "IDA" : "VUELTA"}`
-                              : assignedToAnySet.has(p.id)
-                                ? " · Asignado a otro vehículo"
-                                : ""}
-                          </p>
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          {canManage && (
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() =>
+                                setSelectedInscIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(p.id)) next.delete(p.id);
+                                  else next.add(p.id);
+                                  return next;
+                                })
+                              }
+                              aria-label={`Seleccionar a ${p.apellido} ${p.nombre}`}
+                              className="mt-1 h-4 w-4 shrink-0 rounded accent-[var(--primary)]"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate text-[14px] font-semibold">
+                              {p.apellido} {p.nombre}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] tabular-nums text-[var(--text-muted)]">
+                              <span>{ROL_PARTICIPANTE_LABELS[p.rol]}</span>
+                              {p.dni ? <span>· DNI {formatDNI(p.dni)}</span> : null}
+                              {entry ? (
+                                <span className="rounded-full bg-[var(--primary-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--primary)]">
+                                  En este:{" "}
+                                  {entry.viajaIda && entry.viajaVuelta
+                                    ? "IDA y VTA"
+                                    : entry.viajaIda
+                                      ? "IDA"
+                                      : "VTA"}
+                                </span>
+                              ) : null}
+                              {conflictos.map((c) => (
+                                <span
+                                  key={`${p.id}-${c.tramo}`}
+                                  className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                                >
+                                  <AlertTriangle className="h-2.5 w-2.5" />
+                                  <span>
+                                    En {c.vehiculoActualNombre} ·{" "}
+                                    {c.tramo === "IDA" ? "IDA" : "VTA"}
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          </div>
                         </div>
                         {canManage && (
-                          <div className="flex shrink-0 items-center gap-2">
-                            {entry ? (
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {enEsteParaTramo ? (
                               <button
                                 type="button"
                                 onClick={() =>
-                                  handleRemovePassenger(activeVeh, p.id)
+                                  handleRemovePassenger(
+                                    activeVeh,
+                                    p.id,
+                                    assignTramo
+                                  )
                                 }
                                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3 text-[12px] font-semibold text-red-600"
                               >
                                 <UserMinus className="h-3.5 w-3.5" />
-                                <span>Quitar</span>
+                                <span>Quitar ({assignTramo})</span>
                               </button>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleAssignPassenger(activeVeh, p.id)
-                                }
-                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3 text-[12px] font-semibold text-white"
-                              >
-                                <UserPlus className="h-3.5 w-3.5" />
-                                <span>Asignar ({assignTramo})</span>
-                              </button>
+                              <>
+                                {entry && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleRemovePassenger(activeVeh, p.id)
+                                    }
+                                    aria-label="Quitar de este vehículo"
+                                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-red-200 px-2.5 text-[12px] font-semibold text-red-600"
+                                  >
+                                    <UserMinus className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleAssignPassenger(activeVeh, p.id)
+                                  }
+                                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold ${
+                                    conflictos.length > 0
+                                      ? "border border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+                                      : "bg-[var(--primary)] text-white"
+                                  }`}
+                                >
+                                  <UserPlus className="h-3.5 w-3.5" />
+                                  <span>
+                                    {entry
+                                      ? `Agregar (${assignTramo})`
+                                      : conflictos.length > 0
+                                        ? `Trasladar (${assignTramo})`
+                                        : `Asignar (${assignTramo})`}
+                                  </span>
+                                </button>
+                              </>
                             )}
                           </div>
                         )}
@@ -1284,6 +1837,44 @@ export function TransportPage({
                 pageSize={PAGE_SIZE}
                 onChange={setAssignPage}
               />
+
+              {/* Barra flotante inferior de selección múltiple */}
+              {canManage && selectedInscIds.size > 0 && (
+                <div
+                  className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--surface)]/95 px-4 pt-3 backdrop-blur md:left-[260px]"
+                  style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+                >
+                  <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-[13px] font-semibold tabular-nums">
+                      <span>
+                        {selectedInscIds.size} seleccionado
+                        {selectedInscIds.size === 1 ? "" : "s"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedInscIds(new Set())}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border)] text-[var(--text-muted)]"
+                        aria-label="Limpiar selección"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={batchSubmitting}
+                      onClick={handleBatchAssignClick}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--primary)] px-4 text-[13px] font-semibold text-white disabled:opacity-60"
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      <span>
+                        {batchSubmitting
+                          ? "Asignando..."
+                          : `Asignar a ${activeVeh.nombre} (${assignTramo})`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1708,6 +2299,89 @@ export function TransportPage({
           </button>
         </form>
       </BottomSheet>
+      {/* Modal Confirmación de Traslado por conflicto de tramo */}
+      <BottomSheet
+        open={Boolean(trasladoConfirm)}
+        onClose={() => setTrasladoConfirm(null)}
+        title="Confirmar traslado de vehículo"
+      >
+        {trasladoConfirm && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-[13px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  Hay {trasladoConfirm.conflictos.length} asignación
+                  {trasladoConfirm.conflictos.length === 1 ? "" : "es"} previa
+                  {trasladoConfirm.conflictos.length === 1 ? "" : "s"} en otro
+                  vehículo para el tramo {trasladoConfirm.tramo}.
+                </p>
+                <p className="text-[12px]">
+                  Al confirmar, se quitará únicamente el tramo en conflicto del
+                  vehículo anterior y se asignará a{" "}
+                  <strong>{trasladoConfirm.vehiculo.nombre}</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div className="max-h-52 divide-y divide-[var(--border)] overflow-y-auto rounded-xl border border-[var(--border)]">
+              {trasladoConfirm.conflictos.map((c, idx) => {
+                const insc = inscById.get(c.inscripcionId);
+                return (
+                  <div
+                    key={`${c.inscripcionId}-${c.tramo}-${idx}`}
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]"
+                  >
+                    <span className="truncate font-semibold">
+                      {insc ? `${insc.apellido} ${insc.nombre}` : c.inscripcionId}
+                    </span>
+                    <span className="shrink-0 text-[12px] text-[var(--text-muted)]">
+                      {c.vehiculoActualNombre} ({c.tramo}) →{" "}
+                      {trasladoConfirm.vehiculo.nombre}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={batchSubmitting}
+                onClick={() => setTrasladoConfirm(null)}
+                className="min-h-[44px] flex-1 rounded-xl border border-[var(--border)] text-[13px] font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={batchSubmitting}
+                onClick={() => {
+                  const ctx = trasladoConfirm;
+                  if (ctx.inscripcionIds.length === 1) {
+                    setTrasladoConfirm(null);
+                    void handleAssignPassenger(
+                      ctx.vehiculo,
+                      ctx.inscripcionIds[0]!,
+                      true
+                    );
+                  } else {
+                    void ejecutarAsignacionLote(
+                      ctx.vehiculo,
+                      ctx.inscripcionIds,
+                      ctx.tramo,
+                      true
+                    );
+                  }
+                }}
+                className="min-h-[44px] flex-1 rounded-xl bg-amber-600 text-[13px] font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+              >
+                {batchSubmitting ? "Trasladando..." : "Confirmar traslado"}
+              </button>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
     </div>
   );
 }
@@ -1749,12 +2423,14 @@ function PaginationBar({
   totalPages,
   totalItems,
   pageSize,
+  itemLabel,
   onChange
 }: {
   page: number;
   totalPages: number;
   totalItems: number;
   pageSize: number;
+  itemLabel?: string;
   onChange: (next: number) => void;
 }) {
   if (totalItems === 0) return null;
@@ -1764,6 +2440,7 @@ function PaginationBar({
     <div className="flex items-center justify-between gap-2 text-[12px] tabular-nums text-[var(--text-muted)]">
       <span>
         Mostrando {start}–{end} de {totalItems}
+        {itemLabel ? ` ${itemLabel}` : ""}
       </span>
       <div className="flex items-center gap-1.5">
         <button

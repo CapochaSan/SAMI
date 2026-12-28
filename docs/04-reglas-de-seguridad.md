@@ -121,3 +121,12 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
   - Concede acceso directo solo a `ADMIN_PASTOR` o `esSuperAdmin` activos de la iglesia dueña del campamento (`ACTIVO_EN_IGLESIA`).
   - Para colaboradores internos/externos exige un registro activo en `camp_equipos_staff` para ese `:campamentoId` y que `rolCampamento` figure en los roles declarados por `@RolesCampamento(...)` (por ejemplo, `COCINA` recibe `403` ante endpoints de `TESORERO`).
 - **Aislamiento inviolable RN-06:** `campamentos` y `ICampamentosUnitOfWork` no importan ni referencian `INotaPastoralRepository`, `NotaPastoralConfidencial`, `AccesoCompartidoNota` ni `AuditoriaAccesoConfidencial`.
+
+---
+
+## 10. Monitor de Almacenamiento Exclusivo Super-Admin (Fase 10)
+
+- **Acceso restringido:** `GET /api/v1/admin/auditoria/storage` y `DELETE /api/v1/admin/auditoria/storage/archivo` exigen `SuperAdminGuard` + `@SoloSuperAdmin()` (`esSuperAdmin === true`). La pestaña `Almacenamiento` en `/admin/auditoria` solo se renderiza para Super-Admins.
+- **Cero exposición de secretos:** `SUPABASE_SERVICE_ROLE_KEY` permanece exclusivamente en `apps/api` dentro de `SupabaseStorageMetricsAdapter` (jamás se devuelve al cliente ni se incluye en logs o errores).
+- **Eliminación segura solo de huérfanos:** el borrado exige verificar que el objeto no esté referenciado por ningún `Material` ni `Usuario.avatarUrl`, requiere `motivo` obligatorio (`>= 5` caracteres) y registra el evento `STORAGE_ARCHIVO_HUERFANO_ELIMINADO` en `AuditoriaSistema`.
+- **Aislamiento RN-06:** el monitor jamás consulta `notas_pastorales_confidenciales` ni adjuntos pastorales privados.

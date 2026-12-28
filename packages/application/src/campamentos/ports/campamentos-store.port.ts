@@ -411,7 +411,8 @@ export interface ICampamentosStorePort {
   quitarPasajeroVehiculo(
     campamentoId: string,
     vehiculoId: string,
-    inscripcionId: string
+    inscripcionId: string,
+    tramo?: "IDA" | "VUELTA" | "AMBOS"
   ): Promise<void>;
   actualizarPaseLista(
     campamentoId: string,

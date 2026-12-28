@@ -79,20 +79,73 @@ export type EstadoPublicacionMaterialDto = z.infer<
   typeof EstadoPublicacionMaterialSchema
 >;
 
-export const CrearSerieMaterialSchema = z.object({
-  titulo: z
-    .string({ required_error: "Ingresá el título de la serie." })
-    .trim()
-    .min(2, "El título de la serie debe tener al menos 2 caracteres.")
-    .max(160),
-  descripcion: z.string().trim().max(2000).nullable().optional(),
-  orden: z.coerce.number().int().min(0).max(9999).optional().default(0),
-  activa: z.boolean().optional().default(true)
+export const MaterialSerieAsignacionSchema = z.object({
+  serieId: z.string().trim().min(1, "Seleccioná una serie válida."),
+  ordenLeccion: z.coerce.number().int().min(0).max(9999).nullable().optional()
 });
+
+export type MaterialSerieAsignacionDto = z.infer<
+  typeof MaterialSerieAsignacionSchema
+>;
+
+export interface MaterialSerieItemDto {
+  serieId: string;
+  nombre: string;
+  titulo: string;
+  ordenLeccion: number | null;
+}
+
+export const CrearSerieMaterialSchema = z
+  .object({
+    titulo: z
+      .string()
+      .trim()
+      .min(2, "El título de la serie debe tener al menos 2 caracteres.")
+      .max(160)
+      .optional(),
+    nombre: z
+      .string()
+      .trim()
+      .min(2, "El nombre de la serie debe tener al menos 2 caracteres.")
+      .max(160)
+      .optional(),
+    descripcion: z.string().trim().max(400).nullable().optional(),
+    orden: z.coerce.number().int().min(0).max(9999).optional().default(0),
+    activa: z.boolean().optional().default(true),
+    ministerioId: z.string().trim().min(1).nullable().optional()
+  })
+  .refine(
+    (d) =>
+      Boolean(
+        (d.titulo && d.titulo.trim().length >= 2) ||
+          (d.nombre && d.nombre.trim().length >= 2)
+      ),
+    {
+      message: "Ingresá el nombre de la serie (mínimo 2 caracteres).",
+      path: ["titulo"]
+    }
+  );
 
 export type CrearSerieMaterialDto = z.infer<typeof CrearSerieMaterialSchema>;
 
-export const ActualizarSerieMaterialSchema = CrearSerieMaterialSchema.partial();
+export const ActualizarSerieMaterialSchema = z.object({
+  titulo: z
+    .string()
+    .trim()
+    .min(2, "El título de la serie debe tener al menos 2 caracteres.")
+    .max(160)
+    .optional(),
+  nombre: z
+    .string()
+    .trim()
+    .min(2, "El nombre de la serie debe tener al menos 2 caracteres.")
+    .max(160)
+    .optional(),
+  descripcion: z.string().trim().max(400).nullable().optional(),
+  orden: z.coerce.number().int().min(0).max(9999).optional(),
+  activa: z.boolean().optional(),
+  ministerioId: z.string().trim().min(1).nullable().optional()
+});
 
 export type ActualizarSerieMaterialDto = z.infer<
   typeof ActualizarSerieMaterialSchema
@@ -120,6 +173,7 @@ const MaterialBaseSchema = z.object({
   autorNombre: z.string().trim().max(140).nullable().optional(),
   serieId: z.string().trim().min(1).nullable().optional(),
   ordenEnSerie: z.coerce.number().int().min(0).max(9999).optional().default(0),
+  series: z.array(MaterialSerieAsignacionSchema).max(30).optional(),
   etiquetas: z.array(z.string().trim().min(1).max(48)).max(20).optional(),
   urlExterna: z
     .string()
@@ -172,10 +226,14 @@ export type ActualizarMaterialDto = z.infer<typeof ActualizarMaterialSchema>;
 export interface SerieMaterialDto {
   id: string;
   titulo: string;
+  nombre?: string;
   descripcion: string | null;
   orden: number;
   activa: boolean;
+  ministerioId?: string | null;
+  ministerioNombre?: string | null;
   totalMateriales?: number;
+  cantidadMateriales?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -184,6 +242,7 @@ export interface MaterialItemDto {
   id: string;
   serieId: string | null;
   serieTitulo: string | null;
+  series?: MaterialSerieItemDto[];
   titulo: string;
   descripcion: string | null;
   tipo: TipoMaterialDto;

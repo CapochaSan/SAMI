@@ -427,6 +427,7 @@ model MinisterioRecord {
   subgrupos                   SubgrupoMinisterioRecord[]
   materiales                  Material[]
   materialesBiblioteca        MaterialBibliotecaMinisterioRecord[]
+  seriesMaterial              SerieMaterial[]
   campamentos                 Campamento[]
 
   @@index([activo])
@@ -1124,17 +1125,21 @@ enum EstadoPublicacionMaterial {
 }
 
 model SerieMaterial {
-  id          String     @id @default(uuid())
-  iglesiaId   String     @map("iglesia_id")
-  titulo      String     @db.VarChar(160)
-  descripcion String?    @db.Text
-  orden       Int        @default(0)
-  activa      Boolean    @default(true)
-  createdAt   DateTime   @default(now()) @map("created_at")
-  updatedAt   DateTime   @updatedAt @map("updated_at")
-  materiales  Material[]
+  id               String                @id @default(uuid())
+  iglesiaId        String                @map("iglesia_id")
+  ministerioId     String?               @map("ministerio_id")
+  titulo           String                @db.VarChar(160)
+  descripcion      String?               @db.Text
+  orden            Int                   @default(0)
+  activa           Boolean               @default(true)
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+  ministerio       MinisterioRecord?     @relation(fields: [ministerioId], references: [id], onDelete: SetNull)
+  materiales       Material[]
+  materialesSeries MaterialSerieRecord[]
 
   @@index([iglesiaId, activa, orden])
+  @@index([ministerioId])
   @@map("series_material")
 }
 
@@ -1172,6 +1177,7 @@ model Material {
   claseEscuelaBiblica SubgrupoMinisterioRecord? @relation(fields: [claseEscuelaBiblicaId], references: [id], onDelete: SetNull)
   celulas             MaterialCelulaRecord[]
   ministerios         MaterialBibliotecaMinisterioRecord[]
+  series              MaterialSerieRecord[]
   encuentros          EncuentroCelulaRecord[]
 
   @@index([iglesiaId, tipo, visibilidad])
@@ -1209,6 +1215,22 @@ model MaterialBibliotecaMinisterioRecord {
   @@unique([materialId, ministerioId])
   @@index([ministerioId])
   @@map("materiales_biblioteca_ministerio")
+}
+
+model MaterialSerieRecord {
+  id           String   @id @default(uuid())
+  materialId   String   @map("material_id")
+  serieId      String   @map("serie_id")
+  ordenLeccion Int?     @map("orden_leccion")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  material Material      @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  serie    SerieMaterial @relation(fields: [serieId], references: [id], onDelete: Cascade)
+
+  @@unique([materialId, serieId])
+  @@index([serieId])
+  @@index([materialId])
+  @@map("materiales_series")
 }
 
 model PreferenciaNotificacionAdmin {

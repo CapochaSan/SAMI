@@ -158,6 +158,28 @@ erDiagram
         uuid asignado_por_usuario_id
     }
 
+    SERIES_MATERIAL {
+        uuid id PK
+        uuid iglesia_id FK
+        uuid ministerio_id FK "Nullable (Fase 10: General o por ministerio)"
+        string titulo
+        string descripcion "Nullable"
+        int orden
+        boolean activa
+    }
+
+    MATERIALES_SERIES {
+        uuid id PK
+        uuid material_id FK "UK(material_id, serie_id) — N:M (Fase 10)"
+        uuid serie_id FK
+        int orden_leccion "Nullable"
+        datetime created_at
+    }
+
+    MATERIAL ||--o{ MATERIALES_SERIES : "pertenece_a_series"
+    SERIES_MATERIAL ||--o{ MATERIALES_SERIES : "agrupa_materiales"
+    MINISTERIO ||--o{ SERIES_MATERIAL : "series_propias_opcional"
+
     IGLESIA ||--o{ CAMP_CAMPAMENTOS : "organiza"
     MINISTERIO ||--o{ CAMP_CAMPAMENTOS : "vincula_opcional"
     CAMP_CAMPAMENTOS ||--o{ CAMP_EQUIPOS_STAFF : "equipo"

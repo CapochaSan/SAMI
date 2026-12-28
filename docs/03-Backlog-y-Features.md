@@ -206,6 +206,15 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 15 (Fase 10 Ecosistema Unificado) — Series N:M, Monitor Storage Super-Admin, Transporte con Conflictos y PDFs Editoriales ✅
+
+- [x] **SAMI — CRUD de Colecciones y Series (N:M):** Tabla pivote `materiales_series` con backfill SQL idempotente (`20261228120000_fase10_series_nm`), `series_material.ministerio_id` opcional, endpoints `GET/POST/PATCH/DELETE /api/v1/materiales/series` sin borrar materiales ni archivos al eliminar una serie, modal `GestionSeriesModal` y selector multi-serie con `+ Crear serie` inline en `MaterialFormModal`.
+- [x] **SAMI — Monitor de Espacio de Archivos (Super-Admin):** Pestaña `Almacenamiento` en `/admin/auditoria` protegida por `SuperAdminGuard` + `@SoloSuperAdmin()`. Métricas de Supabase Storage (`SUPABASE_STORAGE_LIMIT_MB`, `SUPABASE_STORAGE_BUCKETS`) con fallback local, caché TTL 60s (`?refresh=true`) y eliminación segura solo de archivos huérfanos con motivo obligatorio (`>= 5` chars) y evento auditable `STORAGE_ARCHIVO_HUERFANO_ELIMINADO`.
+- [x] **SAAC — Transporte: Auto-asignación, Conflictos 409, Multiselección y Vista Compacta:** Auto-asignación transaccional del `responsableInscripcionId` como pasajero del vehículo con `avisosAutoAsignacion`; validación estricta `409 CONFLICTO_TRAMO_VEHICULO` por tramo (`IDA` / `VUELTA`) y traslado confirmado vía `POST .../vehiculos/:vehiculoId/pasajeros/lote`; botones coherentes por tramo, badges de conflicto ámbar, filtros combinables (estado, rol, sexo, edad, equipo) y barra flotante de selección múltiple; densidad `Compacta | Expandida` persistida en `localStorage`, `Expandir todo / Colapsar todo` y paginación `6 / 9 / 12` en `Resumen / Vehículos`.
+- [x] **SAAC — Gráficos 3x DPR y PDFs Editoriales Diferenciados:** `pdf-chart-renderer.ts` en `<canvas>` offscreen `3x` DPR (donas 1:1 sin bordes negros, anillo continuo `2π` para 100%, barras horizontales limpias); estrategias editoriales diferenciadas con `showFoot: "lastPage"` para `Estadísticas`, `Seguro` (firma/DNI/sello), `Médico` (carmesí `#9B2C2C`), `Cocina` (ámbar/oliva + barras), `Financiero` (ejecutivo + dona ingresos), `Habitaciones` y `Grupos` (grilla editorial 2 columnas con barra de color real, referentes y lista numerada) + exportación Excel `.xlsx` de Grupos.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

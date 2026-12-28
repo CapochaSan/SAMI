@@ -12,6 +12,7 @@ import {
   EstadoPublicacionMaterialDto,
   FormatoMaterialDto,
   MaterialItemDto,
+  MaterialSerieItemDto,
   RolSistema,
   SerieMaterialDto,
   TipoMaterialDto,
@@ -304,12 +305,55 @@ export class BibliotecaService {
     const categoriaFilter = params.categoria?.trim().toUpperCase() || null;
     const serieFilter = params.serieId?.trim() || null;
 
+    // Mapa N:M de series por material (retrocompatible con m.serie_id)
+    const seriesByMaterial = new Map<string, MaterialSerieItemDto[]>();
+    if (ids.length > 0) {
+      try {
+        const msRows = await this.prisma.$queryRaw<
+          Array<{
+            material_id: string;
+            serie_id: string;
+            serie_titulo: string;
+            orden_leccion: number | null;
+          }>
+        >`
+          SELECT
+            ms.material_id,
+            ms.serie_id,
+            s.titulo AS serie_titulo,
+            ms.orden_leccion
+          FROM materiales_series ms
+          INNER JOIN series_material s ON s.id = ms.serie_id
+          WHERE ms.material_id = ANY(${ids}::text[])
+          ORDER BY ms.orden_leccion ASC NULLS LAST, s.titulo ASC
+        `;
+        for (const ms of msRows) {
+          const list = seriesByMaterial.get(ms.material_id) ?? [];
+          if (!list.some((x) => x.serieId === ms.serie_id)) {
+            list.push({
+              serieId: ms.serie_id,
+              nombre: ms.serie_titulo,
+              titulo: ms.serie_titulo,
+              ordenLeccion:
+                ms.orden_leccion !== null && ms.orden_leccion !== undefined
+                  ? Number(ms.orden_leccion)
+                  : null
+            });
+          }
+          seriesByMaterial.set(ms.material_id, list);
+        }
+      } catch {
+        // Fallback si materiales_series aún no fue migrada en un entorno local
+      }
+    }
+
     const filtradas: Array<{
       row: MaterialBibliotecaRow;
       esPublico: boolean;
       soloLideres: boolean;
       categoria: CategoriaBibliotecaDto;
       ministerios: MinisterioOpcionBiblioteca[];
+      series: MaterialSerieItemDto[];
     }> = [];
 
     for (const r of rows) {
@@ -320,6 +364,19 @@ export class BibliotecaService {
         !pivMins.some((x) => x.id === r.ministerio_id)
       ) {
         pivMins.push({ id: r.ministerio_id, nombre: r.ministerio_nombre });
+      }
+      const matSeries = [...(seriesByMaterial.get(r.id) ?? [])];
+      if (
+        r.serie_id &&
+        r.serie_titulo &&
+        !matSeries.some((x) => x.serieId === r.serie_id)
+      ) {
+        matSeries.push({
+          serieId: r.serie_id,
+          nombre: r.serie_titulo,
+          titulo: r.serie_titulo,
+          ordenLeccion: r.orden_en_serie > 0 ? r.orden_en_serie : null
+        });
       }
       const esPublico =
         r.es_publico_iglesia === true ||
@@ -356,13 +413,20 @@ export class BibliotecaService {
         continue;
       }
       if (categoriaFilter && categoria !== categoriaFilter) continue;
-      if (serieFilter && r.serie_id !== serieFilter) continue;
+      if (
+        serieFilter &&
+        r.serie_id !== serieFilter &&
+        !matSeries.some((x) => x.serieId === serieFilter)
+      ) {
+        continue;
+      }
       if (qNorm) {
         const haystack = [
           r.titulo,
           r.descripcion ?? "",
           r.autor_nombre ?? "",
           r.serie_titulo ?? "",
+          ...matSeries.map((s) => s.nombre),
           ...(Array.isArray(r.etiquetas) ? r.etiquetas : [])
         ]
           .join(" ")
@@ -377,59 +441,93 @@ export class BibliotecaService {
         esPublico,
         soloLideres,
         categoria,
-        ministerios: pivMins
+        ministerios: pivMins,
+        series: matSeries
+      });
+    }
+
+    if (serieFilter) {
+      filtradas.sort((a, b) => {
+        const oa =
+          a.series.find((s) => s.serieId === serieFilter)?.ordenLeccion ??
+          Number.MAX_SAFE_INTEGER;
+        const ob =
+          b.series.find((s) => s.serieId === serieFilter)?.ordenLeccion ??
+          Number.MAX_SAFE_INTEGER;
+        if (oa !== ob) return oa - ob;
+        return a.row.created_at.getTime() - b.row.created_at.getTime();
       });
     }
 
     const items: MaterialItemDto[] = await Promise.all(
-      filtradas.map(async ({ row: r, esPublico, soloLideres, categoria, ministerios }) => {
-        const urlDescarga =
-          r.storage_path && this.storage
-            ? await this.storage.crearUrlFirmadaMaterial(r.storage_path, 900)
-            : r.url_externa;
-        return {
-          id: r.id,
-          serieId: r.serie_id,
-          serieTitulo: r.serie_titulo,
-          titulo: r.titulo,
-          descripcion: r.descripcion,
-          tipo: r.tipo,
-          tipoPersonalizado: r.tipo_personalizado ?? null,
-          formato: r.formato,
-          visibilidad: r.visibilidad,
-          alcance: r.alcance,
-          estadoPublicacion: r.estado_publicacion,
-          esPublicoIglesia: esPublico,
+      filtradas.map(
+        async ({
+          row: r,
+          esPublico,
           soloLideres,
           categoria,
-          autorNombre: r.autor_nombre ?? null,
           ministerios,
-          etiquetas: Array.isArray(r.etiquetas) ? r.etiquetas : [],
-          storagePath: r.storage_path,
-          urlExterna: r.url_externa,
-          urlDescarga: urlDescarga ?? null,
-          tamanoBytes: r.tamano_bytes,
-          ordenEnSerie: r.orden_en_serie,
-          creadoPorId: r.creado_por_id,
-          eventoId: r.evento_id,
-          eventoTitulo: r.evento_titulo,
-          eventoFecha: r.evento_fecha ? r.evento_fecha.toISOString() : null,
-          ministerioId: r.ministerio_id ?? ministerios[0]?.id ?? null,
-          ministerioNombre:
-            r.ministerio_nombre ?? ministerios[0]?.nombre ?? null,
-          claseEscuelaBiblicaId: r.clase_escuela_biblica_id ?? null,
-          claseEscuelaBiblicaNombre: r.clase_escuela_biblica_nombre ?? null,
-          celulas: [],
-          encuentrosCount: 0,
-          createdAt: r.created_at.toISOString(),
-          updatedAt: r.updated_at.toISOString()
-        };
-      })
+          series: matSeries
+        }) => {
+          const urlDescarga =
+            r.storage_path && this.storage
+              ? await this.storage.crearUrlFirmadaMaterial(r.storage_path, 900)
+              : r.url_externa;
+          return {
+            id: r.id,
+            serieId: r.serie_id ?? matSeries[0]?.serieId ?? null,
+            serieTitulo: r.serie_titulo ?? matSeries[0]?.titulo ?? null,
+            series: matSeries,
+            titulo: r.titulo,
+            descripcion: r.descripcion,
+            tipo: r.tipo,
+            tipoPersonalizado: r.tipo_personalizado ?? null,
+            formato: r.formato,
+            visibilidad: r.visibilidad,
+            alcance: r.alcance,
+            estadoPublicacion: r.estado_publicacion,
+            esPublicoIglesia: esPublico,
+            soloLideres,
+            categoria,
+            autorNombre: r.autor_nombre ?? null,
+            ministerios,
+            etiquetas: Array.isArray(r.etiquetas) ? r.etiquetas : [],
+            storagePath: r.storage_path,
+            urlExterna: r.url_externa,
+            urlDescarga: urlDescarga ?? null,
+            tamanoBytes: r.tamano_bytes,
+            ordenEnSerie: r.orden_en_serie,
+            creadoPorId: r.creado_por_id,
+            eventoId: r.evento_id,
+            eventoTitulo: r.evento_titulo,
+            eventoFecha: r.evento_fecha ? r.evento_fecha.toISOString() : null,
+            ministerioId: r.ministerio_id ?? ministerios[0]?.id ?? null,
+            ministerioNombre:
+              r.ministerio_nombre ?? ministerios[0]?.nombre ?? null,
+            claseEscuelaBiblicaId: r.clase_escuela_biblica_id ?? null,
+            claseEscuelaBiblicaNombre: r.clase_escuela_biblica_nombre ?? null,
+            celulas: [],
+            encuentrosCount: 0,
+            createdAt: r.created_at.toISOString(),
+            updatedAt: r.updated_at.toISOString()
+          };
+        }
+      )
     );
 
     const seriesCountMap = new Map<string, number>();
     for (const item of items) {
-      if (item.serieId) {
+      const seenForItem = new Set<string>();
+      for (const s of item.series ?? []) {
+        if (!seenForItem.has(s.serieId)) {
+          seenForItem.add(s.serieId);
+          seriesCountMap.set(
+            s.serieId,
+            (seriesCountMap.get(s.serieId) ?? 0) + 1
+          );
+        }
+      }
+      if (item.serieId && !seenForItem.has(item.serieId)) {
         seriesCountMap.set(
           item.serieId,
           (seriesCountMap.get(item.serieId) ?? 0) + 1
@@ -437,38 +535,11 @@ export class BibliotecaService {
       }
     }
 
-    let seriesRows: Array<{
-      id: string;
-      titulo: string;
-      descripcion: string | null;
-      orden: number;
-      activa: boolean;
-      created_at: Date;
-      updated_at: Date;
-    }> = [];
-    try {
-      seriesRows = await this.prisma.$queryRaw`
-        SELECT id, titulo, descripcion, orden, activa, created_at, updated_at
-        FROM series_material
-        WHERE iglesia_id = ${iglesiaId} AND activa = true
-        ORDER BY orden ASC, titulo ASC
-      `;
-    } catch {
-      seriesRows = [];
-    }
-
-    const series: SerieMaterialDto[] = seriesRows
-      .filter((s) => (seriesCountMap.get(s.id) ?? 0) > 0)
-      .map((s) => ({
-        id: s.id,
-        titulo: s.titulo,
-        descripcion: s.descripcion,
-        orden: s.orden,
-        activa: s.activa,
-        totalMateriales: seriesCountMap.get(s.id) ?? 0,
-        createdAt: s.created_at.toISOString(),
-        updatedAt: s.updated_at.toISOString()
-      }));
+    const series = await this.listarSeries({
+      usuario: params.usuario,
+      ministerioId: ministerioFilter ?? undefined,
+      conteosOverride: seriesCountMap
+    });
 
     return {
       total: items.length,
@@ -476,6 +547,352 @@ export class BibliotecaService {
       series,
       ministeriosVisibles,
       ministeriosGestionables
+    };
+  }
+
+  public async listarSeries(params: {
+    usuario: AuthenticatedUser;
+    ministerioId?: string;
+    conteosOverride?: Map<string, number>;
+  }): Promise<SerieMaterialDto[]> {
+    const iglesiaId = params.usuario.iglesiaId!;
+    const { ministeriosUsuarioIds } = await this.obtenerContextoMinisterios(
+      params.usuario
+    );
+    const esAdmin = esAdminBiblioteca(params.usuario);
+
+    let rows: Array<{
+      id: string;
+      titulo: string;
+      descripcion: string | null;
+      orden: number;
+      activa: boolean;
+      ministerio_id: string | null;
+      ministerio_nombre: string | null;
+      cantidad_materiales: number | bigint;
+      created_at: Date;
+      updated_at: Date;
+    }> = [];
+
+    try {
+      rows = await this.prisma.$queryRaw`
+        SELECT
+          s.id,
+          s.titulo,
+          s.descripcion,
+          s.orden,
+          s.activa,
+          s.ministerio_id,
+          min.nombre AS ministerio_nombre,
+          COALESCE((
+            SELECT COUNT(DISTINCT x.material_id)
+            FROM (
+              SELECT ms.material_id FROM materiales_series ms WHERE ms.serie_id = s.id
+              UNION
+              SELECT m.id AS material_id FROM materiales m WHERE m.serie_id = s.id AND m.iglesia_id = ${iglesiaId}
+            ) x
+          ), 0)::int AS cantidad_materiales,
+          s.created_at,
+          s.updated_at
+        FROM series_material s
+        LEFT JOIN ministerios min ON min.id = s.ministerio_id
+        WHERE s.iglesia_id = ${iglesiaId}
+          AND s.activa = true
+        ORDER BY s.orden ASC, s.titulo ASC
+      `;
+    } catch {
+      // Fallback para entornos aún sin migración materiales_series / ministerio_id
+      rows = await this.prisma.$queryRaw`
+        SELECT
+          s.id,
+          s.titulo,
+          s.descripcion,
+          s.orden,
+          s.activa,
+          NULL::text AS ministerio_id,
+          NULL::text AS ministerio_nombre,
+          COALESCE((SELECT COUNT(*) FROM materiales m WHERE m.serie_id = s.id AND m.iglesia_id = ${iglesiaId}), 0)::int AS cantidad_materiales,
+          s.created_at,
+          s.updated_at
+        FROM series_material s
+        WHERE s.iglesia_id = ${iglesiaId}
+          AND s.activa = true
+        ORDER BY s.orden ASC, s.titulo ASC
+      `;
+    }
+
+    return rows
+      .filter((s) => {
+        if (!esAdmin && s.ministerio_id && !ministeriosUsuarioIds.has(s.ministerio_id)) {
+          return false;
+        }
+        if (params.ministerioId) {
+          return !s.ministerio_id || s.ministerio_id === params.ministerioId;
+        }
+        return true;
+      })
+      .map((s) => {
+        const count =
+          params.conteosOverride !== undefined &&
+          params.conteosOverride.has(s.id)
+            ? params.conteosOverride.get(s.id)!
+            : Number(s.cantidad_materiales ?? 0);
+        return {
+          id: s.id,
+          titulo: s.titulo,
+          nombre: s.titulo,
+          descripcion: s.descripcion,
+          orden: s.orden,
+          activa: s.activa,
+          ministerioId: s.ministerio_id ?? null,
+          ministerioNombre: s.ministerio_nombre ?? null,
+          totalMateriales: count,
+          cantidadMateriales: count,
+          createdAt: s.created_at.toISOString(),
+          updatedAt: s.updated_at.toISOString()
+        };
+      });
+  }
+
+  public async crearSerie(params: {
+    usuario: AuthenticatedUser;
+    nombre: string;
+    descripcion?: string | null;
+    orden?: number;
+    ministerioId?: string | null;
+  }): Promise<{ serie: SerieMaterialDto; mensaje: string }> {
+    const iglesiaId = params.usuario.iglesiaId!;
+    const minId = params.ministerioId?.trim() || null;
+    if (minId && !esAdminBiblioteca(params.usuario)) {
+      const alcance = await this.permisosMinisterio.resolverAlcanceUsuario(
+        params.usuario
+      );
+      if (!alcance.puedeGestionar(minId)) {
+        throw new ForbiddenException(
+          "No tenés permiso para crear series en este ministerio."
+        );
+      }
+    }
+
+    const id = randomUUID();
+    const ahora = new Date();
+    const titulo = params.nombre.trim();
+    const descripcion = params.descripcion?.trim() || null;
+    const orden = Number.isFinite(params.orden) ? Number(params.orden) : 0;
+
+    await this.prisma.$executeRaw`
+      INSERT INTO series_material (
+        id, iglesia_id, ministerio_id, titulo, descripcion, orden, activa, created_at, updated_at
+      ) VALUES (
+        ${id}, ${iglesiaId}, ${minId}, ${titulo}, ${descripcion}, ${orden}, true, ${ahora}, ${ahora}
+      )
+    `;
+
+    await this.auditoria?.registrar({
+      usuarioId: params.usuario.userId,
+      modulo: "BIBLIOTECA",
+      accion: "SERIE_MATERIAL_CREADA",
+      entidad: "SerieMaterial",
+      entidadId: id,
+      resumen: `Colección / serie "${titulo}" creada.`,
+      metadata: { serieId: id, titulo, ministerioId: minId }
+    });
+
+    return {
+      serie: {
+        id,
+        titulo,
+        nombre: titulo,
+        descripcion,
+        orden,
+        activa: true,
+        ministerioId: minId,
+        ministerioNombre: null,
+        totalMateriales: 0,
+        cantidadMateriales: 0,
+        createdAt: ahora.toISOString(),
+        updatedAt: ahora.toISOString()
+      },
+      mensaje: "Colección creada correctamente."
+    };
+  }
+
+  public async actualizarSerie(params: {
+    usuario: AuthenticatedUser;
+    serieId: string;
+    nombre?: string;
+    descripcion?: string | null;
+    orden?: number;
+    activa?: boolean;
+    ministerioId?: string | null;
+  }): Promise<{ serie: SerieMaterialDto; mensaje: string }> {
+    const iglesiaId = params.usuario.iglesiaId!;
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        titulo: string;
+        descripcion: string | null;
+        orden: number;
+        activa: boolean;
+        ministerio_id: string | null;
+        created_at: Date;
+      }>
+    >`
+      SELECT id, titulo, descripcion, orden, activa, ministerio_id, created_at
+      FROM series_material
+      WHERE id = ${params.serieId} AND iglesia_id = ${iglesiaId}
+      LIMIT 1
+    `;
+    const actual = rows[0];
+    if (!actual) {
+      throw new NotFoundException("No se encontró la colección solicitada.");
+    }
+
+    if (!esAdminBiblioteca(params.usuario) && actual.ministerio_id) {
+      const alcance = await this.permisosMinisterio.resolverAlcanceUsuario(
+        params.usuario
+      );
+      if (!alcance.puedeGestionar(actual.ministerio_id)) {
+        throw new ForbiddenException(
+          "No tenés permiso para editar esta colección."
+        );
+      }
+    }
+
+    const titulo = params.nombre?.trim() || actual.titulo;
+    const descripcion =
+      params.descripcion !== undefined
+        ? params.descripcion?.trim() || null
+        : actual.descripcion;
+    const orden = params.orden !== undefined ? params.orden : actual.orden;
+    const activa = params.activa !== undefined ? params.activa : actual.activa;
+    const ministerioId =
+      params.ministerioId !== undefined
+        ? params.ministerioId?.trim() || null
+        : actual.ministerio_id;
+    const ahora = new Date();
+
+    await this.prisma.$executeRaw`
+      UPDATE series_material
+      SET
+        titulo = ${titulo},
+        descripcion = ${descripcion},
+        orden = ${orden},
+        activa = ${activa},
+        ministerio_id = ${ministerioId},
+        updated_at = ${ahora}
+      WHERE id = ${params.serieId} AND iglesia_id = ${iglesiaId}
+    `;
+
+    await this.auditoria?.registrar({
+      usuarioId: params.usuario.userId,
+      modulo: "BIBLIOTECA",
+      accion: "SERIE_MATERIAL_ACTUALIZADA",
+      entidad: "SerieMaterial",
+      entidadId: params.serieId,
+      resumen: `Colección / serie "${titulo}" actualizada.`,
+      metadata: { serieId: params.serieId, titulo, ministerioId }
+    });
+
+    return {
+      serie: {
+        id: params.serieId,
+        titulo,
+        nombre: titulo,
+        descripcion,
+        orden,
+        activa,
+        ministerioId,
+        createdAt: actual.created_at.toISOString(),
+        updatedAt: ahora.toISOString()
+      },
+      mensaje: "Colección actualizada correctamente."
+    };
+  }
+
+  public async eliminarSerie(params: {
+    usuario: AuthenticatedUser;
+    serieId: string;
+  }): Promise<{ eliminada: true; materialesPreservados: number; mensaje: string }> {
+    const iglesiaId = params.usuario.iglesiaId!;
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; titulo: string; ministerio_id: string | null }>
+    >`
+      SELECT id, titulo, ministerio_id
+      FROM series_material
+      WHERE id = ${params.serieId} AND iglesia_id = ${iglesiaId}
+      LIMIT 1
+    `;
+    const actual = rows[0];
+    if (!actual) {
+      throw new NotFoundException("No se encontró la colección solicitada.");
+    }
+
+    if (!esAdminBiblioteca(params.usuario) && actual.ministerio_id) {
+      const alcance = await this.permisosMinisterio.resolverAlcanceUsuario(
+        params.usuario
+      );
+      if (!alcance.puedeGestionar(actual.ministerio_id)) {
+        throw new ForbiddenException(
+          "No tenés permiso para eliminar esta colección."
+        );
+      }
+    }
+
+    const contarRows = await this.prisma.$queryRaw<Array<{ total: number | bigint }>>`
+      SELECT COUNT(DISTINCT x.material_id)::int AS total
+      FROM (
+        SELECT ms.material_id FROM materiales_series ms WHERE ms.serie_id = ${params.serieId}
+        UNION
+        SELECT m.id AS material_id FROM materiales m WHERE m.serie_id = ${params.serieId} AND m.iglesia_id = ${iglesiaId}
+      ) x
+    `;
+    const materialesPreservados = Number(contarRows[0]?.total ?? 0);
+
+    const ejecutar = async (tx: Pick<PrismaService, "$executeRaw">) => {
+      try {
+        await tx.$executeRaw`
+          DELETE FROM materiales_series WHERE serie_id = ${params.serieId}
+        `;
+      } catch {
+        // Tolerar entornos sin tabla pivote migrada
+      }
+      await tx.$executeRaw`
+        UPDATE materiales SET serie_id = NULL, updated_at = NOW()
+        WHERE serie_id = ${params.serieId} AND iglesia_id = ${iglesiaId}
+      `;
+      await tx.$executeRaw`
+        DELETE FROM series_material
+        WHERE id = ${params.serieId} AND iglesia_id = ${iglesiaId}
+      `;
+    };
+
+    if (typeof this.prisma.$transaction === "function") {
+      await this.prisma.$transaction(async (tx) => {
+        await ejecutar(tx);
+      });
+    } else {
+      await ejecutar(this.prisma);
+    }
+
+    await this.auditoria?.registrar({
+      usuarioId: params.usuario.userId,
+      modulo: "BIBLIOTECA",
+      accion: "SERIE_MATERIAL_ELIMINADA",
+      entidad: "SerieMaterial",
+      entidadId: params.serieId,
+      resumen: `Colección / serie "${actual.titulo}" eliminada (${materialesPreservados} materiales preservados).`,
+      metadata: {
+        serieId: params.serieId,
+        titulo: actual.titulo,
+        materialesPreservados
+      }
+    });
+
+    return {
+      eliminada: true,
+      materialesPreservados,
+      mensaje: `Colección "${actual.titulo}" eliminada. Los ${materialesPreservados} materiales asociados permanecen en la Biblioteca.`
     };
   }
 

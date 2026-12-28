@@ -41,10 +41,14 @@ import {
   buildHabitacionesReport,
   buildMedicoReport,
   buildSeguroReport,
-  captureChartSvgAsPng,
+  exportCocinaEditorialPdf,
+  exportEstadisticasEditorialPdf,
+  exportFinancieroEditorialPdf,
+  exportGruposEditorialPdf,
+  exportMedicoEditorialPdf,
   exportReportToExcel,
-  exportReportToPdf,
-  type ReportChartImage
+  exportSeguroEditorialPdf,
+  type GrupoCardPdfItem
 } from "@/lib/exporters";
 import { formatARS, formatDateAR, formatDNI, normalizeSearch } from "@/lib/format";
 import { campPermisos, getVisibleReportTabs, type ReportTabId } from "@/lib/permissions";
@@ -401,27 +405,114 @@ export function ReportsPage({
           detalle: `${f.pct}%`
         }))
       ];
-      const charts: ReportChartImage[] = [];
-      if (fmt === "pdf") {
-        const c1 = await captureChartSvgAsPng(
-          genderChartRef.current,
-          "Hombres vs. Mujeres"
-        );
-        if (c1) charts.push(c1);
-        const c2 = await captureChartSvgAsPng(
-          gastosChartRef.current,
-          "Gastos por Categoría"
-        );
-        if (c2) charts.push(c2);
-        const c3 = await captureChartSvgAsPng(
-          ingresosChartRef.current,
-          "Ingresos por Fuente"
-        );
-        if (c3) charts.push(c3);
+      if (fmt === "xlsx") {
+        const doc = buildEstadisticasReport(campName, kpis, breakdownRows);
+        await exportReportToExcel(doc);
+      } else {
+        exportEstadisticasEditorialPdf({
+          campamentoNombre: campName,
+          kpis,
+          generoSlices: analyticsVM.genderSegments.map((s) => ({
+            label: s.label,
+            value: s.value,
+            color: s.color
+          })),
+          generoTotalLabel: String(analyticsVM.totalAsistentes),
+          ingresosBars: canSeeFinance
+            ? analyticsVM.ingresosPorFuente.map((s) => ({
+                label: s.label,
+                value: s.value,
+                color: s.color,
+                formattedValue: formatARS(s.value)
+              }))
+            : undefined,
+          gastosBars: canSeeFinance
+            ? analyticsVM.gastosPorCategoria.map((s) => ({
+                label: s.label,
+                value: s.value,
+                color: s.color,
+                formattedValue: formatARS(s.value)
+              }))
+            : undefined,
+          breakdownRows
+        });
       }
-      const doc = buildEstadisticasReport(campName, kpis, breakdownRows, charts);
-      if (fmt === "xlsx") await exportReportToExcel(doc);
-      else exportReportToPdf(doc);
+      return;
+    }
+
+    if (fmt === "pdf") {
+      if (activeTab === "seguro" && seguroQ.data) {
+        exportSeguroEditorialPdf(campName, seguroQ.data);
+      } else if (activeTab === "medico" && medicoQ.data) {
+        exportMedicoEditorialPdf(campName, medicoQ.data);
+      } else if (activeTab === "cocina" && cocinaQ.data) {
+        exportCocinaEditorialPdf(campName, cocinaQ.data);
+      } else if (activeTab === "financiero" && finQ.data) {
+        const finChartsVM = toReportsAnalyticsVM({
+          inscripciones,
+          resumen: finQ.data.resumen,
+          pagos: finQ.data.pagos,
+          movimientos: finQ.data.movimientos
+        });
+        exportFinancieroEditorialPdf(
+          campName,
+          finQ.data,
+          finChartsVM.ingresosPorFuente.map((s) => ({
+            label: s.label,
+            value: s.value,
+            color: s.color,
+            formattedValue: formatARS(s.value)
+          })),
+          finChartsVM.gastosPorCategoria.map((s) => ({
+            label: s.label,
+            value: s.value,
+            color: s.color,
+            formattedValue: formatARS(s.value)
+          }))
+        );
+      } else if (activeTab === "habitaciones") {
+        const cards: GrupoCardPdfItem[] = structuredRoomsData.rooms.map((r) => {
+          const edades = r.integrantes
+            .map((m) => m.edad)
+            .filter((e): e is number => typeof e === "number");
+          const avg =
+            edades.length > 0
+              ? (edades.reduce((a, b) => a + b, 0) / edades.length).toFixed(1)
+              : null;
+          return {
+            nombre: r.nombre,
+            colorHex: "#1B4D3E",
+            reglaSexo:
+              r.restriccionSexo === "M"
+                ? "Solo M"
+                : r.restriccionSexo === "F"
+                  ? "Solo F"
+                  : "Mixto",
+            capacidad: r.capacidad,
+            referentes: r.encargados.map((e) => `${e.apellido} ${e.nombre}`),
+            resumenDemografico: avg ? `Edad prom. ${avg} años` : undefined,
+            integrantes: r.integrantes.map((m) => ({
+              nombreCompleto: `${m.apellido} ${m.nombre}`,
+              rolLabel: ROL_PARTICIPANTE_LABELS[m.rol],
+              edad: m.edad,
+              esReferente: m.esEncargado,
+              alertaMedica: m.tieneAlertaMedica
+            }))
+          };
+        });
+        exportGruposEditorialPdf({
+          fileNameBase: "reporte-habitaciones",
+          title: "Distribución de Habitaciones",
+          subtitle: `${cards.length} habitaciones · ${structuredRoomsData.sinAsignar.length} sin asignar`,
+          campamentoNombre: campName,
+          badge: "HABITACIONES",
+          cards,
+          sinAsignar: structuredRoomsData.sinAsignar.map((u) => ({
+            nombreCompleto: `${u.apellido} ${u.nombre}`,
+            rolLabel: ROL_PARTICIPANTE_LABELS[u.rol]
+          }))
+        });
+      }
       return;
     }
 
@@ -433,27 +524,13 @@ export function ReportsPage({
     } else if (activeTab === "cocina" && cocinaQ.data) {
       doc = buildCocinaReport(campName, cocinaQ.data);
     } else if (activeTab === "financiero" && finQ.data) {
-      const charts: ReportChartImage[] = [];
-      if (fmt === "pdf") {
-        const c2 = await captureChartSvgAsPng(
-          gastosChartRef.current,
-          "Gastos por Categoría"
-        );
-        if (c2) charts.push(c2);
-        const c3 = await captureChartSvgAsPng(
-          ingresosChartRef.current,
-          "Ingresos por Fuente"
-        );
-        if (c3) charts.push(c3);
-      }
-      doc = buildFinancieroReport(campName, finQ.data, charts);
+      doc = buildFinancieroReport(campName, finQ.data);
     } else if (activeTab === "habitaciones" && habQ.data) {
       doc = buildHabitacionesReport(campName, habQ.data);
     }
 
     if (!doc) return;
-    if (fmt === "xlsx") await exportReportToExcel(doc);
-    else exportReportToPdf(doc);
+    await exportReportToExcel(doc);
   };
 
   const paginate = <T,>(arr: T[]) => {
