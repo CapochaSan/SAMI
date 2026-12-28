@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { ECOSISTEMA_VERSION } from "@sami/contracts";
 import { AppModule } from "./app.module";
 import { DomainExceptionFilter } from "./infrastructure/http/domain-exception.filter";
 import {
@@ -76,7 +77,7 @@ async function bootstrap(): Promise<void> {
       .setDescription(
         "API del Software de Administración de Miembros para Iglesias (SAMI)"
       )
-      .setVersion("1.7.0")
+      .setVersion(ECOSISTEMA_VERSION)
       .addBearerAuth()
       .build();
 

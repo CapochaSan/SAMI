@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { ECOSISTEMA_BASE_VERSION } from "@sami/contracts";
 import {
   Check,
   Database,
   ExternalLink,
   Eye,
   EyeOff,
+  Info,
   KeyRound,
   LogOut,
+  Palette,
   RefreshCw,
   Save,
   ShieldCheck,
@@ -16,6 +19,11 @@ import {
   Wifi,
   WifiOff
 } from "lucide-react";
+import {
+  IosGroupedList,
+  IosSettingsRow,
+  IosSettingsSubView
+} from "@/components/mobile/IosSettingsPrimitives";
 import { Card } from "@/components/ui/Card";
 import { formatDateAR } from "@/lib/format";
 import {
@@ -24,9 +32,9 @@ import {
 } from "@/lib/offline/campamento-offline-store";
 import { shouldShowReturnToSami } from "@/lib/permissions";
 import { BRAND_THEMES, getBrandTheme } from "@/lib/themes";
-import { APP_DISPLAY_VERSION } from "@/lib/version";
+import { APP_CODENAME, APP_DISPLAY_VERSION, APP_VERSION } from "@/lib/version";
 import { accountService } from "@/services/account.service";
-import { useAppStore } from "@/store/useAppStore";
+import { useAppStore, type SettingsSubViewId } from "@/store/useAppStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useSnackbarStore } from "@/store/useSnackbarStore";
 import {
@@ -45,6 +53,28 @@ interface CacheStats {
   actividades: number;
   colaPendiente: number;
 }
+
+const SUBVIEW_META: Record<
+  SettingsSubViewId,
+  { title: string; subtitle: string }
+> = {
+  cuenta: {
+    title: "Mi Cuenta",
+    subtitle: "Perfil, contraseña y sesión"
+  },
+  apariencia: {
+    title: "Apariencia y Tema",
+    subtitle: "Identidad visual y paleta"
+  },
+  offline: {
+    title: "Modo Campamento (Offline)",
+    subtitle: "Caché local y sincronización"
+  },
+  sistema: {
+    title: "Información del Sistema",
+    subtitle: "Versión y estado del ecosistema"
+  }
+};
 
 function getInitials(label?: string | null): string {
   const clean = (label ?? "").trim();
@@ -69,14 +99,15 @@ export function SettingsPage({
   const {
     brandTheme,
     setBrandTheme,
-    settingsTab,
-    setSettingsTab,
+    settingsSubView,
+    openSettingsSubView,
     isOnline,
     campOfflineMode,
     lastSyncedAt
   } = useAppStore();
 
   const currentTheme = getBrandTheme(brandTheme);
+  const listScrollRef = useRef<number>(0);
 
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
   const [loadingStats, setLoadingStats] = useState(false);
@@ -101,6 +132,8 @@ export function SettingsPage({
     setApellido(user?.apellido ?? "");
     setAvatarUrl(user?.avatarUrl ?? "");
   }, [user?.apellido, user?.avatarUrl, user?.nombre]);
+
+  const activeDesktopView: SettingsSubViewId = settingsSubView ?? "cuenta";
 
   const loadCacheStats = useCallback(async () => {
     setLoadingStats(true);
@@ -136,10 +169,27 @@ export function SettingsPage({
   }, []);
 
   useEffect(() => {
-    if (settingsTab === "sistema") {
+    if (activeDesktopView === "offline" || activeDesktopView === "sistema") {
       void loadCacheStats();
     }
-  }, [loadCacheStats, settingsTab]);
+  }, [activeDesktopView, loadCacheStats]);
+
+  const handleOpenSubView = (id: SettingsSubViewId) => {
+    if (typeof window !== "undefined") {
+      listScrollRef.current = window.scrollY;
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+    openSettingsSubView(id);
+  };
+
+  const handleBackToList = () => {
+    openSettingsSubView(null);
+    if (typeof window !== "undefined") {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: listScrollRef.current, behavior: "auto" });
+      });
+    }
+  };
 
   const handleClearCache = async () => {
     if (
@@ -272,83 +322,59 @@ export function SettingsPage({
       cacheStats.actividades
     : 0;
 
-  return (
-    <div className="space-y-4">
-      <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
-        Configuración
-      </h1>
-
-      {/* 3 Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
-        {[
-          { id: "apariencia" as const, label: "Apariencia" },
-          { id: "cuenta" as const, label: "Mi Cuenta" },
-          { id: "sistema" as const, label: "Sistema" }
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setSettingsTab(t.id)}
-            className={`min-h-[44px] shrink-0 border-b-2 px-4 text-[14px] font-semibold ${
-              settingsTab === t.id
-                ? "border-[var(--primary)] text-[var(--primary)]"
-                : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* TAB 1: APARIENCIA (6 temas) */}
-      {settingsTab === "apariencia" && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {BRAND_THEMES.map((t) => {
-            const active = brandTheme === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setBrandTheme(t.id)}
-                className={`rounded-2xl border p-3.5 text-left transition sm:p-4 ${
-                  active
-                    ? "border-[var(--primary)] bg-[var(--primary-soft)]"
-                    : "border-[var(--border)] bg-[var(--surface)]"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <img
-                    src={t.logoSrc}
-                    alt={t.name}
-                    className="h-10 w-10 rounded-full border border-[var(--border)] object-cover sm:h-11 sm:w-11"
-                  />
-                  {active && <Check className="h-5 w-5 text-[var(--primary)]" />}
-                </div>
-                <p className="mt-2.5 text-[14px] font-bold text-[var(--text)] sm:text-[15px]">
-                  {t.name}
-                </p>
-                <p className="mt-0.5 line-clamp-2 text-[12px] text-[var(--text-muted)]">
-                  {t.description}
-                </p>
-                <div className="mt-3 flex gap-1.5">
-                  {t.swatches.map((hex) => (
-                    <span
-                      key={hex}
-                      className="h-4 w-4 rounded-full border border-black/10 sm:h-5 sm:w-5"
-                      style={{ backgroundColor: hex }}
+  const renderSubViewContent = (view: SettingsSubViewId) => {
+    if (view === "apariencia") {
+      return (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {BRAND_THEMES.map((t) => {
+              const active = brandTheme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setBrandTheme(t.id)}
+                  className={`rounded-2xl border p-3.5 text-left transition sm:p-4 ${
+                    active
+                      ? "border-[var(--primary)] bg-[var(--primary-soft)]"
+                      : "border-[var(--border)] bg-[var(--surface)]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <img
+                      src={t.logoSrc}
+                      alt={t.name}
+                      className="h-10 w-10 rounded-full border border-[var(--border)] object-cover sm:h-11 sm:w-11"
                     />
-                  ))}
-                </div>
-              </button>
-            );
-          })}
+                    {active && <Check className="h-5 w-5 text-[var(--primary)]" />}
+                  </div>
+                  <p className="mt-2.5 text-[14px] font-bold text-[var(--text)] sm:text-[15px]">
+                    {t.name}
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-[12px] text-[var(--text-muted)]">
+                    {t.description}
+                  </p>
+                  <div className="mt-3 flex gap-1.5">
+                    {t.swatches.map((hex) => (
+                      <span
+                        key={hex}
+                        className="h-4 w-4 rounded-full border border-black/10 sm:h-5 sm:w-5"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      )}
+      );
+    }
 
-      {/* TAB 2: MI CUENTA */}
-      {settingsTab === "cuenta" && (
+    if (view === "cuenta") {
+      return (
         <div className="space-y-4">
-          {/* Tarjeta principal de perfil (estilo SAAC original) */}
+          {/* Tarjeta principal de perfil */}
           <Card className="space-y-4 border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
             <div className="flex flex-wrap items-center gap-4">
               {user?.avatarUrl ? (
@@ -410,8 +436,8 @@ export function SettingsPage({
             </div>
           </Card>
 
-          {/* Administración de Perfil */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            {/* Datos de perfil */}
             <Card className="space-y-4 border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
               <div className="flex items-center gap-2">
                 <UserRound className="h-4 w-4 text-[var(--primary)]" />
@@ -595,7 +621,6 @@ export function SettingsPage({
             </Card>
           </div>
 
-          {/* Vínculo ecosistema y cierre de sesión */}
           <Card className="flex flex-wrap items-center justify-between gap-3 border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
             <div className="text-[13px] text-[var(--text-muted)]">
               {showReturnToSami ? (
@@ -621,7 +646,7 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-red-200 bg-[var(--bg)] px-4 text-[14px] font-semibold text-red-600"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-red-200 bg-[var(--bg)] px-4 text-[14px] font-semibold text-red-600 dark:border-red-900/60 dark:text-red-400"
               >
                 <LogOut className="h-4 w-4" />
                 <span>Cerrar sesión</span>
@@ -629,101 +654,294 @@ export function SettingsPage({
             </div>
           </Card>
         </div>
-      )}
+      );
+    }
 
-      {/* TAB 3: SISTEMA */}
-      {settingsTab === "sistema" && (
-        <div className="space-y-4">
-          <Card className="space-y-4 border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Database className="h-5 w-5 text-[var(--primary)]" />
-                <h2 className="text-[15px] font-bold text-[var(--text)]">
-                  Almacenamiento Offline (IndexedDB)
-                </h2>
+    if (view === "offline") {
+      return (
+        <Card className="space-y-4 border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Database className="h-5 w-5 text-[var(--primary)]" />
+              <h2 className="text-[15px] font-bold text-[var(--text)]">
+                Almacenamiento Offline (IndexedDB)
+              </h2>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold ${
+                isOnline
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+              }`}
+            >
+              {isOnline ? (
+                <Wifi className="h-3.5 w-3.5" />
+              ) : (
+                <WifiOff className="h-3.5 w-3.5" />
+              )}
+              <span>{isOnline ? "En línea" : "Sin conexión"}</span>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {[
+              { label: "Campamentos", val: cacheStats?.campamentos ?? 0 },
+              { label: "Inscripciones", val: cacheStats?.inscripciones ?? 0 },
+              { label: "Grupos", val: cacheStats?.grupos ?? 0 },
+              { label: "Vehículos", val: cacheStats?.vehiculos ?? 0 },
+              { label: "Cronograma", val: cacheStats?.actividades ?? 0 },
+              { label: "Cola pase lista", val: cacheStats?.colaPendiente ?? 0 }
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
+              >
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  {item.label}
+                </p>
+                <p className="mt-0.5 text-[18px] font-extrabold tabular-nums">
+                  {loadingStats ? "…" : item.val}
+                </p>
               </div>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold ${
-                  isOnline
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : "border-amber-200 bg-amber-50 text-amber-800"
-                }`}
-              >
-                {isOnline ? (
-                  <Wifi className="h-3.5 w-3.5" />
-                ) : (
-                  <WifiOff className="h-3.5 w-3.5" />
-                )}
-                <span>{isOnline ? "En línea" : "Sin conexión"}</span>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
+            <span className="tabular-nums">
+              Total en caché local: <strong>{totalCached}</strong>{" "}
+              {lastSyncedAt
+                ? `· Última sincronización: ${formatDateAR(lastSyncedAt)}`
+                : ""}
+            </span>
+            <button
+              type="button"
+              onClick={() => void loadCacheStats()}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 font-semibold text-[var(--text)]"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loadingStats ? "animate-spin" : ""}`}
+              />
+              <span>Actualizar</span>
+            </button>
+          </div>
+
+          <div className="border-t border-[var(--border)] pt-3">
+            <button
+              type="button"
+              disabled={clearing}
+              onClick={() => void handleClearCache()}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-red-200 bg-[var(--bg)] px-4 text-[13px] font-semibold text-red-600 disabled:opacity-50 dark:border-red-900/60 dark:text-red-400"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>
+                {clearing
+                  ? "Limpiando caché..."
+                  : "Limpiar caché offline local"}
+              </span>
+            </button>
+          </div>
+        </Card>
+      );
+    }
+
+    // view === "sistema"
+    return (
+      <div className="space-y-4">
+        <Card className="space-y-4 border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
+          <div className="flex items-center gap-2">
+            <Info className="h-5 w-5 text-[var(--primary)]" />
+            <div>
+              <h2 className="text-[15px] font-bold text-[var(--text)]">
+                Información del Sistema
+              </h2>
+              <p className="text-[12px] text-[var(--text-muted)]">
+                Versión unificada del ecosistema Iglesia Río de Vida · Río II
+              </p>
+            </div>
+          </div>
+
+          <div className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)]">
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[13.5px]">
+              <span className="text-[var(--text-muted)]">Aplicación</span>
+              <span className="font-semibold text-[var(--text)]">
+                {APP_DISPLAY_VERSION}
               </span>
             </div>
-
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-              {[
-                { label: "Campamentos", val: cacheStats?.campamentos ?? 0 },
-                { label: "Inscripciones", val: cacheStats?.inscripciones ?? 0 },
-                { label: "Grupos", val: cacheStats?.grupos ?? 0 },
-                { label: "Vehículos", val: cacheStats?.vehiculos ?? 0 },
-                { label: "Cronograma", val: cacheStats?.actividades ?? 0 },
-                { label: "Cola pase lista", val: cacheStats?.colaPendiente ?? 0 }
-              ].map((item) => (
-                <div
-                  key={item.label}
-                  className="rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3"
-                >
-                  <p className="text-[11px] text-[var(--text-muted)]">
-                    {item.label}
-                  </p>
-                  <p className="mt-0.5 text-[18px] font-extrabold tabular-nums">
-                    {loadingStats ? "…" : item.val}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
-              <span className="tabular-nums">
-                Total en caché local: <strong>{totalCached}</strong>{" "}
-                {lastSyncedAt
-                  ? `· Última sincronización: ${formatDateAR(lastSyncedAt)}`
-                  : ""}
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[13.5px]">
+              <span className="text-[var(--text-muted)]">Versión actual</span>
+              <span className="font-semibold tabular-nums text-[var(--text)]">
+                v{APP_VERSION} · {APP_CODENAME}
               </span>
-              <button
-                type="button"
-                onClick={() => void loadCacheStats()}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 font-semibold text-[var(--text)]"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${loadingStats ? "animate-spin" : ""}`}
-                />
-                <span>Actualizar</span>
-              </button>
             </div>
-
-            <div className="border-t border-[var(--border)] pt-3">
-              <button
-                type="button"
-                disabled={clearing}
-                onClick={() => void handleClearCache()}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-red-200 bg-[var(--bg)] px-4 text-[13px] font-semibold text-red-600 disabled:opacity-50"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span>
-                  {clearing
-                    ? "Limpiando caché..."
-                    : "Limpiar caché offline local"}
-                </span>
-              </button>
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[13.5px]">
+              <span className="text-[var(--text-muted)]">Base del ecosistema</span>
+              <span className="font-semibold tabular-nums text-[var(--text)]">
+                v{ECOSISTEMA_BASE_VERSION}
+              </span>
             </div>
-          </Card>
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[13.5px]">
+              <span className="text-[var(--text-muted)]">Estado de red</span>
+              <span className="font-semibold text-[var(--text)]">
+                {isOnline ? "En línea" : "Sin conexión"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-[13.5px]">
+              <span className="text-[var(--text-muted)]">Modo Campamento</span>
+              <span className="font-semibold text-[var(--text)]">
+                {campOfflineMode ? "Activado" : "Desactivado"}
+              </span>
+            </div>
+          </div>
+        </Card>
 
-          <footer className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-center text-[13px] text-[var(--text-muted)]">
-            <p className="font-semibold text-[var(--text)]">
-              {APP_DISPLAY_VERSION} · Iglesia Cristiana Evangélica Río de Vida · Río II
-            </p>
-          </footer>
+        <footer className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-center text-[13px] text-[var(--text-muted)]">
+          <p className="font-semibold text-[var(--text)]">
+            {APP_DISPLAY_VERSION} · Iglesia Cristiana Evangélica Río de Vida · Río II
+          </p>
+        </footer>
+      </div>
+    );
+  };
+
+  const renderGroupedNavigation = (selectedView?: SettingsSubViewId) => (
+    <div className="space-y-5">
+      {/* Cabecera de perfil compacta en mobile */}
+      <button
+        type="button"
+        onClick={() => handleOpenSubView("cuenta")}
+        className="flex min-h-[68px] w-full items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left transition active:bg-black/[0.03] md:hidden"
+      >
+        {user?.avatarUrl ? (
+          <img
+            src={user.avatarUrl}
+            alt={displayName}
+            className="h-12 w-12 shrink-0 rounded-full border border-[var(--border)] object-cover"
+          />
+        ) : (
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-[15px] font-bold text-white">
+            {getInitials(displayName)}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[16px] font-bold text-[var(--text)]">
+            {displayName}
+          </p>
+          <p className="truncate text-[13px] text-[var(--text-muted)]">
+            {user?.email}
+          </p>
         </div>
+      </button>
+
+      <IosGroupedList header="Cuenta y Preferencias">
+        <IosSettingsRow
+          icon={<UserRound className="h-4 w-4" strokeWidth={1.75} />}
+          iconBgClassName="bg-[var(--primary-soft)] text-[var(--primary)]"
+          title="Mi Cuenta"
+          value={displayName}
+          selected={selectedView === "cuenta"}
+          onClick={() => handleOpenSubView("cuenta")}
+        />
+        <IosSettingsRow
+          icon={<Palette className="h-4 w-4" strokeWidth={1.75} />}
+          iconBgClassName="bg-amber-500/15 text-amber-700 dark:text-amber-300"
+          title="Apariencia y Tema"
+          value={currentTheme.name}
+          selected={selectedView === "apariencia"}
+          isLast
+          onClick={() => handleOpenSubView("apariencia")}
+        />
+      </IosGroupedList>
+
+      <IosGroupedList
+        header="Operación y Sistema"
+        footer={`${APP_DISPLAY_VERSION} · Base v${ECOSISTEMA_BASE_VERSION}`}
+      >
+        <IosSettingsRow
+          icon={<Database className="h-4 w-4" strokeWidth={1.75} />}
+          iconBgClassName="bg-sky-500/15 text-sky-700 dark:text-sky-300"
+          title="Modo Campamento (Offline)"
+          badge={campOfflineMode ? "Activo" : undefined}
+          value={isOnline ? "En línea" : "Sin red"}
+          selected={selectedView === "offline"}
+          onClick={() => handleOpenSubView("offline")}
+        />
+        <IosSettingsRow
+          icon={<Info className="h-4 w-4" strokeWidth={1.75} />}
+          iconBgClassName="bg-stone-500/15 text-stone-700 dark:text-stone-300"
+          title="Información del Sistema"
+          value={`v${APP_VERSION}`}
+          selected={selectedView === "sistema"}
+          isLast
+          onClick={() => handleOpenSubView("sistema")}
+        />
+      </IosGroupedList>
+
+      {showReturnToSami && (
+        <IosGroupedList header="Ecosistema" className="md:hidden">
+          <a
+            href={SAMI_WEB_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-h-[52px] items-center gap-3 px-3.5 py-2.5 text-[15px] font-medium text-[var(--text)] active:bg-black/[0.03]"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+              <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
+            </span>
+            <span className="flex-1 truncate">Volver a SAMI</span>
+          </a>
+        </IosGroupedList>
       )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="hidden md:block">
+        <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
+          Configuración
+        </h1>
+        <p className="text-[13px] text-[var(--text-muted)]">
+          Gestioná tu cuenta, apariencia y operación offline de SAAC.
+        </p>
+      </div>
+
+      {/* MOBILE (< md): iOS Settings grouped list -> SubView */}
+      <div className="md:hidden">
+        {settingsSubView ? (
+          <IosSettingsSubView
+            title={SUBVIEW_META[settingsSubView].title}
+            subtitle={SUBVIEW_META[settingsSubView].subtitle}
+            onBack={handleBackToList}
+          >
+            {renderSubViewContent(settingsSubView)}
+          </IosSettingsSubView>
+        ) : (
+          <div className="space-y-4">
+            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
+              Configuración
+            </h1>
+            {renderGroupedNavigation(undefined)}
+          </div>
+        )}
+      </div>
+
+      {/* DESKTOP (>= md): Master-Detail 2 columnas */}
+      <div className="hidden md:grid md:grid-cols-[290px_minmax(0,1fr)] md:items-start md:gap-6">
+        <div className="sticky top-[76px]">
+          {renderGroupedNavigation(activeDesktopView)}
+        </div>
+        <div className="min-w-0 space-y-4">
+          <div className="border-b border-[var(--border)] pb-3">
+            <h2 className="text-[18px] font-bold text-[var(--text)]">
+              {SUBVIEW_META[activeDesktopView].title}
+            </h2>
+            <p className="text-[13px] text-[var(--text-muted)]">
+              {SUBVIEW_META[activeDesktopView].subtitle}
+            </p>
+          </div>
+          {renderSubViewContent(activeDesktopView)}
+        </div>
+      </div>
     </div>
   );
 }

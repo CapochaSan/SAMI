@@ -88,10 +88,36 @@ export const ActualizarCelulaSchema = z.object({
     .string()
     .trim()
     .regex(/^#[0-9A-Fa-f]{6}$/, "Color inválido.")
+    .optional(),
+  colorHex: z
+    .string()
+    .trim()
+    .regex(/^#[0-9A-Fa-f]{6}$/, "Color inválido.")
     .optional()
 });
 
 export type ActualizarCelulaDto = z.infer<typeof ActualizarCelulaSchema>;
+
+export const VincularMaterialesCelulaSchema = z
+  .object({
+    materialId: z.string().trim().min(1).optional(),
+    materialIds: z
+      .array(z.string().trim().min(1))
+      .max(50, "Podés vincular hasta 50 materiales por vez.")
+      .optional()
+  })
+  .refine(
+    (d) =>
+      Boolean(d.materialId) ||
+      Boolean(d.materialIds && d.materialIds.length > 0),
+    {
+      message: "Seleccioná al menos un material para vincular a la célula."
+    }
+  );
+
+export type VincularMaterialesCelulaDto = z.infer<
+  typeof VincularMaterialesCelulaSchema
+>;
 
 export const AgregarIntegrantesCelulaSchema = z.object({
   integrantes: z

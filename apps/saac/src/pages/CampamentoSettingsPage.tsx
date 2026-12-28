@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { calcCampDurationDaysNights } from "@/adapters/campamentos-view.adapter";
 import { TarifasCatalogoSection } from "@/components/finance/TarifasCatalogoSection";
+import { SwipeableTabPager } from "@/components/mobile/SwipeableTabPager";
 import { Card } from "@/components/ui/Card";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { useEmergenciaQuery } from "@/hooks/useCampamentosQueries";
@@ -424,35 +425,17 @@ export function CampamentoSettingsPage({
         </p>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
-        {[
-          { id: "general" as const, label: "General" },
-          { id: "tarifas" as const, label: "Tarifas" },
-          { id: "emergencia" as const, label: "Ficha de Emergencia" },
-          { id: "importacion" as const, label: "Importar Planilla" },
-          ...(canSeeDanger
-            ? [{ id: "peligro" as const, label: "Zona de Peligro" }]
-            : [])
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`min-h-[44px] shrink-0 border-b-2 px-4 text-[14px] font-semibold transition ${
-              tab === t.id
-                ? t.id === "peligro"
-                  ? "border-red-600 text-red-600"
-                  : "border-[var(--primary)] text-[var(--primary)]"
-                : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "general" && (
+      {/* Tabs con arrastre 1:1 en mobile */}
+      <SwipeableTabPager
+        ariaLabel="Secciones de configuración del campamento"
+        activeTabId={tab}
+        onTabChange={setTab}
+        disableViewportLock
+        tabs={[
+          {
+            id: "general",
+            label: "General",
+            render: () => (
         <form onSubmit={handleSaveGeneral} className="space-y-4">
           {/* Identidad y Fechas */}
           <Card className="space-y-4 border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
@@ -664,13 +647,20 @@ export function CampamentoSettingsPage({
             )}
           </Card>
         </form>
-      )}
-
-      {tab === "tarifas" && (
+            )
+          },
+          {
+            id: "tarifas",
+            label: "Tarifas",
+            render: () => (
         <TarifasCatalogoSection campamento={activeCampamento} canEdit={canEdit} />
-      )}
-
-      {tab === "emergencia" && (
+            )
+          },
+          {
+            id: "emergencia",
+            label: "Ficha de Emergencia",
+            shortLabel: "Emergencia",
+            render: () => (
         <Card className="border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
           <form onSubmit={handleSaveEmergencia} className="space-y-4">
             <div className="flex items-center gap-2 text-[16px] font-bold">
@@ -831,9 +821,13 @@ export function CampamentoSettingsPage({
             )}
           </form>
         </Card>
-      )}
-
-      {tab === "importacion" && (
+            )
+          },
+          {
+            id: "importacion",
+            label: "Importar Planilla",
+            shortLabel: "Importar",
+            render: () => (
         <Card className="space-y-4 border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
           <div className="flex items-start gap-3">
             <FileSpreadsheet className="mt-0.5 h-6 w-6 shrink-0 text-[var(--primary)]" />
@@ -902,9 +896,16 @@ export function CampamentoSettingsPage({
             </div>
           )}
         </Card>
-      )}
-
-      {tab === "peligro" && canSeeDanger && (
+            )
+          },
+          ...(canSeeDanger
+            ? [
+                {
+                  id: "peligro" as const,
+                  label: "Zona de Peligro",
+                  shortLabel: "Peligro",
+                  tone: "terracotta" as const,
+                  render: () => (
         <div className="space-y-4">
           <Card className="space-y-3 border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
             <div className="flex items-center gap-2 text-[15px] font-bold text-[var(--text)]">
@@ -978,7 +979,12 @@ export function CampamentoSettingsPage({
             </Card>
           )}
         </div>
-      )}
+                  )
+                }
+              ]
+            : [])
+        ]}
+      />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
 import type { AppSection } from "@/types/campamentos";
 
 export type ThemeMode = "light" | "dark";
+export type SettingsSubViewId = "cuenta" | "apariencia" | "offline" | "sistema";
 
 interface AppState {
   theme: ThemeMode;
@@ -27,6 +28,7 @@ interface AppState {
   quickEnrollRequested: number;
   financeQuickAction: "pago" | "egreso" | "ofrenda" | null;
   settingsTab: "apariencia" | "cuenta" | "sistema";
+  settingsSubView: SettingsSubViewId | null;
   mobilePagerCount: number;
 
   toggleTheme: () => void;
@@ -52,6 +54,7 @@ interface AppState {
   requestQuickEnroll: () => void;
   setFinanceQuickAction: (action: "pago" | "egreso" | "ofrenda" | null) => void;
   setSettingsTab: (tab: "apariencia" | "cuenta" | "sistema") => void;
+  openSettingsSubView: (subView: SettingsSubViewId | null) => void;
   pushMobilePagerMode: () => void;
   popMobilePagerMode: () => void;
 }
@@ -76,6 +79,7 @@ export const useAppStore = create<AppState>()(
       quickEnrollRequested: 0,
       financeQuickAction: null,
       settingsTab: "apariencia",
+      settingsSubView: null,
       mobilePagerCount: 0,
 
       toggleTheme: () =>
@@ -110,7 +114,12 @@ export const useAppStore = create<AppState>()(
       },
 
       setActiveSection: (activeSection) =>
-        set({ activeSection, activeInscripcionId: null }),
+        set((state) => ({
+          activeSection,
+          activeInscripcionId: null,
+          settingsSubView:
+            activeSection === "settings" ? state.settingsSubView : null
+        })),
 
       setActiveCampamentoId: (activeCampamentoId) =>
         set({ activeCampamentoId, activeInscripcionId: null }),
@@ -147,7 +156,25 @@ export const useAppStore = create<AppState>()(
         })),
       setFinanceQuickAction: (financeQuickAction) =>
         set({ financeQuickAction }),
-      setSettingsTab: (settingsTab) => set({ settingsTab }),
+      setSettingsTab: (settingsTab) =>
+        set({
+          settingsTab,
+          settingsSubView: settingsTab === "sistema" ? "sistema" : settingsTab
+        }),
+      openSettingsSubView: (settingsSubView) =>
+        set((state) => ({
+          settingsSubView,
+          activeSection: settingsSubView ? "settings" : state.activeSection,
+          activeInscripcionId: settingsSubView
+            ? null
+            : state.activeInscripcionId,
+          settingsTab:
+            settingsSubView === "offline" || settingsSubView === "sistema"
+              ? "sistema"
+              : settingsSubView === "cuenta" || settingsSubView === "apariencia"
+                ? settingsSubView
+                : state.settingsTab
+        })),
       pushMobilePagerMode: () =>
         set((state) => ({ mobilePagerCount: state.mobilePagerCount + 1 })),
       popMobilePagerMode: () =>

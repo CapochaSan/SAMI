@@ -1,3 +1,7 @@
-export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "1.7.0";
-export const APP_CODENAME = process.env.NEXT_PUBLIC_APP_CODENAME ?? "Ecosistema";
+import { ECOSISTEMA_CODENAME, ECOSISTEMA_VERSION } from "@sami/contracts";
+
+export const APP_VERSION =
+  process.env.NEXT_PUBLIC_APP_VERSION ?? ECOSISTEMA_VERSION;
+export const APP_CODENAME =
+  process.env.NEXT_PUBLIC_APP_CODENAME ?? ECOSISTEMA_CODENAME;
 export const APP_VERSION_LABEL = `SAMI v${APP_VERSION} · "${APP_CODENAME}"`;

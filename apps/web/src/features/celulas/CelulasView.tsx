@@ -6,6 +6,7 @@ import {
   BookOpen,
   CalendarClock,
   Check,
+  ChevronRight,
   ClipboardCheck,
   Download,
   FileSpreadsheet,
@@ -47,7 +48,7 @@ import {
 } from "../../shared/ui/HighlightedText";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { useAuth } from "../auth/AuthContext";
-import { BibliotecaMaterialesTab } from "./BibliotecaMaterialesTab";
+import { BibliotecaExplorerView } from "../biblioteca/BibliotecaExplorerView";
 import { EncuentroDetalleSheet } from "./EncuentroDetalleSheet";
 import { SeguimientoPersonalCelulaTab } from "./SeguimientoPersonalCelulaTab";
 
@@ -175,6 +176,7 @@ export function CelulasView() {
   const [mobileCelFiltersOpen, setMobileCelFiltersOpen] = useState(false);
   const [mobileEncFiltersOpen, setMobileEncFiltersOpen] = useState(false);
   const [mobileEncActionsOpen, setMobileEncActionsOpen] = useState(false);
+  const [celulaBibliotecaId, setCelulaBibliotecaId] = useState("");
 
   // Modal Crear Encuentro
   const [modalCrearEncuentro, setModalCrearEncuentro] = useState(false);
@@ -1026,15 +1028,47 @@ export function CelulasView() {
                   <Link
                     key={c.id}
                     href={`/celulas/${c.id}`}
-                    className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E6E3DC] bg-[#F7F5F0]/55 p-4 transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/60 dark:hover:border-[#33A1A6] dark:hover:bg-[#1C1E1D]"
+                    className="group relative flex flex-col justify-between overflow-hidden rounded-xl border border-[#E6E3DC] bg-white px-3.5 py-2.5 transition hover:border-[#005A70] md:rounded-2xl md:bg-[#F7F5F0]/55 md:p-4 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:dark:bg-[#242725]/60 dark:hover:border-[#33A1A6] dark:hover:bg-[#1C1E1D]"
                   >
+                    {/* Franja izquierda compacta en mobile, superior en desktop */}
                     <span
                       aria-hidden="true"
                       style={{ backgroundColor: c.colorAcento || "#005A70" }}
-                      className="absolute left-0 right-0 top-0 h-1"
+                      className="absolute bottom-0 left-0 top-0 w-[3px] md:bottom-auto md:right-0 md:h-1 md:w-auto"
                     />
 
-                    <div>
+                    {/* Vista Mobile compacta (3-4 por pantalla) */}
+                    <div className="space-y-0.5 pl-1.5 md:hidden">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                          <HighlightedText text={c.nombre} query={busqueda} />
+                        </h2>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F2EFE9] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#4E4940] dark:bg-[#2A2D2B] dark:text-[#D5D1C8]">
+                          <Users className="h-3 w-3" aria-hidden="true" />
+                          {(c.totalEncargados ?? 0) + (c.totalAsistentes ?? 0)}
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-[#A09B92]" aria-hidden="true" />
+                      </div>
+                      <p className="truncate text-[12px] text-[#5C564C] dark:text-[#B5B0A6]">
+                        {formatearHorarioCelula(c)}
+                        {c.ministerioNombre ? ` · ${c.ministerioNombre}` : ""}
+                      </p>
+                      <p className="truncate text-[11.5px] text-[#78746C] dark:text-[#9E9B93]">
+                        {[
+                          c.lugar || null,
+                          c.encargados.length > 0
+                            ? c.encargados
+                                .map((e) => e.nombreCompleto.split(" ")[0])
+                                .join(", ")
+                            : null
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "Sin dirección ni encargado"}
+                      </p>
+                    </div>
+
+                    {/* Vista Desktop original intacta */}
+                    <div className="hidden md:block">
                       <div className="flex items-start justify-between gap-2 pt-0.5">
                         <h2 className="text-[15.5px] font-semibold leading-snug text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
                           <HighlightedText text={c.nombre} query={busqueda} />
@@ -1077,7 +1111,7 @@ export function CelulasView() {
                       ) : null}
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#EFECE6] pt-2.5 text-xs dark:border-[#2B2E2C]">
+                    <div className="mt-3 hidden items-center justify-between gap-2 border-t border-[#EFECE6] pt-2.5 text-xs dark:border-[#2B2E2C] md:flex">
                       <span className="truncate text-[#6E6B63] dark:text-[#9E9B93]">
                         {c.encargados.length > 0
                           ? c.encargados
@@ -1329,68 +1363,108 @@ export function CelulasView() {
           ) : (
             <div className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
               <div className="grid grid-cols-1 gap-3 p-3.5 md:grid-cols-2 sm:p-4">
-                {encuentrosPaginados.map((e) => (
-                  <button
-                    key={e.id}
-                    type="button"
-                    onClick={() => setEncuentroAbiertoId(e.id)}
-                    className="group relative overflow-hidden rounded-2xl border border-[#E6E3DC] bg-[#F7F5F0]/55 p-4 text-left transition hover:border-[#005A70] hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725]/60 dark:hover:bg-[#1C1E1D]"
-                  >
-                    <span
-                      aria-hidden="true"
-                      style={{ backgroundColor: e.celulaColor || "#005A70" }}
-                      className="absolute bottom-0 left-0 top-0 w-1.5"
-                    />
-                    <div className="pl-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            style={{
-                              backgroundColor: `${e.celulaColor || "#005A70"}1A`,
-                              color: e.celulaColor || "#005A70"
-                            }}
-                            className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                          >
-                            {e.celulaNombre}
+                {encuentrosPaginados.map((e) => {
+                  const [yy, mm, dd] = e.fecha.slice(0, 10).split("-").map(Number);
+                  const monthShort =
+                    yy && mm && dd
+                      ? new Date(yy, mm - 1, dd)
+                          .toLocaleDateString("es-AR", { month: "short" })
+                          .replace(".", "")
+                          .toUpperCase()
+                      : "";
+                  return (
+                    <button
+                      key={e.id}
+                      type="button"
+                      onClick={() => setEncuentroAbiertoId(e.id)}
+                      className="group relative overflow-hidden rounded-xl border border-[#E6E3DC] bg-white px-3 py-2.5 text-left transition hover:border-[#005A70] md:rounded-2xl md:bg-[#F7F5F0]/55 md:p-4 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] md:dark:bg-[#242725]/60 dark:hover:bg-[#1C1E1D]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        style={{ backgroundColor: e.celulaColor || "#005A70" }}
+                        className="absolute bottom-0 left-0 top-0 w-[3px] md:w-1.5"
+                      />
+                      {/* Mobile compacto: taco de fecha + 2 líneas */}
+                      <div className="flex min-h-[44px] items-center gap-3 pl-1.5 md:hidden">
+                        <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg bg-[#F2EFE9] tabular-nums dark:bg-[#262927]">
+                          <span className="text-[10px] font-bold leading-none text-[#78746C] dark:text-[#9E9B93]">
+                            {monthShort}
                           </span>
-                          <span className="text-xs font-semibold tabular-nums text-[#78746C]">
-                            {formatearFechaCorta(e.fecha)}
+                          <span className="text-[16px] font-bold leading-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {dd ? String(dd).padStart(2, "0") : "—"}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              <HighlightedText
+                                text={e.tema || "Encuentro de célula"}
+                                query={busquedaEncuentro}
+                              />
+                            </h3>
+                            <span className="shrink-0 rounded-full bg-[#E6F2F4] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                              {e.totalPresentes}/{e.totalIntegrantes}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[12px] text-[#6E6B63] dark:text-[#9E9B93]">
+                            {e.celulaNombre}
+                            {e.lugar ? ` · ${e.lugar}` : ""}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Desktop intacto */}
+                      <div className="hidden pl-2.5 md:block">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              style={{
+                                backgroundColor: `${e.celulaColor || "#005A70"}1A`,
+                                color: e.celulaColor || "#005A70"
+                              }}
+                              className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                            >
+                              {e.celulaNombre}
+                            </span>
+                            <span className="text-xs font-semibold tabular-nums text-[#78746C]">
+                              {formatearFechaCorta(e.fecha)}
+                            </span>
+                          </div>
+
+                          <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                            {e.totalPresentes} / {e.totalIntegrantes} presentes
                           </span>
                         </div>
 
-                        <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
-                          {e.totalPresentes} / {e.totalIntegrantes} presentes
-                        </span>
-                      </div>
+                        <h3 className="mt-2 text-base font-semibold text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
+                          <HighlightedText
+                            text={e.tema || "Encuentro de célula"}
+                            query={busquedaEncuentro}
+                          />
+                        </h3>
 
-                      <h3 className="mt-2 text-base font-semibold text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
-                        <HighlightedText
-                          text={e.tema || "Encuentro de célula"}
-                          query={busquedaEncuentro}
-                        />
-                      </h3>
-
-                      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                        {e.lugar ? (
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5" />
-                            <span>
-                              <HighlightedText
-                                text={e.lugar}
-                                query={busquedaEncuentro}
-                              />
+                        <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                          {e.lugar ? (
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5" />
+                              <span>
+                                <HighlightedText
+                                  text={e.lugar}
+                                  query={busquedaEncuentro}
+                                />
+                              </span>
                             </span>
-                          </span>
-                        ) : null}
-                        {e.notasGenerales ? (
-                          <p className="mt-2 line-clamp-2 w-full rounded-r-lg border-l-2 border-[#005A70]/45 bg-[#FAF8F3] px-3 py-1.5 text-[12.5px] leading-relaxed text-[#4F4C45] dark:border-[#67C6D4]/50 dark:bg-[#232624] dark:text-[#CFCBC2]">
-                            {e.notasGenerales}
-                          </p>
-                        ) : null}
+                          ) : null}
+                          {e.notasGenerales ? (
+                            <p className="mt-2 line-clamp-2 w-full rounded-r-lg border-l-2 border-[#005A70]/45 bg-[#FAF8F3] px-3 py-1.5 text-[12.5px] leading-relaxed text-[#4F4C45] dark:border-[#67C6D4]/50 dark:bg-[#232624] dark:text-[#CFCBC2]">
+                              {e.notasGenerales}
+                            </p>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
 
               <PaginationBar
@@ -1417,15 +1491,56 @@ export function CelulasView() {
             id: "biblioteca",
             label: "Biblioteca",
             icon: <Library className="h-4 w-4" strokeWidth={1.75} />,
-            render: () => (
-              <BibliotecaMaterialesTab
-                contexto="celulas"
-                celulasDisponibles={celulas.map((c) => ({
-                  id: c.id,
-                  nombre: c.nombre
-                }))}
-              />
-            )
+            render: () => {
+              const celSel =
+                celulas.find((c) => c.id === celulaBibliotecaId) ?? celulas[0];
+              if (!celSel) {
+                return (
+                  <div className="rounded-2xl border border-dashed border-[#D6CFC2] p-8 text-center text-sm text-[#6E675C]">
+                    Creá una célula primero para curar su biblioteca.
+                  </div>
+                );
+              }
+              return (
+                <div className="space-y-3">
+                  {celulas.length > 1 ? (
+                    <div
+                      data-horizontal-scroll="true"
+                      className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1"
+                    >
+                      {celulas.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setCelulaBibliotecaId(c.id)}
+                          className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition ${
+                            celSel.id === c.id
+                              ? "border-[#005A70] bg-[#005A70] text-white"
+                              : "border-[#DDD6C8] bg-white text-[#4E4940] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C5BEB2]"
+                          }`}
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: c.colorAcento || "#005A70" }}
+                          />
+                          <span>{c.nombre}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <BibliotecaExplorerView
+                    key={celSel.id}
+                    contexto="celula"
+                    celulaIdFija={celSel.id}
+                    celulaNombreFija={celSel.nombre}
+                    celulaMinisterioId={celSel.ministerioId}
+                    puedeGestionarCelula={
+                      esAdmin || celulasEncargadoIds.includes(celSel.id)
+                    }
+                  />
+                </div>
+              );
+            }
           }
         ]}
       />

@@ -1835,6 +1835,7 @@ export const samiWebApi = {
       frecuencia?: FrecuenciaCelulaDto;
       lugar?: string;
       colorAcento?: string;
+      colorHex?: string;
     }
   ): Promise<{ celula: CelulaDetalleDto; mensaje: string }> {
     return webApiRequest(`/celulas/${celulaId}`, {
@@ -2787,6 +2788,78 @@ export const samiWebApi = {
       method: "PATCH",
       body: payload,
       requireAuth: true
+    });
+  },
+
+  // --- Fase 11: Biblioteca curada por célula y Favoritos / En lectura ---
+  listarMaterialesCelula(
+    celulaId: string,
+    params?: { q?: string; categoria?: string; serieId?: string }
+  ): Promise<{
+    total: number;
+    items: import("../contracts").MaterialItemDto[];
+    series: import("../contracts").SerieMaterialDto[];
+    puedeGestionar: boolean;
+  }> {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.categoria) qs.set("categoria", params.categoria);
+    if (params?.serieId) qs.set("serieId", params.serieId);
+    const qStr = qs.toString();
+    return webApiRequest(
+      `/celulas/${encodeURIComponent(celulaId)}/materiales${qStr ? `?${qStr}` : ""}`,
+      { method: "GET", requireAuth: true, bypassCache: true }
+    );
+  },
+
+  vincularMaterialesCelula(
+    celulaId: string,
+    payload: import("../contracts").VincularMaterialesCelulaDto
+  ): Promise<{ vinculados: number; totalSolicitados: number; mensaje: string }> {
+    return webApiRequest(
+      `/celulas/${encodeURIComponent(celulaId)}/materiales/vincular`,
+      { method: "POST", body: payload, requireAuth: true }
+    );
+  },
+
+  desvincularMaterialCelula(
+    celulaId: string,
+    materialId: string
+  ): Promise<{
+    desvinculado: boolean;
+    materialPreservado: boolean;
+    mensaje: string;
+  }> {
+    return webApiRequest(
+      `/celulas/${encodeURIComponent(celulaId)}/materiales/${encodeURIComponent(materialId)}`,
+      { method: "DELETE", requireAuth: true }
+    );
+  },
+
+  actualizarEstadoLecturaMaterial(
+    materialId: string,
+    payload: import("../contracts").MaterialUsuarioEstadoInputDto
+  ): Promise<{
+    materialId: string;
+    estadoUsuario: import("../contracts").MaterialUsuarioEstadoDto;
+  }> {
+    return webApiRequest(
+      `/materiales/${encodeURIComponent(materialId)}/estado-lectura`,
+      { method: "PUT", body: payload, requireAuth: true }
+    );
+  },
+
+  listarMisMaterialesGuardados(ministerioId?: string): Promise<{
+    total: number;
+    items: import("../contracts").MaterialItemDto[];
+  }> {
+    const qs = ministerioId
+      ? `?ministerioId=${encodeURIComponent(ministerioId)}`
+      : "";
+    return webApiRequest(`/materiales/mis-guardados${qs}`, {
+      method: "GET",
+      requireAuth: true,
+      bypassCache: true
     });
   }
 };

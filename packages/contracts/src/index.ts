@@ -1,3 +1,4 @@
+export * from "./version";
 export * from "./schemas/persona.schemas";
 export * from "./schemas/ministerio.schemas";
 export * from "./schemas/auth.schemas";

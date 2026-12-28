@@ -301,6 +301,7 @@ model UsuarioRecord {
   invitacionesCampamentoEmitidas    InvitacionExternaCampamento[] @relation("InvitacionCampamentoCreadaPor")
   pagosCampamentoRegistrados        PagoCampamento[]              @relation("PagoCampamentoRegistrador")
   movimientosCajaCampamentoRegistrados MovimientoCajaCampamento[] @relation("MovimientoCajaCampamentoRegistrador")
+  materialesEstadoUsuario           MaterialUsuarioEstadoRecord[]
 
   @@index([rol])
   @@index([activo])
@@ -429,6 +430,7 @@ model MinisterioRecord {
   materialesBiblioteca        MaterialBibliotecaMinisterioRecord[]
   seriesMaterial              SerieMaterial[]
   campamentos                 Campamento[]
+  materialesEstadoUsuario     MaterialUsuarioEstadoRecord[]
 
   @@index([activo])
   @@index([titularId])
@@ -1179,6 +1181,7 @@ model Material {
   ministerios         MaterialBibliotecaMinisterioRecord[]
   series              MaterialSerieRecord[]
   encuentros          EncuentroCelulaRecord[]
+  estadosUsuario      MaterialUsuarioEstadoRecord[]
 
   @@index([iglesiaId, tipo, visibilidad])
   @@index([iglesiaId, alcance, estadoPublicacion])
@@ -1231,6 +1234,25 @@ model MaterialSerieRecord {
   @@index([serieId])
   @@index([materialId])
   @@map("materiales_series")
+}
+
+model MaterialUsuarioEstadoRecord {
+  id            String   @id @default(uuid())
+  usuarioId     String   @map("usuario_id")
+  materialId    String   @map("material_id")
+  ministerioId  String?  @map("ministerio_id")
+  esFavorito    Boolean  @default(false) @map("es_favorito")
+  enLectura     Boolean  @default(false) @map("en_lectura")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  usuario    UsuarioRecord     @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  material   Material          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  ministerio MinisterioRecord? @relation(fields: [ministerioId], references: [id], onDelete: SetNull)
+
+  @@unique([usuarioId, materialId])
+  @@index([usuarioId, enLectura])
+  @@index([usuarioId, esFavorito])
+  @@map("materiales_usuario_estado")
 }
 
 model PreferenciaNotificacionAdmin {

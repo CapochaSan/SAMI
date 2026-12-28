@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Bus,
+  Car,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -27,6 +28,7 @@ import {
   WifiOff,
   X
 } from "lucide-react";
+import { SwipeableTabPager } from "@/components/mobile/SwipeableTabPager";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Card } from "@/components/ui/Card";
 import { VehicleCardIllustration } from "@/components/ui/EditorialIllustrations";
@@ -166,6 +168,8 @@ export function TransportPage({
   const [tramoPase, setTramoPase] = useState<"IDA" | "VUELTA">("IDA");
   const [soloFaltantes, setSoloFaltantes] = useState(false);
   const [paseSearch, setPaseSearch] = useState("");
+  const [vehiclePickerOpen, setVehiclePickerOpen] = useState(false);
+  const [vehiclePickerSearch, setVehiclePickerSearch] = useState("");
 
   // Create / Edit vehicle sheet
   const [vehSheetOpen, setVehSheetOpen] = useState(false);
@@ -892,34 +896,6 @@ export function TransportPage({
         </div>
       </div>
 
-      {/* 3 Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
-        {(
-          [
-            { id: "resumen", label: `Resumen / Vehículos (${vehiculos.length})`, Icon: Bus },
-            { id: "asignacion", label: "Asignación de Pasajeros", Icon: Users },
-            { id: "pase_lista", label: "Pase de Lista", Icon: ClipboardCheck }
-          ] as const
-        ).map((t) => {
-          const Icon = t.Icon;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 border-b-2 px-4 text-[14px] font-semibold ${
-                tab === t.id
-                  ? "border-[var(--primary)] text-[var(--primary)]"
-                  : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
       {isLoading ? (
         <Card className="p-8 text-center text-[14px] text-[var(--text-muted)] shadow-none">
           Cargando vehículos y pasajeros...
@@ -944,10 +920,76 @@ export function TransportPage({
             </button>
           )}
         </Card>
-      ) : (
-        <>
-          {/* TAB 1: RESUMEN / VEHÍCULOS */}
-          {tab === "resumen" && (
+      ) : (() => {
+        const selectVehicle = (vehId: string) => {
+          setSelectedVehId(vehId);
+          setAssignPage(1);
+          setPasePage(1);
+          setSelectedInscIds(new Set());
+        };
+        const renderVehicleChipPicker = (ariaLabel: string) => (
+          <div className="flex min-w-0 items-center gap-2" aria-label={ariaLabel}>
+            <div
+              data-horizontal-scroll="true"
+              className="no-scrollbar flex min-w-0 flex-1 touch-pan-x items-center gap-2 overflow-x-auto pb-0.5"
+            >
+              {vehiculos.map((v) => {
+                const c = getVehCounts(v);
+                const selected = activeVeh?.id === v.id;
+                const VehIcon = v.tipo === "AUTO" ? Car : Bus;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => selectVehicle(v.id)}
+                    className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-3 text-left transition ${
+                      selected
+                        ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]"
+                        : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)] hover:border-[var(--primary)]/40"
+                    }`}
+                  >
+                    <VehIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                    <span className="min-w-0">
+                      <span className="block whitespace-nowrap text-[13px] font-bold leading-tight">
+                        {v.nombre}
+                      </span>
+                      <span className="block whitespace-nowrap text-[10.5px] tabular-nums opacity-80">
+                        IDA {c.ida}/{v.capacidadAsientos} · VTA {c.vuelta}/{v.capacidadAsientos}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {vehiculos.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setVehiclePickerSearch("");
+                  setVehiclePickerOpen(true);
+                }}
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
+              >
+                <span>Ver todos ({vehiculos.length})</span>
+              </button>
+            )}
+          </div>
+        );
+
+        return (
+        <SwipeableTabPager
+          ariaLabel="Secciones de transporte"
+          activeTabId={tab}
+          onTabChange={setTab}
+          disableViewportLock
+          tabs={[
+            {
+              id: "resumen",
+              label: `Resumen / Vehículos`,
+              shortLabel: "Vehículos",
+              count: vehiculos.length,
+              icon: <Bus className="h-4 w-4" />,
+              render: () => (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Card className="p-3.5 shadow-none">
@@ -1426,34 +1468,18 @@ export function TransportPage({
                 onChange={setVehPage}
               />
             </div>
-          )}
-
-          {/* TAB 2: ASIGNACIÓN DE PASAJEROS */}
-          {tab === "asignacion" && activeVeh && (
+              )
+            },
+            {
+              id: "asignacion",
+              label: "Asignación de Pasajeros",
+              shortLabel: "Asignación",
+              icon: <Users className="h-4 w-4" />,
+              render: () => activeVeh ? (
             <div className={`space-y-4 ${selectedInscIds.size > 0 ? "pb-24" : ""}`}>
               <Card className="space-y-3 border-[var(--border)] bg-[var(--surface)] p-4 shadow-none">
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto]">
-                  <select
-                    value={activeVeh.id}
-                    onChange={(e) => {
-                      setSelectedVehId(e.target.value);
-                      setAssignPage(1);
-                      setSelectedInscIds(new Set());
-                    }}
-                    aria-label="Seleccionar vehículo"
-                    className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] font-semibold md:text-[14px]"
-                  >
-                    {vehiculos.map((v) => {
-                      const c = getVehCounts(v);
-                      return (
-                        <option key={v.id} value={v.id}>
-                          {v.nombre} ({TIPO_LABELS[v.tipo]}) — IDA {c.ida}/
-                          {v.capacidadAsientos} · VTA {c.vuelta}/
-                          {v.capacidadAsientos}
-                        </option>
-                      );
-                    })}
-                  </select>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+                  {renderVehicleChipPicker("Seleccionar vehículo para asignación")}
 
                   <div className="flex items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5">
                     {(["IDA", "VUELTA", "AMBOS"] as const).map((t) => (
@@ -1876,10 +1902,14 @@ export function TransportPage({
                 </div>
               )}
             </div>
-          )}
-
-          {/* TAB 3: PASE DE LISTA OFFLINE-FIRST */}
-          {tab === "pase_lista" && activeVeh && (
+              ) : null
+            },
+            {
+              id: "pase_lista",
+              label: "Pase de Lista",
+              shortLabel: "Pase lista",
+              icon: <ClipboardCheck className="h-4 w-4" />,
+              render: () => activeVeh ? (
             <div className="space-y-4">
               {(!isOnline || pendingSyncCount > 0) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
@@ -1908,22 +1938,8 @@ export function TransportPage({
               )}
 
               <Card className="space-y-3 border-[var(--border)] bg-[var(--surface)] p-4 shadow-none">
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto]">
-                  <select
-                    value={activeVeh.id}
-                    onChange={(e) => {
-                      setSelectedVehId(e.target.value);
-                      setPasePage(1);
-                    }}
-                    aria-label="Vehículo para pase de lista"
-                    className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] font-semibold md:text-[14px]"
-                  >
-                    {vehiculos.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.nombre} ({TIPO_LABELS[v.tipo]})
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+                  {renderVehicleChipPicker("Seleccionar vehículo para pase de lista")}
 
                   <div className="grid grid-cols-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5">
                     {(["IDA", "VUELTA"] as const).map((t) => (
@@ -2086,9 +2102,80 @@ export function TransportPage({
                 onChange={setPasePage}
               />
             </div>
-          )}
-        </>
-      )}
+              ) : null
+            }
+          ]}
+        />
+        );
+      })()}
+
+      {/* BottomSheet buscable de selección de vehículos (Ver todos) */}
+      <BottomSheet
+        open={vehiclePickerOpen}
+        onClose={() => setVehiclePickerOpen(false)}
+        title="Seleccionar vehículo"
+        subtitle={`${vehiculos.length} vehículos disponibles`}
+      >
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              type="text"
+              value={vehiclePickerSearch}
+              onChange={(e) => setVehiclePickerSearch(e.target.value)}
+              placeholder="Buscar vehículo por nombre, tipo o responsable..."
+              className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 text-[16px]"
+            />
+          </div>
+          <div className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+            {vehiculos
+              .filter((v) => {
+                const q = normalizeSearch(vehiclePickerSearch);
+                if (!q) return true;
+                return normalizeSearch(
+                  `${v.nombre} ${TIPO_LABELS[v.tipo]} ${v.responsableNombre ?? ""}`
+                ).includes(q);
+              })
+              .map((v) => {
+                const c = getVehCounts(v);
+                const selected = activeVeh?.id === v.id;
+                const VehIcon = v.tipo === "AUTO" ? Car : Bus;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedVehId(v.id);
+                      setAssignPage(1);
+                      setPasePage(1);
+                      setSelectedInscIds(new Set());
+                      setVehiclePickerOpen(false);
+                    }}
+                    className={`flex min-h-[54px] w-full items-center gap-3 px-3.5 py-2.5 text-left transition ${
+                      selected
+                        ? "bg-[var(--primary-soft)] text-[var(--primary)]"
+                        : "hover:bg-[var(--bg)]/60"
+                    }`}
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg)]">
+                      <VehIcon className="h-4 w-4" strokeWidth={1.75} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-bold">
+                        {v.nombre}
+                      </span>
+                      <span className="block truncate text-[12px] tabular-nums text-[var(--text-muted)]">
+                        {TIPO_LABELS[v.tipo]} · IDA {c.ida}/{v.capacidadAsientos} · VTA {c.vuelta}/{v.capacidadAsientos}
+                        {v.responsableNombre ? ` · ${v.responsableNombre}` : ""}
+                      </span>
+                    </span>
+                    {selected && <Check className="h-4 w-4 shrink-0" />}
+                  </button>
+                );
+              })}
+          </div>
+        </div>
+      </BottomSheet>
 
       {/* Modal Crear / Editar Vehículo */}
       <BottomSheet

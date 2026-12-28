@@ -6,9 +6,13 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type TouchEvent as ReactTouchEvent,
 } from "react";
+import { shouldIgnoreHorizontalSwipe } from "@/lib/swipe-arbitration";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
+
+export { shouldIgnoreHorizontalSwipe };
 
 export interface SwipeTabItem<T extends string = string> {
   id: T;
@@ -63,6 +67,8 @@ export function SwipeableTabPager<T extends string = string>({
   const settleTimerRef = useRef<number | null>(null);
   const programmaticTimerRef = useRef<number | null>(null);
   const programmaticRef = useRef(false);
+  const touchStartRef = useRef<{ x: number; y: number; lockedOut: boolean; decided: boolean } | null>(null);
+  const [swipeLockedOut, setSwipeLockedOut] = useState(false);
 
   const activeTabIdRef = useRef(activeTabId);
   const onTabChangeRef = useRef(onTabChange);
@@ -236,6 +242,49 @@ export function SwipeableTabPager<T extends string = string>({
         window.clearTimeout(programmaticTimerRef.current);
       }
     };
+  }, []);
+
+  const handleTrackTouchStart = useCallback((e: ReactTouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    const lockedByContainer = shouldIgnoreHorizontalSwipe({
+      target: e.target,
+      deltaX: 100,
+      deltaY: 0,
+    });
+    touchStartRef.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      lockedOut: lockedByContainer,
+      decided: lockedByContainer,
+    };
+    if (lockedByContainer) {
+      setSwipeLockedOut(true);
+    }
+  }, []);
+
+  const handleTrackTouchMove = useCallback((e: ReactTouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    const touch = e.touches[0];
+    if (!start || !touch || start.decided) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    const ignore = shouldIgnoreHorizontalSwipe({
+      target: e.target,
+      deltaX: dx,
+      deltaY: dy,
+    });
+    start.decided = true;
+    start.lockedOut = ignore;
+    if (ignore) {
+      setSwipeLockedOut(true);
+    }
+  }, []);
+
+  const handleTrackTouchEnd = useCallback(() => {
+    touchStartRef.current = null;
+    setSwipeLockedOut(false);
   }, []);
 
   const handleTrackScroll = useCallback(() => {
@@ -413,11 +462,18 @@ export function SwipeableTabPager<T extends string = string>({
       <div
         ref={trackRef}
         onScroll={handleTrackScroll}
+        onTouchStart={handleTrackTouchStart}
+        onTouchMove={handleTrackTouchMove}
+        onTouchEnd={handleTrackTouchEnd}
+        onTouchCancel={handleTrackTouchEnd}
         style={{
           WebkitOverflowScrolling: "touch",
           scrollSnapStop: "always",
         }}
-        className="no-scrollbar flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden"
+        className={cn(
+          "no-scrollbar flex min-h-0 flex-1 snap-x snap-mandatory overflow-y-hidden",
+          swipeLockedOut ? "overflow-x-hidden" : "overflow-x-auto"
+        )}
       >
         {tabs.map((tab, idx) => {
           const shouldRender =

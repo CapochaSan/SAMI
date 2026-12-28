@@ -44,7 +44,8 @@ const CATEGORIA_WIDGET: Record<
   MIS_CLASES_ESCUELA_BIBLICA: "Equipo",
   RESUMEN_FAMILIAS: "Pastoral",
   EQUIPOS_CON_VACANTES: "Equipo",
-  RECORDATORIOS_ACTAS_PENDIENTES: "Agenda"
+  RECORDATORIOS_ACTAS_PENDIENTES: "Agenda",
+  MIS_LECTURAS_FAVORITOS: "Equipo"
 };
 
 const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
@@ -137,6 +138,12 @@ const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
     titulo: "Células Sin Encargado",
     descripcion: "Células activas que requieren líder asignado.",
     defaultVisible: false
+  },
+  {
+    id: "MIS_LECTURAS_FAVORITOS",
+    titulo: "Mis Lecturas y Favoritos",
+    descripcion: "Acceso rápido a guías y estudios marcados en la Biblioteca.",
+    defaultVisible: true
   },
   {
     id: "ESPACIOS_RESERVADOS_HOY",

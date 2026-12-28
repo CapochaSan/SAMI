@@ -266,4 +266,18 @@ erDiagram
         decimal monto "Decimal(12,2)"
         int legacy_saac_id
     }
+
+    MATERIAL_USUARIO_ESTADO {
+        uuid id PK
+        uuid usuario_id FK "UNIQUE con material_id"
+        uuid material_id FK "ON DELETE CASCADE"
+        uuid ministerio_id FK "Nullable (ON DELETE SET NULL)"
+        boolean es_favorito "Default false"
+        boolean en_lectura "Default false"
+        timestamp ultima_actividad_en "Indexado con (usuario_id, ...)"
+        timestamp created_at
+        timestamp updated_at
+    }
 ```
+
+> **Tabla `materiales_usuario_estado` (Fase 11 — migración `20261229120000_fase11_material_usuario_estado`):** almacena estado personal de lectura y favoritos por usuario sobre materiales de biblioteca. Posee restricción `UNIQUE (usuario_id, material_id)` e índices en `(usuario_id, es_favorito)`, `(usuario_id, en_lectura)`, `(usuario_id, ministerio_id)` y `(material_id)`.

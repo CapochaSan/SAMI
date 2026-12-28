@@ -1,7 +1,11 @@
 export {
+  ECOSISTEMA_BASE_VERSION,
+  ECOSISTEMA_CODENAME,
+  ECOSISTEMA_VERSION,
   formatWhatsAppUrl,
   normalizarHitosDiaCronograma,
   RolSistema,
+  SAAC_VERSION_LABEL,
   sanitizePhone
 } from "@sami/contracts";
 

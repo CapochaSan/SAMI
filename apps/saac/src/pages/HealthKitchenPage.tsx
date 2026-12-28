@@ -490,13 +490,25 @@ export function HealthKitchenPage({
                                 </p>
                               )}
                             </button>
-                            {p.telefonoEmergencia && (
+                            {p.telefonoEmergencia ? (
                               <a
                                 href={`tel:${p.telefonoEmergencia}`}
-                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] text-pine-700 dark:text-pine-200"
+                                aria-label={`Llamar al tutor de ${p.nombreCompleto}`}
+                                title={`Llamar tutor (${p.telefonoEmergencia})`}
+                                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-[12.5px] font-semibold text-pine-700 active:bg-black/[0.04] dark:text-pine-200"
                               >
-                                <Phone className="h-4 w-4" strokeWidth={1.75} />
+                                <Phone className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                                <span>Llamar tutor</span>
                               </a>
+                            ) : (
+                              <span
+                                aria-disabled="true"
+                                title="Sin teléfono de tutor cargado"
+                                className="inline-flex min-h-[44px] shrink-0 cursor-not-allowed items-center gap-1.5 rounded-xl border border-dashed border-[var(--border)] bg-[var(--bg)] px-2.5 text-[12px] font-medium text-[var(--text-muted)]"
+                              >
+                                <Phone className="h-3.5 w-3.5 shrink-0 opacity-50" strokeWidth={1.75} />
+                                <span>Sin tel. tutor</span>
+                              </span>
                             )}
                           </div>
                         );

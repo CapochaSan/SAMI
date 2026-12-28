@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   BookMarked,
+  BookOpen,
   Check,
   ExternalLink,
   Eye,
@@ -18,6 +19,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Star,
   Trash2,
   Video,
   X
@@ -82,23 +84,34 @@ function FormatIcon({ formato }: { formato: MaterialItemDto["formato"] }) {
 }
 
 export interface BibliotecaExplorerViewProps {
-  contexto?: "general" | "ministerio";
+  contexto?: "general" | "ministerio" | "celula";
   ministerioIdFijo?: string;
   ministerioNombreFijo?: string;
+  celulaIdFija?: string;
+  celulaNombreFija?: string;
+  celulaMinisterioId?: string | null;
+  puedeGestionarCelula?: boolean;
 }
 
 export function BibliotecaExplorerView({
   contexto = "general",
   ministerioIdFijo,
-  ministerioNombreFijo
+  ministerioNombreFijo,
+  celulaIdFija,
+  celulaNombreFija,
+  celulaMinisterioId,
+  puedeGestionarCelula = false
 }: BibliotecaExplorerViewProps) {
   const { usuario } = useAuth();
   const esMinisterio = contexto === "ministerio" && Boolean(ministerioIdFijo);
+  const esCelula = contexto === "celula" && Boolean(celulaIdFija);
   const esAdmin =
     usuario?.rol === RolSistema.ADMIN_PASTOR ||
     usuario?.rol === RolSistema.PASTOR_ANCIANO ||
     usuario?.esSuperAdmin === true;
-  const puedeSubir = esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
+  const puedeSubir = esCelula
+    ? esAdmin || puedeGestionarCelula || usuario?.rol === RolSistema.LIDER_MINISTERIO
+    : esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
 
   const [items, setItems] = useState<MaterialItemDto[]>([]);
   const [series, setSeries] = useState<SerieMaterialDto[]>([]);
@@ -114,11 +127,20 @@ export function BibliotecaExplorerView({
 
   const [viewMode, setViewMode] = useState<"estantes" | "lista">("estantes");
   const [alcance, setAlcance] = useState<AlcanceFiltro>("TODO");
+  const [soloGuardados, setSoloGuardados] = useState(false);
   const [categoriaFilter, setCategoriaFilter] = useState<string>("");
   const [ministerioFilter, setMinisterioFilter] = useState<string>("");
   const [serieFilter, setSerieFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const searchDebounced = useDebounce(search, 250);
+
+  // Curación desde catálogo (solo en contexto="celula")
+  const [catalogoOpen, setCatalogoOpen] = useState(false);
+  const [catalogoItems, setCatalogoItems] = useState<MaterialItemDto[]>([]);
+  const [catalogoLoading, setCatalogoLoading] = useState(false);
+  const [catalogoSearch, setCatalogoSearch] = useState("");
+  const [catalogoSelected, setCatalogoSelected] = useState<Set<string>>(() => new Set());
+  const [vinculandoCatalogo, setVinculandoCatalogo] = useState(false);
 
   // Detail & modals
   const [selectedItem, setSelectedItem] = useState<MaterialItemDto | null>(null);
@@ -133,23 +155,35 @@ export function BibliotecaExplorerView({
     setLoading(true);
     setError(null);
     try {
-      const res = await samiWebApi.listarBiblioteca({
-        alcance: esMinisterio
-          ? undefined
-          : alcance === "TODO"
+      if (esCelula && celulaIdFija) {
+        const res = await samiWebApi.listarMaterialesCelula(celulaIdFija, {
+          categoria: categoriaFilter || undefined,
+          serieId: serieFilter || undefined,
+          q: searchDebounced.trim() || undefined
+        });
+        setItems(res.items);
+        setSeries(res.series);
+        setMinisteriosVisibles([]);
+        setMinisteriosGestionables([]);
+      } else {
+        const res = await samiWebApi.listarBiblioteca({
+          alcance: esMinisterio
             ? undefined
-            : alcance,
-        ministerioId: esMinisterio
-          ? ministerioIdFijo
-          : ministerioFilter || undefined,
-        categoria: categoriaFilter || undefined,
-        serieId: serieFilter || undefined,
-        q: searchDebounced.trim() || undefined
-      });
-      setItems(res.items);
-      setSeries(res.series);
-      setMinisteriosVisibles(res.ministeriosVisibles);
-      setMinisteriosGestionables(res.ministeriosGestionables);
+            : alcance === "TODO"
+              ? undefined
+              : alcance,
+          ministerioId: esMinisterio
+            ? ministerioIdFijo
+            : ministerioFilter || undefined,
+          categoria: categoriaFilter || undefined,
+          serieId: serieFilter || undefined,
+          q: searchDebounced.trim() || undefined
+        });
+        setItems(res.items);
+        setSeries(res.series);
+        setMinisteriosVisibles(res.ministeriosVisibles);
+        setMinisteriosGestionables(res.ministeriosGestionables);
+      }
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -162,6 +196,8 @@ export function BibliotecaExplorerView({
   }, [
     alcance,
     categoriaFilter,
+    celulaIdFija,
+    esCelula,
     esMinisterio,
     ministerioFilter,
     ministerioIdFijo,
@@ -179,9 +215,16 @@ export function BibliotecaExplorerView({
     return () => clearTimeout(t);
   }, [toast]);
 
+  const itemsVisibles = useMemo(() => {
+    if (!soloGuardados) return items;
+    return items.filter(
+      (i) => i.estadoUsuario?.esFavorito || i.estadoUsuario?.enLectura
+    );
+  }, [items, soloGuardados]);
+
   const estantesPorCategoria = useMemo(() => {
     const map = new Map<string, MaterialItemDto[]>();
-    for (const item of items) {
+    for (const item of itemsVisibles) {
       const catId = item.categoria ?? "RECURSO_MINISTERIAL";
       const list = map.get(catId) ?? [];
       list.push(item);
@@ -193,7 +236,114 @@ export function BibliotecaExplorerView({
       meta,
       libros: map.get(meta.id) ?? []
     }));
-  }, [items]);
+  }, [itemsVisibles]);
+
+  const handleToggleEstadoLectura = async (
+    item: MaterialItemDto,
+    field: "esFavorito" | "enLectura"
+  ) => {
+    const prev = item.estadoUsuario ?? { esFavorito: false, enLectura: false };
+    const next = {
+      ...prev,
+      [field]: !prev[field]
+    };
+    setItems((curr) =>
+      curr.map((it) => (it.id === item.id ? { ...it, estadoUsuario: next } : it))
+    );
+    setSelectedItem((curr) =>
+      curr && curr.id === item.id ? { ...curr, estadoUsuario: next } : curr
+    );
+    try {
+      const res = await samiWebApi.actualizarEstadoLecturaMaterial(item.id, {
+        [field]: next[field],
+        ministerioId: esMinisterio
+          ? ministerioIdFijo
+          : esCelula
+            ? celulaMinisterioId ?? null
+            : item.ministerioId ?? null
+      });
+      setItems((curr) =>
+        curr.map((it) =>
+          it.id === item.id ? { ...it, estadoUsuario: res.estadoUsuario } : it
+        )
+      );
+      setSelectedItem((curr) =>
+        curr && curr.id === item.id
+          ? { ...curr, estadoUsuario: res.estadoUsuario }
+          : curr
+      );
+    } catch (err) {
+      setItems((curr) =>
+        curr.map((it) => (it.id === item.id ? { ...it, estadoUsuario: prev } : it))
+      );
+      setSelectedItem((curr) =>
+        curr && curr.id === item.id ? { ...curr, estadoUsuario: prev } : curr
+      );
+      setToast(
+        err instanceof ApiClientError
+          ? err.message
+          : "No se pudo actualizar tu marca de lectura."
+      );
+    }
+  };
+
+  const abrirCatalogoCelula = async () => {
+    setCatalogoOpen(true);
+    setCatalogoSearch("");
+    setCatalogoSelected(new Set());
+    setCatalogoLoading(true);
+    try {
+      const res = await samiWebApi.listarBiblioteca();
+      setCatalogoItems(res.items);
+    } catch {
+      setToast("No pudimos cargar el catálogo de la Biblioteca.");
+    } finally {
+      setCatalogoLoading(false);
+    }
+  };
+
+  const confirmarVincularCatalogo = async () => {
+    if (!celulaIdFija || catalogoSelected.size === 0) return;
+    setVinculandoCatalogo(true);
+    try {
+      const res = await samiWebApi.vincularMaterialesCelula(celulaIdFija, {
+        materialIds: Array.from(catalogoSelected)
+      });
+      setToast(res.mensaje);
+      setCatalogoOpen(false);
+      await cargar();
+    } catch (err) {
+      setToast(
+        err instanceof ApiClientError
+          ? err.message
+          : "No se pudieron vincular los materiales."
+      );
+    } finally {
+      setVinculandoCatalogo(false);
+    }
+  };
+
+  const handleQuitarDeCelula = async (item: MaterialItemDto) => {
+    if (!celulaIdFija) return;
+    setMutating(true);
+    try {
+      const res = await samiWebApi.desvincularMaterialCelula(
+        celulaIdFija,
+        item.id
+      );
+      setToast(res.mensaje);
+      setSelectedItem(null);
+      await cargar();
+    } catch (err) {
+      setToast(
+        err instanceof ApiClientError
+          ? err.message
+          : "No se pudo quitar el material de la célula."
+      );
+    } finally {
+      setMutating(false);
+    }
+  };
 
   const puedeGestionarItem = useCallback(
     (item: MaterialItemDto): boolean => {
@@ -409,9 +559,70 @@ export function BibliotecaExplorerView({
             ) : null}
           </div>
 
-          <div className="flex items-center gap-1.5 border-t border-[#ECE6DA] pt-2 text-[11px] font-medium tabular-nums text-[#6E675C] dark:border-[#302B25] dark:text-[#A39C90]">
-            <FormatIcon formato={item.formato} />
-            <span className="truncate">{formatFooterLabel(item)}</span>
+          <div className="flex items-center justify-between gap-1 border-t border-[#ECE6DA] pt-2 text-[11px] font-medium tabular-nums text-[#6E675C] dark:border-[#302B25] dark:text-[#A39C90]">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <FormatIcon formato={item.formato} />
+              <span className="truncate">{formatFooterLabel(item)}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <span
+                role="button"
+                tabIndex={0}
+                aria-label={
+                  item.estadoUsuario?.enLectura
+                    ? "Quitar de En lectura"
+                    : "Marcar En lectura"
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleToggleEstadoLectura(item, "enLectura");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void handleToggleEstadoLectura(item, "enLectura");
+                  }
+                }}
+                className={`inline-flex h-6 w-6 items-center justify-center rounded-md transition ${
+                  item.estadoUsuario?.enLectura
+                    ? "bg-[#0F4C5C]/15 text-[#0F4C5C] dark:bg-[#0F4C5C]/35 dark:text-[#7DD3DF]"
+                    : "text-[#A09789] hover:text-[#0F4C5C]"
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </span>
+              <span
+                role="button"
+                tabIndex={0}
+                aria-label={
+                  item.estadoUsuario?.esFavorito
+                    ? "Quitar de favoritos"
+                    : "Marcar como favorito"
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleToggleEstadoLectura(item, "esFavorito");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void handleToggleEstadoLectura(item, "esFavorito");
+                  }
+                }}
+                className={`inline-flex h-6 w-6 items-center justify-center rounded-md transition ${
+                  item.estadoUsuario?.esFavorito
+                    ? "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                    : "text-[#A09789] hover:text-amber-600"
+                }`}
+              >
+                <Star
+                  className={`h-3.5 w-3.5 ${item.estadoUsuario?.esFavorito ? "fill-current" : ""}`}
+                  strokeWidth={1.75}
+                />
+              </span>
+            </div>
           </div>
         </div>
       </button>
@@ -419,14 +630,15 @@ export function BibliotecaExplorerView({
   };
 
   const hayFiltrosActivos = Boolean(
-    (!esMinisterio && alcance !== "TODO") ||
+    (!esMinisterio && !esCelula && alcance !== "TODO") ||
+      soloGuardados ||
       categoriaFilter ||
-      (!esMinisterio && ministerioFilter) ||
+      (!esMinisterio && !esCelula && ministerioFilter) ||
       serieFilter ||
       search.trim()
   );
 
-  const wrapperClass = esMinisterio
+  const wrapperClass = esMinisterio || esCelula
     ? "space-y-4 rounded-2xl bg-[#F7F6F2] p-3.5 sm:p-5 dark:bg-[#161513]"
     : "-mx-4 -my-3 min-h-[calc(100dvh-64px)] bg-[#F7F6F2] px-4 py-4 dark:bg-[#161513] md:-mx-6 md:-my-6 md:px-6 md:py-6";
 
@@ -465,7 +677,11 @@ export function BibliotecaExplorerView({
                 className="h-5 w-5 shrink-0 text-[#0F4C5C] dark:text-[#7DD3DF]"
                 strokeWidth={1.75}
               />
-              {esMinisterio ? (
+              {esCelula ? (
+                <h2 className="text-[19px] font-semibold tracking-tight text-[#1C1A17] dark:text-[#F4F1EA]">
+                  Biblioteca de {celulaNombreFija ?? "esta célula"}
+                </h2>
+              ) : esMinisterio ? (
                 <h2 className="text-[19px] font-semibold tracking-tight text-[#1C1A17] dark:text-[#F4F1EA]">
                   Materiales de {ministerioNombreFijo ?? "este ministerio"}
                 </h2>
@@ -475,13 +691,15 @@ export function BibliotecaExplorerView({
                 </h1>
               )}
               <span className="rounded-full border border-[#DDD6C8] bg-[#EFECE4] px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-[#5C564C] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#B9B1A4]">
-                {items.length}
+                {itemsVisibles.length}
               </span>
             </div>
             <p className="mt-0.5 text-[13px] text-[#6E675C] dark:text-[#A39C90]">
-              {esMinisterio
-                ? "Recursos propios y materiales de Biblioteca General vinculados a este ministerio"
-                : "Materiales públicos de la iglesia y recursos de tus ministerios"}
+              {esCelula
+                ? "Estante curado exclusivamente para esta célula"
+                : esMinisterio
+                  ? "Recursos propios y materiales de Biblioteca General vinculados a este ministerio"
+                  : "Materiales públicos de la iglesia y recursos de tus ministerios"}
             </p>
           </div>
 
@@ -513,7 +731,29 @@ export function BibliotecaExplorerView({
               </button>
             </div>
 
-            {puedeSubir ? (
+            {esCelula && puedeSubir ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void abrirCatalogoCelula()}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#0F4C5C]/40 bg-[#FCFBF8] px-3.5 text-[13px] font-semibold text-[#0F4C5C] transition hover:bg-[#0F4C5C]/5 dark:border-[#7DD3DF]/40 dark:bg-[#1F1D1A] dark:text-[#7DD3DF]"
+                >
+                  <Plus className="h-4 w-4" strokeWidth={1.75} />
+                  <span>Desde catálogo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingItem(null);
+                    setFormOpen(true);
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C5C] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#0B3A47]"
+                >
+                  <Plus className="h-4 w-4" strokeWidth={1.75} />
+                  <span>Subir propio</span>
+                </button>
+              </div>
+            ) : puedeSubir ? (
               <button
                 type="button"
                 onClick={() => {
@@ -550,7 +790,7 @@ export function BibliotecaExplorerView({
             data-horizontal-scroll="true"
             className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 [touch-action:pan-x_pan-y]"
           >
-            {!esMinisterio
+            {!esMinisterio && !esCelula
               ? (
                   [
                     { id: "TODO", label: "Todo" },
@@ -573,6 +813,19 @@ export function BibliotecaExplorerView({
                 ))
               : null}
 
+            <button
+              type="button"
+              onClick={() => setSoloGuardados((v) => !v)}
+              className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition ${
+                soloGuardados
+                  ? "border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-950/50 dark:text-amber-200"
+                  : "border-[#DDD6C8] bg-[#FCFBF8] text-[#4E4940] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#C5BEB2]"
+              }`}
+            >
+              <Star className={`h-3.5 w-3.5 ${soloGuardados ? "fill-current" : ""}`} />
+              <span>Favoritos / En lectura</span>
+            </button>
+
             <select
               aria-label="Filtrar por categoría"
               value={categoriaFilter}
@@ -587,7 +840,7 @@ export function BibliotecaExplorerView({
               ))}
             </select>
 
-            {!esMinisterio && ministeriosVisibles.length > 0 ? (
+            {!esMinisterio && !esCelula && ministeriosVisibles.length > 0 ? (
               <select
                 aria-label="Filtrar por ministerio"
                 value={ministerioFilter}
@@ -608,6 +861,7 @@ export function BibliotecaExplorerView({
                 type="button"
                 onClick={() => {
                   setAlcance("TODO");
+                  setSoloGuardados(false);
                   setCategoriaFilter("");
                   setMinisterioFilter("");
                   setSerieFilter("");
@@ -648,20 +902,47 @@ export function BibliotecaExplorerView({
               />
             ))}
           </div>
-        ) : items.length === 0 ? (
+        ) : itemsVisibles.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#D6CFC2] bg-[#FCFBF8] px-6 py-12 text-center dark:border-[#342F29] dark:bg-[#1F1D1A]">
             <BookMarked
               className="mx-auto h-9 w-9 text-[#8A8275]"
               strokeWidth={1.5}
             />
             <p className="mt-3 text-[16px] font-semibold text-[#1C1A17] dark:text-[#F4F1EA]">
-              No hay materiales que coincidan con tu búsqueda
+              {esCelula && !hayFiltrosActivos
+                ? "Esta célula todavía no curó materiales en su biblioteca"
+                : "No hay materiales que coincidan con tu búsqueda"}
             </p>
             <p className="mt-1 text-[13px] text-[#6E675C] dark:text-[#A39C90]">
-              {puedeSubir
-                ? "Subí una nueva guía, estudio o recurso para tu ministerio o para toda la iglesia."
-                : "Probá limpiando los filtros activos."}
+              {esCelula && !hayFiltrosActivos
+                ? "Elegí guías o estudios del catálogo general o subí un recurso propio para el grupo."
+                : puedeSubir
+                  ? "Subí una nueva guía, estudio o recurso para tu ministerio o para toda la iglesia."
+                  : "Probá limpiando los filtros activos."}
             </p>
+            {esCelula && puedeSubir && !hayFiltrosActivos ? (
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void abrirCatalogoCelula()}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#0F4C5C]/40 bg-white px-4 text-sm font-semibold text-[#0F4C5C] dark:bg-[#23201C] dark:text-[#7DD3DF]"
+                >
+                  <Plus className="h-4 w-4" />
+                  Elegir del catálogo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingItem(null);
+                    setFormOpen(true);
+                  }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C5C] px-4 text-sm font-semibold text-white"
+                >
+                  <Plus className="h-4 w-4" />
+                  Subir material propio
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : viewMode === "estantes" ? (
           <div className="space-y-7">
@@ -775,7 +1056,7 @@ export function BibliotecaExplorerView({
         ) : (
           /* Vista Lista compacta */
           <div className="divide-y divide-[#E6E0D4] overflow-hidden rounded-2xl border border-[#DDD6C8] bg-[#FCFBF8] dark:divide-[#302B25] dark:border-[#342F29] dark:bg-[#1F1D1A]">
-            {items.map((item) => {
+            {itemsVisibles.map((item) => {
               const meta =
                 CAT_BIBLIOTECA_MAP.get(item.categoria ?? "") ??
                 CATEGORIAS_BIBLIOTECA_META[4]!;
@@ -983,6 +1264,58 @@ export function BibliotecaExplorerView({
               ) : null}
             </div>
 
+            {/* Acciones de lectura personal */}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void handleToggleEstadoLectura(selectedItem, "enLectura")
+                }
+                className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                  selectedItem.estadoUsuario?.enLectura
+                    ? "border-[#0F4C5C] bg-[#0F4C5C]/10 text-[#0F4C5C] dark:text-[#7DD3DF]"
+                    : "border-[#DDD6C8] bg-[#FCFBF8] text-[#4E4940] dark:border-[#342F29] dark:bg-[#23201C] dark:text-[#C5BEB2]"
+                }`}
+              >
+                <BookOpen className="h-4 w-4" />
+                {selectedItem.estadoUsuario?.enLectura
+                  ? "En lectura"
+                  : "Marcar en lectura"}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleToggleEstadoLectura(selectedItem, "esFavorito")
+                }
+                className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                  selectedItem.estadoUsuario?.esFavorito
+                    ? "border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-300"
+                    : "border-[#DDD6C8] bg-[#FCFBF8] text-[#4E4940] dark:border-[#342F29] dark:bg-[#23201C] dark:text-[#C5BEB2]"
+                }`}
+              >
+                <Star
+                  className={`h-4 w-4 ${selectedItem.estadoUsuario?.esFavorito ? "fill-current" : ""}`}
+                />
+                {selectedItem.estadoUsuario?.esFavorito
+                  ? "Favorito"
+                  : "Agregar a favoritos"}
+              </button>
+            </div>
+
+            {esCelula && puedeSubir ? (
+              <div className="border-t border-[#E6E0D4] pt-3 dark:border-[#302B25]">
+                <button
+                  type="button"
+                  disabled={mutating}
+                  onClick={() => void handleQuitarDeCelula(selectedItem)}
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50/70 px-3 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Quitar de esta célula (se conserva en Biblioteca General)
+                </button>
+              </div>
+            ) : null}
+
             {/* Editar / Visibilidad / Eliminar */}
             {puedeGestionarItem(selectedItem) ? (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E0D4] pt-3 dark:border-[#302B25]">
@@ -1033,18 +1366,149 @@ export function BibliotecaExplorerView({
         editingItem={editingItem}
         series={series}
         ministeriosGestionables={ministeriosGestionables}
-        ministerioIdDefault={esMinisterio ? ministerioIdFijo : ""}
+        ministerioIdDefault={
+          esMinisterio
+            ? ministerioIdFijo
+            : esCelula
+              ? celulaMinisterioId ?? ""
+              : ""
+        }
         onSerieCreated={(nueva) => {
           setSeries((prev) => [...prev, nueva]);
         }}
         onSaved={async (msg, updated) => {
           setToast(msg);
+          if (esCelula && celulaIdFija && updated && !editingItem) {
+            try {
+              await samiWebApi.vincularMaterialesCelula(celulaIdFija, {
+                materialId: updated.id
+              });
+            } catch {
+              // Ignorar si ya estaba vinculado
+            }
+          }
           if (updated && selectedItem?.id === updated.id) {
             setSelectedItem(updated);
           }
           await cargar();
         }}
       />
+
+      {/* Modal curación desde catálogo para Célula */}
+      <BottomSheet
+        open={catalogoOpen}
+        onClose={() => setCatalogoOpen(false)}
+        title="Elegir del catálogo"
+        subtitle={
+          celulaNombreFija
+            ? `Agregá materiales existentes a ${celulaNombreFija} sin duplicar archivos`
+            : "Seleccioná materiales para el estante de esta célula"
+        }
+        stickyLayout
+        footer={
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="text-xs font-semibold tabular-nums text-[#6E675C]">
+              {catalogoSelected.size} seleccionados
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCatalogoOpen(false)}
+                className="min-h-[42px] rounded-xl border border-[#DDD6C8] px-4 text-sm font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={vinculandoCatalogo || catalogoSelected.size === 0}
+                onClick={() => void confirmarVincularCatalogo()}
+                className="min-h-[42px] rounded-xl bg-[#0F4C5C] px-4 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {vinculandoCatalogo
+                  ? "Agregando..."
+                  : `Agregar (${catalogoSelected.size})`}
+              </button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E675C]" />
+            <input
+              type="search"
+              value={catalogoSearch}
+              onChange={(e) => setCatalogoSearch(e.target.value)}
+              placeholder="Buscar guía, estudio o serie..."
+              className="h-11 w-full rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] pl-9 pr-3 text-[16px] md:text-sm dark:border-[#342F29] dark:bg-[#1F1D1A]"
+            />
+          </div>
+          {catalogoLoading ? (
+            <p className="py-6 text-center text-sm text-[#6E675C]">
+              Cargando catálogo...
+            </p>
+          ) : (
+            <div className="max-h-80 divide-y divide-[#E6E0D4] overflow-y-auto rounded-xl border border-[#DDD6C8] bg-white dark:divide-[#302B25] dark:border-[#342F29] dark:bg-[#1F1D1A]">
+              {catalogoItems
+                .filter((it) => {
+                  const q = catalogoSearch
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "")
+                    .toLowerCase()
+                    .trim();
+                  if (!q) return true;
+                  return `${it.titulo} ${it.autorNombre ?? ""} ${it.serieTitulo ?? ""}`
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "")
+                    .toLowerCase()
+                    .includes(q);
+                })
+                .map((it) => {
+                  const yaEnCelula = items.some((x) => x.id === it.id);
+                  const checked = catalogoSelected.has(it.id);
+                  return (
+                    <label
+                      key={it.id}
+                      className={`flex min-h-[52px] items-center gap-3 px-3 py-2 ${
+                        yaEnCelula
+                          ? "opacity-60"
+                          : "cursor-pointer hover:bg-[#F5F1E8] dark:hover:bg-[#2A2621]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        disabled={yaEnCelula}
+                        checked={yaEnCelula || checked}
+                        onChange={() =>
+                          setCatalogoSelected((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(it.id)) next.delete(it.id);
+                            else next.add(it.id);
+                            return next;
+                          })
+                        }
+                        className="h-4 w-4 rounded accent-[#0F4C5C]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-[#1C1A17] dark:text-[#F4F1EA]">
+                          {it.titulo}
+                        </p>
+                        <p className="truncate text-xs text-[#6E675C]">
+                          {it.serieTitulo || it.autorNombre || formatFooterLabel(it)}
+                        </p>
+                      </div>
+                      {yaEnCelula ? (
+                        <span className="shrink-0 rounded-full bg-[#EFECE4] px-2 py-0.5 text-[10px] font-semibold text-[#5C564C]">
+                          En célula
+                        </span>
+                      ) : null}
+                    </label>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      </BottomSheet>
 
       <GestionSeriesModal
         open={gestionSeriesOpen}

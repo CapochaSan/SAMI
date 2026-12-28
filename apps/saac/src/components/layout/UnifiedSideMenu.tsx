@@ -5,6 +5,7 @@ import {
   CalendarClock,
   Check,
   ChevronDown,
+  ChevronRight,
   CloudDownload,
   ExternalLink,
   HeartPulse,
@@ -22,6 +23,7 @@ import {
 import { shouldShowReturnToSami } from "@/lib/permissions";
 import { BRAND_THEMES, getBrandTheme } from "@/lib/themes";
 import { cn } from "@/lib/utils";
+import { APP_DISPLAY_VERSION } from "@/lib/version";
 import { useAppStore } from "@/store/useAppStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import {
@@ -68,7 +70,8 @@ export function UnifiedSideMenu({
     mobileDrawerOpen,
     setMobileDrawerOpen,
     activeSection,
-    setActiveSection
+    setActiveSection,
+    openSettingsSubView
   } = useAppStore();
 
   const [themePickerOpen, setThemePickerOpen] = useState(false);
@@ -150,9 +153,17 @@ export function UnifiedSideMenu({
         }}
         className="relative z-10 flex h-full w-[85vw] max-w-[320px] flex-col border-l border-[var(--border)] bg-[var(--surface)] pt-[env(safe-area-inset-top)] shadow-none"
       >
-        {/* Cabecera usuario */}
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 pb-3.5 pt-2.5">
-          <div className="flex min-w-0 flex-1 items-center gap-3 py-1">
+        {/* Cabecera usuario (salto directo a Mi Cuenta) */}
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-3 pb-3 pt-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileDrawerOpen(false);
+              openSettingsSubView("cuenta");
+            }}
+            aria-label="Ir a Mi Cuenta"
+            className="flex min-h-[56px] min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-1.5 text-left transition active:bg-black/[0.04]"
+          >
             {user?.avatarUrl ? (
               <img
                 src={user.avatarUrl}
@@ -164,7 +175,7 @@ export function UnifiedSideMenu({
                 {initials}
               </div>
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] font-semibold leading-tight text-[var(--text)]">
                 {displayName}
               </p>
@@ -175,7 +186,11 @@ export function UnifiedSideMenu({
                 {roleLabel}
               </p>
             </div>
-          </div>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
+              strokeWidth={1.75}
+            />
+          </button>
           <button
             type="button"
             onClick={() => setMobileDrawerOpen(false)}
@@ -382,7 +397,7 @@ export function UnifiedSideMenu({
         </div>
 
         {/* Footer fijo */}
-        <div className="border-t border-[var(--border)] px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3">
+        <div className="space-y-2 border-t border-[var(--border)] px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3">
           <button
             type="button"
             onClick={() => {
@@ -394,6 +409,9 @@ export function UnifiedSideMenu({
             <LogOut className="h-4 w-4" strokeWidth={1.75} />
             Cerrar sesión
           </button>
+          <p className="text-center text-[10.5px] tabular-nums text-[var(--text-muted)]">
+            {APP_DISPLAY_VERSION}
+          </p>
         </div>
       </aside>
     </div>

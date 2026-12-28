@@ -695,6 +695,9 @@ export type {
   MaterialItemDto,
   MaterialSerieAsignacionDto,
   MaterialSerieItemDto,
+  MaterialUsuarioEstadoDto,
+  MaterialUsuarioEstadoInputDto,
+  VincularMaterialesCelulaDto,
   SerieMaterialDto,
   StorageAlertStateDto,
   StorageBucketMetricDto,
@@ -716,7 +719,14 @@ export type {
 } from "@sami/contracts";
 
 export {
+  ECOSISTEMA_BASE_VERSION,
+  ECOSISTEMA_CODENAME,
+  ECOSISTEMA_VERSION,
+  SAAC_VERSION_LABEL,
+  SAMI_VERSION_LABEL,
   MaterialSerieAsignacionSchema,
+  MaterialUsuarioEstadoSchema,
+  VincularMaterialesCelulaSchema,
   StorageAlertStateSchema,
   StorageFileCategorySchema,
   StorageMonitorResponseSchema,

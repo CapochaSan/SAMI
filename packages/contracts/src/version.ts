@@ -1,0 +1,6 @@
+export const ECOSISTEMA_VERSION = "2.3.0";
+export const ECOSISTEMA_BASE_VERSION = "2.0.0";
+export const ECOSISTEMA_CODENAME = "Ecosistema Unificado";
+
+export const SAMI_VERSION_LABEL = `SAMI v${ECOSISTEMA_VERSION} · "${ECOSISTEMA_CODENAME}"`;
+export const SAAC_VERSION_LABEL = `SAAC v${ECOSISTEMA_VERSION} · "${ECOSISTEMA_CODENAME}"`;

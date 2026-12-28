@@ -45,6 +45,7 @@ import { BentoCard } from "../../shared/ui/BentoCard";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { UndoSnackbar } from "../../shared/ui/UndoSnackbar";
 import { useAuth } from "../auth/AuthContext";
+import { MisLecturasFavoritosWidget } from "./MisLecturasFavoritosWidget";
 
 interface KpiEstadoConfig {
   estado: EstadoPersonaDto;
@@ -71,6 +72,7 @@ const DEFAULT_WIDGETS_DASHBOARD: Array<{
   { id: "ACCESOS_RAPIDOS", visible: true, compacto: true },
   { id: "ASISTENCIA_CELULAS", visible: true, compacto: true },
   { id: "ESCUELA_BIBLICA", visible: true, compacto: true },
+  { id: "MIS_LECTURAS_FAVORITOS", visible: true, compacto: true },
   { id: "ALERTAS_RECESOS", visible: true, compacto: true },
   { id: "PROXIMA_AGENDA", visible: true, compacto: true },
   { id: "SIN_SERVICIO", visible: true, compacto: true },
@@ -1702,6 +1704,14 @@ export function DashboardView() {
                     </div>
                   </div>
                 </BentoCard>
+              );
+            }
+
+            if (w.id === "MIS_LECTURAS_FAVORITOS") {
+              return (
+                <div key="MIS_LECTURAS_FAVORITOS" className="lg:col-span-6">
+                  <MisLecturasFavoritosWidget />
+                </div>
               );
             }
 

@@ -238,6 +238,23 @@ export interface SerieMaterialDto {
   updatedAt: string;
 }
 
+export const MaterialUsuarioEstadoSchema = z.object({
+  esFavorito: z.boolean().optional(),
+  enLectura: z.boolean().optional(),
+  ministerioId: z.string().trim().min(1).optional().nullable()
+});
+
+export type MaterialUsuarioEstadoInputDto = z.infer<
+  typeof MaterialUsuarioEstadoSchema
+>;
+
+export interface MaterialUsuarioEstadoDto {
+  esFavorito: boolean;
+  enLectura: boolean;
+  ministerioId?: string | null;
+  actualizadoEn?: string;
+}
+
 export interface MaterialItemDto {
   id: string;
   serieId: string | null;
@@ -272,6 +289,7 @@ export interface MaterialItemDto {
   claseEscuelaBiblicaNombre: string | null;
   celulas: Array<{ id: string; nombre: string }>;
   encuentrosCount: number;
+  estadoUsuario?: MaterialUsuarioEstadoDto;
   createdAt: string;
   updatedAt: string;
 }

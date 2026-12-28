@@ -434,7 +434,7 @@ export function RegistrarMovimientoModal({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               type="button"
-              onClick={() => downloadPaymentReceiptPdf(confirmedReceipt, "a4")}
+              onClick={() => void downloadPaymentReceiptPdf(confirmedReceipt, "a4")}
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--primary)] px-4 text-[14px] font-semibold text-white"
             >
               <FileText className="h-4 w-4" />
@@ -453,7 +453,7 @@ export function RegistrarMovimientoModal({
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              onClick={() => downloadPaymentReceiptPdf(confirmedReceipt, "80mm")}
+              onClick={() => void downloadPaymentReceiptPdf(confirmedReceipt, "80mm")}
               className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[13px] font-semibold text-[var(--text)]"
             >
               <Receipt className="h-4 w-4" />
@@ -470,14 +470,14 @@ export function RegistrarMovimientoModal({
         </div>
         );
       })() : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 overflow-x-hidden">
           {/* 3 pestañas segmentadas */}
           <div className="grid grid-cols-3 gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-1">
             {(
               [
-                { id: "cobro", label: "Cobro", Icon: Banknote },
-                { id: "ventas", label: "Ventas", Icon: ShoppingBag },
-                { id: "beca", label: "Beca de Ofrenda", Icon: Gift }
+                { id: "cobro", shortLabel: "Cobro", label: "Cobro", Icon: Banknote },
+                { id: "ventas", shortLabel: "Ventas", label: "Ventas", Icon: ShoppingBag },
+                { id: "beca", shortLabel: "Beca", label: "Beca Ofrenda", Icon: Gift }
               ] as const
             ).map((t) => {
               const Icon = t.Icon;
@@ -488,14 +488,15 @@ export function RegistrarMovimientoModal({
                   type="button"
                   onClick={() => setTab(t.id)}
                   className={cn(
-                    "inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] font-semibold transition sm:text-[13px]",
+                    "inline-flex min-h-[42px] min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 text-[12.5px] font-semibold transition sm:gap-1.5 sm:px-2 sm:text-[13px]",
                     active
                       ? "bg-[var(--primary)] text-white"
                       : "text-[var(--text-muted)] hover:text-[var(--text)]"
                   )}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{t.label}</span>
+                  <span className="sm:hidden">{t.shortLabel}</span>
+                  <span className="hidden sm:inline">{t.label}</span>
                 </button>
               );
             })}
@@ -591,20 +592,20 @@ export function RegistrarMovimientoModal({
           )}
 
           {/* Monto + Fecha */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-[13px] font-semibold text-[var(--text)]">
-                  {tab === "beca" ? "Monto a aplicar (ARS)" : "Monto (ARS)"}
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <label className="text-[12.5px] font-semibold text-[var(--text)] sm:text-[13px]">
+                  {tab === "beca" ? "Monto (ARS)" : "Monto (ARS)"}
                 </label>
                 {selectedCuenta &&
                   toNumber(selectedCuenta.saldoPendiente) > 0 && (
                     <button
                       type="button"
                       onClick={handleCompletePending}
-                      className="text-[12px] font-semibold text-[var(--primary)] hover:underline"
+                      className="text-[11.5px] font-semibold text-[var(--primary)] hover:underline sm:text-[12px]"
                     >
-                      Completar saldo
+                      Saldar
                     </button>
                   )}
               </div>
@@ -616,12 +617,12 @@ export function RegistrarMovimientoModal({
                 value={monto}
                 onChange={(e) => setMonto(e.target.value)}
                 placeholder="0.00"
-                className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] tabular-nums"
+                className="box-border block min-h-[44px] w-full min-w-0 max-w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] tabular-nums"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-semibold text-[var(--text)]">
+            <div className="min-w-0 space-y-1.5">
+              <label className="block text-[12.5px] font-semibold text-[var(--text)] sm:text-[13px]">
                 Fecha
               </label>
               <input
@@ -629,7 +630,7 @@ export function RegistrarMovimientoModal({
                 required
                 value={fecha}
                 onChange={(e) => setFecha(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] tabular-nums"
+                className="box-border block min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] tabular-nums"
               />
             </div>
           </div>
@@ -775,19 +776,21 @@ export function RegistrarMovimientoModal({
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting || exceedsPozo}
-            className="min-h-[46px] w-full rounded-xl bg-[var(--primary)] text-[14px] font-bold text-white disabled:opacity-50"
-          >
-            {submitting
-              ? "Guardando..."
-              : tab === "cobro"
-                ? "Confirmar cobro y emitir Ticket"
-                : tab === "ventas"
-                  ? "Acreditar venta"
-                  : "Aplicar Beca de Ofrenda"}
-          </button>
+          <div className="sticky bottom-0 -mx-1 bg-[var(--surface)]/95 px-1 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur">
+            <button
+              type="submit"
+              disabled={submitting || exceedsPozo}
+              className="min-h-[46px] w-full rounded-xl bg-[var(--primary)] text-[14px] font-bold text-white disabled:opacity-50"
+            >
+              {submitting
+                ? "Guardando..."
+                : tab === "cobro"
+                  ? "Confirmar cobro y emitir Ticket"
+                  : tab === "ventas"
+                    ? "Acreditar venta"
+                    : "Aplicar Beca de Ofrenda"}
+            </button>
+          </div>
         </form>
       )}
     </BottomSheet>

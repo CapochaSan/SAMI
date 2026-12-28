@@ -413,8 +413,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => {
-                useAppStore.getState().setSettingsTab("cuenta");
-                setActiveSection("settings");
+                useAppStore.getState().openSettingsSubView("cuenta");
               }}
               className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 text-left transition hover:bg-surface-subtle dark:hover:bg-surface-darkSubtle"
             >

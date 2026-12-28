@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Image as ImageIcon,
+  Info,
   Laptop,
   LayoutGrid,
   Loader2,
@@ -36,7 +37,13 @@ import {
 import { AvatarCropModal } from "../../shared/ui/AvatarCropModal";
 import { InstallPwaBanner } from "../../shared/ui/InstallPwaBanner";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
+import {
+  IosGroupedList,
+  IosSettingsRow,
+  IosSettingsSubView
+} from "../../components/mobile/IosSettingsPrimitives";
 import { APP_CODENAME, APP_VERSION } from "../../shared/version";
+import { ECOSISTEMA_BASE_VERSION } from "@sami/contracts";
 import { useAuth } from "../auth/AuthContext";
 import { useDemoMode } from "../demo/DemoModeContext";
 import { WidgetsInicioGallery } from "./WidgetsInicioGallery";
@@ -82,63 +89,21 @@ interface AccordionSectionProps {
 
 function ConfigAccordionSection({
   id,
-  icon,
   title,
-  summary,
-  badge,
   open,
-  onToggle,
   children
 }: AccordionSectionProps) {
+  if (!open) return null;
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={`cfg-panel-${id}`}
-        onClick={onToggle}
-        className="flex min-h-[68px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition active:bg-[#F5F3EE] [@media(hover:hover)]:hover:bg-[#FAF8F4] dark:active:bg-[#242725] [@media(hover:hover)]:dark:hover:bg-[#222524] sm:px-5 sm:py-4"
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-3.5">
-          <span
-            aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F2EFE9] text-[#005A70] dark:bg-[#242725] dark:text-[#67C6D4]"
-          >
-            {icon}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[16px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
-                {title}
-              </h2>
-              {badge ? (
-                <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-[11px] font-semibold text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
-                  {badge}
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-0.5 truncate text-[13.5px] text-[#6E6B63] dark:text-[#9E9B93]">
-              {summary}
-            </p>
-          </div>
-        </div>
-
-        <ChevronDown
-          aria-hidden="true"
-          className={`h-5 w-5 shrink-0 text-[#78746C] transition-transform duration-200 dark:text-[#9E9B93] ${
-            open ? "rotate-180" : ""
-          }`}
-        />
-      </button>
-
-      {open ? (
-        <div
-          id={`cfg-panel-${id}`}
-          className="border-t border-[#EFECE6] px-4 py-4 dark:border-[#2B2E2C] sm:px-5 sm:py-5"
-        >
-          {children}
-        </div>
-      ) : null}
+    <section
+      id={`cfg-panel-${id}`}
+      aria-label={title}
+      className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-5"
+    >
+      <h2 className="mb-3 hidden text-[17px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE] md:block">
+        {title}
+      </h2>
+      {children}
     </section>
   );
 }
@@ -162,7 +127,18 @@ type SeccionConfigId =
   | "logos"
   | "pwa"
   | "notificaciones"
-  | "cuenta";
+  | "cuenta"
+  | "sistema";
+
+const SECCION_CONFIG_LABELS: Record<SeccionConfigId, string> = {
+  cuenta: "Mi Cuenta y Perfil",
+  apariencia: "Apariencia y Tema",
+  inicio: "Personalizar Inicio",
+  notificaciones: "Notificaciones y Calendario",
+  logos: "Identidad Visual y Logos",
+  pwa: "Instalar aplicación (PWA)",
+  sistema: "Información del Sistema"
+};
 
 export function ConfiguracionView() {
   const { usuario, logout } = useAuth();
@@ -184,21 +160,58 @@ export function ConfiguracionView() {
 
   const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
 
-  // Patrón iOS Settings: todas las secciones arrancan cerradas en móvil o con vista resumida clara
-  const [abiertas, setAbiertas] = useState<Record<SeccionConfigId, boolean>>({
-    apariencia: false,
-    inicio: false,
-    logos: false,
-    pwa: false,
-    notificaciones: false,
-    cuenta: false
-  });
+  // Patrón Ajustes de iOS: lista agrupada en mobile con subvista dedicada y maestro-detalle en desktop
+  const [seccionMobile, setSeccionMobile] = useState<SeccionConfigId | null>(null);
+  const [seccionDesktop, setSeccionDesktop] = useState<SeccionConfigId>(
+    usuario ? "cuenta" : "apariencia"
+  );
+  const savedListScrollRef = useRef<number>(0);
+
+  const isSectionOpen = (id: SeccionConfigId): boolean =>
+    seccionMobile === id || seccionDesktop === id;
+
+  const abrirSeccion = (id: SeccionConfigId) => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      savedListScrollRef.current = window.scrollY;
+      setSeccionMobile(id);
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+    setSeccionDesktop(id);
+  };
+
+  const volverAListaMobile = () => {
+    setSeccionMobile(null);
+    if (typeof window !== "undefined") {
+      const y = savedListScrollRef.current;
+      window.requestAnimationFrame(() => window.scrollTo({ top: y, behavior: "auto" }));
+    }
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("tab") === "inicio") {
-      setAbiertas((prev) => ({ ...prev, inicio: true }));
+    const sec = params.get("section") as SeccionConfigId | null;
+    const tab = params.get("tab");
+    const validas: SeccionConfigId[] = [
+      "cuenta",
+      "apariencia",
+      "inicio",
+      "notificaciones",
+      "logos",
+      "pwa",
+      "sistema"
+    ];
+    const target: SeccionConfigId | null =
+      sec && validas.includes(sec)
+        ? sec
+        : tab === "inicio"
+          ? "inicio"
+          : null;
+    if (target) {
+      setSeccionDesktop(target);
+      if (window.innerWidth < 768) {
+        setSeccionMobile(target);
+      }
     }
   }, []);
   const [pushActivo, setPushActivo] = useState(false);
@@ -351,7 +364,7 @@ export function ConfiguracionView() {
   const [verGuiasPwa, setVerGuiasPwa] = useState(false);
 
   function toggleSeccion(id: SeccionConfigId) {
-    setAbiertas((prev) => ({ ...prev, [id]: !prev[id] }));
+    abrirSeccion(id);
   }
 
   const temaActivoObj =
@@ -387,29 +400,91 @@ export function ConfiguracionView() {
   const appVersion = APP_VERSION;
   const appCodename = APP_CODENAME;
 
-  return (
+  const groupedNav = (
     <div className="space-y-5">
-      <header>
-        <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:block">
-          Configuración
-        </h1>
-        <p className="text-[14.5px] text-[#6E6B63] dark:text-[#9E9B93]">
-          Tocá cada sección para personalizar apariencia, logos, instalación y
-          tu cuenta.
-        </p>
-      </header>
-
-      <div className="space-y-3">
-        {/* 1. Apariencia y Tema */}
-        <ConfigAccordionSection
-          id="apariencia"
-          icon={<Palette className="h-5 w-5" />}
+      <IosGroupedList header="Cuenta y Preferencias">
+        {usuario ? (
+          <IosSettingsRow
+            icon={<ShieldCheck className="h-4 w-4" />}
+            iconBgClassName="bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+            title="Mi Cuenta y Perfil"
+            value={etiquetaRol(usuario.rol).split(" ")[0]}
+            selected={seccionDesktop === "cuenta"}
+            onClick={() => abrirSeccion("cuenta")}
+          />
+        ) : null}
+        <IosSettingsRow
+          icon={<Palette className="h-4 w-4" />}
+          iconBgClassName="bg-[#F5EFE6] text-[#8C6239] dark:bg-[#8C6239]/25 dark:text-[#E1BA92]"
           title="Apariencia y Tema"
-          badge={temaActivoObj.nombre}
-          summary={`Tema activo: ${temaActivoObj.nombre} · Guardado solo en tu perfil`}
-          open={abiertas.apariencia}
-          onToggle={() => toggleSeccion("apariencia")}
-        >
+          value={temaActivoObj.nombre}
+          selected={seccionDesktop === "apariencia"}
+          onClick={() => abrirSeccion("apariencia")}
+        />
+        {usuario ? (
+          <IosSettingsRow
+            icon={<LayoutGrid className="h-4 w-4" />}
+            iconBgClassName="bg-[#E8F1EC] text-[#2F6F4E] dark:bg-[#2F6F4E]/25 dark:text-[#96C7B2]"
+            title="Personalizar Inicio"
+            selected={seccionDesktop === "inicio"}
+            onClick={() => abrirSeccion("inicio")}
+          />
+        ) : null}
+        <IosSettingsRow
+          icon={<Bell className="h-4 w-4" />}
+          iconBgClassName="bg-[#EEF2F6] text-[#334155] dark:bg-[#334155]/40 dark:text-[#CBD5E1]"
+          title="Notificaciones y Calendario"
+          value={pushActivo ? "Activo" : undefined}
+          isLast
+          selected={seccionDesktop === "notificaciones"}
+          onClick={() => abrirSeccion("notificaciones")}
+        />
+      </IosGroupedList>
+
+      <IosGroupedList header="Iglesia y Aplicación">
+        {esAdmin ? (
+          <IosSettingsRow
+            icon={<ImageIcon className="h-4 w-4" />}
+            iconBgClassName="bg-[#F3EFE8] text-[#6F4B2A] dark:bg-[#8C6239]/25 dark:text-[#D9B08C]"
+            title="Identidad Visual y Logos"
+            badge="Admin"
+            selected={seccionDesktop === "logos"}
+            onClick={() => abrirSeccion("logos")}
+          />
+        ) : null}
+        <IosSettingsRow
+          icon={<Smartphone className="h-4 w-4" />}
+          iconBgClassName="bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
+          title="Instalar aplicación (PWA)"
+          value={isInstalled ? "Instalada" : "Web"}
+          selected={seccionDesktop === "pwa"}
+          onClick={() => abrirSeccion("pwa")}
+        />
+        <IosSettingsRow
+          icon={<Info className="h-4 w-4" />}
+          iconBgClassName="bg-[#EFECE4] text-[#5C564C] dark:bg-[#2A2621] dark:text-[#C5BEB2]"
+          title="Información del Sistema"
+          value={`v${appVersion}`}
+          isLast
+          selected={seccionDesktop === "sistema"}
+          onClick={() => abrirSeccion("sistema")}
+        />
+      </IosGroupedList>
+    </div>
+  );
+
+  const panelsContent = (
+    <div className="space-y-3">
+      {/* 1. Apariencia y Tema */}
+      <ConfigAccordionSection
+        id="apariencia"
+        icon={<Palette className="h-5 w-5" />}
+        title="Apariencia y Tema"
+        badge={temaActivoObj.nombre}
+        summary={`Tema activo: ${temaActivoObj.nombre} · Guardado solo en tu perfil`}
+        open={isSectionOpen("apariencia")}
+        onToggle={() => toggleSeccion("apariencia")}
+      >
           <p className="mb-3.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
             Esta configuración se aplica únicamente a tu sesión y no altera el
             aspecto de otros usuarios.
@@ -720,7 +795,7 @@ export function ConfiguracionView() {
             icon={<LayoutGrid className="h-5 w-5" />}
             title="Personalizar Inicio"
             summary="Galería visual de tarjetas, orden, modo compacto y ministerios fijados"
-            open={abiertas.inicio}
+            open={isSectionOpen("inicio")}
             onToggle={() => toggleSeccion("inicio")}
           >
             <WidgetsInicioGallery />
@@ -740,7 +815,7 @@ export function ConfiguracionView() {
                 : `Barra: ${logoSidebarNombre} · Login: ${logoLoginNombre}`
               : `Logo en barra lateral: ${logoSidebarNombre}`
           }
-          open={abiertas.logos}
+          open={isSectionOpen("logos")}
           onToggle={() => toggleSeccion("logos")}
         >
           <div className="space-y-4">
@@ -860,7 +935,7 @@ export function ConfiguracionView() {
               ? "SAMI ya está instalada en este dispositivo"
               : "Usá SAMI como app independiente en celular o PC"
           }
-          open={abiertas.pwa}
+          open={isSectionOpen("pwa")}
           onToggle={() => toggleSeccion("pwa")}
         >
           <div className="space-y-4">
@@ -989,7 +1064,7 @@ export function ConfiguracionView() {
           title="Notificaciones y Calendario"
           badge={pushActivo ? "Push activo" : undefined}
           summary="Avisos en este dispositivo y sincronización .ics con tu calendario"
-          open={abiertas.notificaciones}
+          open={isSectionOpen("notificaciones")}
           onToggle={() => toggleSeccion("notificaciones")}
         >
           <div className="space-y-4">
@@ -1142,7 +1217,7 @@ export function ConfiguracionView() {
             icon={<ShieldCheck className="h-5 w-5" />}
             title="Cuenta y Seguridad"
             summary={`${usuario.email} · ${etiquetaRol(usuario.rol)}`}
-            open={abiertas.cuenta}
+            open={isSectionOpen("cuenta")}
             onToggle={() => toggleSeccion("cuenta")}
           >
             <div className="space-y-4">
@@ -1211,7 +1286,76 @@ export function ConfiguracionView() {
           </ConfigAccordionSection>
           
         ) : null}
+
+      <ConfigAccordionSection
+        id="sistema"
+        icon={<Info className="h-5 w-5" />}
+        title="Información del Sistema"
+        summary={`SAMI v${appVersion} · "${appCodename}"`}
+        open={isSectionOpen("sistema")}
+        onToggle={() => toggleSeccion("sistema")}
+      >
+        <div className="space-y-3 text-sm">
+          <div className="flex items-center justify-between border-b border-[#EFECE6] pb-2.5 dark:border-[#2B2E2C]">
+            <span className="text-[#6E6B63] dark:text-[#9E9B93]">Versión del ecosistema</span>
+            <span className="font-semibold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+              v{appVersion} · &ldquo;{appCodename}&rdquo;
+            </span>
+          </div>
+          <div className="flex items-center justify-between border-b border-[#EFECE6] pb-2.5 dark:border-[#2B2E2C]">
+            <span className="text-[#6E6B63] dark:text-[#9E9B93]">Base unificada</span>
+            <span className="font-medium tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+              v{ECOSISTEMA_BASE_VERSION}
+            </span>
+          </div>
+          <div className="flex items-center justify-between border-b border-[#EFECE6] pb-2.5 dark:border-[#2B2E2C]">
+            <span className="text-[#6E6B63] dark:text-[#9E9B93]">Aplicación</span>
+            <span className="font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+              {isInstalled ? "PWA Instalada" : "Navegador Web"}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-[#6E6B63] dark:text-[#9E9B93]">Organización</span>
+            <span className="font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+              Iglesia Río de Vida · Río II
+            </span>
+          </div>
+        </div>
+      </ConfigAccordionSection>
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      <header className={seccionMobile ? "hidden md:block" : ""}>
+        <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] md:block">
+          Configuración
+        </h1>
+        <p className="text-[14px] text-[#6E6B63] dark:text-[#9E9B93]">
+          Administrá tu cuenta, apariencia, notificaciones y preferencias del sistema.
+        </p>
+      </header>
+
+      {/* Mobile: Estilo Ajustes de iOS (Lista agrupada <-> Subvista dedicada) */}
+      <div className="md:hidden">
+        {seccionMobile ? (
+          <IosSettingsSubView
+            title={SECCION_CONFIG_LABELS[seccionMobile]}
+            onBack={volverAListaMobile}
+          >
+            {panelsContent}
+          </IosSettingsSubView>
+        ) : (
+          groupedNav
+        )}
       </div>
+
+      {/* Desktop: Maestro-Detalle 2 columnas */}
+      <div className="hidden md:grid md:grid-cols-[290px_minmax(0,1fr)] md:items-start md:gap-6">
+        <div className="sticky top-6">{groupedNav}</div>
+        <div className="min-w-0">{panelsContent}</div>
+      </div>
+
       <footer className="mt-8 border-t border-[#E6E3DC] pb-[calc(88px+env(safe-area-inset-bottom))] pt-4 text-center text-[13px] text-[#78746C] dark:border-[#2B2E2C] dark:text-[#9E9B93] md:pb-6">
         <p className="font-medium tabular-nums">
           SAMI v{appVersion} · &ldquo;{appCodename}&rdquo;
@@ -1226,7 +1370,6 @@ export function ConfiguracionView() {
         onClose={() => setModalIcsAbierto(false)}
       />
     </div>
-    
   );
 }
 

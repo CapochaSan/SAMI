@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { formatARS, formatDateAR, formatDNI } from "@/lib/format";
+import { APP_DISPLAY_VERSION } from "@/lib/version";
 
 export interface PaymentReceiptData {
   pagoId: string;
@@ -146,10 +147,11 @@ function drawPerforationLine(
   pdf.setLineDashPattern([], 0);
 }
 
-export function downloadPaymentReceiptPdf(
+export function buildPaymentReceiptPdfDoc(
   data: PaymentReceiptData,
   format: "a4" | "80mm" = "a4"
-): void {
+): { pdf: jsPDF; filename: string } {
+  const filename = buildReceiptFilename(data, format);
   const monto = normalizeMoneyString(data.montoAbonado);
   const saldo = normalizeMoneyString(data.saldoPendienteActualizado);
   const stampLabel = resolveReceiptStampLabel(saldo);
@@ -229,7 +231,6 @@ export function downloadPaymentReceiptPdf(
     pdf.text(formatARS(saldo), 75, y, { align: "right" });
     y += 10;
 
-    // Sello tipográfico sobrio rotado
     pdf.setDrawColor(isPaid ? 45 : 180, isPaid ? 106 : 83, isPaid ? 79 : 9);
     pdf.setTextColor(isPaid ? 45 : 180, isPaid ? 106 : 83, isPaid ? 79 : 9);
     pdf.setLineWidth(0.5);
@@ -246,18 +247,15 @@ export function downloadPaymentReceiptPdf(
     pdf.setTextColor(110);
     pdf.text("Gracias por tu aporte.", 40, y, { align: "center" });
 
-    pdf.save(buildReceiptFilename(data, "80mm"));
-    return;
+    return { pdf, filename };
   }
 
   // Formato A4 editorial limpio
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageW = pdf.internal.pageSize.getWidth();
 
-  // Borde troquelado superior tipo talonario
   drawPerforationLine(pdf, 14, pageW - 14, 10);
 
-  // Encabezado
   pdf.setFillColor(242, 246, 243);
   pdf.roundedRect(14, 14, pageW - 28, 30, 3, 3, "F");
   pdf.setDrawColor(213, 226, 217);
@@ -288,7 +286,6 @@ export function downloadPaymentReceiptPdf(
     align: "right"
   });
 
-  // Cuerpo
   let y = 58;
   pdf.setDrawColor(225, 225, 225);
   pdf.roundedRect(14, 50, pageW - 28, 66, 3, 3, "S");
@@ -351,10 +348,69 @@ export function downloadPaymentReceiptPdf(
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(8);
   pdf.text(
-    "Documento emitido desde SAAC v2.0.0 · Ecosistema Unificado Iglesia Río de Vida (Río II).",
+    `Documento emitido desde ${APP_DISPLAY_VERSION} · Iglesia Río de Vida (Río II).`,
     14,
     166
   );
 
-  pdf.save(buildReceiptFilename(data, "a4"));
+  return { pdf, filename };
+}
+
+export function buildPaymentReceiptBlob(
+  data: PaymentReceiptData,
+  format: "a4" | "80mm" = "a4"
+): { blob: Blob; filename: string } {
+  const { pdf, filename } = buildPaymentReceiptPdfDoc(data, format);
+  return { blob: pdf.output("blob"), filename };
+}
+
+/**
+ * Descarga o comparte el PDF del comprobante sin navegar nunca la SPA/PWA.
+ * En iOS Safari/PWA intenta `navigator.share` con el archivo PDF cuando está soportado;
+ * en caso contrario dispara una descarga con `<a download>` y revoca la URL de forma diferida.
+ */
+export async function downloadPaymentReceiptPdf(
+  data: PaymentReceiptData,
+  format: "a4" | "80mm" = "a4"
+): Promise<void> {
+  const { blob, filename } = buildPaymentReceiptBlob(data, format);
+
+  if (
+    typeof navigator !== "undefined" &&
+    typeof File !== "undefined" &&
+    typeof navigator.share === "function" &&
+    typeof navigator.canShare === "function"
+  ) {
+    try {
+      const pdfFile = new File([blob], filename, { type: "application/pdf" });
+      if (navigator.canShare({ files: [pdfFile] })) {
+        await navigator.share({
+          files: [pdfFile],
+          title: `Comprobante · ${data.participanteNombre}`
+        });
+        return;
+      }
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") {
+        return;
+      }
+      // Si falla share, continuar con descarga segura por <a download>
+    }
+  }
+
+  if (typeof document === "undefined" || typeof URL === "undefined") {
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 60_000);
 }

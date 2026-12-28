@@ -11,6 +11,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UploadedFiles,
   UseGuards,
@@ -38,6 +39,8 @@ import {
   MaterialItemDto,
   MaterialSerieAsignacionDto,
   MaterialSerieItemDto,
+  MaterialUsuarioEstadoInputDto,
+  MaterialUsuarioEstadoSchema,
   RolSistema,
   SerieMaterialDto,
   TipoMaterialDto,
@@ -549,7 +552,8 @@ export class MaterialesController {
   ) {}
 
   private async hidratarMateriales(
-    rows: MaterialRow[]
+    rows: MaterialRow[],
+    usuarioId?: string
   ): Promise<MaterialItemDto[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
@@ -634,6 +638,41 @@ export class MaterialesController {
       // Tolerar entornos sin tabla pivote materiales_series migrada
     }
 
+    const mapaEstadoUsuario = new Map<
+      string,
+      { esFavorito: boolean; enLectura: boolean; ministerioId: string | null; actualizadoEn?: string }
+    >();
+    if (ids.length > 0 && usuarioId) {
+      try {
+        const estadoRows = await this.prisma.$queryRaw<
+          Array<{
+            material_id: string;
+            ministerio_id: string | null;
+            es_favorito: boolean;
+            en_lectura: boolean;
+            actualizado_en: Date;
+          }>
+        >`
+          SELECT material_id, ministerio_id, es_favorito, en_lectura, actualizado_en
+          FROM materiales_usuario_estado
+          WHERE usuario_id = ${usuarioId}
+            AND material_id = ANY(${ids}::text[])
+        `;
+        for (const er of estadoRows) {
+          mapaEstadoUsuario.set(er.material_id, {
+            esFavorito: Boolean(er.es_favorito),
+            enLectura: Boolean(er.en_lectura),
+            ministerioId: er.ministerio_id ?? null,
+            actualizadoEn: er.actualizado_en
+              ? er.actualizado_en.toISOString()
+              : undefined
+          });
+        }
+      } catch {
+        // Tolerar entornos pre-migración
+      }
+    }
+
     return Promise.all(
       rows.map(async (r) => {
         const urlDescarga = r.storage_path
@@ -706,6 +745,10 @@ export class MaterialesController {
           claseEscuelaBiblicaNombre: r.clase_escuela_biblica_nombre ?? null,
           celulas: mapaCelulas.get(r.id) ?? [],
           encuentrosCount: Number(r.encuentros_count ?? 0),
+          estadoUsuario: mapaEstadoUsuario.get(r.id) ?? {
+            esFavorito: false,
+            enLectura: false
+          },
           createdAt: r.created_at.toISOString(),
           updatedAt: r.updated_at.toISOString()
         };
@@ -1229,8 +1272,8 @@ export class MaterialesController {
       }
 
       if (alcance && r.alcance !== alcance) return false;
-      if (celulaId && contexto !== "celulas") {
-        if (!mapaMatCelulas.get(r.id)?.has(celulaId)) return false;
+      if (celulaId && !mapaMatCelulas.get(r.id)?.has(celulaId)) {
+        return false;
       }
       if (tipo && r.tipo !== tipo) return false;
       if (serieId && r.serie_id !== serieId) return false;
@@ -1258,11 +1301,246 @@ export class MaterialesController {
       return true;
     });
 
-    const items = await this.hidratarMateriales(filtrados);
+    const items = await this.hidratarMateriales(filtrados, usuario.userId);
     return {
       total: items.length,
       items,
       puedeGestionar: puedeGest
+    };
+  }
+
+  @Get("mis-guardados")
+  @ApiOperation({
+    summary:
+      "Listar materiales marcados como Favorito o En lectura por el usuario actual"
+  })
+  public async listarMisGuardados(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("ministerioId") ministerioId?: string
+  ): Promise<{ total: number; items: MaterialItemDto[] }> {
+    const iglesiaId = usuario.iglesiaId!;
+    const visibilidades = await obtenerVisibilidadesPermitidas(
+      this.prisma,
+      usuario
+    );
+    const esLiderOPastor =
+      usuario.rol === RolSistema.ADMIN_PASTOR ||
+      usuario.rol === RolSistema.PASTOR_ANCIANO ||
+      usuario.rol === RolSistema.LIDER_MINISTERIO ||
+      usuario.esSuperAdmin === true;
+
+    const minFiltro = ministerioId?.trim() || null;
+
+    const rows = await this.prisma.$queryRaw<
+      Array<
+        MaterialRow & {
+          ue_es_favorito: boolean;
+          ue_en_lectura: boolean;
+          ue_ministerio_id: string | null;
+          ue_actualizado_en: Date;
+        }
+      >
+    >`
+      SELECT
+        m.id,
+        m.iglesia_id,
+        m.serie_id,
+        s.titulo AS serie_titulo,
+        m.titulo,
+        m.descripcion,
+        m.tipo::text AS tipo,
+        m.tipo_personalizado,
+        m.formato::text AS formato,
+        m.visibilidad::text AS visibilidad,
+        m.alcance::text AS alcance,
+        m.estado_publicacion::text AS estado_publicacion,
+        m.es_publico_iglesia,
+        m.solo_lideres,
+        m.categoria,
+        m.autor_nombre,
+        m.etiquetas,
+        m.storage_path,
+        m.url_externa,
+        m.tamano_bytes,
+        m.orden_en_serie,
+        m.creado_por_id,
+        m.evento_id,
+        ra.titulo AS evento_titulo,
+        ra.fecha_inicio AS evento_fecha,
+        m.ministerio_id,
+        min.nombre AS ministerio_nombre,
+        m.clase_escuela_biblica_id,
+        sub.nombre AS clase_escuela_biblica_nombre,
+        sub.ministerio_id AS clase_ministerio_id,
+        0::int AS encuentros_count,
+        m.created_at,
+        m.updated_at,
+        ue.es_favorito AS ue_es_favorito,
+        ue.en_lectura AS ue_en_lectura,
+        ue.ministerio_id AS ue_ministerio_id,
+        ue.actualizado_en AS ue_actualizado_en
+      FROM materiales_usuario_estado ue
+      INNER JOIN materiales m ON m.id = ue.material_id
+      LEFT JOIN series_material s ON s.id = m.serie_id
+      LEFT JOIN reuniones_agenda ra ON ra.id = m.evento_id
+      LEFT JOIN ministerios min ON min.id = m.ministerio_id
+      LEFT JOIN subgrupos_ministerio sub ON sub.id = m.clase_escuela_biblica_id
+      WHERE ue.usuario_id = ${usuario.userId}
+        AND m.iglesia_id = ${iglesiaId}
+        AND (ue.es_favorito = true OR ue.en_lectura = true)
+        AND m.visibilidad::text = ANY(${visibilidades}::text[])
+      ORDER BY ue.en_lectura DESC, ue.actualizado_en DESC
+    `;
+
+    const filtrados = rows.filter((r) => {
+      if (r.solo_lideres && !esLiderOPastor) return false;
+      if (
+        minFiltro &&
+        r.ministerio_id !== minFiltro &&
+        r.ue_ministerio_id !== minFiltro
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const hidratados = await this.hidratarMateriales(filtrados, usuario.userId);
+    const items = hidratados.map((item, idx) => {
+      const r = filtrados[idx]!;
+      return {
+        ...item,
+        estadoUsuario: {
+          esFavorito: Boolean(r.ue_es_favorito),
+          enLectura: Boolean(r.ue_en_lectura),
+          ministerioId: r.ue_ministerio_id ?? null,
+          actualizadoEn: r.ue_actualizado_en
+            ? r.ue_actualizado_en.toISOString()
+            : undefined
+        }
+      };
+    });
+
+    return { total: items.length, items };
+  }
+
+  @Put(":id/estado-lectura")
+  @ApiOperation({
+    summary:
+      "Marcar o desmarcar un material como Favorito y/o En lectura para el usuario actual"
+  })
+  public async actualizarEstadoLectura(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") materialId: string,
+    @Body() body: unknown
+  ) {
+    const parsed = MaterialUsuarioEstadoSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: parsed.error.issues[0]?.message ?? "Datos inválidos."
+      });
+    }
+    const dto: MaterialUsuarioEstadoInputDto = parsed.data;
+    const iglesiaId = usuario.iglesiaId!;
+    const visibilidades = await obtenerVisibilidadesPermitidas(
+      this.prisma,
+      usuario
+    );
+    const esLiderOPastor =
+      usuario.rol === RolSistema.ADMIN_PASTOR ||
+      usuario.rol === RolSistema.PASTOR_ANCIANO ||
+      usuario.rol === RolSistema.LIDER_MINISTERIO ||
+      usuario.esSuperAdmin === true;
+
+    const matRows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        visibilidad: VisibilidadMaterialDto;
+        solo_lideres: boolean | null;
+        ministerio_id: string | null;
+      }>
+    >`
+      SELECT id, visibilidad::text AS visibilidad, solo_lideres, ministerio_id
+      FROM materiales
+      WHERE id = ${materialId} AND iglesia_id = ${iglesiaId}
+      LIMIT 1
+    `;
+    const mat = matRows[0];
+    if (!mat) {
+      throw new NotFoundException("No se encontró el material.");
+    }
+    if (
+      !visibilidades.includes(mat.visibilidad) ||
+      (Boolean(mat.solo_lideres) && !esLiderOPastor)
+    ) {
+      throw new ForbiddenException(
+        "No tenés permisos para guardar o marcar este material."
+      );
+    }
+
+    const prevRows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        es_favorito: boolean;
+        en_lectura: boolean;
+        ministerio_id: string | null;
+      }>
+    >`
+      SELECT id, es_favorito, en_lectura, ministerio_id
+      FROM materiales_usuario_estado
+      WHERE usuario_id = ${usuario.userId} AND material_id = ${materialId}
+      LIMIT 1
+    `;
+    const prev = prevRows[0];
+
+    const esFavorito =
+      dto.esFavorito !== undefined
+        ? dto.esFavorito
+        : Boolean(prev?.es_favorito ?? false);
+    const enLectura =
+      dto.enLectura !== undefined
+        ? dto.enLectura
+        : Boolean(prev?.en_lectura ?? false);
+    const ministerioId =
+      dto.ministerioId !== undefined
+        ? dto.ministerioId
+        : (prev?.ministerio_id ?? mat.ministerio_id ?? null);
+
+    if (!esFavorito && !enLectura) {
+      await this.prisma.$executeRaw`
+        DELETE FROM materiales_usuario_estado
+        WHERE usuario_id = ${usuario.userId} AND material_id = ${materialId}
+      `;
+      return {
+        materialId,
+        estadoUsuario: { esFavorito: false, enLectura: false, ministerioId: null }
+      };
+    }
+
+    const id = prev?.id ?? randomUUID();
+    const ahora = new Date();
+    await this.prisma.$executeRaw`
+      INSERT INTO materiales_usuario_estado (
+        id, usuario_id, material_id, ministerio_id, es_favorito, en_lectura, actualizado_en
+      ) VALUES (
+        ${id}, ${usuario.userId}, ${materialId}, ${ministerioId}, ${esFavorito}, ${enLectura}, ${ahora}
+      )
+      ON CONFLICT (usuario_id, material_id)
+      DO UPDATE SET
+        ministerio_id = EXCLUDED.ministerio_id,
+        es_favorito = EXCLUDED.es_favorito,
+        en_lectura = EXCLUDED.en_lectura,
+        actualizado_en = EXCLUDED.actualizado_en
+    `;
+
+    return {
+      materialId,
+      estadoUsuario: {
+        esFavorito,
+        enLectura,
+        ministerioId,
+        actualizadoEn: ahora.toISOString()
+      }
     };
   }
 

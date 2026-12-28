@@ -45,8 +45,10 @@ import {
   RolEnCelulaDto,
   RolSistema,
   SeguimientoCelulaDto,
-  TipoSeguimientoCelulaDto
+  TipoSeguimientoCelulaDto,
+  VincularMaterialesCelulaSchema
 } from "@sami/contracts";
+import { SupabaseStorageService } from "../infrastructure/storage/supabase-storage.service";
 import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
@@ -187,7 +189,10 @@ export class CelulasController {
     private readonly recordatorioService: CelulaAsistenciaRecordatorioService,
     @Optional()
     @Inject(AuditoriaSistemaService)
-    private readonly auditoriaService?: AuditoriaSistemaService
+    private readonly auditoriaService?: AuditoriaSistemaService,
+    @Optional()
+    @Inject(SupabaseStorageService)
+    private readonly storage?: SupabaseStorageService
   ) {}
 
   private async hidratarDetalle(
@@ -1560,6 +1565,7 @@ export class CelulasController {
       colorAcento: actual.colorAcento
     };
 
+    const colorFinal = dto.colorHex ?? dto.colorAcento ?? actual.colorAcento;
     const ahora = new Date();
     await this.prisma.$executeRaw`
       UPDATE celulas
@@ -1572,7 +1578,7 @@ export class CelulasController {
         hora_fin = ${dto.horaFin !== undefined ? dto.horaFin : (actual.horaFin ?? null)},
         frecuencia = ${dto.frecuencia ?? actual.frecuencia}::"FrecuenciaCelulaDb",
         lugar = ${dto.lugar ?? actual.lugar},
-        color_acento = ${dto.colorAcento ?? actual.colorAcento},
+        color_acento = ${colorFinal},
         actualizado_en = ${ahora}
       WHERE id = ${id} AND iglesia_id = ${iglesiaId}
     `;
@@ -1590,7 +1596,7 @@ export class CelulasController {
       horario: celula?.horario !== undefined ? celula.horario : actual.horario,
       frecuencia: celula?.frecuencia ?? dto.frecuencia ?? actual.frecuencia,
       lugar: celula?.lugar ?? dto.lugar ?? actual.lugar,
-      colorAcento: celula?.colorAcento ?? dto.colorAcento ?? actual.colorAcento
+      colorAcento: celula?.colorAcento ?? colorFinal
     };
     const etiquetasCelula: Array<[keyof typeof snapshotAntes, string]> = [
       ["nombre", "Nombre"],
@@ -1895,6 +1901,424 @@ export class CelulasController {
     return {
       celula,
       mensaje: "Nota eliminada."
+    };
+  }
+
+  @Get(":id/materiales")
+  @ApiOperation({
+    summary:
+      "Listar exclusivamente los materiales curados/vinculados a esta célula"
+  })
+  public async listarMaterialesCurados(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") celulaId: string,
+    @Query("q") q?: string,
+    @Query("categoria") categoria?: string,
+    @Query("serieId") serieId?: string
+  ) {
+    const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    const actual = await this.hidratarDetalle(iglesiaId, celulaId);
+    if (!actual) {
+      throw new NotFoundException("No se encontró la célula.");
+    }
+    const puedeVer =
+      alcance.puedeVerCelula(actual.id, actual.ministerioId) ||
+      alcance.puedeGestionarCelula(actual.id, actual.ministerioId);
+    if (!puedeVer) {
+      throw new ForbiddenException("No tenés permisos para ver esta célula.");
+    }
+    const puedeGestionar = alcance.puedeGestionarCelula(
+      actual.id,
+      actual.ministerioId
+    );
+    const esLiderOPastor =
+      usuario.rol === RolSistema.ADMIN_PASTOR ||
+      usuario.rol === RolSistema.PASTOR_ANCIANO ||
+      usuario.rol === RolSistema.LIDER_MINISTERIO ||
+      usuario.esSuperAdmin === true;
+
+    const visibilidades =
+      usuario.rol === RolSistema.ADMIN_PASTOR ||
+      usuario.rol === RolSistema.PASTOR_ANCIANO ||
+      usuario.esSuperAdmin
+        ? ["PUBLICO_IGLESIA", "SOLO_LIDERES_CELULA", "SOLO_PASTORES"]
+        : esLiderOPastor || puedeGestionar
+          ? ["PUBLICO_IGLESIA", "SOLO_LIDERES_CELULA"]
+          : ["PUBLICO_IGLESIA"];
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        serie_id: string | null;
+        serie_titulo: string | null;
+        titulo: string;
+        descripcion: string | null;
+        tipo: string;
+        tipo_personalizado: string | null;
+        formato: string;
+        visibilidad: string;
+        alcance: string;
+        estado_publicacion: string;
+        es_publico_iglesia: boolean | null;
+        solo_lideres: boolean | null;
+        categoria: string | null;
+        autor_nombre: string | null;
+        etiquetas: string[] | null;
+        storage_path: string | null;
+        url_externa: string | null;
+        tamano_bytes: number | null;
+        orden_en_serie: number;
+        creado_por_id: string;
+        evento_id: string | null;
+        ministerio_id: string | null;
+        ministerio_nombre: string | null;
+        created_at: Date;
+        updated_at: Date;
+      }>
+    >`
+      SELECT
+        m.id,
+        m.serie_id,
+        s.titulo AS serie_titulo,
+        m.titulo,
+        m.descripcion,
+        m.tipo::text AS tipo,
+        m.tipo_personalizado,
+        m.formato::text AS formato,
+        m.visibilidad::text AS visibilidad,
+        m.alcance::text AS alcance,
+        m.estado_publicacion::text AS estado_publicacion,
+        m.es_publico_iglesia,
+        m.solo_lideres,
+        m.categoria,
+        m.autor_nombre,
+        m.etiquetas,
+        m.storage_path,
+        m.url_externa,
+        m.tamano_bytes,
+        m.orden_en_serie,
+        m.creado_por_id,
+        m.evento_id,
+        m.ministerio_id,
+        min.nombre AS ministerio_nombre,
+        m.created_at,
+        m.updated_at
+      FROM materiales_celula mc
+      INNER JOIN materiales m ON m.id = mc.material_id
+      LEFT JOIN series_material s ON s.id = m.serie_id
+      LEFT JOIN ministerios min ON min.id = m.ministerio_id
+      WHERE mc.celula_id = ${celulaId}
+        AND m.iglesia_id = ${iglesiaId}
+        AND m.visibilidad::text = ANY(${visibilidades}::text[])
+      ORDER BY m.orden_en_serie ASC, m.created_at DESC
+    `;
+
+    const matIds = rows.map((r) => r.id);
+    const mapaSeries = new Map<
+      string,
+      Array<{ serieId: string; nombre: string; titulo: string; ordenLeccion: number | null }>
+    >();
+    const seriesMap = new Map<string, { id: string; titulo: string; count: number }>();
+
+    if (matIds.length > 0) {
+      try {
+        const sRows = await this.prisma.$queryRaw<
+          Array<{
+            material_id: string;
+            serie_id: string;
+            serie_titulo: string;
+            orden_leccion: number | null;
+          }>
+        >`
+          SELECT ms.material_id, ms.serie_id, s.titulo AS serie_titulo, ms.orden_leccion
+          FROM materiales_series ms
+          INNER JOIN series_material s ON s.id = ms.serie_id
+          WHERE ms.material_id = ANY(${matIds}::text[])
+          ORDER BY s.orden ASC, ms.orden_leccion ASC NULLS LAST
+        `;
+        for (const sr of sRows) {
+          const list = mapaSeries.get(sr.material_id) ?? [];
+          list.push({
+            serieId: sr.serie_id,
+            nombre: sr.serie_titulo,
+            titulo: sr.serie_titulo,
+            ordenLeccion: sr.orden_leccion
+          });
+          mapaSeries.set(sr.material_id, list);
+        }
+      } catch {
+        // Tolerar entornos sin tabla pivote materiales_series
+      }
+    }
+
+    const mapaEstadoUsuario = new Map<
+      string,
+      { esFavorito: boolean; enLectura: boolean; ministerioId: string | null; actualizadoEn?: string }
+    >();
+    if (matIds.length > 0 && usuario.userId) {
+      try {
+        const estRows = await this.prisma.$queryRaw<
+          Array<{
+            material_id: string;
+            ministerio_id: string | null;
+            es_favorito: boolean;
+            en_lectura: boolean;
+            actualizado_en: Date;
+          }>
+        >`
+          SELECT material_id, ministerio_id, es_favorito, en_lectura, actualizado_en
+          FROM materiales_usuario_estado
+          WHERE usuario_id = ${usuario.userId}
+            AND material_id = ANY(${matIds}::text[])
+        `;
+        for (const er of estRows) {
+          mapaEstadoUsuario.set(er.material_id, {
+            esFavorito: Boolean(er.es_favorito),
+            enLectura: Boolean(er.en_lectura),
+            ministerioId: er.ministerio_id ?? null,
+            actualizadoEn: er.actualizado_en
+              ? er.actualizado_en.toISOString()
+              : undefined
+          });
+        }
+      } catch {
+        // Tolerar entornos pre-migración
+      }
+    }
+
+    const qNorm = q
+      ? q
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .trim()
+      : "";
+
+    const filtradas = rows.filter((r) => {
+      if (Boolean(r.solo_lideres) && !esLiderOPastor && !puedeGestionar) {
+        return false;
+      }
+      if (categoria && (r.categoria ?? "RECURSO_MINISTERIAL") !== categoria) {
+        return false;
+      }
+      const matSeries = mapaSeries.get(r.id) ?? [];
+      if (
+        serieId &&
+        r.serie_id !== serieId &&
+        !matSeries.some((s) => s.serieId === serieId)
+      ) {
+        return false;
+      }
+      if (qNorm) {
+        const hay = [
+          r.titulo,
+          r.descripcion ?? "",
+          r.autor_nombre ?? "",
+          r.serie_titulo ?? "",
+          ...(Array.isArray(r.etiquetas) ? r.etiquetas : [])
+        ]
+          .join(" ")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase();
+        if (!hay.includes(qNorm)) return false;
+      }
+      return true;
+    });
+
+    const items = await Promise.all(
+      filtradas.map(async (r) => {
+        const matSeries = [...(mapaSeries.get(r.id) ?? [])];
+        if (r.serie_id && !matSeries.some((s) => s.serieId === r.serie_id)) {
+          matSeries.push({
+            serieId: r.serie_id,
+            nombre: r.serie_titulo ?? "",
+            titulo: r.serie_titulo ?? "",
+            ordenLeccion: r.orden_en_serie > 0 ? r.orden_en_serie : null
+          });
+        }
+        for (const s of matSeries) {
+          const prev = seriesMap.get(s.serieId);
+          seriesMap.set(s.serieId, {
+            id: s.serieId,
+            titulo: s.titulo,
+            count: (prev?.count ?? 0) + 1
+          });
+        }
+        const urlDescarga =
+          r.storage_path && this.storage
+            ? await this.storage.crearUrlFirmadaMaterial(r.storage_path, 900)
+            : r.url_externa;
+        return {
+          id: r.id,
+          serieId: r.serie_id ?? matSeries[0]?.serieId ?? null,
+          serieTitulo: r.serie_titulo ?? matSeries[0]?.titulo ?? null,
+          series: matSeries,
+          titulo: r.titulo,
+          descripcion: r.descripcion,
+          tipo: r.tipo,
+          tipoPersonalizado: r.tipo_personalizado ?? null,
+          formato: r.formato,
+          visibilidad: r.visibilidad,
+          alcance: r.alcance,
+          estadoPublicacion: r.estado_publicacion,
+          esPublicoIglesia: Boolean(r.es_publico_iglesia),
+          soloLideres: Boolean(r.solo_lideres),
+          categoria: r.categoria ?? null,
+          autorNombre: r.autor_nombre ?? null,
+          ministerios: r.ministerio_id
+            ? [{ id: r.ministerio_id, nombre: r.ministerio_nombre ?? "" }]
+            : [],
+          etiquetas: Array.isArray(r.etiquetas) ? r.etiquetas : [],
+          storagePath: r.storage_path,
+          urlExterna: r.url_externa,
+          urlDescarga: urlDescarga ?? null,
+          tamanoBytes: r.tamano_bytes,
+          ordenEnSerie: r.orden_en_serie,
+          creadoPorId: r.creado_por_id,
+          eventoId: r.evento_id,
+          eventoTitulo: null,
+          eventoFecha: null,
+          ministerioId: r.ministerio_id,
+          ministerioNombre: r.ministerio_nombre,
+          claseEscuelaBiblicaId: null,
+          claseEscuelaBiblicaNombre: null,
+          celulas: [{ id: actual.id, nombre: actual.nombre }],
+          encuentrosCount: 0,
+          estadoUsuario: mapaEstadoUsuario.get(r.id) ?? {
+            esFavorito: false,
+            enLectura: false
+          },
+          createdAt: r.created_at.toISOString(),
+          updatedAt: r.updated_at.toISOString()
+        };
+      })
+    );
+
+    const series = Array.from(seriesMap.values()).map((s) => ({
+      id: s.id,
+      titulo: s.titulo,
+      nombre: s.titulo,
+      descripcion: null,
+      orden: 0,
+      activa: true,
+      totalMateriales: s.count,
+      cantidadMateriales: s.count,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }));
+
+    return {
+      total: items.length,
+      items,
+      series,
+      puedeGestionar
+    };
+  }
+
+  @Post(":id/materiales/vincular")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary:
+      "Curar/vincular materiales de la Biblioteca al estante propio de esta célula (idempotente)"
+  })
+  public async vincularMateriales(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") celulaId: string,
+    @Body() body: unknown
+  ) {
+    const dto = validarConZod(VincularMaterialesCelulaSchema, body);
+    const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    const actual = await this.hidratarDetalle(iglesiaId, celulaId);
+    if (!actual) {
+      throw new NotFoundException("No se encontró la célula.");
+    }
+    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+      throw new ForbiddenException(
+        "No tenés permisos para curar la biblioteca de esta célula."
+      );
+    }
+
+    const idsSolicitados = Array.from(
+      new Set([
+        ...(dto.materialId ? [dto.materialId] : []),
+        ...(dto.materialIds ?? [])
+      ])
+    );
+
+    const validRows = await this.prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM materiales
+      WHERE iglesia_id = ${iglesiaId}
+        AND id = ANY(${idsSolicitados}::text[])
+    `;
+    const validIds = validRows.map((r) => r.id);
+
+    for (const mId of validIds) {
+      await this.prisma.$executeRaw`
+        INSERT INTO materiales_celula (id, material_id, celula_id)
+        VALUES (${randomUUID()}, ${mId}, ${celulaId})
+        ON CONFLICT (material_id, celula_id) DO NOTHING
+      `;
+    }
+
+    return {
+      vinculados: validIds.length,
+      totalSolicitados: idsSolicitados.length,
+      mensaje:
+        validIds.length === 1
+          ? "Material agregado a la biblioteca de la célula."
+          : `${validIds.length} materiales agregados a la biblioteca de la célula.`
+    };
+  }
+
+  @Delete(":id/materiales/:materialId")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary:
+      "Quitar un material del estante de la célula sin borrar el archivo de la Biblioteca General"
+  })
+  public async desvincularMaterial(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") celulaId: string,
+    @Param("materialId") materialId: string
+  ) {
+    const iglesiaId = usuario.iglesiaId!;
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    const actual = await this.hidratarDetalle(iglesiaId, celulaId);
+    if (!actual) {
+      throw new NotFoundException("No se encontró la célula.");
+    }
+    if (!alcance.puedeGestionarCelula(actual.id, actual.ministerioId)) {
+      throw new ForbiddenException(
+        "No tenés permisos para quitar materiales de esta célula."
+      );
+    }
+
+    await this.prisma.$executeRaw`
+      DELETE FROM materiales_celula
+      WHERE celula_id = ${celulaId} AND material_id = ${materialId}
+    `;
+
+    return {
+      desvinculado: true,
+      materialPreservado: true,
+      mensaje:
+        "Material quitado de esta célula. Sigue disponible en la Biblioteca General."
     };
   }
 

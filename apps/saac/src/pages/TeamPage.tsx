@@ -15,6 +15,7 @@ import {
   UserCog,
   Users
 } from "lucide-react";
+import { SwipeableTabPager } from "@/components/mobile/SwipeableTabPager";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Card } from "@/components/ui/Card";
 import { formatDateAR, normalizeSearch } from "@/lib/format";
@@ -414,36 +415,18 @@ export function TeamPage({
         )}
       </div>
 
-      {/* 3 Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
-        {(
-          [
-            { id: "equipo", label: "Equipo activo", Icon: Users },
-            { id: "invitaciones", label: "Invitaciones externas", Icon: Link2 },
-            { id: "roles", label: "Roles", Icon: ShieldCheck }
-          ] as const
-        ).map((t) => {
-          const Icon = t.Icon;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 border-b-2 px-4 text-[14px] font-semibold ${
-                tab === t.id
-                  ? "border-[var(--primary)] text-[var(--primary)]"
-                  : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* TAB 1: EQUIPO ACTIVO */}
-      {tab === "equipo" && (
+      {/* 3 Tabs con arrastre 1:1 en mobile */}
+      <SwipeableTabPager
+        ariaLabel="Secciones de equipo"
+        activeTabId={tab}
+        onTabChange={setTab}
+        disableViewportLock
+        tabs={[
+          {
+            id: "equipo",
+            label: "Equipo activo",
+            icon: <Users className="h-4 w-4" />,
+            render: () => (
         <div className="space-y-3" ref={menuContainerRef}>
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
@@ -617,10 +600,14 @@ export function TeamPage({
             </div>
           </div>
         </div>
-      )}
-
-      {/* TAB 2: INVITACIONES EXTERNAS (SOLO_CAMPAMENTO) */}
-      {tab === "invitaciones" && (
+            )
+          },
+          {
+            id: "invitaciones",
+            label: "Invitaciones externas",
+            shortLabel: "Invitaciones",
+            icon: <Link2 className="h-4 w-4" />,
+            render: () => (
         <div className="space-y-3">
           {createdInviteUrl && (
             <Card className="space-y-3 border-[var(--primary)]/40 bg-[var(--primary-soft)]/50 p-4 shadow-none">
@@ -711,10 +698,13 @@ export function TeamPage({
             )}
           </Card>
         </div>
-      )}
-
-      {/* TAB 3: ROLES Y PERMISOS */}
-      {tab === "roles" && (
+            )
+          },
+          {
+            id: "roles",
+            label: "Roles",
+            icon: <ShieldCheck className="h-4 w-4" />,
+            render: () => (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {ROLES_EQUIPO.map((r) => {
             const count = equipo.filter((m) => m.rolCampamento === r).length;
@@ -765,7 +755,10 @@ export function TeamPage({
             );
           })}
         </div>
-      )}
+            )
+          }
+        ]}
+      />
 
       {/* Modal Sumar de SAMI */}
       <BottomSheet

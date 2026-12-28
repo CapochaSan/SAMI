@@ -10,6 +10,8 @@ import {
   ClipboardList,
   Download,
   FileSpreadsheet,
+  Filter,
+  Library,
   Lock,
   MapPin,
   MessageCircle,
@@ -48,7 +50,9 @@ import {
   ActionBottomSheet,
   type ActionSheetItem
 } from "../../components/mobile/ActionBottomSheet";
+import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
+import { BibliotecaExplorerView } from "../biblioteca/BibliotecaExplorerView";
 import { CleanTimePicker } from "../../components/ui/CleanTimePicker";
 import {
   coincideTextoNormalizado,
@@ -124,9 +128,9 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<"integrantes" | "encuentros" | "seguimiento">(
-    "integrantes"
-  );
+  const [tab, setTab] = useState<
+    "integrantes" | "encuentros" | "seguimiento" | "biblioteca"
+  >("integrantes");
   const [busquedaMiembros, setBusquedaMiembros] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
@@ -138,6 +142,14 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   const [filtroEstadoModal, setFiltroEstadoModal] = useState<
     "" | EstadoPersonaDto
   >("");
+  const [soloSinCelulaModal, setSoloSinCelulaModal] = useState(false);
+  const [filtroSexoModal, setFiltroSexoModal] = useState<"" | "M" | "F">("");
+  const [edadMinModal, setEdadMinModal] = useState("");
+  const [edadMaxModal, setEdadMaxModal] = useState("");
+  const [filtrosSumarMobileOpen, setFiltrosSumarMobileOpen] = useState(false);
+  const [personaCelulaMap, setPersonaCelulaMap] = useState<
+    Map<string, string[]>
+  >(() => new Map());
   const [seleccionados, setSeleccionados] = useState<
     Record<string, RolEnCelulaDto>
   >({});
@@ -153,6 +165,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   const [editHoraFin, setEditHoraFin] = useState("");
   const [editFreq, setEditFreq] = useState<FrecuenciaCelulaDto>("SEMANAL");
   const [editLugar, setEditLugar] = useState("");
+  const [editColorAcento, setEditColorAcento] = useState("#005A70");
   const [guardandoEdit, setGuardandoEdit] = useState(false);
 
   // Seguimiento
@@ -213,7 +226,12 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const t = params.get("tab");
-    if (t === "encuentros" || t === "seguimiento" || t === "integrantes") {
+    if (
+      t === "encuentros" ||
+      t === "seguimiento" ||
+      t === "integrantes" ||
+      t === "biblioteca"
+    ) {
       setTab(t);
     }
   }, []);
@@ -255,10 +273,38 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     [todosIntegrantes]
   );
 
+  useEffect(() => {
+    if (!modalSumar) return;
+    samiWebApi
+      .listarCelulas()
+      .then((res) => {
+        const m = new Map<string, string[]>();
+        for (const c of res.items) {
+          if (c.id === celulaId) continue;
+          for (const enc of c.encargados ?? []) {
+            const list = m.get(enc.personaId) ?? [];
+            if (!list.includes(c.nombre)) list.push(c.nombre);
+            m.set(enc.personaId, list);
+          }
+        }
+        setPersonaCelulaMap(m);
+      })
+      .catch(() => undefined);
+  }, [modalSumar, celulaId]);
+
   const candidatosModal = useMemo(() => {
     const q = busquedaModal.trim();
+    const minAge = edadMinModal.trim() ? Number(edadMinModal) : null;
+    const maxAge = edadMaxModal.trim() ? Number(edadMaxModal) : null;
+    const hoy = new Date();
     return todasPersonas.filter((p) => {
       if (idsActuales.has(p.id)) return false;
+      if (
+        soloSinCelulaModal &&
+        (personaCelulaMap.get(p.id)?.length ?? 0) > 0
+      ) {
+        return false;
+      }
       if (
         filtroMinisterioModal &&
         !(p.ministerios ?? []).some(
@@ -270,10 +316,35 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
       if (filtroEstadoModal && p.estado !== filtroEstadoModal) {
         return false;
       }
+      if (filtroSexoModal) {
+        const sx = ((p as { sexo?: string | null }).sexo ?? "").toUpperCase();
+        if (filtroSexoModal === "M" && sx !== "M" && sx !== "MASCULINO") {
+          return false;
+        }
+        if (filtroSexoModal === "F" && sx !== "F" && sx !== "FEMENINO") {
+          return false;
+        }
+      }
+      if (minAge !== null || maxAge !== null) {
+        const fn = (p as { fechaNacimiento?: string | null }).fechaNacimiento;
+        if (!fn) return false;
+        const dob = new Date(fn.includes("T") ? fn : `${fn}T00:00:00`);
+        if (Number.isNaN(dob.getTime())) return false;
+        let edad = hoy.getFullYear() - dob.getFullYear();
+        const mo = hoy.getMonth() - dob.getMonth();
+        if (mo < 0 || (mo === 0 && hoy.getDate() < dob.getDate())) edad -= 1;
+        if (minAge !== null && Number.isFinite(minAge) && edad < minAge) {
+          return false;
+        }
+        if (maxAge !== null && Number.isFinite(maxAge) && edad > maxAge) {
+          return false;
+        }
+      }
       if (!q) return true;
       return (
         coincideTextoNormalizado(p.nombreCompleto, q) ||
-        (p.telefono ?? "").includes(q)
+        (p.telefono ?? "").includes(q) ||
+        ((p as { dni?: string | null }).dni ?? "").includes(q)
       );
     });
   }, [
@@ -281,7 +352,29 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     idsActuales,
     busquedaModal,
     filtroMinisterioModal,
-    filtroEstadoModal
+    filtroEstadoModal,
+    soloSinCelulaModal,
+    filtroSexoModal,
+    edadMinModal,
+    edadMaxModal,
+    personaCelulaMap
+  ]);
+
+  const filtrosSumarActivosCount = useMemo(() => {
+    let n = 0;
+    if (soloSinCelulaModal) n += 1;
+    if (filtroMinisterioModal) n += 1;
+    if (filtroEstadoModal) n += 1;
+    if (filtroSexoModal) n += 1;
+    if (edadMinModal.trim() || edadMaxModal.trim()) n += 1;
+    return n;
+  }, [
+    soloSinCelulaModal,
+    filtroMinisterioModal,
+    filtroEstadoModal,
+    filtroSexoModal,
+    edadMinModal,
+    edadMaxModal
   ]);
 
   const todosVisiblesSeleccionados = useMemo(
@@ -320,6 +413,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     setEditHoraFin(celula.horaFin ?? "");
     setEditFreq(celula.frecuencia);
     setEditLugar(celula.lugar);
+    setEditColorAcento(celula.colorAcento || "#005A70");
     setModalEditar(true);
   }
 
@@ -337,7 +431,9 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         horario: editHora.trim() || null,
         horaFin: editHoraFin.trim() || null,
         frecuencia: editFreq,
-        lugar: editLugar.trim()
+        lugar: editLugar.trim(),
+        colorAcento: editColorAcento,
+        colorHex: editColorAcento
       });
       setCelula(res.celula);
       setModalEditar(false);
@@ -962,7 +1058,9 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         accentColor={celula.colorAcento || "#005A70"}
         activeTabId={activeCellTab}
         onTabChange={(id) =>
-          setTab(id as "integrantes" | "encuentros" | "seguimiento")
+          setTab(
+            id as "integrantes" | "encuentros" | "seguimiento" | "biblioteca"
+          )
         }
         headerSlot={cellHeaderSlot}
         tabs={[
@@ -1601,6 +1699,20 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
           </section>
         </div>
             )
+          },
+          {
+            id: "biblioteca",
+            label: "Biblioteca",
+            icon: <Library className="h-4 w-4" strokeWidth={1.75} />,
+            render: () => (
+              <BibliotecaExplorerView
+                contexto="celula"
+                celulaIdFija={celula.id}
+                celulaNombreFija={celula.nombre}
+                celulaMinisterioId={celula.ministerioId}
+                puedeGestionarCelula={puedeGestionar}
+              />
+            )
           }
         ]}
       />
@@ -1632,52 +1744,133 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         onClose={() => setModalSumar(false)}
       >
         <form onSubmit={(e) => void manejarSumar(e)} className="space-y-3.5">
-          <div className="relative">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
-            />
-            <input
-              type="text"
-              value={busquedaModal}
-              onChange={(e) => setBusquedaModal(e.target.value)}
-              placeholder="Buscar por nombre, apellido o teléfono..."
-              className="min-h-[42px] w-full rounded-xl bg-[#F2EFE9] pl-9 pr-3 text-base text-[#1C1B18] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746C]"
+              />
+              <input
+                type="text"
+                value={busquedaModal}
+                onChange={(e) => setBusquedaModal(e.target.value)}
+                placeholder="Buscar por nombre, apellido, DNI o teléfono..."
+                className="min-h-[44px] w-full rounded-xl bg-[#F2EFE9] pl-9 pr-3 text-base text-[#1C1B18] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setFiltrosSumarMobileOpen(true)}
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#1C1B18] sm:hidden dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <Filter className="h-4 w-4" />
+              <span>Filtros</span>
+              {filtrosSumarActivosCount > 0 ? (
+                <span className="rounded-full bg-[#005A70] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {filtrosSumarActivosCount}
+                </span>
+              ) : null}
+            </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <select
-              aria-label="Filtrar por ministerio"
-              value={filtroMinisterioModal}
-              onChange={(e) => setFiltroMinisterioModal(e.target.value)}
-              className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              <option value="">Todos los ministerios</option>
-              {ministerios.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.nombre}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filtrar por estado"
-              value={filtroEstadoModal}
-              onChange={(e) =>
-                setFiltroEstadoModal(e.target.value as "" | EstadoPersonaDto)
-              }
-              className="min-h-[42px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-            >
-              <option value="">Todos los estados</option>
-              {(Object.keys(ETIQUETA_ESTADO_PERSONA) as EstadoPersonaDto[]).map(
-                (estado) => (
-                  <option key={estado} value={estado}>
-                    {ETIQUETA_ESTADO_PERSONA[estado]}
+          <div className="hidden space-y-2 sm:block">
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                aria-label="Filtrar por ministerio"
+                value={filtroMinisterioModal}
+                onChange={(e) => setFiltroMinisterioModal(e.target.value)}
+                className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">Todos los ministerios</option>
+                {ministerios.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre}
                   </option>
-                )
-              )}
-            </select>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filtrar por estado"
+                value={filtroEstadoModal}
+                onChange={(e) =>
+                  setFiltroEstadoModal(e.target.value as "" | EstadoPersonaDto)
+                }
+                className="min-h-[40px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-sm text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <option value="">Todos los estados</option>
+                {(Object.keys(ETIQUETA_ESTADO_PERSONA) as EstadoPersonaDto[]).map(
+                  (estado) => (
+                    <option key={estado} value={estado}>
+                      {ETIQUETA_ESTADO_PERSONA[estado]}
+                    </option>
+                  )
+                )}
+              </select>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E6E3DC] bg-[#F7F5F0] px-3 font-semibold dark:border-[#2B2E2C] dark:bg-[#242725]">
+                <input
+                  type="checkbox"
+                  checked={soloSinCelulaModal}
+                  onChange={(e) => setSoloSinCelulaModal(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#005A70]"
+                />
+                Sin célula asignada
+              </label>
+              <select
+                aria-label="Filtrar por sexo"
+                value={filtroSexoModal}
+                onChange={(e) => setFiltroSexoModal(e.target.value as "" | "M" | "F")}
+                className="h-9 rounded-full border border-[#E6E3DC] bg-white px-3 font-medium dark:border-[#2B2E2C] dark:bg-[#242725]"
+              >
+                <option value="">Sexo: Todos</option>
+                <option value="F">Femenino</option>
+                <option value="M">Masculino</option>
+              </select>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  placeholder="Edad mín"
+                  value={edadMinModal}
+                  onChange={(e) => setEdadMinModal(e.target.value)}
+                  className="h-9 w-20 rounded-full border border-[#E6E3DC] bg-white px-2.5 text-center tabular-nums dark:border-[#2B2E2C] dark:bg-[#242725]"
+                />
+                <span>–</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  placeholder="máx"
+                  value={edadMaxModal}
+                  onChange={(e) => setEdadMaxModal(e.target.value)}
+                  className="h-9 w-20 rounded-full border border-[#E6E3DC] bg-white px-2.5 text-center tabular-nums dark:border-[#2B2E2C] dark:bg-[#242725]"
+                />
+              </div>
+              {[
+                { label: "0–12", min: "0", max: "12" },
+                { label: "13–17", min: "13", max: "17" },
+                { label: "18–29", min: "18", max: "29" },
+                { label: "30+", min: "30", max: "" }
+              ].map((r) => (
+                <button
+                  key={r.label}
+                  type="button"
+                  onClick={() => {
+                    setEdadMinModal(r.min);
+                    setEdadMaxModal(r.max);
+                  }}
+                  className={`h-8 rounded-full border px-2.5 font-semibold ${
+                    edadMinModal === r.min && edadMaxModal === r.max
+                      ? "border-[#005A70] bg-[#005A70] text-white"
+                      : "border-[#E6E3DC] bg-white text-[#5C564C] dark:border-[#2B2E2C] dark:bg-[#242725]"
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {candidatosModal.length > 0 ? (
@@ -1738,12 +1931,19 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
                       }
                       className="h-4 w-4 rounded accent-[#005A70]"
                     />
-                    <span className="truncate text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-                      <HighlightedText
-                        text={p.nombreCompleto}
-                        query={busquedaModal}
-                      />
-                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                        <HighlightedText
+                          text={p.nombreCompleto}
+                          query={busquedaModal}
+                        />
+                      </span>
+                      {(personaCelulaMap.get(p.id)?.length ?? 0) > 0 ? (
+                        <span className="mt-0.5 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                          En: {personaCelulaMap.get(p.id)!.join(", ")}
+                        </span>
+                      ) : null}
+                    </div>
                   </label>
 
                   {marcado ? (
@@ -1782,8 +1982,8 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
               <Check className="h-4 w-4" />
               <span>
                 {guardandoSumar
-                  ? "Sumando..."
-                  : `Sumar (${Object.keys(seleccionados).length})`}
+                  ? "Agregando..."
+                  : `Agregar ${Object.keys(seleccionados).length} seleccionados`}
               </span>
             </button>
           </div>
@@ -1910,6 +2110,52 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
             />
           </div>
 
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold">
+              Color identificador
+            </label>
+            <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 py-2 dark:border-[#2B2E2C] dark:bg-[#242725]">
+              <span
+                className="h-4 w-4 shrink-0 rounded-full"
+                style={{ backgroundColor: editColorAcento }}
+              />
+              <span className="truncate text-xs font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Vista previa: {editNombre || celula.nombre}
+              </span>
+              <span className="ml-auto text-[11px] font-mono text-[#6E6B63]">
+                {editColorAcento}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                "#005A70",
+                "#147A7D",
+                "#1F5E4B",
+                "#2F6F4E",
+                "#4D7C0F",
+                "#B45309",
+                "#C85A32",
+                "#9A3412",
+                "#7C3AED",
+                "#BE185D",
+                "#334155"
+              ].map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  aria-label={`Elegir color ${hex}`}
+                  onClick={() => setEditColorAcento(hex)}
+                  style={{ backgroundColor: hex }}
+                  className={`h-9 w-9 rounded-full transition ${
+                    editColorAcento.toLowerCase() === hex.toLowerCase()
+                      ? "ring-2 ring-[#1C1B18] ring-offset-2 dark:ring-white dark:ring-offset-[#1C1E1D]"
+                      : "opacity-85 hover:opacity-100"
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -1928,6 +2174,106 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
           </div>
         </form>
       </BottomSheet>
+
+      <FilterBottomSheet
+        open={filtrosSumarMobileOpen}
+        title="Filtrar candidatos"
+        resultCount={candidatosModal.length}
+        onClear={() => {
+          setSoloSinCelulaModal(false);
+          setFiltroMinisterioModal("");
+          setFiltroEstadoModal("");
+          setFiltroSexoModal("");
+          setEdadMinModal("");
+          setEdadMaxModal("");
+        }}
+        onClose={() => setFiltrosSumarMobileOpen(false)}
+      >
+        <div className="space-y-3">
+          <label className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[#E6E3DC] px-3 text-sm font-semibold dark:border-[#2B2E2C]">
+            <input
+              type="checkbox"
+              checked={soloSinCelulaModal}
+              onChange={(e) => setSoloSinCelulaModal(e.target.checked)}
+              className="h-4 w-4 accent-[#005A70]"
+            />
+            Solo sin célula asignada
+          </label>
+          <select
+            value={filtroMinisterioModal}
+            onChange={(e) => setFiltroMinisterioModal(e.target.value)}
+            className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base dark:border-[#2B2E2C] dark:bg-[#242725]"
+          >
+            <option value="">Todos los ministerios</option>
+            {ministerios.map((m) => (
+              <option key={m.id} value={m.id}>{m.nombre}</option>
+            ))}
+          </select>
+          <select
+            value={filtroEstadoModal}
+            onChange={(e) => setFiltroEstadoModal(e.target.value as "" | EstadoPersonaDto)}
+            className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base dark:border-[#2B2E2C] dark:bg-[#242725]"
+          >
+            <option value="">Todos los estados</option>
+            {(Object.keys(ETIQUETA_ESTADO_PERSONA) as EstadoPersonaDto[]).map((estado) => (
+              <option key={estado} value={estado}>{ETIQUETA_ESTADO_PERSONA[estado]}</option>
+            ))}
+          </select>
+          <select
+            value={filtroSexoModal}
+            onChange={(e) => setFiltroSexoModal(e.target.value as "" | "M" | "F")}
+            className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base dark:border-[#2B2E2C] dark:bg-[#242725]"
+          >
+            <option value="">Sexo: Todos</option>
+            <option value="F">Femenino</option>
+            <option value="M">Masculino</option>
+          </select>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="number"
+              min={0}
+              max={120}
+              placeholder="Edad mín."
+              value={edadMinModal}
+              onChange={(e) => setEdadMinModal(e.target.value)}
+              className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-base tabular-nums dark:border-[#2B2E2C] dark:bg-[#242725]"
+            />
+            <input
+              type="number"
+              min={0}
+              max={120}
+              placeholder="Edad máx."
+              value={edadMaxModal}
+              onChange={(e) => setEdadMaxModal(e.target.value)}
+              className="min-h-[44px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-base tabular-nums dark:border-[#2B2E2C] dark:bg-[#242725]"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { label: "0–12", min: "0", max: "12" },
+              { label: "13–17", min: "13", max: "17" },
+              { label: "18–29", min: "18", max: "29" },
+              { label: "30+", min: "30", max: "" }
+            ].map((r) => (
+              <button
+                key={r.label}
+                type="button"
+                onClick={() => {
+                  setEdadMinModal(r.min);
+                  setEdadMaxModal(r.max);
+                }}
+                className={`min-h-[38px] rounded-full border px-3 text-xs font-semibold ${
+                  edadMinModal === r.min && edadMaxModal === r.max
+                    ? "border-[#005A70] bg-[#005A70] text-white"
+                    : "border-[#E6E3DC] bg-white dark:border-[#2B2E2C] dark:bg-[#242725]"
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </FilterBottomSheet>
 
       <NuevaNotaConfidencialModal
         abierto={modalNotaConfidencialAbierto}

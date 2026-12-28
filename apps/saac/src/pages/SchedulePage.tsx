@@ -153,6 +153,7 @@ export function SchedulePage({
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
   const [menuOpen, setMenuOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportSheetOpen, setExportSheetOpen] = useState(false);
 
   useEffect(() => {
     if (!menuOpen && !exportMenuOpen) return;
@@ -500,6 +501,7 @@ export function SchedulePage({
   const handleExport = async (format: "jpeg" | "pdf") => {
     if (isExporting) return;
     setExportMenuOpen(false);
+    setExportSheetOpen(false);
     setIsExporting(true);
     try {
       await waitNextFrame();
@@ -622,42 +624,45 @@ export function SchedulePage({
       </div>
 
       {/* Sub-toolbar: Línea de tiempo / Vista Póster · 24h / AM/PM · Exportar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5">
+      <div className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        {/* Fila 1 (mobile): segmented toggle vista + formato horario */}
+        <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-start">
+          <div className="flex min-w-0 flex-1 items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5 sm:flex-none">
             <button
               type="button"
               onClick={() => setViewMode("timeline")}
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold ${
+              className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12px] font-semibold sm:flex-none sm:px-3 ${
                 viewMode === "timeline"
                   ? "bg-[var(--primary)] text-white"
                   : "text-[var(--text-muted)]"
               }`}
             >
-              <LayoutList className="h-3.5 w-3.5" />
-              <span>Línea de tiempo</span>
+              <LayoutList className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">Lista</span>
+              <span className="hidden sm:inline">Línea de tiempo</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode("poster")}
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold ${
+              className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[12px] font-semibold sm:flex-none sm:px-3 ${
                 viewMode === "poster"
                   ? "bg-[var(--primary)] text-white"
                   : "text-[var(--text-muted)]"
               }`}
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Vista Póster</span>
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">Póster</span>
+              <span className="hidden sm:inline">Vista Póster</span>
             </button>
           </div>
 
-          <div className="flex items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5">
+          <div className="flex shrink-0 items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5">
             {(["24h", "12h"] as const).map((fmt) => (
               <button
                 key={fmt}
                 type="button"
                 onClick={() => setTimeFormat(fmt)}
-                className={`min-h-[36px] rounded-lg px-2.5 text-[12px] font-semibold ${
+                className={`min-h-[38px] rounded-lg px-2 text-[12px] font-semibold sm:px-2.5 ${
                   timeFormat === fmt
                     ? "bg-[var(--surface)] text-[var(--text)] ring-1 ring-[var(--border)]"
                     : "text-[var(--text-muted)]"
@@ -669,7 +674,20 @@ export function SchedulePage({
           </div>
         </div>
 
-        <div className="relative" ref={exportMenuRef}>
+        {/* Fila 2 (mobile): Exportar abre BottomSheet; Desktop: popover anclado a right-0 */}
+        <div className="flex sm:hidden">
+          <button
+            type="button"
+            disabled={isExporting}
+            onClick={() => setExportSheetOpen(true)}
+            className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-[13px] font-semibold text-[var(--text)] disabled:opacity-50"
+          >
+            <Download className="h-4 w-4 text-[var(--primary)]" />
+            <span>{isExporting ? "Exportando..." : "Exportar cronograma"}</span>
+          </button>
+        </div>
+
+        <div className="relative hidden sm:block" ref={exportMenuRef}>
           <button
             type="button"
             disabled={isExporting}
@@ -681,31 +699,67 @@ export function SchedulePage({
             <ChevronDown className="h-3.5 w-3.5 opacity-70" />
           </button>
           {exportMenuOpen && (
-            <div className="absolute right-0 top-[calc(100%+6px)] z-30 w-52 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-1.5 shadow-lg">
+            <div className="absolute right-0 top-[calc(100%+6px)] z-30 w-60 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-1.5 shadow-lg">
               <button
                 type="button"
-                onClick={() => handleExport("jpeg")}
+                onClick={() => void handleExport("jpeg")}
                 className="flex min-h-[42px] w-full items-center gap-2.5 px-3.5 text-left text-[13px] font-medium hover:bg-[var(--bg)]"
               >
-                <FileImage className="h-4 w-4 text-[var(--primary)]" />
-                <span>Imagen JPEG</span>
+                <FileImage className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                <span>Exportar imagen JPEG</span>
               </button>
               <button
                 type="button"
-                onClick={() => handleExport("pdf")}
+                onClick={() => void handleExport("pdf")}
                 className="flex min-h-[42px] w-full items-center gap-2.5 px-3.5 text-left text-[13px] font-medium hover:bg-[var(--bg)]"
               >
-                <Download className="h-4 w-4 text-[var(--primary)]" />
-                <span>Documento PDF</span>
+                <Download className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                <span>Exportar documento PDF</span>
               </button>
             </div>
           )}
         </div>
       </div>
 
+      {/* BottomSheet Exportar (mobile) */}
+      <BottomSheet
+        open={exportSheetOpen}
+        onClose={() => setExportSheetOpen(false)}
+        title="Exportar cronograma"
+        subtitle={`Día ${dayIndex + 1} · ${formatDateAR(currentDayIso)}`}
+      >
+        <div className="space-y-2.5 pb-[env(safe-area-inset-bottom)]">
+          <button
+            type="button"
+            disabled={isExporting}
+            onClick={() => void handleExport("jpeg")}
+            className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-left text-[14.5px] font-semibold text-[var(--text)] active:bg-black/[0.03] disabled:opacity-50"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]">
+              <FileImage className="h-4 w-4" />
+            </span>
+            <span className="flex-1">Exportar imagen JPEG (para WhatsApp)</span>
+          </button>
+          <button
+            type="button"
+            disabled={isExporting}
+            onClick={() => void handleExport("pdf")}
+            className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-left text-[14.5px] font-semibold text-[var(--text)] active:bg-black/[0.03] disabled:opacity-50"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]">
+              <Download className="h-4 w-4" />
+            </span>
+            <span className="flex-1">Exportar documento PDF</span>
+          </button>
+        </div>
+      </BottomSheet>
+
       {/* Chips de filtro por categoría */}
       {categories.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div
+          data-horizontal-scroll="true"
+          className="no-scrollbar flex touch-pan-x gap-2 overflow-x-auto pb-1"
+        >
           <button
             type="button"
             onClick={() => setCategoryFilter("ALL")}
@@ -752,7 +806,10 @@ export function SchedulePage({
       )}
 
       {/* Pestañas de días */}
-      <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
+      <div
+        data-horizontal-scroll="true"
+        className="no-scrollbar flex touch-pan-x gap-1 overflow-x-auto border-b border-[var(--border)]"
+      >
         {days.map((dIso, idx) => {
           const label = formatDayTabLabel(dIso, idx);
           const active = dIso === currentDayIso;

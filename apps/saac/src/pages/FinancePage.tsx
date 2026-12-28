@@ -19,11 +19,14 @@ import {
   Wallet
 } from "lucide-react";
 import {
-  filterBulkPlanAccounts,
   normalizeSearchText,
   toFinanceSummaryVM
 } from "@/adapters/campamentos-view.adapter";
 import { CompactStatRow } from "@/components/mobile/CompactStatRow";
+import {
+  FilterBottomSheet,
+  FilterTriggerButton
+} from "@/components/mobile/FilterBottomSheet";
 import { MobilePageHeader } from "@/components/mobile/MobilePageHeader";
 import { ResponsiveDataList } from "@/components/mobile/ResponsiveDataList";
 import { SwipeableTabPager } from "@/components/mobile/SwipeableTabPager";
@@ -32,6 +35,7 @@ import {
   type MovimientoModalTab
 } from "@/components/modals/RegistrarMovimientoModal";
 import { TarifaInscripcionModal } from "@/components/modals/TarifaInscripcionModal";
+import { TicketPreviewModal } from "@/components/modals/TicketPreviewModal";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Card } from "@/components/ui/Card";
 import { PageListSkeleton } from "@/components/ui/Skeleton";
@@ -54,6 +58,10 @@ import {
   formatPercent,
   toNumber
 } from "@/lib/format";
+import {
+  countActiveBulkPlanFilters,
+  filterBulkPlanAccounts
+} from "@/lib/finance-bulk-filters";
 import { campPermisos } from "@/lib/permissions";
 import {
   downloadPaymentReceiptPdf,
@@ -137,8 +145,11 @@ export function FinancePage({
   const [movPageSize, setMovPageSize] = useState(10);
   const [movPage, setMovPage] = useState(1);
 
-  // Receipt dropdown menu
+  // Receipt dropdown menu + in-app TicketPreviewModal (prevents iOS PWA blob reload)
   const [openReceiptId, setOpenReceiptId] = useState<string | null>(null);
+  const [previewReceipt, setPreviewReceipt] = useState<PaymentReceiptData | null>(null);
+  const [movFilterSheetOpen, setMovFilterSheetOpen] = useState(false);
+  const [bulkFilterSheetOpen, setBulkFilterSheetOpen] = useState(false);
   const receiptContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -561,7 +572,7 @@ export function FinancePage({
         search: debouncedBulkSearch,
         onlyWithoutPlan: bulkOnlyWithoutPlan,
         rol: bulkRolFilter,
-        estadoPago: bulkPaymentFilter
+        paymentFilter: bulkPaymentFilter
       }),
     [
       bulkOnlyWithoutPlan,
@@ -1741,9 +1752,22 @@ export function FinancePage({
                 </Card>
 
                 {/* Asignación masiva filtrable (60–400 personas) */}
-                {canOperate && resumen && resumen.estadosCuenta.length > 0 && (
-                  <Card className="space-y-4 p-4 sm:p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
+                {canOperate && resumen && resumen.estadosCuenta.length > 0 && (() => {
+                  const activeBulkFilterCount = countActiveBulkPlanFilters({
+                    search: bulkSearch,
+                    rol: bulkRolFilter,
+                    paymentFilter: bulkPaymentFilter,
+                    onlyWithoutPlan: bulkOnlyWithoutPlan
+                  });
+                  const allFilteredSelected =
+                    bulkFilteredAccounts.length > 0 &&
+                    bulkFilteredAccounts.every((c) =>
+                      selectedInscIds.includes(c.inscripcionId)
+                    );
+                  return (
+                  <Card className={cn("space-y-3.5 p-4 sm:p-5", selectedInscIds.length > 0 && "max-md:pb-24")}>
+                    {/* Desktop header */}
+                    <div className="hidden flex-wrap items-start justify-between gap-3 md:flex">
                       <div>
                         <h3 className="text-sm font-extrabold text-[var(--text)]">
                           Asignación masiva de plan
@@ -1756,7 +1780,7 @@ export function FinancePage({
                       <select
                         value={assignPlanId}
                         onChange={(e) => setAssignPlanId(e.target.value)}
-                        className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] md:h-10 md:min-h-0 md:text-xs"
+                        className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs"
                       >
                         <option value="">Quitar plan (Sin plan)</option>
                         {planes.map((pl) => (
@@ -1767,8 +1791,30 @@ export function FinancePage({
                       </select>
                     </div>
 
-                    {/* Filtros combinables */}
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                    {/* Mobile 2-line compact header */}
+                    <div className="space-y-2 md:hidden">
+                      <h3 className="text-[15px] font-bold text-[var(--text)]">
+                        Asignación masiva de plan
+                      </h3>
+                      <div className="flex items-center gap-2">
+                        <select
+                          aria-label="Plan a asignar"
+                          value={assignPlanId}
+                          onChange={(e) => setAssignPlanId(e.target.value)}
+                          className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[15px]"
+                        >
+                          <option value="">Quitar plan (Sin plan)</option>
+                          {planes.map((pl) => (
+                            <option key={pl.id} value={pl.id}>
+                              {pl.nombre}
+                            </option>
+                          ))}
+                        </select>
+                        <FilterTriggerButton
+                          activeCount={activeBulkFilterCount}
+                          onClick={() => setBulkFilterSheetOpen(true)}
+                        />
+                      </div>
                       <div className="relative">
                         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
                         <input
@@ -1776,14 +1822,28 @@ export function FinancePage({
                           value={bulkSearch}
                           onChange={(e) => setBulkSearch(e.target.value)}
                           placeholder="Buscar nombre o DNI..."
-                          className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 text-[16px] md:h-10 md:min-h-0 md:text-xs"
+                          className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 text-[16px]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Filtros combinables (Desktop) */}
+                    <div className="hidden grid-cols-2 gap-2.5 md:grid lg:grid-cols-4">
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                        <input
+                          type="text"
+                          value={bulkSearch}
+                          onChange={(e) => setBulkSearch(e.target.value)}
+                          placeholder="Buscar nombre o DNI..."
+                          className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] pl-9 pr-3 text-xs"
                         />
                       </div>
 
                       <select
                         value={bulkRolFilter}
                         onChange={(e) => setBulkRolFilter(e.target.value)}
-                        className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] md:h-10 md:min-h-0 md:text-xs"
+                        className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs"
                       >
                         <option value="ALL">Rol: Todos</option>
                         <option value="ACAMPANTE">Acampante</option>
@@ -1804,7 +1864,7 @@ export function FinancePage({
                               | "SIN_SALDO_A_FAVOR"
                           )
                         }
-                        className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] md:h-10 md:min-h-0 md:text-xs"
+                        className="h-10 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs"
                       >
                         <option value="ALL">Estado pago: Todos</option>
                         <option value="CON_DEUDA">Con saldo pendiente</option>
@@ -1816,7 +1876,7 @@ export function FinancePage({
                         </option>
                       </select>
 
-                      <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold md:h-10 md:min-h-0">
+                      <label className="flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-xs font-semibold">
                         <input
                           type="checkbox"
                           checked={bulkOnlyWithoutPlan}
@@ -1829,16 +1889,32 @@ export function FinancePage({
                       </label>
                     </div>
 
-                    {/* Acciones de selección */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="tabular-nums text-[var(--text-muted)]">
-                        Mostrando <strong>{bulkFilteredAccounts.length}</strong>{" "}
-                        participantes · Seleccionados:{" "}
+                    {/* Acciones de selección (1 sola fila compacta) */}
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate tabular-nums text-[var(--text-muted)]">
                         <strong className="text-[var(--text)]">
+                          {bulkFilteredAccounts.length}
+                        </strong>{" "}
+                        personas ·{" "}
+                        <strong className="text-[var(--primary)]">
                           {selectedInscIds.length}
-                        </strong>
+                        </strong>{" "}
+                        selec.
                       </span>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={
+                          allFilteredSelected || selectedInscIds.length > 0
+                            ? deselectAllBulk
+                            : selectAllBulkFiltered
+                        }
+                        className="min-h-[38px] shrink-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 font-semibold text-[var(--text)] md:hidden"
+                      >
+                        {allFilteredSelected || selectedInscIds.length > 0
+                          ? "Limpiar"
+                          : "Seleccionar todos"}
+                      </button>
+                      <div className="hidden flex-wrap items-center gap-2 md:flex">
                         <button
                           type="button"
                           onClick={selectAllBulkFiltered}
@@ -1856,13 +1932,84 @@ export function FinancePage({
                       </div>
                     </div>
 
+                    {/* BottomSheet de filtros para asignación masiva (mobile) */}
+                    <FilterBottomSheet
+                      open={bulkFilterSheetOpen}
+                      onClose={() => setBulkFilterSheetOpen(false)}
+                      title="Filtrar participantes"
+                      resultCount={bulkFilteredAccounts.length}
+                      onClear={() => {
+                        setBulkRolFilter("ALL");
+                        setBulkPaymentFilter("ALL");
+                        setBulkOnlyWithoutPlan(false);
+                      }}
+                    >
+                      <div className="space-y-3">
+                        <div className="space-y-1">
+                          <label className="text-[12.5px] font-semibold text-[var(--text)]">
+                            Rol
+                          </label>
+                          <select
+                            value={bulkRolFilter}
+                            onChange={(e) => setBulkRolFilter(e.target.value)}
+                            className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px]"
+                          >
+                            <option value="ALL">Todos</option>
+                            <option value="ACAMPANTE">Acampante</option>
+                            <option value="PROFE">Profe</option>
+                            <option value="COCINA">Cocina</option>
+                            <option value="ORGANIZADOR">Organizador</option>
+                            <option value="INVITADO">Invitado</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[12.5px] font-semibold text-[var(--text)]">
+                            Estado de pago
+                          </label>
+                          <select
+                            value={bulkPaymentFilter}
+                            onChange={(e) =>
+                              setBulkPaymentFilter(
+                                e.target.value as
+                                  | "ALL"
+                                  | "CON_DEUDA"
+                                  | "PARCIALMENTE_PAGO"
+                                  | "SIN_SALDO_A_FAVOR"
+                              )
+                            }
+                            className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px]"
+                          >
+                            <option value="ALL">Todos</option>
+                            <option value="CON_DEUDA">Con saldo pendiente</option>
+                            <option value="PARCIALMENTE_PAGO">
+                              Parcialmente pago
+                            </option>
+                            <option value="SIN_SALDO_A_FAVOR">
+                              Sin saldo a favor
+                            </option>
+                          </select>
+                        </div>
+                        <label className="flex min-h-[48px] cursor-pointer items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-[14px] font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={bulkOnlyWithoutPlan}
+                            onChange={(e) =>
+                              setBulkOnlyWithoutPlan(e.target.checked)
+                            }
+                            className="h-5 w-5 accent-[var(--primary)]"
+                          />
+                          <span>Solo sin plan asignado</span>
+                        </label>
+                      </div>
+                    </FilterBottomSheet>
+
                     {/* Grilla de participantes */}
                     {bulkFilteredAccounts.length === 0 ? (
                       <p className="rounded-xl border border-dashed border-[var(--border)] p-6 text-center text-xs text-[var(--text-muted)]">
                         No hay participantes que coincidan con estos filtros.
                       </p>
                     ) : (
-                      <div className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="grid max-h-[26rem] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
                         {bulkFilteredAccounts.map((c) => {
                           const checked = selectedInscIds.includes(
                             c.inscripcionId
@@ -1916,26 +2063,42 @@ export function FinancePage({
                       </div>
                     )}
 
-                    {/* Resumen explícito antes de confirmar */}
+                    {/* Barra de confirmación sticky (mobile arriba de BottomTabBar, inline en desktop) */}
                     {selectedInscIds.length > 0 && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--primary)]/40 bg-[var(--primary-soft)] p-3.5 text-xs">
-                        <p className="font-semibold text-[var(--text)]">
-                          {selectedPlanName
-                            ? `Se aplicará "${selectedPlanName}" a ${selectedInscIds.length} participante${selectedInscIds.length === 1 ? "" : "s"} seleccionado${selectedInscIds.length === 1 ? "" : "s"}.`
-                            : `Se quitará el plan de cuotas a ${selectedInscIds.length} participante${selectedInscIds.length === 1 ? "" : "s"} seleccionado${selectedInscIds.length === 1 ? "" : "s"}.`}
-                        </p>
-                        <button
-                          type="button"
-                          disabled={assigning}
-                          onClick={() => void handleAsignarPlanMasivo()}
-                          className="min-h-[42px] rounded-xl bg-[var(--primary)] px-4 text-xs font-bold text-white disabled:opacity-50"
-                        >
-                          {assigning ? "Aplicando..." : "Confirmar asignación"}
-                        </button>
-                      </div>
+                      <>
+                        <div className="hidden flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--primary)]/40 bg-[var(--primary-soft)] p-3.5 text-xs md:flex">
+                          <p className="font-semibold text-[var(--text)]">
+                            {selectedPlanName
+                              ? `Se aplicará "${selectedPlanName}" a ${selectedInscIds.length} participante${selectedInscIds.length === 1 ? "" : "s"} seleccionado${selectedInscIds.length === 1 ? "" : "s"}.`
+                              : `Se quitará el plan de cuotas a ${selectedInscIds.length} participante${selectedInscIds.length === 1 ? "" : "s"} seleccionado${selectedInscIds.length === 1 ? "" : "s"}.`}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={assigning}
+                            onClick={() => void handleAsignarPlanMasivo()}
+                            className="min-h-[42px] rounded-xl bg-[var(--primary)] px-4 text-xs font-bold text-white disabled:opacity-50"
+                          >
+                            {assigning ? "Aplicando..." : "Confirmar asignación"}
+                          </button>
+                        </div>
+
+                        <div className="fixed bottom-[calc(64px+env(safe-area-inset-bottom)+8px)] left-3 right-3 z-40 rounded-2xl border border-[var(--primary)]/40 bg-[var(--surface)] p-2.5 shadow-lg md:hidden">
+                          <button
+                            type="button"
+                            disabled={assigning}
+                            onClick={() => void handleAsignarPlanMasivo()}
+                            className="flex min-h-[46px] w-full items-center justify-center rounded-xl bg-[var(--primary)] px-4 text-[13.5px] font-bold text-white disabled:opacity-50"
+                          >
+                            {assigning
+                              ? "Aplicando..."
+                              : `Aplicar ${selectedPlanName ? `"${selectedPlanName}"` : "Quitar plan"} a ${selectedInscIds.length} seleccionado${selectedInscIds.length === 1 ? "" : "s"}`}
+                          </button>
+                        </div>
+                      </>
                     )}
                   </Card>
-                )}
+                  );
+                })()}
               </div>
             )
           },
@@ -1946,7 +2109,10 @@ export function FinancePage({
             render: () => (
               <div className="space-y-3" ref={receiptContainerRef}>
                 {/* 5 sub-tabs con contador y total */}
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                <div
+                  data-horizontal-scroll="true"
+                  className="no-scrollbar flex touch-pan-x gap-1.5 overflow-x-auto pb-1"
+                >
                   {(
                     [
                       {
@@ -2090,8 +2256,89 @@ export function FinancePage({
 
                 {/* Barra de búsqueda y filtros */}
                 <Card className="p-3.5 md:p-4">
+                  {(() => {
+                    const movFilterCount =
+                      (movMedioFiltro !== "ALL" ? 1 : 0) +
+                      (movSubTab === "todos" && movFechaDesde ? 1 : 0) +
+                      (movSubTab === "todos" && movFechaHasta ? 1 : 0);
+                    return (
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-1 flex-wrap items-center gap-2">
+                    {/* Mobile compact search + FilterBottomSheet */}
+                    <div className="flex w-full items-center gap-2 md:hidden">
+                      <div className="relative min-w-0 flex-1">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                        <input
+                          type="text"
+                          value={movSearch}
+                          onChange={(e) => setMovSearch(e.target.value)}
+                          placeholder="Buscar descripción o persona..."
+                          className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] pl-9 pr-3 text-[16px] outline-none focus:border-pine-500 focus:bg-[var(--surface)]"
+                        />
+                      </div>
+                      <FilterTriggerButton
+                        activeCount={movFilterCount}
+                        onClick={() => setMovFilterSheetOpen(true)}
+                      />
+                    </div>
+
+                    <FilterBottomSheet
+                      open={movFilterSheetOpen}
+                      onClose={() => setMovFilterSheetOpen(false)}
+                      title="Filtrar movimientos"
+                      resultCount={filteredEntries.length}
+                      onClear={() => {
+                        setMovMedioFiltro("ALL");
+                        setMovFechaDesde("");
+                        setMovFechaHasta("");
+                      }}
+                    >
+                      <div className="space-y-3">
+                        <div className="space-y-1">
+                          <label className="text-[12.5px] font-semibold text-[var(--text)]">
+                            Medio de pago
+                          </label>
+                          <select
+                            value={movMedioFiltro}
+                            onChange={(e) => setMovMedioFiltro(e.target.value)}
+                            className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px]"
+                          >
+                            <option value="ALL">Todos</option>
+                            <option value="EFECTIVO">Efectivo</option>
+                            <option value="TRANSFERENCIA">Transferencia</option>
+                          </select>
+                        </div>
+
+                        {movSubTab === "todos" && (
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div className="min-w-0 space-y-1">
+                              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
+                                Desde
+                              </label>
+                              <input
+                                type="date"
+                                value={movFechaDesde}
+                                onChange={(e) => setMovFechaDesde(e.target.value)}
+                                className="box-border block min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[16px] tabular-nums"
+                              />
+                            </div>
+                            <div className="min-w-0 space-y-1">
+                              <label className="block text-[12.5px] font-semibold text-[var(--text)]">
+                                Hasta
+                              </label>
+                              <input
+                                type="date"
+                                value={movFechaHasta}
+                                onChange={(e) => setMovFechaHasta(e.target.value)}
+                                className="box-border block min-h-[44px] w-full min-w-0 max-w-full appearance-none rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[16px] tabular-nums"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </FilterBottomSheet>
+
+                    {/* Desktop inline filters */}
+                    <div className="hidden flex-1 flex-wrap items-center gap-2 md:flex">
                       <div className="relative min-w-[200px] flex-1">
                         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
                         <input
@@ -2099,14 +2346,14 @@ export function FinancePage({
                           value={movSearch}
                           onChange={(e) => setMovSearch(e.target.value)}
                           placeholder="Buscar descripción, participante o categoría..."
-                          className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] pl-9 pr-3 text-[16px] outline-none focus:border-pine-500 focus:bg-[var(--surface)] md:h-10 md:min-h-0 md:text-xs"
+                          className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] pl-9 pr-3 text-xs outline-none focus:border-pine-500 focus:bg-[var(--surface)]"
                         />
                       </div>
 
                       <select
                         value={movMedioFiltro}
                         onChange={(e) => setMovMedioFiltro(e.target.value)}
-                        className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] md:h-10 md:min-h-0 md:text-xs"
+                        className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs"
                       >
                         <option value="ALL">Medio: Todos</option>
                         <option value="EFECTIVO">Efectivo</option>
@@ -2115,20 +2362,26 @@ export function FinancePage({
 
                       {movSubTab === "todos" && (
                         <>
-                          <input
-                            type="date"
-                            value={movFechaDesde}
-                            onChange={(e) => setMovFechaDesde(e.target.value)}
-                            aria-label="Fecha desde"
-                            className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[16px] tabular-nums md:h-10 md:min-h-0 md:text-xs"
-                          />
-                          <input
-                            type="date"
-                            value={movFechaHasta}
-                            onChange={(e) => setMovFechaHasta(e.target.value)}
-                            aria-label="Fecha hasta"
-                            className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[16px] tabular-nums md:h-10 md:min-h-0 md:text-xs"
-                          />
+                          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                            <span>Desde</span>
+                            <input
+                              type="date"
+                              value={movFechaDesde}
+                              onChange={(e) => setMovFechaDesde(e.target.value)}
+                              aria-label="Fecha desde"
+                              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs tabular-nums text-[var(--text)]"
+                            />
+                          </label>
+                          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                            <span>Hasta</span>
+                            <input
+                              type="date"
+                              value={movFechaHasta}
+                              onChange={(e) => setMovFechaHasta(e.target.value)}
+                              aria-label="Fecha hasta"
+                              className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs tabular-nums text-[var(--text)]"
+                            />
+                          </label>
                         </>
                       )}
                     </div>
@@ -2155,6 +2408,8 @@ export function FinancePage({
                       </button>
                     )}
                   </div>
+                    );
+                  })()}
                 </Card>
 
                 {/* Listado responsive */}
@@ -2187,14 +2442,11 @@ export function FinancePage({
                           <button
                             type="button"
                             onClick={() =>
-                              downloadPaymentReceiptPdf(
-                                buildReceiptFromEntry(m),
-                                "a4"
-                              )
+                              setPreviewReceipt(buildReceiptFromEntry(m))
                             }
-                            className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-[11px] font-semibold"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[11.5px] font-semibold active:bg-black/[0.04]"
                           >
-                            <Receipt className="h-3 w-3" />
+                            <Receipt className="h-3.5 w-3.5" />
                             Ticket
                           </button>
                         )}
@@ -2275,8 +2527,8 @@ export function FinancePage({
                                           <button
                                             type="button"
                                             onClick={() =>
-                                              setOpenReceiptId(
-                                                menuOpen ? null : m.key
+                                              setPreviewReceipt(
+                                                buildReceiptFromEntry(m)
                                               )
                                             }
                                             className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-[11px] font-semibold hover:border-[var(--primary)]/50"
@@ -2290,7 +2542,7 @@ export function FinancePage({
                                                 type="button"
                                                 onClick={() => {
                                                   setOpenReceiptId(null);
-                                                  downloadPaymentReceiptPdf(
+                                                  void downloadPaymentReceiptPdf(
                                                     buildReceiptFromEntry(m),
                                                     "a4"
                                                   );
@@ -2304,7 +2556,7 @@ export function FinancePage({
                                                 type="button"
                                                 onClick={() => {
                                                   setOpenReceiptId(null);
-                                                  downloadPaymentReceiptPdf(
+                                                  void downloadPaymentReceiptPdf(
                                                     buildReceiptFromEntry(m),
                                                     "80mm"
                                                   );
@@ -2558,6 +2810,11 @@ export function FinancePage({
             ? inscById.get(tariffAccount.inscripcionId) ?? null
             : null
         }
+      />
+      {/* Modal: Vista previa in-app de Ticket / Recibo (evita recargas iOS PWA) */}
+      <TicketPreviewModal
+        receipt={previewReceipt}
+        onClose={() => setPreviewReceipt(null)}
       />
     </div>
   );

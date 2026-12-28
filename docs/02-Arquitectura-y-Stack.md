@@ -85,3 +85,12 @@ Siguiendo la **Variante C.1** (1 PostgreSQL + 1 NestJS/Prisma + 2 PWAs futuras: 
   - Logística y cronograma: `GET/POST/PATCH/DELETE /:campamentoId/grupos[/:grupoId]`, `POST /:campamentoId/grupos/asignaciones`, `DELETE /:campamentoId/grupos/:grupoId/integrantes/:inscripcionId`, `GET/POST/PATCH/DELETE /:campamentoId/vehiculos[/:vehiculoId]`, `POST /:campamentoId/vehiculos/pasajeros`, `DELETE /:campamentoId/vehiculos/:vehiculoId/pasajeros/:inscripcionId`, `PATCH /:campamentoId/vehiculos/:vehiculoId/pase-lista`, `GET/POST/PATCH/DELETE /:campamentoId/cronograma/categorias[/:categoriaId]`, `GET/POST/PATCH/DELETE /:campamentoId/cronograma/actividades[/:actividadId]`, `PATCH /:campamentoId/cronograma/configuracion`
   - Reportes: `GET /:campamentoId/reportes/{seguro,medico,cocina,financiero,habitaciones}`
 - **Legacy S2S preservado:** `/api/v1/integracion/saac/*` permanece activo hasta el cutover de Fase 4/5.
+
+---
+
+## 7. Mejoras Mobile-First y Ecosistema Unificado `v2.3.0` (Fase 11)
+- **Versionado único (`@sami/contracts/src/version.ts`):** fuente única de verdad (`ECOSISTEMA_VERSION = "2.3.0"`, `ECOSISTEMA_CODENAME = "Ecosistema Unificado"`, `ECOSISTEMA_BASE_VERSION = "2.0.0"`) consumida en Swagger / `/health` (`apps/api`), `apps/web` y `apps/saac`.
+- **Primitivas de Configuración estilo iOS (`IosSettingsPrimitives.tsx`):** `IosGroupedList`, `IosSettingsRow` e `IosSettingsSubView` implementadas tanto en `apps/web` (`/configuracion`) como en `apps/saac` (`SettingsPage`) con lista agrupada + vista detalle con `← Volver` y restauración de scroll en mobile (`< md`), y master-detail de 2 columnas en desktop (`>= md`).
+- **Salto directo a `Mi Cuenta`:** la cabecera de perfil del `UnifiedSideMenu` en ambas PWAs navega directo a la subsección de cuenta, respetando el aislamiento `SOLO_CAMPAMENTO`.
+- **Arbitraje táctil y propagación de `SwipeableTabPager` en SAAC:** helper puro `shouldIgnoreHorizontalSwipe` (`apps/saac/src/lib/swipe-arbitration.ts`) integrado en `SwipeableTabPager.tsx` para respetar carruseles `[data-horizontal-scroll="true"]`, áreas `[data-no-swipe="true"]` y gestos verticales (`|dx| <= |dy| * 1.25`), propagado a `TransportPage`, `ReportsPage`, `CampamentoSettingsPage`, `GroupsRoomsPage` y `TeamPage`.
+- **Widget #16 en Inicio de SAMI:** `MIS_LECTURAS_FAVORITOS` (`Mis Lecturas y Favoritos`) alimentado por `materiales_usuario_estado` y `GET /api/v1/materiales/mis-guardados` con filtrado RBAC `soloLideres`.

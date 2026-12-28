@@ -215,6 +215,22 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 16 (Fase 11 Ecosistema Unificado `v2.3.0`) — Células Curadas, Favoritos, Ajustes iOS y Swipe 1:1 en SAAC ✅
+
+- [x] **Versión unificada (`@sami/contracts`):** `ECOSISTEMA_VERSION = "2.3.0"`, `ECOSISTEMA_CODENAME = "Ecosistema Unificado"` y `ECOSISTEMA_BASE_VERSION = "2.0.0"` compartidos entre `apps/api` (Swagger + `/health`), `apps/web` y `apps/saac`.
+- [x] **SAMI — Células y Biblioteca Curada por Célula:** Edición de color (`colorHex`/`colorAcento`) en `PATCH /api/v1/celulas/:id`, tarjetas mobile compactas para Células y Encuentros, filtros combinables + multi-selección al sumar integrantes, y endpoints `GET/POST/DELETE /api/v1/celulas/:id/materiales` estrictamente acotados a materiales curados en `materiales_celula` (sin borrar el `Material` original al desvincular).
+- [x] **SAMI — Favoritos / "En lectura" y Widget #16:** Modelo `MaterialUsuarioEstadoRecord` (`materiales_usuario_estado`), `PUT /api/v1/materiales/:id/estado-lectura`, `GET /api/v1/materiales/mis-guardados` (respetando RBAC `soloLideres`), hidratación en batch sin N+1, acciones optimistas en `BibliotecaExplorerView` y nuevo widget de Inicio **`MIS_LECTURAS_FAVORITOS` (`Mis Lecturas y Favoritos`)**.
+- [x] **SAAC — Fixes Mobile iOS y Flujos Críticos:**
+  - Cronograma mobile compactado con `BottomSheet` de exportación (`JPEG` / `PDF`) y popover desktop `right-0`.
+  - `RegistrarMovimientoModal` sin overflow horizontal en `<input type="date">` de iOS Safari, 3 tabs sin truncar (`Cobro`, `Ventas`, `Beca` / `Beca Ofrenda`) y pie sticky con `safe-area-inset-bottom`.
+  - `Asignación masiva de plan` con cabecera mobile de 2 líneas, `FilterBottomSheet` de filtros y barra sticky fija sobre `BottomTabBar`.
+  - `TicketPreviewModal` in-app y descarga/compartir seguro (`navigator.share` / `<a download>` con `revokeObjectURL` diferido) que evita la recarga y retorno a Inicio en iOS PWA, más filtros `Desde`/`Hasta` etiquetados en `FilterBottomSheet`.
+  - Botón explícito **`Llamar tutor`** (y estado deshabilitado `Sin tel. tutor`) en Cocina.
+  - Selector horizontal de vehículos por chips (`data-horizontal-scroll="true"`) + `BottomSheet` buscable en Transporte.
+- [x] **Transversal — Ajustes estilo iOS, Acceso directo a `Mi Cuenta` y `SwipeableTabPager`:** Primitivas `IosGroupedList`, `IosSettingsRow` e `IosSettingsSubView` en `apps/web` y `apps/saac`; salto directo a `Mi Cuenta` al tocar el perfil en `UnifiedSideMenu` (preservando aislamiento `SOLO_CAMPAMENTO`); arbitraje táctil `shouldIgnoreHorizontalSwipe` y propagación de `SwipeableTabPager` en Transporte, Reportes, Config. Campamento, Grupos y Equipo.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).
@@ -222,6 +238,6 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 - [x] **Integración SAMI ↔ SAAC *(Cerrado en `v1.7.0`)*:** Sincronización S2S no destructiva, participaciones, verificación de email y SSO de ticket único preservando aislamiento RN-06.
 - [x] **Pruebas E2E Automatizadas en Navegador (Playwright) *(Cerrado en `v1.6.2`)*:** Cobertura automatizada de flujos críticos multi-rol, aislamiento RN-06 y CI en `.github/workflows/e2e.yml`.
 - [x] **Subgrupos y Clases dentro de Ministerios *(Cerrado en `v1.4.0`)*:** `SubgrupoMinisterio` (`admiteSubgrupos: boolean`), roles `ENCARGADO_CLASE`, `MAESTRO`, `ALUMNO`, asistencia y tema bíblico.
-- [x] **Widgets Personalizables en Inicio *(Cerrado en `v1.5.0`)*:** `configuracionDashboard`, galería visual y 15 widgets.
+- [x] **Widgets Personalizables en Inicio *(Cerrado en `v1.5.0`, ampliado en `v2.3.0`)*:** `configuracionDashboard`, galería visual y 16 widgets (incluyendo `MIS_LECTURAS_FAVORITOS`).
 - [x] **Paridad de App Móvil Nativa (`apps/mobile` — Expo) *(Cerrado en `v1.6.0`)*:** Células, Clases/Escuela Bíblica, Agenda + `.ics`, Tareas de Ministerio, Grupos Familiares y Expo Push Notifications.
 - [x] **Notificaciones Push (PWA Web Push + Expo Push) e Integración `.ics` *(Cerrado en `v1.5.0` / `v1.6.0`)*:** Alertas Web Push (VAPID), Expo Push nativo (`SuscripcionPush`), feed `.ics` RFC 5545, cooldown 24h y digest semanal.

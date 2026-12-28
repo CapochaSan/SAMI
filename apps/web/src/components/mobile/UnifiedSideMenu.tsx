@@ -6,6 +6,7 @@ import {
   Bell,
   Check,
   ChevronDown,
+  ChevronRight,
   Download,
   ExternalLink,
   LogOut,
@@ -18,6 +19,7 @@ import {
 import { usePwa } from "../../shared/pwa/PwaProvider";
 import { SAMI_THEMES, useTheme } from "../../shared/theme/ThemeProvider";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
+import { APP_VERSION_LABEL } from "../../shared/version";
 
 export interface UnifiedSideMenuItem {
   href: string;
@@ -161,11 +163,15 @@ export function UnifiedSideMenu({
         }}
         className="relative z-10 flex h-full w-[85vw] max-w-[320px] flex-col border-l border-[var(--border)] bg-[var(--surface)] pt-[env(safe-area-inset-top)] shadow-none"
       >
-        {/* 1. Cabecera fija */}
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 pb-3.5 pt-2.5">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        {/* 1. Cabecera fija (acceso directo a Mi Cuenta) */}
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-3 pb-3 pt-2.5">
+          <Link
+            href="/configuracion?section=cuenta"
+            onClick={onClose}
+            className="flex min-h-[56px] min-w-0 flex-1 items-center gap-3 rounded-xl px-1.5 py-1 transition active:bg-black/[0.04] hover:bg-black/[0.03] dark:active:bg-white/[0.06] dark:hover:bg-white/[0.04]"
+          >
             <UserAvatar usuario={usuario as never} size="md" />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] font-semibold leading-tight text-[var(--foreground)]">
                 {nombreMostrar}
               </p>
@@ -176,7 +182,11 @@ export function UnifiedSideMenu({
                 {rolLabel}
               </p>
             </div>
-          </div>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-[var(--muted-foreground)]"
+              strokeWidth={1.75}
+            />
+          </Link>
           <button
             type="button"
             onClick={onClose}
@@ -385,6 +395,9 @@ export function UnifiedSideMenu({
             <LogOut className="h-4 w-4" strokeWidth={1.75} />
             Cerrar sesión
           </button>
+          <p className="mt-2.5 text-center text-[11px] tabular-nums text-[var(--muted-foreground)]">
+            {APP_VERSION_LABEL}
+          </p>
         </div>
       </aside>
     </div>

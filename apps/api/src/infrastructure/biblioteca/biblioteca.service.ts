@@ -459,6 +459,42 @@ export class BibliotecaService {
       });
     }
 
+    const mapaEstadoUsuario = new Map<
+      string,
+      { esFavorito: boolean; enLectura: boolean; ministerioId: string | null; actualizadoEn: string }
+    >();
+    const filtradasIds = filtradas.map((f) => f.row.id);
+    if (filtradasIds.length > 0 && params.usuario.userId) {
+      try {
+        const estadoRows = await this.prisma.$queryRaw<
+          Array<{
+            material_id: string;
+            ministerio_id: string | null;
+            es_favorito: boolean;
+            en_lectura: boolean;
+            actualizado_en: Date;
+          }>
+        >`
+          SELECT material_id, ministerio_id, es_favorito, en_lectura, actualizado_en
+          FROM materiales_usuario_estado
+          WHERE usuario_id = ${params.usuario.userId}
+            AND material_id = ANY(${filtradasIds}::text[])
+        `;
+        for (const er of estadoRows) {
+          mapaEstadoUsuario.set(er.material_id, {
+            esFavorito: Boolean(er.es_favorito),
+            enLectura: Boolean(er.en_lectura),
+            ministerioId: er.ministerio_id ?? null,
+            actualizadoEn: er.actualizado_en
+              ? er.actualizado_en.toISOString()
+              : undefined!
+          });
+        }
+      } catch {
+        // Tolerar entornos de test o pre-migración sin tabla materiales_usuario_estado
+      }
+    }
+
     const items: MaterialItemDto[] = await Promise.all(
       filtradas.map(
         async ({
@@ -473,6 +509,7 @@ export class BibliotecaService {
             r.storage_path && this.storage
               ? await this.storage.crearUrlFirmadaMaterial(r.storage_path, 900)
               : r.url_externa;
+          const estUser = mapaEstadoUsuario.get(r.id);
           return {
             id: r.id,
             serieId: r.serie_id ?? matSeries[0]?.serieId ?? null,
@@ -508,6 +545,7 @@ export class BibliotecaService {
             claseEscuelaBiblicaNombre: r.clase_escuela_biblica_nombre ?? null,
             celulas: [],
             encuentrosCount: 0,
+            estadoUsuario: estUser ?? { esFavorito: false, enLectura: false },
             createdAt: r.created_at.toISOString(),
             updatedAt: r.updated_at.toISOString()
           };

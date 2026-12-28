@@ -24,6 +24,7 @@ import {
   getGroupLeaderLabel,
   type GroupUnassignedSort
 } from "@/adapters/campamentos-view.adapter";
+import { SwipeableTabPager } from "@/components/mobile/SwipeableTabPager";
 import { DragDropBoard } from "@/components/subgroups/DragDropBoard";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useGruposQuery, useInscripcionesQuery } from "@/hooks/useCampamentosQueries";
@@ -658,33 +659,30 @@ export function GroupsRoomsPage({
         </div>
       </div>
 
-      {/* 4 Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
-        {TAB_CONFIG.map((t) => {
-          const active = activeTab === t.id;
+      {/* 4 Tabs con arrastre 1:1 en mobile */}
+      <SwipeableTabPager
+        ariaLabel="Secciones de grupos y habitaciones"
+        activeTabId={activeTab}
+        onTabChange={setActiveTab}
+        disableViewportLock
+        tabs={TAB_CONFIG.map((t) => {
           const count = grupos.filter((g) => g.tipo === t.id).length;
           const Icon = t.Icon;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 border-b-2 px-4 text-[14px] font-semibold transition-colors ${
-                active
-                  ? "border-[var(--primary)] text-[var(--primary)]"
-                  : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              <span>{t.label}</span>
-              <span className="rounded-full bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-bold tabular-nums">
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
+          return {
+            id: t.id,
+            label: t.label,
+            icon: <Icon className="h-4 w-4" />,
+            count,
+            render: () => {
+              if (t.id !== activeTab) {
+                return (
+                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[13px] text-[var(--text-muted)]">
+                    {count} {t.label.toLowerCase()}
+                  </div>
+                );
+              }
+              return (
+                <div className="space-y-4">
       {isPiezasOnly && activeTab !== "HABITACION" && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
           Tu rol de Habitaciones permite consultar esta vista en modo solo lectura y editar únicamente la pestaña <strong>Habitaciones</strong>.
@@ -965,6 +963,12 @@ export function GroupsRoomsPage({
           onToggleLeader={handleToggleLeader}
         />
       )}
+                </div>
+              );
+            }
+          };
+        })}
+      />
 
       {/* Modal Crear / Editar Grupo */}
       <BottomSheet

@@ -20,6 +20,7 @@ import {
   canCollectFromFinancialReport,
   toReportsAnalyticsVM
 } from "@/adapters/campamentos-view.adapter";
+import { SwipeableTabPager } from "@/components/mobile/SwipeableTabPager";
 import { RegistrarMovimientoModal } from "@/components/modals/RegistrarMovimientoModal";
 import { Card } from "@/components/ui/Card";
 import { DonutChart } from "@/components/ui/DonutChart";
@@ -589,25 +590,27 @@ export function ReportsPage({
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
-        {visibleTabs.map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => switchTab(t)}
-            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border-b-2 px-4 text-[14px] font-semibold ${
-              activeTab === t
-                ? "border-[var(--primary)] text-[var(--primary)]"
-                : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
-            }`}
-          >
-            {t === "estadisticas" && <BarChart3 className="h-4 w-4" />}
-            <span>{TAB_LABELS[t]}</span>
-          </button>
-        ))}
-      </div>
-
+      {/* Tabs con arrastre 1:1 en mobile (dinámicos según rol) */}
+      <SwipeableTabPager
+        ariaLabel="Secciones de reportes"
+        activeTabId={activeTab}
+        onTabChange={switchTab}
+        disableViewportLock
+        tabs={visibleTabs.map((t) => ({
+          id: t,
+          label: TAB_LABELS[t],
+          shortLabel: t === "financiero" ? "Saldos" : TAB_LABELS[t],
+          icon: t === "estadisticas" ? <BarChart3 className="h-4 w-4" /> : undefined,
+          render: () => {
+            if (t !== activeTab) {
+              return (
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[13px] text-[var(--text-muted)]">
+                  {TAB_LABELS[t]}
+                </div>
+              );
+            }
+            return (
+              <div className="space-y-4">
       {/* TAB: ESTADÍSTICAS */}
       {activeTab === "estadisticas" && (
         <div className="space-y-4">
@@ -1378,6 +1381,11 @@ export function ReportsPage({
           </div>
         );
       })()}
+              </div>
+            );
+          }
+        }))}
+      />
 
       {/* Modal de cobro directo desde Reportes → Saldos / Financiero */}
       <RegistrarMovimientoModal
