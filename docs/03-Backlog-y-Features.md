@@ -194,6 +194,18 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 14 (Fase 9 Ecosistema Unificado v2.0.0) — UX Optimista, Tarifas, Reportes PDF/Excel, Biblioteca Unificada y Visor PDF iOS ✅
+
+- [x] **SAAC — Cola Optimista (`optimistic-queue.ts`):** Actualización sincrónica de caché en Transporte (asignación/remoción respetando `viajaIda`/`viajaVuelta` y pase de lista integrado offline) y en Cronograma (hitos con debounce `300ms`).
+- [x] **SAAC — Póster de Cronograma ampliado:** Catálogo de 24 íconos Lucide, etiquetas editables por día y toggle `Ocultar etiquetas`, con normalización retrocompatible del JSON (`ocultarEtiquetas`, `hitos`).
+- [x] **SAAC — Exportadores Profesionales PDF y Excel (`lib/exporters/`):** `jspdf-autotable` + captura 2x PNG de gráficos SVG y `exceljs` real `.xlsx` (cabecera `#1B4D3E`, `autoFilter`, congelado de fila y multi-hoja) en los 7 reportes.
+- [x] **SAAC — Catálogo de Tarifas Diferenciadas:** Tabla `camp_tarifas_diferenciadas`, motivo obligatorio (`>= 5` caracteres) para tarifa manual, precedencia exacta `MANUAL > CATALOGO > BASE` (`MontoMonetario`) y asignación individual/masiva en `Configuración → Tarifas`, `Finanzas` y `Ficha de Campamentista`.
+- [x] **SAAC — Combobox de Responsable en Vehículos:** FK opcional `responsable_inscripcion_id` en `camp_vehiculos` con autocompletado de nombre/teléfono o modo manual externo.
+- [x] **SAMI — Bóveda RN-06 discreta en mobile:** Banner ilustrado oculto en `< md`; chip `Cifrado RN-06` interactivo con `BottomSheet` (mobile) y popover (desktop).
+- [x] **SAMI — Biblioteca Unificada, Sync y Visor PDF iOS:** Fix de scroll vertical sobre estantes (`data-horizontal-scroll="true"`, `[touch-action:pan-x_pan-y]` y lock direccional en `SwipeableTabPager`), fix transaccional de sincronización `POST/GET/PATCH /materiales` con tabla pivote `materiales_biblioteca_ministerio`, edición completa con reemplazo de archivo, componente compartido `BibliotecaExplorerView` + `MaterialFormModal` en 3 pestañas, botón `← Volver a todas las series` y `DocumentPreviewModal` con `pdfjs-dist` dinámico en `<canvas>`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

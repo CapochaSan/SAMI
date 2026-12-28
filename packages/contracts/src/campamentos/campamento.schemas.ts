@@ -453,6 +453,7 @@ export const CrearVehiculoCampamentoSchema = z.object({
   capacidadAsientos: z.number().int().min(1).max(120),
   patente: z.string().trim().max(24).optional().nullable(),
   tramo: TramoVehiculoCampamentoSchema.default("AMBOS"),
+  responsableInscripcionId: z.string().trim().min(1).optional().nullable(),
   responsableNombre: z.string().trim().max(160).optional().nullable(),
   responsableTelefono: TelefonoOpcionalSaneadoSchema.optional(),
   observaciones: z.string().trim().max(600).optional().nullable()
@@ -472,6 +473,8 @@ export type ActualizarVehiculoCampamentoInputDto = z.infer<
 export const AsignarPasajeroVehiculoSchema = z.object({
   vehiculoId: z.string().trim().min(1),
   inscripcionId: z.string().trim().min(1),
+  viajaIda: z.boolean().optional(),
+  viajaVuelta: z.boolean().optional(),
   presenteIda: z.boolean().optional().default(false),
   presenteVuelta: z.boolean().optional().default(false)
 });
@@ -488,6 +491,7 @@ export interface VehiculoCampamentoDto {
   capacidadAsientos: number;
   patente: string | null;
   tramo: TramoVehiculoCampamentoDto;
+  responsableInscripcionId?: string | null;
   responsableNombre: string | null;
   responsableTelefono: string | null;
   observaciones: string | null;
@@ -841,23 +845,222 @@ export type ActualizarCategoriaActividadCampamentoInputDto = z.infer<
   typeof ActualizarCategoriaActividadCampamentoSchema
 >;
 
+export const HitoCronogramaItemSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  icono: z.string().trim().min(1).max(40),
+  etiqueta: z.string().trim().max(80).default(""),
+  color: z.string().trim().max(24).optional()
+});
+
+export type HitoCronogramaItemDto = z.infer<typeof HitoCronogramaItemSchema>;
+
+export const HitosDiaCronogramaSchema = z.object({
+  ocultarEtiquetas: z.boolean().default(false),
+  hitos: z
+    .array(HitoCronogramaItemSchema)
+    .max(4, "Podés asignar hasta 4 hitos por día.")
+    .default([])
+});
+
+export type HitosDiaCronogramaDto = z.infer<typeof HitosDiaCronogramaSchema>;
+
+const HitoDiaLegacyArraySchema = z
+  .array(
+    z.union([
+      z.string().trim().min(1).max(40),
+      z.object({
+        id: z.string().trim().min(1).max(80).optional(),
+        icono: z.string().trim().min(1).max(40),
+        titulo: z.string().trim().max(80).optional(),
+        etiqueta: z.string().trim().max(80).optional(),
+        color: z.string().trim().max(24).optional()
+      })
+    ])
+  )
+  .max(4, "Podés asignar hasta 4 hitos por día.");
+
+/**
+ * Normaliza de forma retrocompatible cualquier formato guardado en `hitos_cronograma_por_dia`:
+ * - Nuevo objeto: { ocultarEtiquetas: boolean, hitos: Array<{ id, icono, etiqueta }> }
+ * - Legacy array de objetos: [{ icono, titulo? }]
+ * - Legacy array de strings: ["Flame", "Waves"]
+ */
+export function normalizarHitosDiaCronograma(
+  raw: unknown,
+  defaultLabelResolver?: (icono: string) => string
+): HitosDiaCronogramaDto {
+  const resolveLabel = (icono: string, explicit?: string) => {
+    const clean = (explicit ?? "").trim();
+    if (clean) return clean;
+    return defaultLabelResolver ? defaultLabelResolver(icono) : icono;
+  };
+
+  if (Array.isArray(raw)) {
+    const hitos: HitoCronogramaItemDto[] = [];
+    for (let i = 0; i < Math.min(raw.length, 4); i += 1) {
+      const entry = raw[i];
+      if (typeof entry === "string" && entry.trim()) {
+        const icono = entry.trim();
+        hitos.push({
+          id: `${icono}-${i}`,
+          icono,
+          etiqueta: resolveLabel(icono)
+        });
+      } else if (entry && typeof entry === "object" && "icono" in entry) {
+        const obj = entry as {
+          id?: unknown;
+          icono?: unknown;
+          etiqueta?: unknown;
+          titulo?: unknown;
+          color?: unknown;
+        };
+        const icono = String(obj.icono ?? "").trim();
+        if (!icono) continue;
+        hitos.push({
+          id:
+            typeof obj.id === "string" && obj.id.trim()
+              ? obj.id.trim()
+              : `${icono}-${i}`,
+          icono,
+          etiqueta: resolveLabel(
+            icono,
+            typeof obj.etiqueta === "string"
+              ? obj.etiqueta
+              : typeof obj.titulo === "string"
+                ? obj.titulo
+                : undefined
+          ),
+          ...(typeof obj.color === "string" && obj.color.trim()
+            ? { color: obj.color.trim() }
+            : {})
+        });
+      }
+    }
+    return { ocultarEtiquetas: false, hitos };
+  }
+
+  if (raw && typeof raw === "object" && "hitos" in raw) {
+    const obj = raw as { ocultarEtiquetas?: unknown; hitos?: unknown };
+    const inner = normalizarHitosDiaCronograma(obj.hitos, defaultLabelResolver);
+    return {
+      ocultarEtiquetas: Boolean(obj.ocultarEtiquetas),
+      hitos: inner.hitos
+    };
+  }
+
+  return { ocultarEtiquetas: false, hitos: [] };
+}
+
 export const ActualizarConfigCronogramaSchema = z.object({
   permitirSolapamientoCronograma: z.boolean().optional(),
   hitosCronogramaPorDia: z
-    .record(
-      z.array(
-        z.object({
-          icono: z.string().trim().min(1).max(40),
-          titulo: z.string().trim().min(1).max(80).optional(),
-          color: z.string().trim().max(24).optional()
-        })
-      ).max(4, "Podés asignar hasta 4 hitos por día.")
-    )
+    .record(z.union([HitosDiaCronogramaSchema, HitoDiaLegacyArraySchema]))
     .optional()
     .nullable()
 });
 export type ActualizarConfigCronogramaInputDto = z.infer<
   typeof ActualizarConfigCronogramaSchema
+>;
+
+// --- Tarifas Diferenciadas y Asignación Individual/Masiva ---
+
+export const CrearTarifaDiferenciadaSchema = z.object({
+  nombre: z
+    .string({ required_error: "Ingresá el nombre de la tarifa." })
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(120),
+  descripcion: z.string().trim().max(255).optional().nullable(),
+  monto: MontoNoNegativoSchema,
+  activa: z.boolean().optional().default(true)
+});
+export type CrearTarifaDiferenciadaInputDto = z.infer<
+  typeof CrearTarifaDiferenciadaSchema
+>;
+
+export const ActualizarTarifaDiferenciadaSchema =
+  CrearTarifaDiferenciadaSchema.partial();
+export type ActualizarTarifaDiferenciadaInputDto = z.infer<
+  typeof ActualizarTarifaDiferenciadaSchema
+>;
+
+export interface TarifaDiferenciadaCampamentoDto {
+  id: string;
+  campamentoId: string;
+  nombre: string;
+  descripcion: string | null;
+  monto: string;
+  activa: boolean;
+  cantidadInscriptos?: number;
+}
+
+export const ActualizarTarifaInscripcionSchema = z
+  .object({
+    modo: z.enum(["BASE", "CATALOGO", "MANUAL"]).optional(),
+    tarifaDiferenciadaId: z.string().trim().min(1).nullable().optional(),
+    costoPersonalizado: z
+      .number({ invalid_type_error: "Ingresá un monto numérico válido." })
+      .finite()
+      .min(0, "El monto no puede ser negativo.")
+      .max(999999999)
+      .nullable()
+      .optional(),
+    motivoCostoPersonalizado: z.string().trim().max(300).nullable().optional()
+  })
+  .superRefine((data, ctx) => {
+    const esCatalogo =
+      data.modo === "CATALOGO" ||
+      (data.modo === undefined && Boolean(data.tarifaDiferenciadaId));
+    const esManual =
+      data.modo === "MANUAL" ||
+      (data.modo === undefined &&
+        data.costoPersonalizado !== null &&
+        data.costoPersonalizado !== undefined &&
+        !data.tarifaDiferenciadaId);
+
+    if (esCatalogo && !data.tarifaDiferenciadaId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["tarifaDiferenciadaId"],
+        message: "Seleccioná una tarifa del catálogo."
+      });
+    }
+
+    if (esManual) {
+      if (
+        data.costoPersonalizado === null ||
+        data.costoPersonalizado === undefined
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["costoPersonalizado"],
+          message: "Ingresá el monto de la tarifa personalizada."
+        });
+      }
+      const motivo = (data.motivoCostoPersonalizado ?? "").trim();
+      if (motivo.length < 5) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["motivoCostoPersonalizado"],
+          message:
+            "Ingresá un motivo o justificación de al menos 5 caracteres para la tarifa manual."
+        });
+      }
+    }
+  });
+export type ActualizarTarifaInscripcionInputDto = z.infer<
+  typeof ActualizarTarifaInscripcionSchema
+>;
+
+export const AsignarTarifaMasivaSchema = z.object({
+  inscripcionIds: z
+    .array(z.string().trim().min(1))
+    .min(1, "Seleccioná al menos un participante.")
+    .max(500),
+  tarifaDiferenciadaId: z.string().trim().min(1).nullable()
+});
+export type AsignarTarifaMasivaInputDto = z.infer<
+  typeof AsignarTarifaMasivaSchema
 >;
 
 export interface EstadoCuentaInscripcionDto {
@@ -868,6 +1071,10 @@ export interface EstadoCuentaInscripcionDto {
   rol: RolParticipanteCampamentoDto;
   asiste: boolean;
   planCuotasId: string | null;
+  tarifaDiferenciadaId?: string | null;
+  tarifaDiferenciadaNombre?: string | null;
+  motivoCostoPersonalizado?: string | null;
+  origenTarifa?: "BASE" | "CATALOGO" | "MANUAL";
   tarifaAplicable: string;
   pagosDirectos: string;
   ventasAsignadas: string;

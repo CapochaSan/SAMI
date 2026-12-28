@@ -133,9 +133,14 @@ export class LogisticaCronogramaUseCases {
         );
       }
 
-      const viajaIda = vehiculo.tramo === "IDA" || vehiculo.tramo === "AMBOS";
+      const viajaIda =
+        datos.viajaIda !== undefined
+          ? datos.viajaIda
+          : vehiculo.tramo === "IDA" || vehiculo.tramo === "AMBOS";
       const viajaVuelta =
-        vehiculo.tramo === "VUELTA" || vehiculo.tramo === "AMBOS";
+        datos.viajaVuelta !== undefined
+          ? datos.viajaVuelta
+          : vehiculo.tramo === "VUELTA" || vehiculo.tramo === "AMBOS";
 
       if (
         (viajaIda && vehiculo.ocupadosIda >= vehiculo.capacidadAsientos) ||

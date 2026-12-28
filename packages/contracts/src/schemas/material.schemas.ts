@@ -131,6 +131,7 @@ const MaterialBaseSchema = z.object({
   eventoId: z.string().trim().min(1).nullable().optional(),
   celulaIds: z.array(z.string().trim().min(1)).max(100).optional(),
   ministerioId: z.string().trim().min(1).nullable().optional(),
+  ministerioIds: z.array(z.string().trim().min(1)).max(50).optional(),
   claseEscuelaBiblicaId: z.string().trim().min(1).nullable().optional()
 });
 

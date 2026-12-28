@@ -185,10 +185,63 @@ export function calcularBalanceCampamento(
   };
 }
 
+export const MIN_MOTIVO_TARIFA_MANUAL = 5;
+
+export type OrigenTarifaInscripcion = "MANUAL" | "CATALOGO" | "BASE";
+
+/**
+ * Valida la invariante de dominio: toda tarifa manual personalizada requiere
+ * un motivo o justificación de al menos 5 caracteres (trimmed).
+ */
+export function validarMotivoTarifaManual(
+  motivo: string | null | undefined
+): string {
+  const limpio = (motivo ?? "").trim();
+  if (limpio.length < MIN_MOTIVO_TARIFA_MANUAL) {
+    throw new DomainError(
+      "MOTIVO_TARIFA_OBLIGATORIO",
+      `Debés indicar un motivo o justificación de al menos ${MIN_MOTIVO_TARIFA_MANUAL} caracteres para definir una tarifa manual.`
+    );
+  }
+  return limpio;
+}
+
+/**
+ * Regla de precedencia financiera exacta (en centavos enteros via MontoMonetario):
+ * 1. Tarifa manual personalizada (costoPersonalizado != null y sin tarifaDiferenciadaId)
+ * 2. Tarifa del catálogo (tarifaDiferenciadaId != null y monto definido)
+ * 3. Tarifa base del campamento (costoProfe para PROFE, costoBase para el resto)
+ */
+export function resolverTarifaAplicableInscripcion(params: {
+  rol: string;
+  costoBase: MontoMonetario;
+  costoProfe: MontoMonetario;
+  costoPersonalizado: MontoMonetario | null;
+  tarifaDiferenciadaId?: string | null;
+  tarifaDiferenciadaMonto?: MontoMonetario | null;
+}): { monto: MontoMonetario; origen: OrigenTarifaInscripcion } {
+  if (params.costoPersonalizado !== null && !params.tarifaDiferenciadaId) {
+    return { monto: params.costoPersonalizado, origen: "MANUAL" };
+  }
+  if (
+    params.tarifaDiferenciadaId &&
+    params.tarifaDiferenciadaMonto !== null &&
+    params.tarifaDiferenciadaMonto !== undefined
+  ) {
+    return { monto: params.tarifaDiferenciadaMonto, origen: "CATALOGO" };
+  }
+  return {
+    monto: params.rol === "PROFE" ? params.costoProfe : params.costoBase,
+    origen: "BASE"
+  };
+}
+
 export interface InscripcionParaResumenFinanciero {
   id: string;
   rol: string;
   costoPersonalizado: MontoMonetario | null;
+  tarifaDiferenciadaId?: string | null;
+  tarifaDiferenciadaMonto?: MontoMonetario | null;
 }
 
 export interface PagoParaResumenFinanciero {
@@ -206,6 +259,7 @@ export interface MovimientoParaResumenFinanciero {
 export interface EstadoCuentaInscripcion {
   inscripcionId: string;
   tarifaAplicable: MontoMonetario;
+  origenTarifa: OrigenTarifaInscripcion;
   pagosDirectos: MontoMonetario;
   ventasAsignadas: MontoMonetario;
   subsidiosOfrendaAsignados: MontoMonetario;
@@ -323,12 +377,15 @@ export function calcularResumenFinancieroCampamento(params: {
 
   const estadosCuenta: EstadoCuentaInscripcion[] = params.inscripciones.map(
     (insc) => {
-      const tarifaAplicable =
-        insc.costoPersonalizado !== null
-          ? insc.costoPersonalizado
-          : insc.rol === "PROFE"
-            ? params.costoProfe
-            : params.costoBase;
+      const tarifaResuelta = resolverTarifaAplicableInscripcion({
+        rol: insc.rol,
+        costoBase: params.costoBase,
+        costoProfe: params.costoProfe,
+        costoPersonalizado: insc.costoPersonalizado,
+        tarifaDiferenciadaId: insc.tarifaDiferenciadaId,
+        tarifaDiferenciadaMonto: insc.tarifaDiferenciadaMonto
+      });
+      const tarifaAplicable = tarifaResuelta.monto;
       const pagosDirectos = pagosPorInsc.get(insc.id) ?? MontoMonetario.cero();
       const ventasAsignadas =
         ventasPorInsc.get(insc.id) ?? MontoMonetario.cero();
@@ -364,6 +421,7 @@ export function calcularResumenFinancieroCampamento(params: {
       return {
         inscripcionId: insc.id,
         tarifaAplicable,
+        origenTarifa: tarifaResuelta.origen,
         pagosDirectos,
         ventasAsignadas,
         subsidiosOfrendaAsignados,

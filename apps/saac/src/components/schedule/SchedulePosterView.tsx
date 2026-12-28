@@ -1,39 +1,16 @@
-import {
-  BookOpen,
-  Flame,
-  Flashlight,
-  Music,
-  Pencil,
-  Shirt,
-  Sparkles,
-  Trophy,
-  Waves,
-  type LucideIcon
-} from "lucide-react";
+import { Pencil } from "lucide-react";
 import { formatScheduleTime } from "@/adapters/campamentos-view.adapter";
+import {
+  CRONOGRAMA_HITOS_CATALOG,
+  CRONOGRAMA_HITOS_MAP,
+  type NormalizedHitoItem
+} from "@/lib/cronograma-hitos-catalog";
 import type {
   ActividadCronogramaCampamentoDto,
   CategoriaActividadCampamentoDto
 } from "@/types/campamentos";
 
-export interface HitoDef {
-  id: string;
-  label: string;
-  Icon: LucideIcon;
-}
-
-export const CRONOGRAMA_HITOS: HitoDef[] = [
-  { id: "Flame", label: "Fogón", Icon: Flame },
-  { id: "Flashlight", label: "Nocturno", Icon: Flashlight },
-  { id: "Shirt", label: "Remera / Color", Icon: Shirt },
-  { id: "Waves", label: "Pileta / Agua", Icon: Waves },
-  { id: "Sparkles", label: "Especial", Icon: Sparkles },
-  { id: "Music", label: "Adoración", Icon: Music },
-  { id: "Trophy", label: "Deportes", Icon: Trophy },
-  { id: "BookOpen", label: "Palabra", Icon: BookOpen }
-];
-
-const HITO_MAP = new Map(CRONOGRAMA_HITOS.map((h) => [h.id, h]));
+export const CRONOGRAMA_HITOS = CRONOGRAMA_HITOS_CATALOG;
 
 const WEEKDAYS_SHORT = ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"];
 const MONTHS_SHORT = [
@@ -95,7 +72,8 @@ export interface SchedulePosterViewProps {
   dayIndex: number;
   activities: ActividadCronogramaCampamentoDto[];
   categories?: CategoriaActividadCampamentoDto[];
-  hitos: string[];
+  hitos: Array<string | NormalizedHitoItem>;
+  ocultarEtiquetasHitos?: boolean;
   timeFormat?: "24h" | "12h";
   canEdit?: boolean;
   exportMode?: boolean;
@@ -109,6 +87,7 @@ export function SchedulePosterView({
   dayIndex,
   activities,
   hitos,
+  ocultarEtiquetasHitos = false,
   timeFormat = "24h",
   canEdit = false,
   exportMode = false,
@@ -117,8 +96,23 @@ export function SchedulePosterView({
 }: SchedulePosterViewProps) {
   const rows = groupRows(activities);
   const resolvedHitos = hitos
-    .map((id) => HITO_MAP.get(id))
-    .filter((x): x is HitoDef => Boolean(x))
+    .map((entry, idx) => {
+      if (typeof entry === "string") {
+        const def = CRONOGRAMA_HITOS_MAP.get(entry);
+        return def
+          ? { key: `${entry}-${idx}`, label: def.label, Icon: def.Icon }
+          : null;
+      }
+      const def = CRONOGRAMA_HITOS_MAP.get(entry.icono);
+      return def
+        ? {
+            key: entry.id || `${entry.icono}-${idx}`,
+            label: entry.etiqueta || def.label,
+            Icon: def.Icon
+          }
+        : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x))
     .slice(0, 4);
 
   return (
@@ -274,8 +268,12 @@ export function SchedulePosterView({
           }`}
         >
           <div className="flex flex-wrap items-center gap-4">
-            {resolvedHitos.map(({ id, label, Icon }) => (
-              <div key={id} className="flex flex-col items-center gap-1.5">
+            {resolvedHitos.map(({ key, label, Icon }) => (
+              <div
+                key={key}
+                className="flex flex-col items-center gap-1.5"
+                title={ocultarEtiquetasHitos ? label : undefined}
+              >
                 <div
                   className={`flex items-center justify-center rounded-full border-2 border-[#111827] bg-white text-[#111827] ${
                     exportMode ? "h-14 w-14" : "h-12 w-12"
@@ -287,9 +285,11 @@ export function SchedulePosterView({
                     aria-hidden="true"
                   />
                 </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#111827]">
-                  {label}
-                </span>
+                {!ocultarEtiquetasHitos && (
+                  <span className="max-w-[96px] truncate text-center text-[10px] font-bold uppercase tracking-wider text-[#111827]">
+                    {label}
+                  </span>
+                )}
               </div>
             ))}
             {resolvedHitos.length === 0 && !exportMode && canEdit ? (

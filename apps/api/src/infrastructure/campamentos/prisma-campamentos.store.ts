@@ -19,6 +19,8 @@ import {
   ActualizarInscripcionCampamentoInputDto,
   ActualizarPlanCuotasCampamentoInputDto,
   ActualizarSaludInscripcionInputDto,
+  ActualizarTarifaDiferenciadaInputDto,
+  ActualizarTarifaInscripcionInputDto,
   ActualizarVehiculoCampamentoInputDto,
   AsignarGrupoCampamentoInputDto,
   AsignarPasajeroVehiculoInputDto,
@@ -31,6 +33,7 @@ import {
   CrearMovimientoCajaExtendidoInputDto,
   CrearPagoCampamentoInputDto,
   CrearPlanCuotasCampamentoInputDto,
+  CrearTarifaDiferenciadaInputDto,
   CrearVehiculoCampamentoInputDto,
   EstadoCampamentoDto,
   GrupoCampamentoDto,
@@ -43,6 +46,7 @@ import {
   RolEquipoCampamentoDto,
   RolParticipanteCampamentoDto,
   sanitizePhone,
+  TarifaDiferenciadaCampamentoDto,
   TipoGrupoCampamentoDto,
   TipoMovimientoCajaCampamentoDto,
   TipoVehiculoCampamentoDto,
@@ -237,7 +241,14 @@ function mapInscripcionDetalle(row: {
   estadoInscripcion: string;
   asiste: boolean;
   planCuotasId: string | null;
+  tarifaDiferenciadaId?: string | null;
+  tarifaDiferenciada?: {
+    nombre: string;
+    monto: Prisma.Decimal;
+    activa: boolean;
+  } | null;
   costoPersonalizado: Prisma.Decimal | null;
+  motivoCostoPersonalizado?: string | null;
   habitacion: string | null;
   restriccionesAlimentarias: string | null;
   menuEspecial: string | null;
@@ -280,10 +291,16 @@ function mapInscripcionDetalle(row: {
     estadoInscripcion: row.estadoInscripcion,
     asiste: row.asiste,
     planCuotasId: row.planCuotasId,
+    tarifaDiferenciadaId: row.tarifaDiferenciadaId ?? null,
+    tarifaDiferenciadaNombre: row.tarifaDiferenciada?.nombre ?? null,
+    tarifaDiferenciadaMonto: row.tarifaDiferenciada
+      ? row.tarifaDiferenciada.monto.toFixed(2)
+      : null,
     costoPersonalizado:
       row.costoPersonalizado !== null
         ? row.costoPersonalizado.toFixed(2)
         : null,
+    motivoCostoPersonalizado: row.motivoCostoPersonalizado ?? null,
     habitacion: row.habitacion,
     restriccionesAlimentarias: row.restriccionesAlimentarias,
     menuEspecial: row.menuEspecial,
@@ -410,6 +427,7 @@ function mapVehiculoDto(row: {
   capacidadAsientos: number;
   patente: string | null;
   tramo: string;
+  responsableInscripcionId?: string | null;
   responsableNombre: string | null;
   responsableTelefono: string | null;
   observaciones: string | null;
@@ -423,6 +441,7 @@ function mapVehiculoDto(row: {
     capacidadAsientos: row.capacidadAsientos,
     patente: row.patente,
     tramo: row.tramo as TramoVehiculoCampamentoDto,
+    responsableInscripcionId: row.responsableInscripcionId ?? null,
     responsableNombre: row.responsableNombre,
     responsableTelefono: row.responsableTelefono,
     observaciones: row.observaciones,
@@ -1135,6 +1154,13 @@ export class PrismaCampamentosStore
     const rows = await this.db.inscripcionCampamento.findMany({
       where: { campamentoId },
       include: {
+        tarifaDiferenciada: {
+          select: {
+            nombre: true,
+            monto: true,
+            activa: true
+          }
+        },
         persona: {
           select: {
             nombre: true,
@@ -1161,6 +1187,13 @@ export class PrismaCampamentosStore
     const row = await this.db.inscripcionCampamento.findFirst({
       where: { id: inscripcionId, campamentoId },
       include: {
+        tarifaDiferenciada: {
+          select: {
+            nombre: true,
+            monto: true,
+            activa: true
+          }
+        },
         persona: {
           select: {
             nombre: true,
@@ -1934,6 +1967,277 @@ export class PrismaCampamentosStore
     return { actualizadas: res.count };
   }
 
+  public async listarTarifasDiferenciadas(
+    campamentoId: string
+  ): Promise<TarifaDiferenciadaCampamentoDto[]> {
+    const rows = await this.db.tarifaDiferenciadaCampamento.findMany({
+      where: { campamentoId },
+      orderBy: [{ nombre: "asc" }, { creadoEn: "asc" }],
+      include: {
+        _count: {
+          select: { inscripciones: true }
+        }
+      }
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      campamentoId: row.campamentoId,
+      nombre: row.nombre,
+      descripcion: row.descripcion,
+      monto: row.monto.toFixed(2),
+      activa: row.activa,
+      cantidadInscriptos: row._count.inscripciones
+    }));
+  }
+
+  public async crearTarifaDiferenciada(
+    campamentoId: string,
+    datos: CrearTarifaDiferenciadaInputDto
+  ): Promise<TarifaDiferenciadaCampamentoDto> {
+    const row = await this.db.tarifaDiferenciadaCampamento.create({
+      data: {
+        campamentoId,
+        nombre: datos.nombre.trim(),
+        descripcion: datos.descripcion ?? null,
+        monto: new Prisma.Decimal(datos.monto.toFixed(2)),
+        activa: datos.activa ?? true
+      },
+      include: {
+        _count: { select: { inscripciones: true } }
+      }
+    });
+    return {
+      id: row.id,
+      campamentoId: row.campamentoId,
+      nombre: row.nombre,
+      descripcion: row.descripcion,
+      monto: row.monto.toFixed(2),
+      activa: row.activa,
+      cantidadInscriptos: row._count.inscripciones
+    };
+  }
+
+  public async actualizarTarifaDiferenciada(
+    campamentoId: string,
+    tarifaId: string,
+    datos: ActualizarTarifaDiferenciadaInputDto
+  ): Promise<TarifaDiferenciadaCampamentoDto> {
+    const existing = await this.db.tarifaDiferenciadaCampamento.findFirst({
+      where: { id: tarifaId, campamentoId },
+      select: { id: true }
+    });
+    if (!existing) {
+      throw new DomainError(
+        "RECURSO_CAMPAMENTO_NO_ENCONTRADO",
+        "No se encontró la tarifa diferenciada solicitada."
+      );
+    }
+    const row = await this.db.tarifaDiferenciadaCampamento.update({
+      where: { id: existing.id },
+      data: {
+        ...(datos.nombre !== undefined ? { nombre: datos.nombre.trim() } : {}),
+        ...(datos.descripcion !== undefined
+          ? { descripcion: datos.descripcion }
+          : {}),
+        ...(datos.monto !== undefined
+          ? { monto: new Prisma.Decimal(datos.monto.toFixed(2)) }
+          : {}),
+        ...(datos.activa !== undefined ? { activa: datos.activa } : {})
+      },
+      include: {
+        _count: { select: { inscripciones: true } }
+      }
+    });
+    return {
+      id: row.id,
+      campamentoId: row.campamentoId,
+      nombre: row.nombre,
+      descripcion: row.descripcion,
+      monto: row.monto.toFixed(2),
+      activa: row.activa,
+      cantidadInscriptos: row._count.inscripciones
+    };
+  }
+
+  public async eliminarTarifaDiferenciada(
+    campamentoId: string,
+    tarifaId: string
+  ): Promise<void> {
+    const existing = await this.db.tarifaDiferenciadaCampamento.findFirst({
+      where: { id: tarifaId, campamentoId },
+      select: { id: true }
+    });
+    if (!existing) {
+      throw new DomainError(
+        "RECURSO_CAMPAMENTO_NO_ENCONTRADO",
+        "No se encontró la tarifa diferenciada solicitada."
+      );
+    }
+    await this.db.inscripcionCampamento.updateMany({
+      where: { campamentoId, tarifaDiferenciadaId: existing.id },
+      data: { tarifaDiferenciadaId: null }
+    });
+    await this.db.tarifaDiferenciadaCampamento.delete({
+      where: { id: existing.id }
+    });
+  }
+
+  public async actualizarTarifaInscripcion(params: {
+    campamentoId: string;
+    inscripcionId: string;
+    datos: ActualizarTarifaInscripcionInputDto;
+  }): Promise<InscripcionDetallePersistida> {
+    const existing = await this.db.inscripcionCampamento.findFirst({
+      where: { id: params.inscripcionId, campamentoId: params.campamentoId },
+      select: { id: true }
+    });
+    if (!existing) {
+      throw new DomainError(
+        "RECURSO_CAMPAMENTO_NO_ENCONTRADO",
+        "No se encontró la inscripción solicitada."
+      );
+    }
+
+    if (params.datos.modo === "CATALOGO") {
+      const tarifa = await this.db.tarifaDiferenciadaCampamento.findFirst({
+        where: {
+          id: params.datos.tarifaDiferenciadaId ?? "",
+          campamentoId: params.campamentoId
+        },
+        select: { id: true }
+      });
+      if (!tarifa) {
+        throw new DomainError(
+          "RECURSO_CAMPAMENTO_NO_ENCONTRADO",
+          "La tarifa diferenciada seleccionada no pertenece a este campamento."
+        );
+      }
+      const updated = await this.db.inscripcionCampamento.update({
+        where: { id: existing.id },
+        data: {
+          tarifaDiferenciadaId: tarifa.id,
+          costoPersonalizado: null,
+          motivoCostoPersonalizado: null
+        },
+        include: {
+          tarifaDiferenciada: {
+            select: { nombre: true, monto: true, activa: true }
+          },
+          persona: {
+            select: {
+              nombre: true,
+              apellido: true,
+              dni: true,
+              fechaNacimiento: true,
+              sexo: true,
+              telefonoNormalizado: true,
+              domicilio: true,
+              tutorNombre: true,
+              telefonoEmergencia: true
+            }
+          }
+        }
+      });
+      return mapInscripcionDetalle(updated);
+    }
+
+    if (params.datos.modo === "MANUAL") {
+      const updated = await this.db.inscripcionCampamento.update({
+        where: { id: existing.id },
+        data: {
+          tarifaDiferenciadaId: null,
+          costoPersonalizado: new Prisma.Decimal(
+            (params.datos.costoPersonalizado ?? 0).toFixed(2)
+          ),
+          motivoCostoPersonalizado: (
+            params.datos.motivoCostoPersonalizado ?? ""
+          ).trim()
+        },
+        include: {
+          tarifaDiferenciada: {
+            select: { nombre: true, monto: true, activa: true }
+          },
+          persona: {
+            select: {
+              nombre: true,
+              apellido: true,
+              dni: true,
+              fechaNacimiento: true,
+              sexo: true,
+              telefonoNormalizado: true,
+              domicilio: true,
+              tutorNombre: true,
+              telefonoEmergencia: true
+            }
+          }
+        }
+      });
+      return mapInscripcionDetalle(updated);
+    }
+
+    const updated = await this.db.inscripcionCampamento.update({
+      where: { id: existing.id },
+      data: {
+        tarifaDiferenciadaId: null,
+        costoPersonalizado: null,
+        motivoCostoPersonalizado: null
+      },
+      include: {
+        tarifaDiferenciada: {
+          select: { nombre: true, monto: true, activa: true }
+        },
+        persona: {
+          select: {
+            nombre: true,
+            apellido: true,
+            dni: true,
+            fechaNacimiento: true,
+            sexo: true,
+            telefonoNormalizado: true,
+            domicilio: true,
+            tutorNombre: true,
+            telefonoEmergencia: true
+          }
+        }
+      }
+    });
+    return mapInscripcionDetalle(updated);
+  }
+
+  public async asignarTarifaMasiva(params: {
+    campamentoId: string;
+    inscripcionIds: string[];
+    tarifaDiferenciadaId: string | null;
+  }): Promise<{ actualizadas: number }> {
+    if (params.tarifaDiferenciadaId) {
+      const tarifa = await this.db.tarifaDiferenciadaCampamento.findFirst({
+        where: {
+          id: params.tarifaDiferenciadaId,
+          campamentoId: params.campamentoId
+        },
+        select: { id: true }
+      });
+      if (!tarifa) {
+        throw new DomainError(
+          "RECURSO_CAMPAMENTO_NO_ENCONTRADO",
+          "La tarifa diferenciada seleccionada no pertenece a este campamento."
+        );
+      }
+    }
+    const res = await this.db.inscripcionCampamento.updateMany({
+      where: {
+        campamentoId: params.campamentoId,
+        id: { in: params.inscripcionIds }
+      },
+      data: {
+        tarifaDiferenciadaId: params.tarifaDiferenciadaId,
+        costoPersonalizado: null,
+        motivoCostoPersonalizado: null
+      }
+    });
+    return { actualizadas: res.count };
+  }
+
   // --- Grupos y transporte ---
 
   public async listarGrupos(
@@ -2123,6 +2427,40 @@ export class PrismaCampamentosStore
     campamentoId: string,
     datos: CrearVehiculoCampamentoInputDto
   ): Promise<VehiculoCampamentoDto> {
+    let responsableNombre = datos.responsableNombre ?? null;
+    let responsableTelefono = sanitizePhone(datos.responsableTelefono);
+    const responsableInscripcionId = datos.responsableInscripcionId ?? null;
+    if (responsableInscripcionId) {
+      const insc = await this.db.inscripcionCampamento.findFirst({
+        where: { id: responsableInscripcionId, campamentoId },
+        include: {
+          persona: {
+            select: {
+              nombre: true,
+              apellido: true,
+              telefonoNormalizado: true,
+              telefonoEmergencia: true
+            }
+          }
+        }
+      });
+      if (!insc) {
+        throw new DomainError(
+          "RECURSO_CAMPAMENTO_NO_ENCONTRADO",
+          "El participante seleccionado como responsable no pertenece a este campamento."
+        );
+      }
+      if (!responsableNombre) {
+        responsableNombre = `${insc.persona.apellido} ${insc.persona.nombre}`.trim();
+      }
+      if (!responsableTelefono) {
+        responsableTelefono = sanitizePhone(
+          insc.persona.telefonoNormalizado ??
+            insc.contactoEmergenciaTelefono ??
+            insc.persona.telefonoEmergencia
+        );
+      }
+    }
     const row = await this.db.vehiculoCampamento.create({
       data: {
         campamentoId,
@@ -2131,8 +2469,9 @@ export class PrismaCampamentosStore
         capacidadAsientos: datos.capacidadAsientos,
         patente: datos.patente ?? null,
         tramo: datos.tramo,
-        responsableNombre: datos.responsableNombre ?? null,
-        responsableTelefono: sanitizePhone(datos.responsableTelefono),
+        responsableInscripcionId,
+        responsableNombre,
+        responsableTelefono,
         observaciones: datos.observaciones ?? null
       }
     });
@@ -2154,6 +2493,49 @@ export class PrismaCampamentosStore
         "No se encontró el vehículo solicitado."
       );
     }
+    let responsableNombrePatch: { responsableNombre?: string | null } =
+      datos.responsableNombre !== undefined
+        ? { responsableNombre: datos.responsableNombre }
+        : {};
+    let responsableTelefonoPatch: { responsableTelefono?: string | null } =
+      datos.responsableTelefono !== undefined
+        ? { responsableTelefono: sanitizePhone(datos.responsableTelefono) }
+        : {};
+    if (datos.responsableInscripcionId) {
+      const insc = await this.db.inscripcionCampamento.findFirst({
+        where: { id: datos.responsableInscripcionId, campamentoId },
+        include: {
+          persona: {
+            select: {
+              nombre: true,
+              apellido: true,
+              telefonoNormalizado: true,
+              telefonoEmergencia: true
+            }
+          }
+        }
+      });
+      if (!insc) {
+        throw new DomainError(
+          "RECURSO_CAMPAMENTO_NO_ENCONTRADO",
+          "El participante seleccionado como responsable no pertenece a este campamento."
+        );
+      }
+      if (datos.responsableNombre === undefined) {
+        responsableNombrePatch = {
+          responsableNombre: `${insc.persona.apellido} ${insc.persona.nombre}`.trim()
+        };
+      }
+      if (datos.responsableTelefono === undefined) {
+        responsableTelefonoPatch = {
+          responsableTelefono: sanitizePhone(
+            insc.persona.telefonoNormalizado ??
+              insc.contactoEmergenciaTelefono ??
+              insc.persona.telefonoEmergencia
+          )
+        };
+      }
+    }
     const row = await this.db.vehiculoCampamento.update({
       where: { id: existing.id },
       data: {
@@ -2164,12 +2546,11 @@ export class PrismaCampamentosStore
           : {}),
         ...(datos.patente !== undefined ? { patente: datos.patente } : {}),
         ...(datos.tramo !== undefined ? { tramo: datos.tramo } : {}),
-        ...(datos.responsableNombre !== undefined
-          ? { responsableNombre: datos.responsableNombre }
+        ...(datos.responsableInscripcionId !== undefined
+          ? { responsableInscripcionId: datos.responsableInscripcionId }
           : {}),
-        ...(datos.responsableTelefono !== undefined
-          ? { responsableTelefono: sanitizePhone(datos.responsableTelefono) }
-          : {}),
+        ...responsableNombrePatch,
+        ...responsableTelefonoPatch,
         ...(datos.observaciones !== undefined
           ? { observaciones: datos.observaciones }
           : {})

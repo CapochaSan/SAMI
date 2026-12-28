@@ -16,16 +16,24 @@ import { FinanzasCampamentoUseCases } from "@sami/application";
 import {
   ActualizarPlanCuotasCampamentoInputDto,
   ActualizarPlanCuotasCampamentoSchema,
+  ActualizarTarifaDiferenciadaInputDto,
+  ActualizarTarifaDiferenciadaSchema,
+  ActualizarTarifaInscripcionInputDto,
+  ActualizarTarifaInscripcionSchema,
   AnularPagoCampamentoInputDto,
   AnularPagoCampamentoSchema,
   AsignarPlanCuotasMasivoInputDto,
   AsignarPlanCuotasMasivoSchema,
+  AsignarTarifaMasivaInputDto,
+  AsignarTarifaMasivaSchema,
   CrearMovimientoCajaExtendidoInputDto,
   CrearMovimientoCajaExtendidoSchema,
   CrearPagoCampamentoInputDto,
   CrearPagoCampamentoSchema,
   CrearPlanCuotasCampamentoInputDto,
-  CrearPlanCuotasCampamentoSchema
+  CrearPlanCuotasCampamentoSchema,
+  CrearTarifaDiferenciadaInputDto,
+  CrearTarifaDiferenciadaSchema
 } from "@sami/contracts";
 import {
   CampamentoAccesoGuard,
@@ -185,5 +193,85 @@ export class CampamentosFinanzasController {
     body: AsignarPlanCuotasMasivoInputDto
   ) {
     return this.useCases.asignarPlanCuotas(campamentoId, body);
+  }
+
+  // --- Tarifas Diferenciadas ---
+
+  @Get("tarifas")
+  @RolesCampamento("ADMIN_CAMPAMENTO", "TESORERO", "SOLO_LECTURA")
+  @ApiOperation({ summary: "Listar catálogo de tarifas diferenciadas" })
+  public listarTarifas(@Param("campamentoId") campamentoId: string) {
+    return this.useCases.listarTarifas(campamentoId);
+  }
+
+  @Post("tarifas")
+  @RolesCampamento("ADMIN_CAMPAMENTO", "TESORERO")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: "Crear tarifa diferenciada reutilizable" })
+  public crearTarifa(
+    @Param("campamentoId") campamentoId: string,
+    @Body(new ZodValidationPipe(CrearTarifaDiferenciadaSchema))
+    body: CrearTarifaDiferenciadaInputDto
+  ) {
+    return this.useCases.crearTarifa(campamentoId, body);
+  }
+
+  @Patch("tarifas/:tarifaId")
+  @RolesCampamento("ADMIN_CAMPAMENTO", "TESORERO")
+  @ApiOperation({ summary: "Actualizar o activar/desactivar tarifa diferenciada" })
+  public actualizarTarifa(
+    @Param("campamentoId") campamentoId: string,
+    @Param("tarifaId") tarifaId: string,
+    @Body(new ZodValidationPipe(ActualizarTarifaDiferenciadaSchema))
+    body: ActualizarTarifaDiferenciadaInputDto
+  ) {
+    return this.useCases.actualizarTarifa(campamentoId, tarifaId, body);
+  }
+
+  @Delete("tarifas/:tarifaId")
+  @RolesCampamento("ADMIN_CAMPAMENTO", "TESORERO")
+  @ApiOperation({ summary: "Eliminar tarifa diferenciada sin inscripciones en uso" })
+  public eliminarTarifa(
+    @Param("campamentoId") campamentoId: string,
+    @Param("tarifaId") tarifaId: string
+  ) {
+    return this.useCases.eliminarTarifa(campamentoId, tarifaId);
+  }
+
+  // Nota: declarar ruta estática `tarifa-masiva` antes de `:inscripcionId/tarifa`
+  @Patch("inscripciones/tarifa-masiva")
+  @RolesCampamento("ADMIN_CAMPAMENTO", "TESORERO")
+  @ApiOperation({ summary: "Asignar tarifa de catálogo (o volver a base) en lote" })
+  public asignarTarifaMasiva(
+    @Param("campamentoId") campamentoId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(AsignarTarifaMasivaSchema))
+    body: AsignarTarifaMasivaInputDto
+  ) {
+    return this.useCases.asignarTarifaMasiva({
+      campamentoId,
+      actorUsuarioId: user.userId,
+      datos: body
+    });
+  }
+
+  @Patch("inscripciones/:inscripcionId/tarifa")
+  @RolesCampamento("ADMIN_CAMPAMENTO", "TESORERO")
+  @ApiOperation({
+    summary: "Asignar tarifa base, de catálogo o manual (motivo obligatorio)"
+  })
+  public actualizarTarifaInscripcion(
+    @Param("campamentoId") campamentoId: string,
+    @Param("inscripcionId") inscripcionId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(ActualizarTarifaInscripcionSchema))
+    body: ActualizarTarifaInscripcionInputDto
+  ) {
+    return this.useCases.actualizarTarifaInscripcion({
+      campamentoId,
+      inscripcionId,
+      actorUsuarioId: user.userId,
+      datos: body
+    });
   }
 }

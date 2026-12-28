@@ -187,6 +187,64 @@ export function SwipeableTabPager({
     };
   }, [hasMounted, isDesktop, activeIdx, updateIndicatorByProgress]);
 
+  // Prevenir que el pager horizontal capture gestos verticales o de carruseles/estantes internos
+  useEffect(() => {
+    if (isDesktop || !hasMounted) return;
+    const track = trackRef.current;
+    if (!track) return;
+
+    let startX = 0;
+    let startY = 0;
+    let locked: "none" | "vertical" | "horizontal" | "inner" = "none";
+
+    const onTouchStart = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t) return;
+      startX = t.clientX;
+      startY = t.clientY;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-horizontal-scroll="true"]')) {
+        locked = "inner";
+        track.style.overflowX = "hidden";
+      } else {
+        locked = "none";
+        track.style.overflowX = "";
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (locked === "inner" || locked === "vertical") return;
+      const t = e.touches[0];
+      if (!t) return;
+      const dx = Math.abs(t.clientX - startX);
+      const dy = Math.abs(t.clientY - startY);
+      if (locked === "none" && (dx > 8 || dy > 8)) {
+        if (dx > dy * 1.25) {
+          locked = "horizontal";
+        } else {
+          locked = "vertical";
+        }
+      }
+    };
+
+    const onTouchEnd = () => {
+      locked = "none";
+      track.style.overflowX = "";
+    };
+
+    track.addEventListener("touchstart", onTouchStart, { passive: true });
+    track.addEventListener("touchmove", onTouchMove, { passive: true });
+    track.addEventListener("touchend", onTouchEnd, { passive: true });
+    track.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    return () => {
+      track.removeEventListener("touchstart", onTouchStart);
+      track.removeEventListener("touchmove", onTouchMove);
+      track.removeEventListener("touchend", onTouchEnd);
+      track.removeEventListener("touchcancel", onTouchEnd);
+      track.style.overflowX = "";
+    };
+  }, [isDesktop, hasMounted]);
+
   // Escuchar scrollend nativo (cuando el navegador lo soporta) para liberar lock inmediatamente
   useEffect(() => {
     if (isDesktop || !hasMounted) return;
@@ -410,7 +468,7 @@ export function SwipeableTabPager({
               key={tab.id}
               role="tabpanel"
               aria-hidden={idx !== activeIdx}
-              className={`h-full w-full shrink-0 snap-start snap-always ${
+              className={`h-full w-full shrink-0 snap-start snap-always [touch-action:pan-x_pan-y] ${
                 disableViewportLock
                   ? "overflow-visible"
                   : "overflow-y-auto overscroll-y-contain px-3.5 pt-3 pb-[calc(92px+env(safe-area-inset-bottom))]"

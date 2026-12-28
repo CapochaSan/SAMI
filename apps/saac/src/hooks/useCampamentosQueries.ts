@@ -230,6 +230,18 @@ export function usePlanesCuotasQuery(
   });
 }
 
+export function useTarifasDiferenciadasQuery(
+  campamentoId: string | null,
+  enabled = true
+) {
+  const isOnline = useCanFetchOnline();
+  return useQuery({
+    queryKey: ["tarifas", campamentoId],
+    enabled: Boolean(campamentoId) && enabled && isOnline,
+    queryFn: () => campamentosAdapter.listarTarifas(campamentoId!)
+  });
+}
+
 export function useEmergenciaQuery(campamentoId: string | null, enabled = true) {
   const isOnline = useCanFetchOnline();
   return useQuery({

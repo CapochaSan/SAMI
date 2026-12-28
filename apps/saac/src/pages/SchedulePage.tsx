@@ -48,7 +48,13 @@ import {
   useCronogramaActividadesQuery,
   useCronogramaCategoriasQuery
 } from "@/hooks/useCampamentosQueries";
+import {
+  CRONOGRAMA_HITOS_CATALOG,
+  normalizeDayHitosConfig,
+  type NormalizedDayHitosConfig
+} from "@/lib/cronograma-hitos-catalog";
 import { formatDateAR } from "@/lib/format";
+import { runDebouncedOptimisticMutation } from "@/lib/optimistic-queue";
 import { campPermisos, canEditCampamentoContent } from "@/lib/permissions";
 import { campamentosAdapter } from "@/services/campamentos.adapter";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -57,25 +63,6 @@ import type {
   ActividadCronogramaCampamentoDto,
   CampamentoListItem
 } from "@/types/campamentos";
-
-function extractHitoIcons(
-  raw: Record<string, unknown> | null | undefined,
-  dayIso: string
-): string[] {
-  if (!raw) return [];
-  const list = raw[dayIso];
-  if (!Array.isArray(list)) return [];
-  return list
-    .map((item) =>
-      typeof item === "string"
-        ? item
-        : item && typeof item === "object" && "icono" in item
-          ? String((item as { icono: unknown }).icono)
-          : ""
-    )
-    .filter(Boolean)
-    .slice(0, 4);
-}
 
 const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
   Users,
@@ -204,10 +191,15 @@ export function SchedulePage({
     [dayActivitiesFiltered]
   );
 
-  const currentHitos = extractHitoIcons(
-    activeCampamento.hitosCronogramaPorDia,
-    currentDayIso
+  const currentHitosConfig = useMemo(
+    () =>
+      normalizeDayHitosConfig(
+        activeCampamento.hitosCronogramaPorDia,
+        currentDayIso
+      ),
+    [activeCampamento.hitosCronogramaPorDia, currentDayIso]
   );
+  const currentHitos = currentHitosConfig.hitos;
 
   // Activity modal
   const [actOpen, setActOpen] = useState(false);
@@ -371,37 +363,91 @@ export function SchedulePage({
     }
   };
 
-  const handleToggleHito = async (hitoId: string) => {
-    const exists = currentHitos.includes(hitoId);
-    if (!exists && currentHitos.length >= 4) {
+  const persistDayHitosOptimistic = (nextConfig: NormalizedDayHitosConfig) => {
+    const nextMap: Record<string, unknown> = {
+      ...(activeCampamento.hitosCronogramaPorDia ?? {}),
+      [currentDayIso]: {
+        ocultarEtiquetas: nextConfig.ocultarEtiquetas,
+        hitos: nextConfig.hitos.map((h) => ({
+          id: h.id,
+          icono: h.icono,
+          etiqueta: h.etiqueta
+        }))
+      }
+    };
+
+    runDebouncedOptimisticMutation<CampamentoListItem[]>({
+      queryClient,
+      queryKey: ["campamentos"],
+      debounceMs: 300,
+      updater: (prev) =>
+        prev.map((c) =>
+          c.id === activeCampamento.id
+            ? { ...c, hitosCronogramaPorDia: nextMap }
+            : c
+        ),
+      mutationFn: () =>
+        campamentosAdapter.actualizarConfigCronograma(activeCampamento.id, {
+          hitosCronogramaPorDia: nextMap as NonNullable<
+            Parameters<typeof campamentosAdapter.actualizarConfigCronograma>[1]["hitosCronogramaPorDia"]
+          >
+        }),
+      onError: (err) => {
+        showSnackbar({
+          message:
+            err instanceof Error
+              ? err.message
+              : "No se pudieron guardar los hitos.",
+          tone: "error"
+        });
+      }
+    });
+  };
+
+  const handleToggleHito = (hitoIconId: string) => {
+    const existingIdx = currentHitos.findIndex((h) => h.icono === hitoIconId);
+    if (existingIdx >= 0) {
+      persistDayHitosOptimistic({
+        ocultarEtiquetas: currentHitosConfig.ocultarEtiquetas,
+        hitos: currentHitos.filter((h) => h.icono !== hitoIconId)
+      });
+      return;
+    }
+    if (currentHitos.length >= 4) {
       showSnackbar({
         message: "Podés asignar hasta 4 hitos por día.",
         tone: "warning"
       });
       return;
     }
-    const nextIcons = exists
-      ? currentHitos.filter((x) => x !== hitoId)
-      : [...currentHitos, hitoId];
-    const nextMap = {
-      ...((activeCampamento.hitosCronogramaPorDia ?? {}) as Record<
-        string,
-        Array<{ icono: string; titulo?: string }>
-      >),
-      [currentDayIso]: nextIcons.map((icono) => ({ icono }))
-    };
-    try {
-      await campamentosAdapter.actualizarConfigCronograma(activeCampamento.id, {
-        hitosCronogramaPorDia: nextMap
-      });
-      await queryClient.invalidateQueries({ queryKey: ["campamentos"] });
-    } catch (err) {
-      showSnackbar({
-        message:
-          err instanceof Error ? err.message : "No se pudieron guardar los hitos.",
-        tone: "error"
-      });
-    }
+    const def = CRONOGRAMA_HITOS_CATALOG.find((c) => c.id === hitoIconId);
+    persistDayHitosOptimistic({
+      ocultarEtiquetas: currentHitosConfig.ocultarEtiquetas,
+      hitos: [
+        ...currentHitos,
+        {
+          id: `${hitoIconId}-${Date.now()}`,
+          icono: hitoIconId,
+          etiqueta: def?.label ?? hitoIconId
+        }
+      ]
+    });
+  };
+
+  const handleRenameHito = (hitoId: string, nextLabel: string) => {
+    persistDayHitosOptimistic({
+      ocultarEtiquetas: currentHitosConfig.ocultarEtiquetas,
+      hitos: currentHitos.map((h) =>
+        h.id === hitoId ? { ...h, etiqueta: nextLabel.slice(0, 40) } : h
+      )
+    });
+  };
+
+  const handleToggleOcultarEtiquetas = () => {
+    persistDayHitosOptimistic({
+      ocultarEtiquetas: !currentHitosConfig.ocultarEtiquetas,
+      hitos: currentHitos
+    });
   };
 
   const handleCreateCat = async (e: FormEvent) => {
@@ -743,6 +789,7 @@ export function SchedulePage({
           activities={dayActivitiesFiltered}
           categories={categories}
           hitos={currentHitos}
+          ocultarEtiquetasHitos={currentHitosConfig.ocultarEtiquetas}
           timeFormat={timeFormat}
           canEdit={canEdit}
           exportMode={false}
@@ -1111,34 +1158,83 @@ export function SchedulePage({
         </div>
       </BottomSheet>
 
-      {/* Modal Editar Hitos del Día (máx. 4 íconos) */}
+      {/* Modal Editar Hitos del Día (catálogo de 24 íconos + etiquetas editables) */}
       <BottomSheet
         open={hitosOpen}
         onClose={() => setHitosOpen(false)}
         title={`Hitos de ${formatDayTabLabel(currentDayIso, dayIndex).full}`}
       >
-        <div className="space-y-3">
-          <p className="text-[13px] text-[var(--text-muted)]">
-            Elegí hasta 4 íconos destacados para mostrar en la cabecera del póster diario ({currentHitos.length}/4).
-          </p>
-          <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[13px] text-[var(--text-muted)]">
+              Elegí hasta 4 íconos para la cabecera del póster ({currentHitos.length}/4).
+            </p>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-[var(--text)]">
+              <input
+                type="checkbox"
+                checked={currentHitosConfig.ocultarEtiquetas}
+                onChange={handleToggleOcultarEtiquetas}
+                className="h-4 w-4 rounded border-[var(--border)] accent-[var(--primary)]"
+              />
+              <span>Solo íconos (ocultar texto)</span>
+            </label>
+          </div>
+
+          {currentHitos.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                Seleccionados — editá la etiqueta
+              </p>
+              <div className="space-y-2">
+                {currentHitos.map((h) => {
+                  const def = CRONOGRAMA_HITOS.find((c) => c.id === h.icono);
+                  const Icon = def?.Icon ?? Sparkles;
+                  return (
+                    <div key={h.id} className="flex items-center gap-2">
+                      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]">
+                        <Icon className="h-4 w-4" strokeWidth={1.75} />
+                      </span>
+                      <input
+                        type="text"
+                        value={h.etiqueta}
+                        maxLength={40}
+                        onChange={(e) => handleRenameHito(h.id, e.target.value)}
+                        placeholder={def?.label ?? "Etiqueta del hito"}
+                        className="min-h-[40px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[15px] md:text-[13px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleToggleHito(h.icono)}
+                        aria-label={`Quitar ${h.etiqueta}`}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-muted)] hover:border-red-300 hover:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="grid max-h-[340px] grid-cols-2 gap-2 overflow-y-auto pr-0.5 sm:grid-cols-3">
             {CRONOGRAMA_HITOS.map((h) => {
               const Icon = h.Icon;
-              const active = currentHitos.includes(h.id);
+              const active = currentHitos.some((x) => x.icono === h.id);
               return (
                 <button
                   key={h.id}
                   type="button"
                   onClick={() => handleToggleHito(h.id)}
-                  className={`flex min-h-[48px] items-center gap-2.5 rounded-xl border px-3 text-[13px] font-semibold transition-colors ${
+                  className={`flex min-h-[46px] items-center gap-2 rounded-xl border px-2.5 text-left text-[12px] font-semibold transition-colors ${
                     active
                       ? "border-[var(--primary)] bg-[var(--primary-soft)] text-[var(--primary)]"
                       : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)]"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span>{h.label}</span>
-                  {active && <Check className="ml-auto h-4 w-4" />}
+                  <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">{h.label}</span>
+                  {active && <Check className="ml-auto h-3.5 w-3.5 shrink-0" />}
                 </button>
               );
             })}
@@ -1165,6 +1261,7 @@ export function SchedulePage({
             activities={dayActivitiesFiltered}
             categories={categories}
             hitos={currentHitos}
+            ocultarEtiquetasHitos={currentHitosConfig.ocultarEtiquetas}
             timeFormat={timeFormat}
             canEdit={false}
             exportMode={true}

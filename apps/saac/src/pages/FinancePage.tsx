@@ -31,6 +31,7 @@ import {
   RegistrarMovimientoModal,
   type MovimientoModalTab
 } from "@/components/modals/RegistrarMovimientoModal";
+import { TarifaInscripcionModal } from "@/components/modals/TarifaInscripcionModal";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Card } from "@/components/ui/Card";
 import { PageListSkeleton } from "@/components/ui/Skeleton";
@@ -40,6 +41,7 @@ import {
   StatusBadge
 } from "@/components/ui/StatusBadge";
 import {
+  useInscripcionesQuery,
   useMovimientosQuery,
   usePagosQuery,
   usePlanesCuotasQuery,
@@ -166,6 +168,11 @@ export function FinancePage({
     activeCampamento.id,
     tab === "cuotas" || tab === "cuentas" || tab === "resumen"
   );
+  const { data: inscripciones = [] } = useInscripcionesQuery(activeCampamento.id);
+  const inscById = useMemo(
+    () => new Map(inscripciones.map((i) => [i.id, i])),
+    [inscripciones]
+  );
 
   const financeVM = useMemo(
     () => (resumen ? toFinanceSummaryVM(resumen, pagos, movimientos) : null),
@@ -213,8 +220,6 @@ export function FinancePage({
   // Modal: Tarifa diferenciada rápida desde Cuentas
   const [tariffAccount, setTariffAccount] =
     useState<EstadoCuentaInscripcionDto | null>(null);
-  const [tariffValue, setTariffValue] = useState("");
-  const [savingTariff, setSavingTariff] = useState(false);
 
   // Plan de cuotas form
   const [tplNombre, setTplNombre] = useState("");
@@ -642,46 +647,6 @@ export function FinancePage({
       });
     } finally {
       setSavingCaja(false);
-    }
-  };
-
-  const handleGuardarTarifa = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!tariffAccount) return;
-    setSavingTariff(true);
-    try {
-      const trimmed = tariffValue.trim();
-      const num = trimmed === "" ? null : Number(trimmed);
-      if (num !== null && (!Number.isFinite(num) || num < 0)) {
-        showSnackbar({
-          message: "Ingresá un monto válido mayor o igual a 0.",
-          tone: "warning"
-        });
-        setSavingTariff(false);
-        return;
-      }
-      await campamentosAdapter.actualizarInscripcion(
-        activeCampamento.id,
-        tariffAccount.inscripcionId,
-        { costoPersonalizado: num }
-      );
-      await invalidateFinanzas();
-      setTariffAccount(null);
-      showSnackbar({
-        message:
-          num === null
-            ? "Se restableció la tarifa base."
-            : "Tarifa diferenciada actualizada.",
-        tone: "success"
-      });
-    } catch (err) {
-      showSnackbar({
-        message:
-          err instanceof Error ? err.message : "No se pudo guardar la tarifa.",
-        tone: "error"
-      });
-    } finally {
-      setSavingTariff(false);
     }
   };
 
@@ -1353,7 +1318,24 @@ export function FinancePage({
                                   </p>
                                 </td>
                                 <td className="px-3 py-3 tabular-nums">
-                                  {formatARS(c.tarifaAplicable)}
+                                  <div className="flex flex-col">
+                                    <span>{formatARS(c.tarifaAplicable)}</span>
+                                    {(c.origenTarifa === "CATALOGO" ||
+                                      c.origenTarifa === "MANUAL") && (
+                                      <span
+                                        title={
+                                          c.origenTarifa === "MANUAL"
+                                            ? c.motivoCostoPersonalizado || "Tarifa manual"
+                                            : c.tarifaDiferenciadaNombre || "Tarifa de catálogo"
+                                        }
+                                        className="mt-0.5 inline-flex w-fit max-w-[140px] truncate rounded bg-[var(--primary-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--primary)]"
+                                      >
+                                        {c.origenTarifa === "MANUAL"
+                                          ? "Manual"
+                                          : c.tarifaDiferenciadaNombre || "Catálogo"}
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
                                 <td className="px-3 py-3 font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                                   {formatARS(c.pagosDirectos)}
@@ -1378,7 +1360,6 @@ export function FinancePage({
                                         type="button"
                                         onClick={() => {
                                           setTariffAccount(c);
-                                          setTariffValue(c.tarifaAplicable);
                                         }}
                                         className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-[11px] font-semibold text-[var(--text)] hover:border-pine-500/60"
                                         title="Definir tarifa diferenciada"
@@ -2567,54 +2548,17 @@ export function FinancePage({
         </form>
       </BottomSheet>
 
-      {/* Modal: Tarifa diferenciada rápida */}
-      <BottomSheet
+      {/* Modal: Tarifa diferenciada (Base / Catálogo / Manual con motivo obligatorio) */}
+      <TarifaInscripcionModal
         open={Boolean(tariffAccount)}
         onClose={() => setTariffAccount(null)}
-        title="Tarifa diferenciada"
-        subtitle={tariffAccount?.nombreCompleto}
-      >
-        {tariffAccount && (
-          <form onSubmit={handleGuardarTarifa} className="space-y-4">
-            <p className="text-[13px] text-[var(--text-muted)]">
-              Ingresá un monto personalizado para aplicar becas parciales o
-              descuentos por hermanos. Dejá vacío para volver a la tarifa base.
-            </p>
-            <div>
-              <label className="mb-1 block text-[13px] font-semibold">
-                Tarifa personalizada (ARS)
-              </label>
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={tariffValue}
-                onChange={(e) => setTariffValue(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] tabular-nums"
-              />
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <button
-                type="submit"
-                disabled={savingTariff}
-                className="min-h-[46px] flex-1 rounded-xl bg-[var(--primary)] px-4 text-[14px] font-bold text-white disabled:opacity-60"
-              >
-                {savingTariff ? "Guardando..." : "Guardar tarifa"}
-              </button>
-              <button
-                type="button"
-                disabled={savingTariff}
-                onClick={() => {
-                  setTariffValue("");
-                }}
-                className="min-h-[46px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 text-[13px] font-semibold"
-              >
-                Limpiar (usar base)
-              </button>
-            </div>
-          </form>
-        )}
-      </BottomSheet>
+        campamento={activeCampamento}
+        inscripcion={
+          tariffAccount
+            ? inscById.get(tariffAccount.inscripcionId) ?? null
+            : null
+        }
+      />
     </div>
   );
 }

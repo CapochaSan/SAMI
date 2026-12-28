@@ -1,21 +1,27 @@
 import {
   ActualizarPlanCuotasCampamentoInputDto,
+  ActualizarTarifaDiferenciadaInputDto,
+  ActualizarTarifaInscripcionInputDto,
   AnularPagoCampamentoInputDto,
   AsignarPlanCuotasMasivoInputDto,
+  AsignarTarifaMasivaInputDto,
   CrearMovimientoCajaExtendidoInputDto,
   CrearPagoCampamentoInputDto,
   CrearPlanCuotasCampamentoInputDto,
+  CrearTarifaDiferenciadaInputDto,
   MovimientoCajaCampamentoDto,
   PagoCampamentoDto,
   PlanCuotasCampamentoDto,
-  ResumenFinancieroCampamentoDto
+  ResumenFinancieroCampamentoDto,
+  TarifaDiferenciadaCampamentoDto
 } from "@sami/contracts";
 import {
   calcularResumenFinancieroCampamento,
   DomainError,
   MontoMonetario,
   TipoMovimientoCajaCampamento,
-  validarDisponibilidadPozoOfrendas
+  validarDisponibilidadPozoOfrendas,
+  validarMotivoTarifaManual
 } from "@sami/domain";
 import {
   ICampamentosAuditoriaPort,
@@ -72,6 +78,12 @@ export class FinanzasCampamentoUseCases {
           costoPersonalizado:
             i.costoPersonalizado !== null
               ? decimalTextToCentavos(i.costoPersonalizado)
+              : null,
+          tarifaDiferenciadaId: i.tarifaDiferenciadaId ?? null,
+          tarifaDiferenciadaMonto:
+            i.tarifaDiferenciadaMonto !== null &&
+            i.tarifaDiferenciadaMonto !== undefined
+              ? decimalTextToCentavos(i.tarifaDiferenciadaMonto)
               : null
         })),
         pagos: pagos.map((p) => ({
@@ -196,6 +208,10 @@ export class FinanzasCampamentoUseCases {
             rol: i.rol,
             asiste: i.asiste,
             planCuotasId: i.planCuotasId,
+            tarifaDiferenciadaId: i.tarifaDiferenciadaId ?? null,
+            tarifaDiferenciadaNombre: i.tarifaDiferenciadaNombre ?? null,
+            motivoCostoPersonalizado: i.motivoCostoPersonalizado ?? null,
+            origenTarifa: ec.origenTarifa,
             tarifaAplicable: fmt(ec.tarifaAplicable),
             pagosDirectos: fmt(ec.pagosDirectos),
             ventasAsignadas: fmt(ec.ventasAsignadas),
@@ -485,5 +501,187 @@ export class FinanzasCampamentoUseCases {
         planCuotasId: datos.planCuotasId
       });
     });
+  }
+
+  // --- Tarifas Diferenciadas y Asignación Individual/Masiva ---
+
+  public listarTarifas(
+    campamentoId: string
+  ): Promise<TarifaDiferenciadaCampamentoDto[]> {
+    return this.uow.ejecutarEnTransaccion(({ store }) =>
+      store.listarTarifasDiferenciadas(campamentoId)
+    );
+  }
+
+  public async crearTarifa(
+    campamentoId: string,
+    datos: CrearTarifaDiferenciadaInputDto
+  ): Promise<TarifaDiferenciadaCampamentoDto> {
+    return this.uow.ejecutarEnTransaccion(async ({ store }) => {
+      const camp = await store.obtenerCampamentoDominio(campamentoId);
+      if (!camp) {
+        throw new DomainError(
+          "CAMPAMENTO_NO_ENCONTRADO",
+          "No se encontró el campamento solicitado."
+        );
+      }
+      camp.asegurarModificable();
+      return store.crearTarifaDiferenciada(campamentoId, datos);
+    });
+  }
+
+  public async actualizarTarifa(
+    campamentoId: string,
+    tarifaId: string,
+    datos: ActualizarTarifaDiferenciadaInputDto
+  ): Promise<TarifaDiferenciadaCampamentoDto> {
+    return this.uow.ejecutarEnTransaccion(async ({ store }) => {
+      const camp = await store.obtenerCampamentoDominio(campamentoId);
+      if (!camp) {
+        throw new DomainError(
+          "CAMPAMENTO_NO_ENCONTRADO",
+          "No se encontró el campamento solicitado."
+        );
+      }
+      camp.asegurarModificable();
+      return store.actualizarTarifaDiferenciada(campamentoId, tarifaId, datos);
+    });
+  }
+
+  public async eliminarTarifa(
+    campamentoId: string,
+    tarifaId: string
+  ): Promise<{ ok: true }> {
+    await this.uow.ejecutarEnTransaccion(async ({ store }) => {
+      const camp = await store.obtenerCampamentoDominio(campamentoId);
+      if (!camp) {
+        throw new DomainError(
+          "CAMPAMENTO_NO_ENCONTRADO",
+          "No se encontró el campamento solicitado."
+        );
+      }
+      camp.asegurarModificable();
+      await store.eliminarTarifaDiferenciada(campamentoId, tarifaId);
+    });
+    return { ok: true };
+  }
+
+  public async actualizarTarifaInscripcion(params: {
+    campamentoId: string;
+    inscripcionId: string;
+    actorUsuarioId: string;
+    datos: ActualizarTarifaInscripcionInputDto;
+  }) {
+    const modo =
+      params.datos.modo ??
+      (params.datos.tarifaDiferenciadaId
+        ? "CATALOGO"
+        : params.datos.costoPersonalizado !== null &&
+            params.datos.costoPersonalizado !== undefined
+          ? "MANUAL"
+          : "BASE");
+
+    const normalized: ActualizarTarifaInscripcionInputDto =
+      modo === "MANUAL"
+        ? {
+            modo: "MANUAL",
+            tarifaDiferenciadaId: null,
+            costoPersonalizado: params.datos.costoPersonalizado ?? null,
+            motivoCostoPersonalizado: validarMotivoTarifaManual(
+              params.datos.motivoCostoPersonalizado
+            )
+          }
+        : modo === "CATALOGO"
+          ? {
+              modo: "CATALOGO",
+              tarifaDiferenciadaId: params.datos.tarifaDiferenciadaId ?? null,
+              costoPersonalizado: null,
+              motivoCostoPersonalizado:
+                params.datos.motivoCostoPersonalizado?.trim() || null
+            }
+          : {
+              modo: "BASE",
+              tarifaDiferenciadaId: null,
+              costoPersonalizado: null,
+              motivoCostoPersonalizado: null
+            };
+
+    const result = await this.uow.ejecutarEnTransaccion(async ({ store }) => {
+      const camp = await store.obtenerCampamentoDominio(params.campamentoId);
+      if (!camp) {
+        throw new DomainError(
+          "CAMPAMENTO_NO_ENCONTRADO",
+          "No se encontró el campamento solicitado."
+        );
+      }
+      camp.asegurarModificable();
+      return store.actualizarTarifaInscripcion({
+        campamentoId: params.campamentoId,
+        inscripcionId: params.inscripcionId,
+        datos: normalized
+      });
+    });
+
+    await this.auditoria?.registrar({
+      usuarioId: params.actorUsuarioId,
+      modulo: "CAMPAMENTOS",
+      accion: "CAMPAMENTO_TARIFA_ACTUALIZADA",
+      entidad: "InscripcionCampamento",
+      entidadId: params.inscripcionId,
+      resumen:
+        modo === "MANUAL"
+          ? `Tarifa manual $${normalized.costoPersonalizado} asignada a ${result.apellido} ${result.nombre}. Motivo: ${normalized.motivoCostoPersonalizado}`
+          : modo === "CATALOGO"
+            ? `Tarifa de catálogo asignada a ${result.apellido} ${result.nombre}.`
+            : `Se restableció la tarifa base para ${result.apellido} ${result.nombre}.`,
+      metadata: {
+        campamentoId: params.campamentoId,
+        modo,
+        tarifaDiferenciadaId: normalized.tarifaDiferenciadaId,
+        costoPersonalizado: normalized.costoPersonalizado,
+        motivoCostoPersonalizado: normalized.motivoCostoPersonalizado
+      }
+    });
+
+    return result;
+  }
+
+  public async asignarTarifaMasiva(params: {
+    campamentoId: string;
+    actorUsuarioId: string;
+    datos: AsignarTarifaMasivaInputDto;
+  }): Promise<{ actualizadas: number }> {
+    const res = await this.uow.ejecutarEnTransaccion(async ({ store }) => {
+      const camp = await store.obtenerCampamentoDominio(params.campamentoId);
+      if (!camp) {
+        throw new DomainError(
+          "CAMPAMENTO_NO_ENCONTRADO",
+          "No se encontró el campamento solicitado."
+        );
+      }
+      camp.asegurarModificable();
+      return store.asignarTarifaMasiva({
+        campamentoId: params.campamentoId,
+        inscripcionIds: params.datos.inscripcionIds,
+        tarifaDiferenciadaId: params.datos.tarifaDiferenciadaId
+      });
+    });
+
+    await this.auditoria?.registrar({
+      usuarioId: params.actorUsuarioId,
+      modulo: "CAMPAMENTOS",
+      accion: "CAMPAMENTO_TARIFA_MASIVA_ASIGNADA",
+      entidad: "Campamento",
+      entidadId: params.campamentoId,
+      resumen: params.datos.tarifaDiferenciadaId
+        ? `Tarifa de catálogo asignada masivamente a ${res.actualizadas} participante(s).`
+        : `Se restableció la tarifa base masivamente a ${res.actualizadas} participante(s).`,
+      metadata: {
+        tarifaDiferenciadaId: params.datos.tarifaDiferenciadaId,
+        actualizadas: res.actualizadas
+      }
+    });
+
+    return res;
   }
 }

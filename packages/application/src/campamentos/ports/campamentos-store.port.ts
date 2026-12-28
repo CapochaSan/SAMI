@@ -11,6 +11,8 @@ import {
   ActualizarInscripcionCampamentoInputDto,
   ActualizarPlanCuotasCampamentoInputDto,
   ActualizarSaludInscripcionInputDto,
+  ActualizarTarifaDiferenciadaInputDto,
+  ActualizarTarifaInscripcionInputDto,
   ActualizarVehiculoCampamentoInputDto,
   AsignarGrupoCampamentoInputDto,
   AsignarPasajeroVehiculoInputDto,
@@ -23,6 +25,7 @@ import {
   CrearMovimientoCajaExtendidoInputDto,
   CrearPagoCampamentoInputDto,
   CrearPlanCuotasCampamentoInputDto,
+  CrearTarifaDiferenciadaInputDto,
   CrearVehiculoCampamentoInputDto,
   EquipoCampamentoDto,
   EstadoCampamentoDto,
@@ -39,6 +42,7 @@ import {
   ReporteMedicoDto,
   ReporteSeguroDto,
   RolEquipoCampamentoDto,
+  TarifaDiferenciadaCampamentoDto,
   VehiculoCampamentoDto
 } from "@sami/contracts";
 import { Campamento } from "@sami/domain";
@@ -86,7 +90,11 @@ export interface InscripcionDetallePersistida {
   estadoInscripcion: string;
   asiste: boolean;
   planCuotasId: string | null;
+  tarifaDiferenciadaId?: string | null;
+  tarifaDiferenciadaNombre?: string | null;
+  tarifaDiferenciadaMonto?: string | null;
   costoPersonalizado: string | null;
+  motivoCostoPersonalizado?: string | null;
   habitacion: string | null;
   restriccionesAlimentarias: string | null;
   menuEspecial: string | null;
@@ -311,6 +319,33 @@ export interface ICampamentosStorePort {
     campamentoId: string;
     inscripcionIds: string[];
     planCuotasId: string | null;
+  }): Promise<{ actualizadas: number }>;
+
+  listarTarifasDiferenciadas(
+    campamentoId: string
+  ): Promise<TarifaDiferenciadaCampamentoDto[]>;
+  crearTarifaDiferenciada(
+    campamentoId: string,
+    datos: CrearTarifaDiferenciadaInputDto
+  ): Promise<TarifaDiferenciadaCampamentoDto>;
+  actualizarTarifaDiferenciada(
+    campamentoId: string,
+    tarifaId: string,
+    datos: ActualizarTarifaDiferenciadaInputDto
+  ): Promise<TarifaDiferenciadaCampamentoDto>;
+  eliminarTarifaDiferenciada(
+    campamentoId: string,
+    tarifaId: string
+  ): Promise<void>;
+  actualizarTarifaInscripcion(params: {
+    campamentoId: string;
+    inscripcionId: string;
+    datos: ActualizarTarifaInscripcionInputDto;
+  }): Promise<InscripcionDetallePersistida>;
+  asignarTarifaMasiva(params: {
+    campamentoId: string;
+    inscripcionIds: string[];
+    tarifaDiferenciadaId: string | null;
   }): Promise<{ actualizadas: number }>;
 
   // Grupos y transporte

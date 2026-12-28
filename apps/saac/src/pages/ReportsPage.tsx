@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -34,9 +34,20 @@ import {
   usePagosQuery,
   useResumenFinancieroQuery
 } from "@/hooks/useCampamentosQueries";
+import {
+  buildCocinaReport,
+  buildEstadisticasReport,
+  buildFinancieroReport,
+  buildHabitacionesReport,
+  buildMedicoReport,
+  buildSeguroReport,
+  captureChartSvgAsPng,
+  exportReportToExcel,
+  exportReportToPdf,
+  type ReportChartImage
+} from "@/lib/exporters";
 import { formatARS, formatDateAR, formatDNI, normalizeSearch } from "@/lib/format";
 import { campPermisos, getVisibleReportTabs, type ReportTabId } from "@/lib/permissions";
-import { exportRowsToExcel, exportRowsToPdf } from "@/lib/report-export";
 import { campamentosAdapter } from "@/services/campamentos.adapter";
 import { useAppStore } from "@/store/useAppStore";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -107,6 +118,9 @@ export function ReportsPage({
   const [page, setPage] = useState(1);
   const [collectInscId, setCollectInscId] = useState<string | null>(null);
   const [showUnassignedRooms, setShowUnassignedRooms] = useState(true);
+  const genderChartRef = useRef<HTMLDivElement | null>(null);
+  const gastosChartRef = useRef<HTMLDivElement | null>(null);
+  const ingresosChartRef = useRef<HTMLDivElement | null>(null);
 
   // Analytics & Rooms queries
   const { data: inscripciones = [] } = useInscripcionesQuery(activeCampamento.id);
@@ -360,141 +374,86 @@ export function ReportsPage({
     downloadCsv(`resumen-estadisticas-${slug}`, rows);
   };
 
-  const handleExport = (fmt: "pdf" | "xlsx") => {
-    const campSlug = activeCampamento.nombre.toLowerCase().replace(/\s+/g, "-");
-    const sub = `${activeCampamento.nombre} · Generado ${formatDateAR(new Date().toISOString())}`;
+  const handleExport = async (fmt: "pdf" | "xlsx") => {
+    const campName = activeCampamento.nombre;
 
-    if (activeTab === "seguro" && seguroQ.data) {
-      if (fmt === "xlsx") {
-        exportRowsToExcel(
-          `seguro-${campSlug}`,
-          "Seguro",
-          seguroQ.data.items.map((i) => ({
-            Apellido: i.apellido,
-            Nombre: i.nombre,
-            DNI: formatDNI(i.dni),
-            Nacimiento: formatDateAR(i.fechaNacimiento),
-            Edad: i.edad ?? "",
-            Sexo: i.sexo ?? "",
-            Rol: ROL_PARTICIPANTE_LABELS[i.rol]
-          }))
-        );
-      } else {
-        exportRowsToPdf(
-          `seguro-${campSlug}`,
-          "Nómina para Seguro",
-          sub,
-          seguroQ.data.items.map(
-            (i) =>
-              `${i.apellido} ${i.nombre} | DNI ${formatDNI(i.dni)} | Nac. ${formatDateAR(i.fechaNacimiento)} (${i.edad ?? "-"} años) | ${ROL_PARTICIPANTE_LABELS[i.rol]}`
-          )
-        );
+    if (activeTab === "estadisticas") {
+      const kpis = [
+        { label: "Total Inscriptos", value: String(inscripciones.length) },
+        { label: "Asistentes", value: String(analyticsVM.totalAsistentes) },
+        { label: "Adolescentes 13-17", value: String(analyticsVM.adolescentes13a17) }
+      ];
+      if (canSeeFinance && analyticsVM.finanzas) {
+        kpis.push({
+          label: "Balance Caja",
+          value: formatARS(analyticsVM.finanzas.balanceNetoCaja)
+        });
       }
-    } else if (activeTab === "medico" && medicoQ.data) {
-      if (fmt === "xlsx") {
-        exportRowsToExcel(
-          `medico-${campSlug}`,
-          "Medico",
-          medicoQ.data.items.map((i) => ({
-            Apellido: i.apellido,
-            Nombre: i.nombre,
-            Rol: ROL_PARTICIPANTE_LABELS[i.rol],
-            ObraSocial: i.obraSocial,
-            GrupoSanguineo: i.grupoSanguineo,
-            Alergias: i.alergias,
-            Medicacion: i.medicacion,
-            Observaciones: i.observacionesMedicas,
-            EmergenciaNombre: i.contactoEmergenciaNombre,
-            EmergenciaTelefono: i.contactoEmergenciaTelefono
-          }))
-        );
-      } else {
-        exportRowsToPdf(
-          `medico-${campSlug}`,
-          "Reporte Médico",
-          sub,
-          medicoQ.data.items.map(
-            (i) =>
-              `${i.apellido} ${i.nombre} (${ROL_PARTICIPANTE_LABELS[i.rol]}) | OS: ${i.obraSocial ?? "-"} | GS: ${i.grupoSanguineo ?? "-"} | Alergias: ${i.alergias ?? "-"} | Med: ${i.medicacion ?? "-"} | Emerg: ${i.contactoEmergenciaNombre ?? "-"} ${i.contactoEmergenciaTelefono ?? ""}`
-          )
-        );
-      }
-    } else if (activeTab === "cocina" && cocinaQ.data) {
-      if (fmt === "xlsx") {
-        exportRowsToExcel(
-          `cocina-${campSlug}`,
-          "Cocina",
-          cocinaQ.data.items.map((i) => ({
-            Apellido: i.apellido,
-            Nombre: i.nombre,
-            Rol: ROL_PARTICIPANTE_LABELS[i.rol],
-            MenuEspecial: i.menuEspecial,
-            Restricciones: i.restriccionesAlimentarias,
-            Alergias: i.alergias
-          }))
-        );
-      } else {
-        exportRowsToPdf(
-          `cocina-${campSlug}`,
-          "Reporte de Cocina",
-          sub,
-          cocinaQ.data.items.map(
-            (i) =>
-              `${i.apellido} ${i.nombre} | Menú: ${i.menuEspecial ?? "Estándar"} | Restr.: ${i.restriccionesAlimentarias ?? "-"} | Alergias: ${i.alergias ?? "-"}`
-          )
-        );
-      }
-    } else if (activeTab === "financiero" && finQ.data) {
-      if (fmt === "xlsx") {
-        exportRowsToExcel(
-          `financiero-${campSlug}`,
-          "Deudores",
-          finQ.data.deudores.map((d) => ({
-            Participante: d.nombreCompleto,
-            DNI: formatDNI(d.dni),
-            Rol: ROL_PARTICIPANTE_LABELS[d.rol],
-            Tarifa: d.tarifaAplicable,
-            Pagos: d.pagosDirectos,
-            Ventas: d.ventasAsignadas,
-            Subsidios: d.subsidiosOfrendaAsignados,
-            SaldoPendiente: d.saldoPendiente
-          }))
-        );
-      } else {
-        exportRowsToPdf(
-          `financiero-${campSlug}`,
-          "Reporte Financiero",
-          `${sub} · Saldo caja: ${formatARS(finQ.data.resumen.saldoCaja)}`,
-          finQ.data.deudores.map(
-            (d) =>
-              `${d.nombreCompleto} | Tarifa ${formatARS(d.tarifaAplicable)} | Acreditado ${formatARS(d.totalCreditos)} | Pend. ${formatARS(d.saldoPendiente)}`
-          )
-        );
-      }
-    } else if (activeTab === "habitaciones" && habQ.data) {
-      const flat = habQ.data.habitaciones.flatMap((h) =>
-        h.integrantes.map((i) => ({
-          Habitacion: h.habitacion,
-          Apellido: i.apellido,
-          Nombre: i.nombre,
-          Sexo: i.sexo ?? "",
-          Rol: ROL_PARTICIPANTE_LABELS[i.rol]
+      const breakdownRows = [
+        ...analyticsVM.porRol.map((r) => ({
+          grupo: `Rol · ${r.label}`,
+          cantidad: r.count,
+          detalle: `${r.pct}%`
+        })),
+        ...analyticsVM.porFranjaEtaria.map((f) => ({
+          grupo: `Edad · ${f.label}`,
+          cantidad: f.count,
+          detalle: `${f.pct}%`
         }))
-      );
-      if (fmt === "xlsx") {
-        exportRowsToExcel(`habitaciones-${campSlug}`, "Habitaciones", flat);
-      } else {
-        exportRowsToPdf(
-          `habitaciones-${campSlug}`,
-          "Distribución de Habitaciones",
-          sub,
-          flat.map(
-            (r) =>
-              `${r.Habitacion} | ${r.Apellido} ${r.Nombre} (${r.Sexo || "-"}) · ${r.Rol}`
-          )
+      ];
+      const charts: ReportChartImage[] = [];
+      if (fmt === "pdf") {
+        const c1 = await captureChartSvgAsPng(
+          genderChartRef.current,
+          "Hombres vs. Mujeres"
         );
+        if (c1) charts.push(c1);
+        const c2 = await captureChartSvgAsPng(
+          gastosChartRef.current,
+          "Gastos por Categoría"
+        );
+        if (c2) charts.push(c2);
+        const c3 = await captureChartSvgAsPng(
+          ingresosChartRef.current,
+          "Ingresos por Fuente"
+        );
+        if (c3) charts.push(c3);
       }
+      const doc = buildEstadisticasReport(campName, kpis, breakdownRows, charts);
+      if (fmt === "xlsx") await exportReportToExcel(doc);
+      else exportReportToPdf(doc);
+      return;
     }
+
+    let doc = null;
+    if (activeTab === "seguro" && seguroQ.data) {
+      doc = buildSeguroReport(campName, seguroQ.data);
+    } else if (activeTab === "medico" && medicoQ.data) {
+      doc = buildMedicoReport(campName, medicoQ.data);
+    } else if (activeTab === "cocina" && cocinaQ.data) {
+      doc = buildCocinaReport(campName, cocinaQ.data);
+    } else if (activeTab === "financiero" && finQ.data) {
+      const charts: ReportChartImage[] = [];
+      if (fmt === "pdf") {
+        const c2 = await captureChartSvgAsPng(
+          gastosChartRef.current,
+          "Gastos por Categoría"
+        );
+        if (c2) charts.push(c2);
+        const c3 = await captureChartSvgAsPng(
+          ingresosChartRef.current,
+          "Ingresos por Fuente"
+        );
+        if (c3) charts.push(c3);
+      }
+      doc = buildFinancieroReport(campName, finQ.data, charts);
+    } else if (activeTab === "habitaciones" && habQ.data) {
+      doc = buildHabitacionesReport(campName, habQ.data);
+    }
+
+    if (!doc) return;
+    if (fmt === "xlsx") await exportReportToExcel(doc);
+    else exportReportToPdf(doc);
   };
 
   const paginate = <T,>(arr: T[]) => {
@@ -523,35 +482,34 @@ export function ReportsPage({
           </p>
         </div>
 
-        {activeTab === "estadisticas" ? (
+        <div className="flex flex-wrap gap-2">
+          {activeTab === "estadisticas" && (
+            <button
+              type="button"
+              onClick={handleDownloadCsvSummary}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
+            >
+              <Download className="h-4 w-4 text-[var(--primary)]" />
+              <span className="hidden sm:inline">CSV</span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleDownloadCsvSummary}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
+            onClick={() => void handleExport("xlsx")}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold"
           >
-            <Download className="h-4 w-4 text-[var(--primary)]" />
-            <span>Descargar resumen (.csv)</span>
+            <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
+            <span>Excel</span>
           </button>
-        ) : (
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => handleExport("xlsx")}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold"
-            >
-              <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
-              <span>Excel</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleExport("pdf")}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-[13px] font-semibold text-white"
-            >
-              <Download className="h-4 w-4" />
-              <span>PDF</span>
-            </button>
-          </div>
-        )}
+          <button
+            type="button"
+            onClick={() => void handleExport("pdf")}
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-[13px] font-semibold text-white"
+          >
+            <Download className="h-4 w-4" />
+            <span>PDF</span>
+          </button>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -635,12 +593,14 @@ export function ReportsPage({
           {/* Fila demográfica */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card className="border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
-              <DonutChart
-                title="Hombres vs. Mujeres"
-                subtitle="Distribución de participantes asistentes"
-                segments={analyticsVM.genderSegments}
-                valueFormatter={(v) => `${v} pers.`}
-              />
+              <div ref={genderChartRef}>
+                <DonutChart
+                  title="Hombres vs. Mujeres"
+                  subtitle="Distribución de participantes asistentes"
+                  segments={analyticsVM.genderSegments}
+                  valueFormatter={(v) => `${v} pers.`}
+                />
+              </div>
             </Card>
 
             <Card className="space-y-4 border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
@@ -778,20 +738,24 @@ export function ReportsPage({
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <Card className="border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
-                  <DonutChart
-                    title="Gastos por Categoría"
-                    subtitle="Distribución de egresos registrados"
-                    segments={analyticsVM.gastosPorCategoria}
-                    emptyText="Todavía no hay egresos registrados."
-                  />
+                  <div ref={gastosChartRef}>
+                    <DonutChart
+                      title="Gastos por Categoría"
+                      subtitle="Distribución de egresos registrados"
+                      segments={analyticsVM.gastosPorCategoria}
+                      emptyText="Todavía no hay egresos registrados."
+                    />
+                  </div>
                 </Card>
                 <Card className="border-[var(--border)] bg-[var(--surface)] p-5 shadow-none">
-                  <DonutChart
-                    title="Ingresos por Fuente"
-                    subtitle="Efectivo, transferencias, ventas y ofrendas"
-                    segments={analyticsVM.ingresosPorFuente}
-                    emptyText="Todavía no hay ingresos registrados."
-                  />
+                  <div ref={ingresosChartRef}>
+                    <DonutChart
+                      title="Ingresos por Fuente"
+                      subtitle="Efectivo, transferencias, ventas y ofrendas"
+                      segments={analyticsVM.ingresosPorFuente}
+                      emptyText="Todavía no hay ingresos registrados."
+                    />
+                  </div>
                 </Card>
               </div>
             </div>

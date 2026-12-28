@@ -35,6 +35,7 @@ import { ActionBottomSheet } from "../../components/mobile/ActionBottomSheet";
 import { CompactFilterBar } from "../../components/mobile/CompactFilterBar";
 import { OdometerNumber } from "../../components/ui/OdometerNumber";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
+import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { PastoralVaultHeaderIllustration } from "../../shared/ui/EditorialIllustrations";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { useAuth } from "../auth/AuthContext";
@@ -163,6 +164,9 @@ export function ConsejeriaView() {
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
   const [modalNuevaAbierto, setModalNuevaAbierto] = useState(false);
   const [menuAccionesMobileAbierto, setMenuAccionesMobileAbierto] =
+    useState(false);
+  const [infoCifradoAbierta, setInfoCifradoAbierta] = useState(false);
+  const [infoCifradoMobileAbierta, setInfoCifradoMobileAbierta] =
     useState(false);
 
   const cargarBoveda = useCallback(async () => {
@@ -594,21 +598,68 @@ export function ConsejeriaView() {
         }}
         headerSlot={
           <div className="space-y-2.5 pb-1 md:space-y-4 md:pb-0">
-            <PastoralVaultHeaderIllustration />
+            <div className="hidden md:block">
+              <PastoralVaultHeaderIllustration />
+            </div>
             <header className="flex scroll-mt-20 flex-col justify-between gap-2.5 sm:flex-row sm:items-center sm:gap-3">
               <div>
                 <div className="flex items-center justify-between gap-2 sm:flex-wrap sm:justify-start sm:gap-2.5">
-                  <div className="flex items-center gap-2.5">
+                  <div className="relative flex items-center gap-2.5">
                     <h1 className="hidden text-[22px] font-semibold tracking-tight text-[#1C1B18] sm:block dark:text-[#F3F2EE]">
                       Consejería Confidencial
                     </h1>
-                    <span
-                      title="Cifrado AES-256-GCM activo · Sin caché local ni modo offline (RN-06)"
-                      className="inline-flex cursor-help items-center gap-1 rounded-full border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 py-0.5 text-xs font-medium text-[#6E6B63] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93]"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          typeof window !== "undefined" &&
+                          window.matchMedia("(max-width: 767px)").matches
+                        ) {
+                          setInfoCifradoMobileAbierta(true);
+                        } else {
+                          setInfoCifradoAbierta((v) => !v);
+                        }
+                      }}
+                      aria-expanded={infoCifradoAbierta || infoCifradoMobileAbierta}
+                      aria-label="Ver detalles de cifrado y privacidad RN-06"
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 py-0.5 text-xs font-medium text-[#6E6B63] transition-colors hover:border-[#005A70]/40 hover:text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#9E9B93] dark:hover:text-[#F3F2EE]"
                     >
                       <Lock className="h-3 w-3 text-[#005A70] dark:text-[#67C6D4]" strokeWidth={1.75} aria-hidden="true" />
                       <span>Cifrado RN-06</span>
-                    </span>
+                    </button>
+
+                    {infoCifradoAbierta ? (
+                      <div
+                        role="dialog"
+                        aria-label="Información de cifrado RN-06"
+                        className="absolute left-0 top-full z-40 mt-2 hidden w-80 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-lg md:block dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#005A70] dark:text-[#67C6D4]" />
+                          <div className="space-y-1 text-xs leading-relaxed text-[#4F4D47] dark:text-[#C5C2BA]">
+                            <p className="font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                              Bóveda Cifrada (RN-06)
+                            </p>
+                            <p>
+                              Todas las notas y procesos se protegen con cifrado{" "}
+                              <strong>AES-256-GCM</strong> en reposo.
+                            </p>
+                            <p>
+                              Aislamiento estricto: nunca se almacenan en caché
+                              local, modo offline, auditoría general ni otros
+                              módulos del ecosistema.
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setInfoCifradoAbierta(false)}
+                          className="mt-3 w-full rounded-lg border border-[#E6E3DC] py-1.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                        >
+                          Entendido
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
 
                   {puedeCrear ? (
@@ -1541,6 +1592,35 @@ export function ConsejeriaView() {
           void cargarBoveda();
         }}
       />
+
+      <BottomSheet
+        open={infoCifradoMobileAbierta}
+        onClose={() => setInfoCifradoMobileAbierta(false)}
+        title="Privacidad y Cifrado RN-06"
+        subtitle="Bóveda Pastoral Protegida"
+      >
+        <div className="space-y-3 text-sm leading-relaxed text-[#4F4D47] dark:text-[#C5C2BA]">
+          <p>
+            Cada nota y proceso pastoral se almacena con cifrado{" "}
+            <strong className="text-[#1C1B18] dark:text-[#F3F2EE]">
+              AES-256-GCM
+            </strong>{" "}
+            y control estricto de acceso (ACL) por autor o compartición explícita.
+          </p>
+          <p>
+            Por regla <strong className="text-[#1C1B18] dark:text-[#F3F2EE]">RN-06</strong>,
+            este contenido jamás se guarda en caché local del dispositivo, no se
+            sincroniza offline ni aparece en la auditoría general ni en SAAC.
+          </p>
+          <button
+            type="button"
+            onClick={() => setInfoCifradoMobileAbierta(false)}
+            className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#005A70] text-sm font-semibold text-white"
+          >
+            Entendido
+          </button>
+        </div>
+      </BottomSheet>
 
       <ActionBottomSheet
         open={menuAccionesMobileAbierto}

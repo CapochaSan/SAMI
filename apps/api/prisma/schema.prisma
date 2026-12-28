@@ -1295,8 +1295,9 @@ model Campamento {
   reunionAgenda  ReunionAgendaRecord?            @relation(fields: [reunionAgendaId], references: [id], onDelete: SetNull)
   equipos        EquipoCampamento[]
   invitaciones   InvitacionExternaCampamento[]
-  planesCuotas   PlanCuotasCampamento[]
-  inscripciones  InscripcionCampamento[]
+  planesCuotas          PlanCuotasCampamento[]
+  tarifasDiferenciadas  TarifaDiferenciadaCampamento[]
+  inscripciones         InscripcionCampamento[]
   pagos          PagoCampamento[]
   movimientos    MovimientoCajaCampamento[]
   grupos         GrupoCampamento[]
@@ -1367,6 +1368,23 @@ model PlanCuotasCampamento {
   @@map("camp_planes_cuotas")
 }
 
+model TarifaDiferenciadaCampamento {
+  id            String   @id @default(uuid())
+  campamentoId  String   @map("campamento_id")
+  nombre        String   @db.VarChar(120)
+  descripcion   String?  @db.VarChar(255)
+  monto         Decimal  @db.Decimal(12, 2)
+  activa        Boolean  @default(true)
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  campamento    Campamento              @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  inscripciones InscripcionCampamento[]
+
+  @@index([campamentoId, activa])
+  @@map("camp_tarifas_diferenciadas")
+}
+
 model InscripcionCampamento {
   id                         String                    @id @default(uuid())
   campamentoId               String                    @map("campamento_id")
@@ -1375,7 +1393,9 @@ model InscripcionCampamento {
   estadoInscripcion          String                    @default("PENDIENTE") @map("estado_inscripcion") @db.VarChar(40)
   asiste                     Boolean                   @default(true)
   planCuotasId               String?                   @map("plan_cuotas_id")
+  tarifaDiferenciadaId       String?                   @map("tarifa_diferenciada_id")
   costoPersonalizado         Decimal?                  @map("costo_personalizado") @db.Decimal(12, 2)
+  motivoCostoPersonalizado   String?                   @map("motivo_costo_personalizado") @db.VarChar(300)
   habitacion                 String?                   @db.VarChar(120)
   restriccionesAlimentarias  String?                   @map("restricciones_alimentarias") @db.Text
   menuEspecial               String?                   @map("menu_especial") @db.VarChar(200)
@@ -1390,18 +1410,21 @@ model InscripcionCampamento {
   creadoEn                   DateTime                  @default(now()) @map("creado_en")
   actualizadoEn              DateTime                  @updatedAt @map("actualizado_en")
 
-  campamento      Campamento                   @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
-  persona         PersonaRecord                @relation(fields: [personaId], references: [id], onDelete: Restrict)
-  planCuotas      PlanCuotasCampamento?        @relation(fields: [planCuotasId], references: [id], onDelete: SetNull)
-  pagos           PagoCampamento[]
-  movimientosCaja MovimientoCajaCampamento[]
-  grupos          InscripcionGrupoCampamento[]
-  vehiculos       PasajeroVehiculoCampamento[]
+  campamento            Campamento                    @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  persona               PersonaRecord                 @relation(fields: [personaId], references: [id], onDelete: Restrict)
+  planCuotas            PlanCuotasCampamento?         @relation(fields: [planCuotasId], references: [id], onDelete: SetNull)
+  tarifaDiferenciada    TarifaDiferenciadaCampamento? @relation(fields: [tarifaDiferenciadaId], references: [id], onDelete: SetNull)
+  pagos                 PagoCampamento[]
+  movimientosCaja       MovimientoCajaCampamento[]
+  grupos                InscripcionGrupoCampamento[]
+  vehiculos             PasajeroVehiculoCampamento[]
+  vehiculosResponsable  VehiculoCampamento[]          @relation("VehiculoResponsableInscripcion")
 
   @@unique([campamentoId, personaId])
   @@index([campamentoId, rol])
   @@index([personaId])
   @@index([planCuotasId])
+  @@index([tarifaDiferenciadaId])
   @@map("camp_inscripciones")
 }
 
@@ -1498,17 +1521,20 @@ model VehiculoCampamento {
   capacidadAsientos   Int      @map("capacidad_asientos")
   patente             String?  @db.VarChar(24)
   tramo               String   @default("AMBOS") @db.VarChar(16)
-  responsableNombre   String?  @map("responsable_nombre") @db.VarChar(160)
-  responsableTelefono String?  @map("responsable_telefono") @db.VarChar(50)
-  observaciones       String?  @db.Text
-  legacySaacId        Int?     @unique @map("legacy_saac_id")
-  creadoEn            DateTime @default(now()) @map("creado_en")
-  actualizadoEn       DateTime @updatedAt @map("actualizado_en")
+  responsableInscripcionId String?  @map("responsable_inscripcion_id")
+  responsableNombre        String?  @map("responsable_nombre") @db.VarChar(160)
+  responsableTelefono      String?  @map("responsable_telefono") @db.VarChar(50)
+  observaciones            String?  @db.Text
+  legacySaacId             Int?     @unique @map("legacy_saac_id")
+  creadoEn                 DateTime @default(now()) @map("creado_en")
+  actualizadoEn            DateTime @updatedAt @map("actualizado_en")
 
-  campamento Campamento                   @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
-  pasajeros  PasajeroVehiculoCampamento[]
+  campamento             Campamento                   @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  responsableInscripcion InscripcionCampamento?       @relation("VehiculoResponsableInscripcion", fields: [responsableInscripcionId], references: [id], onDelete: SetNull)
+  pasajeros              PasajeroVehiculoCampamento[]
 
   @@index([campamentoId])
+  @@index([responsableInscripcionId])
   @@map("camp_vehiculos")
 }
 

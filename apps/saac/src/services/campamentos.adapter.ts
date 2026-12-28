@@ -13,12 +13,15 @@ import type {
   ActualizarInscripcionCampamentoInputDto,
   ActualizarPlanCuotasCampamentoInputDto,
   ActualizarSaludInscripcionInputDto,
+  ActualizarTarifaDiferenciadaInputDto,
+  ActualizarTarifaInscripcionInputDto,
   ActualizarVehiculoCampamentoInputDto,
   AnularPagoCampamentoInputDto,
   AsignarEquipoCampamentoInputDto,
   AsignarGrupoCampamentoInputDto,
   AsignarPasajeroVehiculoInputDto,
   AsignarPlanCuotasMasivoInputDto,
+  AsignarTarifaMasivaInputDto,
   AuthResponseDto,
   CampamentoDto,
   CampamentoListItem,
@@ -32,6 +35,7 @@ import type {
   CrearMovimientoCajaExtendidoInputDto,
   CrearPagoCampamentoInputDto,
   CrearPlanCuotasCampamentoInputDto,
+  CrearTarifaDiferenciadaInputDto,
   CrearVehiculoCampamentoInputDto,
   EmergenciaInfo,
   EquipoCampamentoDetalle,
@@ -54,6 +58,7 @@ import type {
   ReporteMedicoDto,
   ReporteSeguroDto,
   ResumenFinancieroCampamentoDto,
+  TarifaDiferenciadaCampamentoDto,
   VehiculoCampamentoDto,
   VehiculoConPasajeros
 } from "@/types/campamentos";
@@ -409,6 +414,64 @@ export const campamentosAdapter = {
     return apiRequest<{ actualizadas: number }>(
       `/campamentos/${campamentoId}/planes-cuotas/asignar`,
       { method: "POST", body: datos }
+    );
+  },
+
+  listarTarifas(campamentoId: string): Promise<TarifaDiferenciadaCampamentoDto[]> {
+    return apiRequest<TarifaDiferenciadaCampamentoDto[]>(
+      `/campamentos/${campamentoId}/tarifas`
+    );
+  },
+
+  crearTarifa(
+    campamentoId: string,
+    datos: CrearTarifaDiferenciadaInputDto
+  ): Promise<TarifaDiferenciadaCampamentoDto> {
+    return apiRequest<TarifaDiferenciadaCampamentoDto>(
+      `/campamentos/${campamentoId}/tarifas`,
+      { method: "POST", body: datos }
+    );
+  },
+
+  actualizarTarifa(
+    campamentoId: string,
+    tarifaId: string,
+    datos: ActualizarTarifaDiferenciadaInputDto
+  ): Promise<TarifaDiferenciadaCampamentoDto> {
+    return apiRequest<TarifaDiferenciadaCampamentoDto>(
+      `/campamentos/${campamentoId}/tarifas/${tarifaId}`,
+      { method: "PATCH", body: datos }
+    );
+  },
+
+  eliminarTarifa(
+    campamentoId: string,
+    tarifaId: string
+  ): Promise<{ ok: true }> {
+    return apiRequest<{ ok: true }>(
+      `/campamentos/${campamentoId}/tarifas/${tarifaId}`,
+      { method: "DELETE" }
+    );
+  },
+
+  actualizarTarifaInscripcion(
+    campamentoId: string,
+    inscripcionId: string,
+    datos: ActualizarTarifaInscripcionInputDto
+  ): Promise<InscripcionDetalle> {
+    return apiRequest<InscripcionDetalle>(
+      `/campamentos/${campamentoId}/inscripciones/${inscripcionId}/tarifa`,
+      { method: "PATCH", body: datos }
+    );
+  },
+
+  asignarTarifaMasiva(
+    campamentoId: string,
+    datos: AsignarTarifaMasivaInputDto
+  ): Promise<{ actualizadas: number }> {
+    return apiRequest<{ actualizadas: number }>(
+      `/campamentos/${campamentoId}/inscripciones/tarifa-masiva`,
+      { method: "PATCH", body: datos }
     );
   },
 

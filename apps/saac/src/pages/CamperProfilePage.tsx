@@ -36,6 +36,7 @@ import {
   type ActionSheetItem
 } from "@/components/mobile/ActionBottomSheet";
 import { RegistrarMovimientoModal } from "@/components/modals/RegistrarMovimientoModal";
+import { TarifaInscripcionModal } from "@/components/modals/TarifaInscripcionModal";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Card } from "@/components/ui/Card";
 import { PaymentStatusBadge, StatusBadge } from "@/components/ui/StatusBadge";
@@ -191,12 +192,6 @@ export function CamperProfilePage({
   );
   const [savingSalud, setSavingSalud] = useState(false);
 
-  // Form state: Tarifa diferenciada
-  const [tariffInput, setTariffInput] = useState(
-    inscripcion.costoPersonalizado ?? ""
-  );
-  const [savingTariff, setSavingTariff] = useState(false);
-
   // Form state: Plan de cuotas
   const [selectedPlanId, setSelectedPlanId] = useState(
     inscripcion.planCuotasId ?? ""
@@ -220,7 +215,6 @@ export function CamperProfilePage({
     setMenuEspecial(inscripcion.menuEspecial ?? "");
     setMedicacion(inscripcion.medicacion ?? "");
     setObservacionesMedicas(inscripcion.observacionesMedicas ?? "");
-    setTariffInput(inscripcion.costoPersonalizado ?? "");
     setSelectedPlanId(inscripcion.planCuotasId ?? "");
   }, [inscripcion]);
 
@@ -468,73 +462,6 @@ export function CamperProfilePage({
       });
     } finally {
       setSavingSalud(false);
-    }
-  };
-
-  const handleSaveCustomTariff = async (e: FormEvent) => {
-    e.preventDefault();
-    setSavingTariff(true);
-    try {
-      const trimmed = tariffInput.trim();
-      const value = trimmed === "" ? null : Number(trimmed);
-      if (value !== null && (!Number.isFinite(value) || value < 0)) {
-        showSnackbar({
-          message: "Ingresá un monto válido mayor o igual a 0.",
-          tone: "warning"
-        });
-        setSavingTariff(false);
-        return;
-      }
-      await campamentosAdapter.actualizarInscripcion(
-        activeCampamento.id,
-        inscripcion.id,
-        { costoPersonalizado: value }
-      );
-      await invalidateFinanceAndInsc();
-      setCustomTariffOpen(false);
-      showSnackbar({
-        message:
-          value === null
-            ? "Se restableció la tarifa base del campamento."
-            : "Tarifa diferenciada guardada y saldo recalculado.",
-        tone: "success"
-      });
-    } catch (err) {
-      showSnackbar({
-        message:
-          err instanceof Error
-            ? err.message
-            : "No se pudo actualizar la tarifa.",
-        tone: "error"
-      });
-    } finally {
-      setSavingTariff(false);
-    }
-  };
-
-  const handleClearCustomTariff = async () => {
-    setSavingTariff(true);
-    try {
-      await campamentosAdapter.actualizarInscripcion(
-        activeCampamento.id,
-        inscripcion.id,
-        { costoPersonalizado: null }
-      );
-      await invalidateFinanceAndInsc();
-      setTariffInput("");
-      setCustomTariffOpen(false);
-      showSnackbar({
-        message: "Tarifa diferenciada quitada. Se aplica tarifa base.",
-        tone: "success"
-      });
-    } catch (err) {
-      showSnackbar({
-        message:
-          err instanceof Error ? err.message : "No se pudo quitar la tarifa.",
-        tone: "error"
-      });
-    } finally {
-      setSavingTariff(false);
     }
   };
 
@@ -1221,27 +1148,34 @@ export function CamperProfilePage({
                       </p>
                       <StatusBadge
                         label={
-                          hasCustomTariff
-                            ? "Tarifa diferenciada"
-                            : "Tarifa base"
+                          inscripcion.tarifaDiferenciadaNombre
+                            ? `Catálogo: ${inscripcion.tarifaDiferenciadaNombre}`
+                            : hasCustomTariff
+                              ? "Tarifa manual"
+                              : "Tarifa base"
                         }
-                        variant={hasCustomTariff ? "pine" : "neutral"}
+                        variant={
+                          inscripcion.tarifaDiferenciadaNombre || hasCustomTariff
+                            ? "pine"
+                            : "neutral"
+                        }
                       />
                     </div>
                     <p className="mt-0.5 text-[20px] font-extrabold tabular-nums text-[var(--text)]">
                       {formatARS(estadoCuenta.tarifaAplicable)}
                     </p>
                     <p className="text-[12px] tabular-nums text-[var(--text-muted)]">
-                      {hasCustomTariff
+                      {inscripcion.tarifaDiferenciadaNombre
                         ? `Tarifa base del rol (${ROL_PARTICIPANTE_LABELS[inscripcion.rol]}): ${formatARS(baseTariffForRole)}`
-                        : `Corresponde a tarifa estándar de ${ROL_PARTICIPANTE_LABELS[inscripcion.rol]}`}
+                        : hasCustomTariff
+                          ? `Base: ${formatARS(baseTariffForRole)}${inscripcion.motivoCostoPersonalizado ? ` · Motivo: ${inscripcion.motivoCostoPersonalizado}` : ""}`
+                          : `Corresponde a tarifa estándar de ${ROL_PARTICIPANTE_LABELS[inscripcion.rol]}`}
                     </p>
                   </div>
                   {canOperateFinance && (
                     <button
                       type="button"
                       onClick={() => {
-                        setTariffInput(inscripcion.costoPersonalizado ?? "");
                         setCustomTariffOpen(true);
                       }}
                       className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
@@ -1816,58 +1750,13 @@ export function CamperProfilePage({
         </form>
       </BottomSheet>
 
-      {/* Modal: Definir tarifa diferenciada */}
-      <BottomSheet
+      {/* Modal: Tarifa diferenciada (Base / Catálogo / Manual con motivo obligatorio) */}
+      <TarifaInscripcionModal
         open={customTariffOpen}
         onClose={() => setCustomTariffOpen(false)}
-        title="Tarifa diferenciada"
-        subtitle={`${inscripcion.apellido} ${inscripcion.nombre}`}
-      >
-        <form onSubmit={handleSaveCustomTariff} className="space-y-4">
-          <p className="text-[13px] text-[var(--text-muted)]">
-            Definí un importe especial (por ejemplo, descuento por hermanos o
-            beca parcial). La tarifa base del rol{" "}
-            <strong>{ROL_PARTICIPANTE_LABELS[inscripcion.rol]}</strong> es{" "}
-            <strong className="tabular-nums">
-              {formatARS(baseTariffForRole)}
-            </strong>
-            .
-          </p>
-          <div>
-            <label className="mb-1 block text-[13px] font-semibold">
-              Tarifa personalizada (ARS)
-            </label>
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              value={tariffInput}
-              onChange={(e) => setTariffInput(e.target.value)}
-              placeholder={`Base: ${baseTariffForRole}`}
-              className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] tabular-nums"
-            />
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <button
-              type="submit"
-              disabled={savingTariff}
-              className="min-h-[46px] flex-1 rounded-xl bg-[var(--primary)] px-4 text-[14px] font-bold text-white disabled:opacity-60"
-            >
-              {savingTariff ? "Guardando..." : "Guardar tarifa"}
-            </button>
-            {hasCustomTariff && (
-              <button
-                type="button"
-                disabled={savingTariff}
-                onClick={() => void handleClearCustomTariff()}
-                className="min-h-[46px] rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 text-[13px] font-semibold text-[var(--text)]"
-              >
-                Volver a tarifa base
-              </button>
-            )}
-          </div>
-        </form>
-      </BottomSheet>
+        campamento={activeCampamento}
+        inscripcion={inscripcion}
+      />
 
       {/* Modal: Registrar Movimiento Financiero (precargado) */}
       <RegistrarMovimientoModal

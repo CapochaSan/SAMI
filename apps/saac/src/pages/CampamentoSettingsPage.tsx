@@ -15,6 +15,7 @@ import {
   Upload
 } from "lucide-react";
 import { calcCampDurationDaysNights } from "@/adapters/campamentos-view.adapter";
+import { TarifasCatalogoSection } from "@/components/finance/TarifasCatalogoSection";
 import { Card } from "@/components/ui/Card";
 import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { useEmergenciaQuery } from "@/hooks/useCampamentosQueries";
@@ -61,7 +62,7 @@ export function CampamentoSettingsPage({
   const canSeeDanger = campPermisos.gestionarCampamento(rol, accesoTotal);
 
   const [tab, setTab] = useState<
-    "general" | "emergencia" | "importacion" | "peligro"
+    "general" | "tarifas" | "emergencia" | "importacion" | "peligro"
   >("general");
 
   // General form
@@ -423,10 +424,11 @@ export function CampamentoSettingsPage({
         </p>
       </div>
 
-      {/* 4 Tabs */}
+      {/* Tabs */}
       <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
         {[
           { id: "general" as const, label: "General" },
+          { id: "tarifas" as const, label: "Tarifas" },
           { id: "emergencia" as const, label: "Ficha de Emergencia" },
           { id: "importacion" as const, label: "Importar Planilla" },
           ...(canSeeDanger
@@ -662,6 +664,10 @@ export function CampamentoSettingsPage({
             )}
           </Card>
         </form>
+      )}
+
+      {tab === "tarifas" && (
+        <TarifasCatalogoSection campamento={activeCampamento} canEdit={canEdit} />
       )}
 
       {tab === "emergencia" && (

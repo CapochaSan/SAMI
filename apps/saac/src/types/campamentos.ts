@@ -1,5 +1,6 @@
 export {
   formatWhatsAppUrl,
+  normalizarHitosDiaCronograma,
   RolSistema,
   sanitizePhone
 } from "@sami/contracts";
@@ -18,12 +19,15 @@ export type {
   ActualizarInscripcionCampamentoInputDto,
   ActualizarPlanCuotasCampamentoInputDto,
   ActualizarSaludInscripcionInputDto,
+  ActualizarTarifaDiferenciadaInputDto,
+  ActualizarTarifaInscripcionInputDto,
   ActualizarVehiculoCampamentoInputDto,
   AnularPagoCampamentoInputDto,
   AsignarEquipoCampamentoInputDto,
   AsignarGrupoCampamentoInputDto,
   AsignarPasajeroVehiculoInputDto,
   AsignarPlanCuotasMasivoInputDto,
+  AsignarTarifaMasivaInputDto,
   AuthResponseDto,
   CampamentoAsignadoResumenDto,
   CampamentoDto,
@@ -37,12 +41,15 @@ export type {
   CrearMovimientoCajaExtendidoInputDto,
   CrearPagoCampamentoInputDto,
   CrearPlanCuotasCampamentoInputDto,
+  CrearTarifaDiferenciadaInputDto,
   CrearVehiculoCampamentoInputDto,
   EquipoCampamentoDto,
   EstadoCampamentoDto,
   EstadoCuentaInscripcionDto,
   EstadoVinculacionDto,
   GrupoCampamentoDto,
+  HitoCronogramaItemDto,
+  HitosDiaCronogramaDto,
   ImportarInscripcionesLoteInputDto,
   InvitacionExternaCampamentoDto,
   InvitacionExternaPublicaDto,
@@ -59,6 +66,7 @@ export type {
   ResumenFinancieroCampamentoDto,
   RolEquipoCampamentoDto,
   RolParticipanteCampamentoDto,
+  TarifaDiferenciadaCampamentoDto,
   TipoGrupoCampamentoDto,
   TipoMovimientoCajaCampamentoDto,
   TipoVehiculoCampamentoDto,
@@ -110,7 +118,11 @@ export interface InscripcionDetalle {
   estadoInscripcion: string;
   asiste: boolean;
   planCuotasId: string | null;
+  tarifaDiferenciadaId?: string | null;
+  tarifaDiferenciadaNombre?: string | null;
+  tarifaDiferenciadaMonto?: string | null;
   costoPersonalizado: string | null;
+  motivoCostoPersonalizado?: string | null;
   habitacion: string | null;
   restriccionesAlimentarias: string | null;
   menuEspecial: string | null;

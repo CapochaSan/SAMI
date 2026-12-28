@@ -2649,7 +2649,7 @@ export const samiWebApi = {
 
   actualizarMaterial(
     id: string,
-    payload: import("../contracts").ActualizarMaterialDto
+    payload: FormData | import("../contracts").ActualizarMaterialDto
   ): Promise<{
     material: import("../contracts").MaterialItemDto;
     mensaje: string;

@@ -25,10 +25,18 @@ import {
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Card } from "@/components/ui/Card";
 import { VehicleCardIllustration } from "@/components/ui/EditorialIllustrations";
-import { useInscripcionesQuery, useVehiculosQuery } from "@/hooks/useCampamentosQueries";
-import { formatDateAR, formatDNI, normalizeSearch } from "@/lib/format";
+import {
+  useInscripcionesQuery,
+  useVehiculosQuery
+} from "@/hooks/useCampamentosQueries";
+import {
+  buildTransporteVehicleReport,
+  exportReportToExcel,
+  exportReportToPdf
+} from "@/lib/exporters";
+import { formatDNI, normalizeSearch } from "@/lib/format";
+import { runOptimisticMutation } from "@/lib/optimistic-queue";
 import { campPermisos, canEditCampamentoContent } from "@/lib/permissions";
-import { exportRowsToExcel, exportRowsToPdf } from "@/lib/report-export";
 import { campamentosAdapter } from "@/services/campamentos.adapter";
 import { useAppStore } from "@/store/useAppStore";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -110,7 +118,6 @@ export function TransportPage({
   const [assignSearch, setAssignSearch] = useState("");
   const [assignFilter, setAssignFilter] = useState<"ALL" | "ASIGNADOS" | "SIN_ASIGNAR">("ALL");
   const [assignTramo, setAssignTramo] = useState<TramoVehiculoCampamentoDto>("AMBOS");
-  const [busyAssign, setBusyAssign] = useState(false);
 
   // Pase de lista tab state
   const [tramoPase, setTramoPase] = useState<"IDA" | "VUELTA">("IDA");
@@ -125,6 +132,10 @@ export function TransportPage({
   const [vCap, setVCap] = useState("45");
   const [vTramo, setVTramo] = useState<TramoVehiculoCampamentoDto>("AMBOS");
   const [vPatente, setVPatente] = useState("");
+  const [vRespModo, setVRespModo] = useState<"inscripto" | "manual">("inscripto");
+  const [vRespInscripcionId, setVRespInscripcionId] = useState<string | null>(null);
+  const [vRespQuery, setVRespQuery] = useState("");
+  const [vRespDropdownOpen, setVRespDropdownOpen] = useState(false);
   const [vRespNombre, setVRespNombre] = useState("");
   const [vRespTel, setVRespTel] = useState("");
   const [vObs, setVObs] = useState("");
@@ -285,6 +296,19 @@ export function TransportPage({
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["vehiculos", activeCampamento.id] });
 
+  const respFiltered = useMemo(() => {
+    const q = normalizeSearch(vRespQuery);
+    return [...inscripciones]
+      .sort((a, b) =>
+        `${a.apellido} ${a.nombre}`.localeCompare(`${b.apellido} ${b.nombre}`)
+      )
+      .filter((i) => {
+        if (!q) return true;
+        return normalizeSearch(`${i.apellido} ${i.nombre} ${i.dni ?? ""}`).includes(q);
+      })
+      .slice(0, 12);
+  }, [inscripciones, vRespQuery]);
+
   const openCreateVeh = () => {
     setEditingVeh(null);
     setVNombre("");
@@ -292,6 +316,10 @@ export function TransportPage({
     setVCap("45");
     setVTramo("AMBOS");
     setVPatente("");
+    setVRespModo("inscripto");
+    setVRespInscripcionId(null);
+    setVRespQuery("");
+    setVRespDropdownOpen(false);
     setVRespNombre("");
     setVRespTel("");
     setVObs("");
@@ -305,6 +333,22 @@ export function TransportPage({
     setVCap(String(v.capacidadAsientos));
     setVTramo(v.tramo);
     setVPatente(v.patente ?? "");
+    const existingRespId = (v as { responsableInscripcionId?: string | null })
+      .responsableInscripcionId;
+    if (existingRespId) {
+      setVRespModo("inscripto");
+      setVRespInscripcionId(existingRespId);
+      setVRespQuery(v.responsableNombre ?? "");
+    } else if (v.responsableNombre) {
+      setVRespModo("manual");
+      setVRespInscripcionId(null);
+      setVRespQuery("");
+    } else {
+      setVRespModo("inscripto");
+      setVRespInscripcionId(null);
+      setVRespQuery("");
+    }
+    setVRespDropdownOpen(false);
     setVRespNombre(v.responsableNombre ?? "");
     setVRespTel(v.responsableTelefono ?? "");
     setVObs(v.observaciones ?? "");
@@ -330,6 +374,8 @@ export function TransportPage({
         capacidadAsientos: Math.round(capNum),
         tramo: vTramo,
         patente: vPatente.trim() || null,
+        responsableInscripcionId:
+          vRespModo === "inscripto" ? vRespInscripcionId : null,
         responsableNombre: vRespNombre.trim() || null,
         responsableTelefono: sanitizePhone(vRespTel) || null,
         observaciones: vObs.trim() || null
@@ -404,47 +450,87 @@ export function TransportPage({
       return;
     }
 
-    setBusyAssign(true);
-    try {
-      await campamentosAdapter.asignarPasajero(activeCampamento.id, {
-        vehiculoId: veh.id,
-        inscripcionId,
-        presenteIda: false,
-        presenteVuelta: false
-      });
-      await invalidate();
-      showSnackbar({ message: "Pasajero asignado.", tone: "success" });
-    } catch (err) {
-      showSnackbar({
-        message: err instanceof Error ? err.message : "No se pudo asignar.",
-        tone: "error"
-      });
-    } finally {
-      setBusyAssign(false);
-    }
+    void runOptimisticMutation<VehiculoConPasajeros[]>({
+      queryClient,
+      queryKey: ["vehiculos", activeCampamento.id],
+      updater: (prev) =>
+        prev.map((item) => {
+          if (item.id !== veh.id) return item;
+          const idx = item.pasajeros.findIndex(
+            (p) => p.inscripcionId === inscripcionId
+          );
+          if (idx >= 0) {
+            const copy = [...item.pasajeros];
+            copy[idx] = {
+              ...copy[idx]!,
+              viajaIda: wantIda,
+              viajaVuelta: wantVuelta
+            };
+            return { ...item, pasajeros: copy };
+          }
+          return {
+            ...item,
+            pasajeros: [
+              ...item.pasajeros,
+              {
+                inscripcionId,
+                viajaIda: wantIda,
+                viajaVuelta: wantVuelta,
+                presenteIda: false,
+                presenteVuelta: false
+              }
+            ]
+          };
+        }),
+      mutationFn: () =>
+        campamentosAdapter.asignarPasajero(activeCampamento.id, {
+          vehiculoId: veh.id,
+          inscripcionId,
+          viajaIda: wantIda,
+          viajaVuelta: wantVuelta,
+          presenteIda: existing?.presenteIda ?? false,
+          presenteVuelta: existing?.presenteVuelta ?? false
+        }),
+      onError: (err) => {
+        showSnackbar({
+          message: err instanceof Error ? err.message : "No se pudo asignar.",
+          tone: "error"
+        });
+      }
+    }).catch(() => undefined);
   };
 
   const handleRemovePassenger = async (
     veh: VehiculoConPasajeros,
     inscripcionId: string
   ) => {
-    setBusyAssign(true);
-    try {
-      await campamentosAdapter.quitarPasajero(
-        activeCampamento.id,
-        veh.id,
-        inscripcionId
-      );
-      await invalidate();
-      showSnackbar({ message: "Pasajero quitado del vehículo.", tone: "success" });
-    } catch (err) {
-      showSnackbar({
-        message: err instanceof Error ? err.message : "No se pudo quitar.",
-        tone: "error"
-      });
-    } finally {
-      setBusyAssign(false);
-    }
+    void runOptimisticMutation<VehiculoConPasajeros[]>({
+      queryClient,
+      queryKey: ["vehiculos", activeCampamento.id],
+      updater: (prev) =>
+        prev.map((item) =>
+          item.id !== veh.id
+            ? item
+            : {
+                ...item,
+                pasajeros: item.pasajeros.filter(
+                  (p) => p.inscripcionId !== inscripcionId
+                )
+              }
+        ),
+      mutationFn: () =>
+        campamentosAdapter.quitarPasajero(
+          activeCampamento.id,
+          veh.id,
+          inscripcionId
+        ),
+      onError: (err) => {
+        showSnackbar({
+          message: err instanceof Error ? err.message : "No se pudo quitar.",
+          tone: "error"
+        });
+      }
+    }).catch(() => undefined);
   };
 
   const handleTogglePresente = async (
@@ -453,61 +539,67 @@ export function TransportPage({
     nextVal: boolean
   ) => {
     if (!canPaseLista) return;
+    void runOptimisticMutation<VehiculoConPasajeros[]>({
+      queryClient,
+      queryKey: ["vehiculos", activeCampamento.id],
+      invalidateOnSettle: false,
+      updater: (prev) =>
+        prev.map((item) => {
+          if (item.id !== vehId) return item;
+          return {
+            ...item,
+            pasajeros: item.pasajeros.map((p) =>
+              p.inscripcionId !== inscripcionId
+                ? p
+                : tramoPase === "IDA"
+                  ? { ...p, presenteIda: nextVal }
+                  : { ...p, presenteVuelta: nextVal }
+            )
+          };
+        }),
+      mutationFn: () =>
+        enqueuePaseLista({
+          campamentoId: activeCampamento.id,
+          vehiculoId: vehId,
+          inscripcionId,
+          ...(tramoPase === "IDA"
+            ? { presenteIda: nextVal }
+            : { presenteVuelta: nextVal })
+        }),
+      onError: (err) => {
+        showSnackbar({
+          message: err instanceof Error ? err.message : "No se pudo registrar.",
+          tone: "error"
+        });
+      }
+    }).catch(() => undefined);
+  };
+
+  const handleExportVehicle = async (
+    v: VehiculoConPasajeros,
+    fmt: "pdf" | "xlsx"
+  ) => {
     try {
-      await enqueuePaseLista({
-        campamentoId: activeCampamento.id,
-        vehiculoId: vehId,
-        inscripcionId,
-        ...(tramoPase === "IDA"
-          ? { presenteIda: nextVal }
-          : { presenteVuelta: nextVal })
+      const report = buildTransporteVehicleReport(
+        activeCampamento.nombre,
+        v,
+        inscripciones
+      );
+      if (fmt === "xlsx") {
+        await exportReportToExcel(report);
+      } else {
+        exportReportToPdf(report);
+      }
+      showSnackbar({
+        message: `Lista de ${v.nombre} exportada en ${fmt.toUpperCase()}.`,
+        tone: "success"
       });
     } catch (err) {
       showSnackbar({
-        message: err instanceof Error ? err.message : "No se pudo registrar.",
+        message:
+          err instanceof Error ? err.message : "No se pudo exportar la lista.",
         tone: "error"
       });
-    }
-  };
-
-  const handleExportVehicle = (v: VehiculoConPasajeros, fmt: "pdf" | "xlsx") => {
-    const slug = v.nombre.toLowerCase().replace(/\s+/g, "-");
-    const rows = v.pasajeros
-      .map((p) => {
-        const insc = inscById.get(p.inscripcionId);
-        if (!insc) return null;
-        return {
-          Apellido: insc.apellido,
-          Nombre: insc.nombre,
-          DNI: formatDNI(insc.dni),
-          Rol: ROL_PARTICIPANTE_LABELS[insc.rol],
-          ViajaIda: p.viajaIda ? "Sí" : "No",
-          SubioIda: p.presenteIda ? "Sí" : "No",
-          ViajaVuelta: p.viajaVuelta ? "Sí" : "No",
-          SubioVuelta: p.presenteVuelta ? "Sí" : "No",
-          TelEmergencia:
-            insc.telefonoEmergencia ?? insc.contactoEmergenciaTelefono ?? ""
-        };
-      })
-      .filter((r): r is NonNullable<typeof r> => Boolean(r))
-      .sort((a, b) =>
-        `${a.Apellido} ${a.Nombre}`.localeCompare(`${b.Apellido} ${b.Nombre}`)
-      );
-
-    if (fmt === "xlsx") {
-      exportRowsToExcel(`transporte-${slug}`, v.nombre.slice(0, 30), rows);
-    } else {
-      exportRowsToPdf(
-        `transporte-${slug}`,
-        `Lista de Pasajeros — ${v.nombre}`,
-        `${activeCampamento.nombre} · ${TIPO_LABELS[v.tipo]} · Cap. ${v.capacidadAsientos} · ${v.responsableNombre ? `Resp.: ${v.responsableNombre}` : ""} · ${formatDateAR(new Date().toISOString())}`,
-        rows.length > 0
-          ? rows.map(
-              (r) =>
-                `${r.Apellido} ${r.Nombre} | DNI ${r.DNI} | ${r.Rol} | IDA: ${r.ViajaIda} (${r.SubioIda}) | VTA: ${r.ViajaVuelta} (${r.SubioVuelta})`
-            )
-          : ["Sin pasajeros asignados."]
-      );
     }
   };
 
@@ -1157,11 +1249,10 @@ export function TransportPage({
                             {entry ? (
                               <button
                                 type="button"
-                                disabled={busyAssign}
                                 onClick={() =>
                                   handleRemovePassenger(activeVeh, p.id)
                                 }
-                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3 text-[12px] font-semibold text-red-600 disabled:opacity-50"
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 px-3 text-[12px] font-semibold text-red-600"
                               >
                                 <UserMinus className="h-3.5 w-3.5" />
                                 <span>Quitar</span>
@@ -1169,11 +1260,10 @@ export function TransportPage({
                             ) : (
                               <button
                                 type="button"
-                                disabled={busyAssign}
                                 onClick={() =>
                                   handleAssignPassenger(activeVeh, p.id)
                                 }
-                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3 text-[12px] font-semibold text-white disabled:opacity-50"
+                                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3 text-[12px] font-semibold text-white"
                               >
                                 <UserPlus className="h-3.5 w-3.5" />
                                 <span>Asignar ({assignTramo})</span>
@@ -1468,42 +1558,128 @@ export function TransportPage({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="text-[13px] font-semibold">Patente (opcional)</label>
-              <input
-                type="text"
-                value={vPatente}
-                onChange={(e) => setVPatente(e.target.value)}
-                placeholder="AA 123 BB"
-                className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px]"
-              />
-            </div>
-            <div className="space-y-1.5">
+          <div className="space-y-1.5">
+            <label className="text-[13px] font-semibold">Patente (opcional)</label>
+            <input
+              type="text"
+              value={vPatente}
+              onChange={(e) => setVPatente(e.target.value)}
+              placeholder="AA 123 BB"
+              className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px]"
+            />
+          </div>
+
+          {/* Responsable: combobox buscable o externo manual */}
+          <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-[13px] font-semibold">
-                Responsable (opcional)
+                Responsable del vehículo (opcional)
               </label>
+              <div className="flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setVRespModo("inscripto")}
+                  className={`rounded-md px-2.5 py-1 ${
+                    vRespModo === "inscripto"
+                      ? "bg-[var(--primary)] text-white"
+                      : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  Participante
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVRespModo("manual");
+                    setVRespInscripcionId(null);
+                  }}
+                  className={`rounded-md px-2.5 py-1 ${
+                    vRespModo === "manual"
+                      ? "bg-[var(--primary)] text-white"
+                      : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  Externo / Manual
+                </button>
+              </div>
+            </div>
+
+            {vRespModo === "inscripto" ? (
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                <input
+                  type="text"
+                  value={vRespQuery}
+                  onFocus={() => setVRespDropdownOpen(true)}
+                  onChange={(e) => {
+                    setVRespQuery(e.target.value);
+                    setVRespInscripcionId(null);
+                    setVRespDropdownOpen(true);
+                  }}
+                  placeholder="Buscar inscripto por nombre o DNI..."
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-[16px] md:text-[14px]"
+                />
+                {vRespDropdownOpen && respFiltered.length > 0 && (
+                  <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-md">
+                    {respFiltered.map((insc) => {
+                      const tel =
+                        sanitizePhone(insc.telefono) ||
+                        sanitizePhone(insc.telefonoEmergencia) ||
+                        sanitizePhone(insc.contactoEmergenciaTelefono) ||
+                        "";
+                      return (
+                        <button
+                          key={insc.id}
+                          type="button"
+                          onClick={() => {
+                            const nombreFull =
+                              `${insc.apellido} ${insc.nombre}`.trim();
+                            setVRespInscripcionId(insc.id);
+                            setVRespQuery(nombreFull);
+                            setVRespNombre(nombreFull);
+                            setVRespTel(tel);
+                            setVRespDropdownOpen(false);
+                          }}
+                          className="flex min-h-[44px] w-full items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2 text-left text-[13px] last:border-b-0 hover:bg-[var(--primary-soft)]"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-[var(--text)]">
+                              {insc.apellido} {insc.nombre}
+                            </p>
+                            <p className="text-[11px] tabular-nums text-[var(--text-muted)]">
+                              {ROL_PARTICIPANTE_LABELS[insc.rol]}
+                              {insc.dni ? ` · DNI ${formatDNI(insc.dni)}` : ""}
+                            </p>
+                          </div>
+                          {tel && (
+                            <span className="shrink-0 text-[11px] tabular-nums text-[var(--primary)]">
+                              {tel}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input
                 type="text"
                 value={vRespNombre}
                 onChange={(e) => setVRespNombre(e.target.value)}
                 placeholder="Nombre del referente"
-                className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px]"
+                className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] md:text-[14px]"
+              />
+              <input
+                type="tel"
+                value={vRespTel}
+                onChange={(e) => setVRespTel(e.target.value)}
+                placeholder="Teléfono (ej. 351...)"
+                className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] tabular-nums md:text-[14px]"
               />
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-[13px] font-semibold">
-              Teléfono responsable (opcional)
-            </label>
-            <input
-              type="tel"
-              value={vRespTel}
-              onChange={(e) => setVRespTel(e.target.value)}
-              placeholder="351..."
-              className="min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] tabular-nums"
-            />
           </div>
 
           <div className="space-y-1.5">

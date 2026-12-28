@@ -76,7 +76,7 @@ import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
 import { ImportarLoteModal } from "../personas/ImportarLoteModal";
 import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
 import { TareasMinisterioTab } from "./TareasMinisterioTab";
-import { BibliotecaMaterialesTab } from "../celulas/BibliotecaMaterialesTab";
+import { BibliotecaExplorerView } from "../biblioteca/BibliotecaExplorerView";
 
 type SubSeccionMinisterio =
   | "inicio"
@@ -2023,13 +2023,10 @@ export function DetalleMinisterioView({
       {/* SUBSECCIÓN 5: AGENDA DEL MINISTERIO                              */}
       {/* ================================================================ */}
       {item.id === "materiales" ? (
-        <BibliotecaMaterialesTab
+        <BibliotecaExplorerView
           contexto="ministerio"
           ministerioIdFijo={detalle.id}
-          subgruposMinisterio={subgruposMinisterio.map((sg) => ({
-            id: sg.id,
-            nombre: sg.nombre
-          }))}
+          ministerioNombreFijo={detalle.nombre}
         />
       ) : null}
 

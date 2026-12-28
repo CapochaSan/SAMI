@@ -205,9 +205,28 @@ erDiagram
         uuid campamento_id FK
         uuid persona_id FK
         uuid plan_cuotas_id FK "Nullable por defecto"
+        uuid tarifa_diferenciada_id FK "Nullable (catálogo)"
         enum rol "5 roles"
         decimal costo_personalizado "Nullable"
+        varchar motivo_costo_personalizado "Obligatorio >=5 chars si manual"
         int legacy_saac_id
+    }
+
+    CAMP_TARIFAS_DIFERENCIADAS {
+        uuid id PK
+        uuid campamento_id FK
+        varchar nombre
+        varchar descripcion "Nullable"
+        decimal monto "Decimal(12,2)"
+        boolean activa
+    }
+
+    CAMP_VEHICULOS {
+        uuid id PK
+        uuid campamento_id FK
+        uuid responsable_inscripcion_id FK "Nullable (inscripto)"
+        varchar responsable_nombre "Nullable"
+        varchar responsable_telefono "Nullable (sanitizado)"
     }
 
     CAMP_PAGOS {
