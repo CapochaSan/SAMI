@@ -54,6 +54,11 @@ export const metadata: Metadata = {
     follow: true
   },
   manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "SAMI"
+  },
   other: {
     "mobile-web-app-capable": "yes"
   },
@@ -137,13 +142,13 @@ const ANTI_FOUC_THEME_SCRIPT = `
     var statusMetas = document.querySelectorAll('meta[name="apple-mobile-web-app-status-bar-style"]');
     if (statusMetas.length > 0) {
       for (var j = 0; j < statusMetas.length; j++) {
-        statusMetas[j].setAttribute('content', isDark ? 'black-translucent' : 'default');
+        statusMetas[j].setAttribute('content', 'black-translucent');
       }
     } else {
       var sm = document.createElement('meta');
       sm.id = 'sami-status-bar';
       sm.setAttribute('name', 'apple-mobile-web-app-status-bar-style');
-      sm.setAttribute('content', isDark ? 'black-translucent' : 'default');
+      sm.setAttribute('content', 'black-translucent');
       document.head.appendChild(sm);
     }
   } catch (e) {}
@@ -162,15 +167,13 @@ export default function RootLayout({
       className={plusJakartaSans.variable}
     >
       <head>
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-title" content="SAMI" />
         <script
           dangerouslySetInnerHTML={{ __html: ANTI_FOUC_THEME_SCRIPT }}
         />
       </head>
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-[var(--background)] font-sans text-base text-[var(--foreground)] antialiased"
+        className="min-h-[100lvh] bg-[var(--background)] font-sans text-base text-[var(--foreground)] antialiased"
       >
         <TopProgressBar />
         <PwaProvider>

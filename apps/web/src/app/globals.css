@@ -4,6 +4,9 @@
 
 @layer base {
   html {
+    margin: 0;
+    padding: 0;
+    min-height: 100lvh;
     font-size: 16px;
     color-scheme: light;
     background-color: var(--background);
@@ -21,6 +24,9 @@
   }
 
   body {
+    margin: 0;
+    padding: 0;
+    min-height: 100lvh;
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
@@ -60,6 +66,7 @@
   --mobile-header-h: 56px;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+  --edge-glow-radius: 0px;
   --background: #f7f5f0;
   --surface: #ffffff;
   --surface-soft: #f2efe9;
@@ -682,58 +689,63 @@ html.dark .sidebar-scroll:focus-within::-webkit-scrollbar-thumb {
   background-color: rgba(158, 155, 147, 0.28);
 }
 
-/* Edge Glow perimetral editorial para carga inicial en mobile (paleta SAMI) */
-@property --sami-edge-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
+/* Edge Glow perimetral full-bleed GPU para carga inicial en mobile (paleta SAMI) */
+@media (display-mode: standalone) {
+  :root {
+    --edge-glow-radius: 52px;
+  }
 }
 
-@keyframes sami-edge-orbit {
+@keyframes sami-edge-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
   to {
-    --sami-edge-angle: 360deg;
+    transform: translate(-50%, -50%) rotate(360deg);
   }
 }
 
-@keyframes sami-edge-breathe {
-  0%, 100% {
-    opacity: 0.68;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.sami-edge-glow-halo {
+.sami-edge-spinner {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow:
-    inset 0 0 28px rgba(0, 90, 112, 0.28),
-    inset 0 0 12px rgba(51, 161, 166, 0.22);
-  filter: blur(10px);
-  animation: sami-edge-breathe 2.6s ease-in-out infinite;
-}
-
-html.dark .sami-edge-glow-halo,
-html[data-theme="petroleo_noche"] .sami-edge-glow-halo {
-  box-shadow:
-    inset 0 0 28px rgba(51, 161, 166, 0.26),
-    inset 0 0 12px rgba(0, 90, 112, 0.34);
-}
-
-.sami-edge-glow-ring {
-  position: absolute;
-  inset: 0;
-  padding: 3px;
+  top: 50%;
+  left: 50%;
+  width: 160vmax;
+  height: 160vmax;
+  transform: translate(-50%, -50%) rotate(0deg);
+  will-change: transform;
   background: conic-gradient(
-    from var(--sami-edge-angle),
-    rgba(0, 90, 112, 0.55) 0deg,
-    rgba(51, 161, 166, 0.45) 110deg,
-    rgba(245, 240, 230, 0.65) 210deg,
-    rgba(0, 120, 140, 0.4) 300deg,
-    rgba(0, 90, 112, 0.55) 360deg
+    from 0deg,
+    #0e4d92 0%,
+    #0a4f5c 25%,
+    #14b8a6 52%,
+    #38bdf8 76%,
+    #0e4d92 100%
   );
+  animation: sami-edge-spin 3.2s linear infinite;
+}
+
+.sami-edge-spinner--halo {
+  animation-delay: -0.35s;
+}
+
+.sami-edge-halo-wrap {
+  position: absolute;
+  inset: 0;
+  filter: blur(22px);
+  opacity: 0.82;
+}
+
+html.dark .sami-edge-halo-wrap,
+html[data-theme="petroleo_noche"] .sami-edge-halo-wrap {
+  opacity: 0.78;
+}
+
+.sami-edge-layer-halo,
+.sami-edge-layer-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--edge-glow-radius);
+  overflow: hidden;
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
@@ -742,28 +754,27 @@ html[data-theme="petroleo_noche"] .sami-edge-glow-halo {
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
   mask-composite: exclude;
-  animation: sami-edge-orbit 3.6s linear infinite;
 }
 
-html.dark .sami-edge-glow-ring,
-html[data-theme="petroleo_noche"] .sami-edge-glow-ring {
-  background: conic-gradient(
-    from var(--sami-edge-angle),
-    rgba(0, 90, 112, 0.5) 0deg,
-    rgba(51, 161, 166, 0.42) 110deg,
-    rgba(226, 232, 240, 0.18) 210deg,
-    rgba(0, 120, 140, 0.35) 300deg,
-    rgba(0, 90, 112, 0.5) 360deg
-  );
+.sami-edge-layer-halo {
+  padding: 14px;
+}
+
+.sami-edge-layer-ring {
+  padding: 5px;
+  opacity: 0.95;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sami-edge-glow-ring,
-  .sami-edge-glow-halo {
+  .sami-edge-spinner {
     animation: none !important;
   }
 
-  .sami-edge-glow-ring {
+  .sami-edge-layer-ring {
     opacity: 0.45;
+  }
+
+  .sami-edge-halo-wrap {
+    opacity: 0.35;
   }
 }

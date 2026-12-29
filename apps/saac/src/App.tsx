@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppSplashScreen } from "@/components/AppSplashScreen";
+import { SaacMobileEdgeGlow } from "@/components/SaacMobileEdgeGlow";
 import { AppShell } from "@/components/layout/AppShell";
 import { CreateCampamentoSheet } from "@/components/modals/CreateCampamentoSheet";
 import { SnackbarHost } from "@/components/ui/SnackbarHost";
@@ -80,7 +81,7 @@ export function App() {
       'meta[name="apple-mobile-web-app-status-bar-style"]'
     );
     if (statusMeta) {
-      statusMeta.setAttribute("content", isDark ? "black-translucent" : "default");
+      statusMeta.setAttribute("content", "black-translucent");
     }
   }, [brandTheme, theme]);
 
@@ -186,63 +187,137 @@ export function App() {
   }, [queryClient]);
 
   const activeBrandTheme = getBrandTheme(brandTheme);
+  const edgeGlowActive =
+    !inviteToken &&
+    ssoStatus !== "error" &&
+    (ssoStatus === "loading" || bootSplash);
 
-  // Public route: /invitacion/:token (works before login)
-  if (inviteToken) {
-    return (
-      <>
-        <ExternalInvitePage
-          token={inviteToken}
-          onAccepted={() => {
-            window.history.replaceState(null, "", "/");
-            setInviteToken(null);
-            void queryClient.invalidateQueries({ queryKey: ["campamentos"] });
-          }}
-        />
-        <SnackbarHost />
-      </>
-    );
-  }
-
-  if (ssoStatus === "loading") {
-    return (
-      <AppSplashScreen
-        visible
-        appCode="SAAC"
-        subtitle="Ingresando desde SAMI..."
-        logoSrc={activeBrandTheme.logoSrc}
-        primaryColor={activeBrandTheme.swatches[1]}
-        accentColor={activeBrandTheme.swatches[2]}
-      />
-    );
-  }
-
-  if (ssoStatus === "error") {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg)] px-4 text-center text-[var(--text)]">
-        <div className="max-w-md space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-7">
-          <h1 className="text-[20px] font-bold">No se pudo completar el acceso SSO</h1>
-          <p className="text-[14px] text-[var(--text-muted)]">{ssoError}</p>
-          <button
-            type="button"
-            onClick={() => {
+  const renderContent = () => {
+    // Public route: /invitacion/:token (works before login)
+    if (inviteToken) {
+      return (
+        <>
+          <ExternalInvitePage
+            token={inviteToken}
+            onAccepted={() => {
               window.history.replaceState(null, "", "/");
-              setSsoStatus("idle");
+              setInviteToken(null);
+              void queryClient.invalidateQueries({ queryKey: ["campamentos"] });
             }}
-            className="min-h-[44px] w-full rounded-xl bg-[var(--primary)] px-4 text-[14px] font-semibold text-white"
-          >
-            Ir al inicio de sesión
-          </button>
-        </div>
-      </div>
-    );
-  }
+          />
+          <SnackbarHost />
+        </>
+      );
+    }
 
-  if (!isAuthenticated) {
+    if (ssoStatus === "loading") {
+      return (
+        <AppSplashScreen
+          visible
+          appCode="SAAC"
+          subtitle="Ingresando desde SAMI..."
+          logoSrc={activeBrandTheme.logoSrc}
+          primaryColor={activeBrandTheme.swatches[1]}
+          accentColor={activeBrandTheme.swatches[2]}
+        />
+      );
+    }
+
+    if (ssoStatus === "error") {
+      return (
+        <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg)] px-4 text-center text-[var(--text)]">
+          <div className="max-w-md space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-7">
+            <h1 className="text-[20px] font-bold">No se pudo completar el acceso SSO</h1>
+            <p className="text-[14px] text-[var(--text-muted)]">{ssoError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                window.history.replaceState(null, "", "/");
+                setSsoStatus("idle");
+              }}
+              className="min-h-[44px] w-full rounded-xl bg-[var(--primary)] px-4 text-[14px] font-semibold text-white"
+            >
+              Ir al inicio de sesión
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (!isAuthenticated) {
+      return (
+        <>
+          <TopProgressBar />
+          <LoginPage />
+          <SnackbarHost />
+          <AppSplashScreen
+            visible={bootSplash}
+            appCode="SAAC"
+            subtitle="Campamentos"
+            logoSrc={activeBrandTheme.logoSrc}
+            primaryColor={activeBrandTheme.swatches[1]}
+            accentColor={activeBrandTheme.swatches[2]}
+          />
+        </>
+      );
+    }
+
+    const renderPage = () => {
+      if (activeSection === "settings") {
+        return <SettingsPage activeCampamento={activeCampamento} />;
+      }
+      if (!activeCampamento) {
+        return <DashboardPage activeCampamento={null} />;
+      }
+      switch (activeSection) {
+        case "campers":
+          return <CampersPage activeCampamento={activeCampamento} />;
+        case "finance":
+          return <FinancePage activeCampamento={activeCampamento} />;
+        case "health":
+          return <HealthKitchenPage activeCampamento={activeCampamento} />;
+        case "subgroups":
+          return <GroupsRoomsPage activeCampamento={activeCampamento} />;
+        case "transport":
+          return (
+            <TransportPage
+              activeCampamento={activeCampamento}
+              enqueuePaseLista={enqueuePaseLista}
+              pendingSyncCount={pendingCount}
+              syncingOffline={syncing}
+              onSyncNow={syncNow}
+            />
+          );
+        case "schedule":
+          return <SchedulePage activeCampamento={activeCampamento} />;
+        case "reports":
+          return <ReportsPage activeCampamento={activeCampamento} />;
+        case "team":
+          return <TeamPage activeCampamento={activeCampamento} />;
+        case "camp_settings":
+          return <CampamentoSettingsPage activeCampamento={activeCampamento} />;
+        default:
+          return <DashboardPage activeCampamento={activeCampamento} />;
+      }
+    };
+
     return (
       <>
         <TopProgressBar />
-        <LoginPage />
+        <AppShell
+          campamentos={campamentos}
+          activeCampamento={activeCampamento}
+          onRefresh={handleRefresh}
+          pendingSyncCount={pendingCount}
+          syncingOffline={syncing}
+          syncAuthBlocked={authBlocked}
+          campOfflineMode={campOfflineMode}
+          onToggleOfflineMode={toggleCampOfflineMode}
+          onSyncNow={syncNow}
+        >
+          {renderPage()}
+        </AppShell>
+        <CreateCampamentoSheet />
         <SnackbarHost />
         <AppSplashScreen
           visible={bootSplash}
@@ -254,73 +329,12 @@ export function App() {
         />
       </>
     );
-  }
-
-  const renderPage = () => {
-    if (activeSection === "settings") {
-      return <SettingsPage activeCampamento={activeCampamento} />;
-    }
-    if (!activeCampamento) {
-      return <DashboardPage activeCampamento={null} />;
-    }
-    switch (activeSection) {
-      case "campers":
-        return <CampersPage activeCampamento={activeCampamento} />;
-      case "finance":
-        return <FinancePage activeCampamento={activeCampamento} />;
-      case "health":
-        return <HealthKitchenPage activeCampamento={activeCampamento} />;
-      case "subgroups":
-        return <GroupsRoomsPage activeCampamento={activeCampamento} />;
-      case "transport":
-        return (
-          <TransportPage
-            activeCampamento={activeCampamento}
-            enqueuePaseLista={enqueuePaseLista}
-            pendingSyncCount={pendingCount}
-            syncingOffline={syncing}
-            onSyncNow={syncNow}
-          />
-        );
-      case "schedule":
-        return <SchedulePage activeCampamento={activeCampamento} />;
-      case "reports":
-        return <ReportsPage activeCampamento={activeCampamento} />;
-      case "team":
-        return <TeamPage activeCampamento={activeCampamento} />;
-      case "camp_settings":
-        return <CampamentoSettingsPage activeCampamento={activeCampamento} />;
-      default:
-        return <DashboardPage activeCampamento={activeCampamento} />;
-    }
   };
 
   return (
     <>
-      <TopProgressBar />
-      <AppShell
-        campamentos={campamentos}
-        activeCampamento={activeCampamento}
-        onRefresh={handleRefresh}
-        pendingSyncCount={pendingCount}
-        syncingOffline={syncing}
-        syncAuthBlocked={authBlocked}
-        campOfflineMode={campOfflineMode}
-        onToggleOfflineMode={toggleCampOfflineMode}
-        onSyncNow={syncNow}
-      >
-        {renderPage()}
-      </AppShell>
-      <CreateCampamentoSheet />
-      <SnackbarHost />
-      <AppSplashScreen
-        visible={bootSplash}
-        appCode="SAAC"
-        subtitle="Campamentos"
-        logoSrc={activeBrandTheme.logoSrc}
-        primaryColor={activeBrandTheme.swatches[1]}
-        accentColor={activeBrandTheme.swatches[2]}
-      />
+      {renderContent()}
+      <SaacMobileEdgeGlow active={edgeGlowActive} />
     </>
   );
 }

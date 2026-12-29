@@ -7,7 +7,7 @@
     <!-- Native iOS & Android PWA Meta Tags -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="SAAC · Río de Vida" />
     <meta name="theme-color" content="#F2F6F3" />
     <meta
@@ -40,7 +40,7 @@
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute("content", bg);
           var statusMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-          if (statusMeta) statusMeta.setAttribute("content", isDark ? "black-translucent" : "default");
+          if (statusMeta) statusMeta.setAttribute("content", "black-translucent");
         } catch (e) {}
       })();
     </script>

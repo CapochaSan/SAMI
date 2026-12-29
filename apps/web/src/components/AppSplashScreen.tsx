@@ -54,6 +54,10 @@ export function AppSplashScreen({
         paddingBottom: "env(safe-area-inset-bottom)"
       }}
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[calc(env(safe-area-inset-top)+14px)] bg-gradient-to-b from-black/[0.20] via-black/[0.07] to-transparent dark:hidden md:hidden"
+      />
       <div className="rdv-splash-emblem relative flex h-28 w-28 items-center justify-center">
         <svg
           className="absolute inset-0 h-full w-full"

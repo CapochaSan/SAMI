@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 export interface SamiMobileEdgeGlowProps {
   active: boolean;
@@ -8,18 +9,25 @@ export interface SamiMobileEdgeGlowProps {
 }
 
 /**
- * Resplandor perimetral editorial (CSS puro, sin librerías externas) para
- * acompañar la carga inicial en dispositivos móviles (`< md`).
- * Se desmonta limpiamente tras el fade-out para no consumir batería.
+ * Resplandor perimetral full-bleed (GPU-accelerated conic-gradient + máscara exclude/xor)
+ * montado vía portal en `document.body` para envolver toda la pantalla curva en iPhone PWA
+ * sin cortes rectos por `safe-area`, `overflow: hidden` ni `transform` de ancestros.
  */
 export function SamiMobileEdgeGlow({
   active,
-  fadeDurationMs = 500
+  fadeDurationMs = 300
 }: SamiMobileEdgeGlowProps) {
-  const [mounted, setMounted] = useState(active);
-  const [visible, setVisible] = useState(active);
+  const [isClient, setIsClient] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isClient) return;
+
     if (active) {
       setMounted(true);
       const frame = window.requestAnimationFrame(() => {
@@ -31,22 +39,29 @@ export function SamiMobileEdgeGlow({
     setVisible(false);
     const timer = window.setTimeout(() => {
       setMounted(false);
-    }, fadeDurationMs);
+    }, fadeDurationMs + 20);
     return () => window.clearTimeout(timer);
-  }, [active, fadeDurationMs]);
+  }, [active, fadeDurationMs, isClient]);
 
-  if (!mounted) return null;
+  if (!isClient || !mounted) return null;
 
-  return (
+  return createPortal(
     <div
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 z-[110] overflow-hidden transition-opacity ease-out md:hidden ${
+      className={`pointer-events-none fixed inset-0 z-[9999] overflow-hidden transition-opacity ease-out md:hidden ${
         visible ? "opacity-100" : "opacity-0"
       }`}
       style={{ transitionDuration: `${fadeDurationMs}ms` }}
     >
-      <div className="sami-edge-glow-halo" />
-      <div className="sami-edge-glow-ring" />
-    </div>
+      <div className="sami-edge-halo-wrap">
+        <div className="sami-edge-layer-halo">
+          <div className="sami-edge-spinner sami-edge-spinner--halo" />
+        </div>
+      </div>
+      <div className="sami-edge-layer-ring">
+        <div className="sami-edge-spinner" />
+      </div>
+    </div>,
+    document.body
   );
 }
