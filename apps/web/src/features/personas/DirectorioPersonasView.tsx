@@ -626,7 +626,7 @@ export function DirectorioPersonasView() {
   }
 
   return (
-    <div className="space-y-3 md:space-y-4">
+    <div className="min-w-0 space-y-3 md:space-y-4">
       <header className="hidden flex-wrap items-center justify-between gap-2.5 md:flex">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-[20px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:text-[22px]">
@@ -1023,12 +1023,12 @@ export function DirectorioPersonasView() {
             ))}
           </div>
 
-          {/* Vista escritorio: tabla ordenable con alta densidad escaneable */}
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[820px] border-collapse text-left">
+          {/* Vista escritorio: tabla ordenable optimizada para 1280px–1440px sin recorte horizontal */}
+          <div className="hidden min-w-0 overflow-x-auto md:block">
+            <table className="w-full table-auto border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#EFECE6] bg-[#F7F5F0]/70 dark:border-[#2B2E2C] dark:bg-[#141514]/70">
-                  <th scope="col" className="px-5 py-3">
+                  <th scope="col" className="min-w-0 max-w-[230px] px-3 py-3 xl:max-w-[280px] xl:px-4">
                     <SortableHeader
                       label="Persona"
                       sortKey="nombre"
@@ -1036,15 +1036,15 @@ export function DirectorioPersonasView() {
                       onSort={(k) => setSort((prev) => nextSortState(prev, k))}
                     />
                   </th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-3">
+                  <th scope="col" className="whitespace-nowrap px-3 py-3 xl:px-4">
                     <SortableHeader
-                      label="Teléfono / Correo"
+                      label="Teléfono"
                       sortKey="telefono"
                       currentSort={sort}
                       onSort={(k) => setSort((prev) => nextSortState(prev, k))}
                     />
                   </th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-3">
+                  <th scope="col" className="whitespace-nowrap px-3 py-3 xl:px-4">
                     <SortableHeader
                       label="Edad / Sexo"
                       sortKey="edad"
@@ -1052,7 +1052,7 @@ export function DirectorioPersonasView() {
                       onSort={(k) => setSort((prev) => nextSortState(prev, k))}
                     />
                   </th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-3">
+                  <th scope="col" className="whitespace-nowrap px-3 py-3 xl:px-4">
                     <SortableHeader
                       label="Estado"
                       sortKey="estado"
@@ -1060,7 +1060,7 @@ export function DirectorioPersonasView() {
                       onSort={(k) => setSort((prev) => nextSortState(prev, k))}
                     />
                   </th>
-                  <th scope="col" className="whitespace-nowrap px-4 py-3">
+                  <th scope="col" className="hidden whitespace-nowrap px-3 py-3 xl:px-4 2xl:table-cell">
                     <SortableHeader
                       label="Primera Visita"
                       sortKey="fechaVisita"
@@ -1070,7 +1070,7 @@ export function DirectorioPersonasView() {
                   </th>
                   <th
                     scope="col"
-                    className="whitespace-nowrap px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93]"
+                    className="whitespace-nowrap px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-[#78746C] dark:text-[#9E9B93] xl:px-4"
                   >
                     Acciones
                   </th>
@@ -1082,24 +1082,28 @@ export function DirectorioPersonasView() {
                     key={persona.id}
                     className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
                   >
-                    <td className="px-5 py-2.5">
-                      <div className="flex items-center gap-3">
+                    <td className="min-w-0 max-w-[230px] px-3 py-3 xl:max-w-[280px] xl:px-4">
+                      <div className="flex min-w-0 items-center gap-2.5">
                         <span
                           aria-hidden="true"
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F2EFE9] text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F2EFE9] text-xs font-semibold text-[#1C1B18] dark:bg-[#242725] dark:text-[#F3F2EE] xl:h-9 xl:w-9"
                         >
                           {inicialesPersona(persona.nombreCompleto)}
                         </span>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <Link
                             href={`/personas/${persona.id}`}
+                            title={persona.nombreCompleto}
                             onClick={persistScrollBeforeNavigate}
-                            className="block truncate text-base font-semibold text-[#1C1B18] hover:text-[#005A70] dark:text-[#F3F2EE] dark:hover:text-[#67C6D4]"
+                            className="block truncate text-[14.5px] font-semibold text-[#1C1B18] hover:text-[#005A70] dark:text-[#F3F2EE] dark:hover:text-[#67C6D4] xl:text-[15px]"
                           >
                             {persona.nombreCompleto}
                           </Link>
                           {persona.email ? (
-                            <p className="truncate text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                            <p
+                              title={persona.email}
+                              className="truncate text-[13px] text-[#6E6B63] dark:text-[#9E9B93]"
+                            >
                               {persona.email}
                             </p>
                           ) : null}
@@ -1107,39 +1111,47 @@ export function DirectorioPersonasView() {
                       </div>
                     </td>
 
-                    <td className="whitespace-nowrap px-4 py-2.5">
-                      <p className="text-[15px] font-medium tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+                    <td className="whitespace-nowrap px-3 py-3 xl:px-4">
+                      <p className="text-sm font-medium tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
                         {persona.telefono ?? (
-                          <span className="text-sm font-normal text-[#78746C] dark:text-[#9E9B93]">
-                            Sin teléfono
+                          <span className="font-normal text-[#78746C] dark:text-[#9E9B93]">
+                            Sin tel.
                           </span>
                         )}
                       </p>
                     </td>
 
-                    <td className="whitespace-nowrap px-4 py-2.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                      {persona.edad !== null ? `${persona.edad} años` : "—"}
+                    <td className="whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93] xl:px-4">
+                      {persona.edad !== null ? (
+                        <>
+                          {persona.edad}
+                          <span className="xl:hidden">a</span>
+                          <span className="hidden xl:inline"> años</span>
+                        </>
+                      ) : (
+                        "—"
+                      )}
                       {persona.sexo
                         ? ` · ${persona.sexo === "MASCULINO" ? "Masc." : "Fem."}`
                         : ""}
                     </td>
 
-                    <td className="whitespace-nowrap px-4 py-2.5">
+                    <td className="whitespace-nowrap px-3 py-3 xl:px-4">
                       <EstadoBadge estado={persona.estado} />
                     </td>
 
-                    <td className="whitespace-nowrap px-4 py-2.5 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                    <td className="hidden whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93] xl:px-4 2xl:table-cell">
                       {formatearFechaCorta(persona.fechaVisita)}
                     </td>
 
-                    <td className="whitespace-nowrap px-5 py-2.5 text-right">
+                    <td className="whitespace-nowrap px-3 py-3 text-right xl:px-4">
                       <Link
                         href={`/personas/${persona.id}`}
                         onClick={persistScrollBeforeNavigate}
-                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-sm font-semibold text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
+                        className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-[#F5F3EE] px-2.5 py-1.5 text-xs font-medium text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E3230]"
                       >
                         <span>Ver ficha</span>
-                        <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                        <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                       </Link>
                     </td>
                   </tr>

@@ -637,3 +637,133 @@ html.dark .sami-skeleton-block::after {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Scrollbar sutil y discreta para la sidebar desktop (elimina barra gris nativa) */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.sidebar-scroll:hover,
+.sidebar-scroll:focus-within {
+  scrollbar-color: rgba(110, 107, 99, 0.3) transparent;
+}
+
+html.dark .sidebar-scroll:hover,
+html.dark .sidebar-scroll:focus-within {
+  scrollbar-color: rgba(158, 155, 147, 0.28) transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar-button {
+  display: none;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 9999px;
+}
+
+.sidebar-scroll:hover::-webkit-scrollbar-thumb,
+.sidebar-scroll:focus-within::-webkit-scrollbar-thumb {
+  background-color: rgba(110, 107, 99, 0.3);
+}
+
+html.dark .sidebar-scroll:hover::-webkit-scrollbar-thumb,
+html.dark .sidebar-scroll:focus-within::-webkit-scrollbar-thumb {
+  background-color: rgba(158, 155, 147, 0.28);
+}
+
+/* Edge Glow perimetral editorial para carga inicial en mobile (paleta SAMI) */
+@property --sami-edge-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes sami-edge-orbit {
+  to {
+    --sami-edge-angle: 360deg;
+  }
+}
+
+@keyframes sami-edge-breathe {
+  0%, 100% {
+    opacity: 0.68;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.sami-edge-glow-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 28px rgba(0, 90, 112, 0.28),
+    inset 0 0 12px rgba(51, 161, 166, 0.22);
+  filter: blur(10px);
+  animation: sami-edge-breathe 2.6s ease-in-out infinite;
+}
+
+html.dark .sami-edge-glow-halo,
+html[data-theme="petroleo_noche"] .sami-edge-glow-halo {
+  box-shadow:
+    inset 0 0 28px rgba(51, 161, 166, 0.26),
+    inset 0 0 12px rgba(0, 90, 112, 0.34);
+}
+
+.sami-edge-glow-ring {
+  position: absolute;
+  inset: 0;
+  padding: 3px;
+  background: conic-gradient(
+    from var(--sami-edge-angle),
+    rgba(0, 90, 112, 0.55) 0deg,
+    rgba(51, 161, 166, 0.45) 110deg,
+    rgba(245, 240, 230, 0.65) 210deg,
+    rgba(0, 120, 140, 0.4) 300deg,
+    rgba(0, 90, 112, 0.55) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: sami-edge-orbit 3.6s linear infinite;
+}
+
+html.dark .sami-edge-glow-ring,
+html[data-theme="petroleo_noche"] .sami-edge-glow-ring {
+  background: conic-gradient(
+    from var(--sami-edge-angle),
+    rgba(0, 90, 112, 0.5) 0deg,
+    rgba(51, 161, 166, 0.42) 110deg,
+    rgba(226, 232, 240, 0.18) 210deg,
+    rgba(0, 120, 140, 0.35) 300deg,
+    rgba(0, 90, 112, 0.5) 360deg
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sami-edge-glow-ring,
+  .sami-edge-glow-halo {
+    animation: none !important;
+  }
+
+  .sami-edge-glow-ring {
+    opacity: 0.45;
+  }
+}

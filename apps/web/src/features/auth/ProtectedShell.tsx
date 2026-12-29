@@ -6,6 +6,7 @@ import {
   BookOpen,
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronRight,
   ChevronsUpDown,
   ExternalLink,
@@ -17,6 +18,8 @@ import {
   LogOut,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   ScrollText,
   Search,
@@ -57,6 +60,8 @@ import { PullToRefresh } from "../../components/mobile/PullToRefresh";
 import { UnifiedSideMenu } from "../../components/mobile/UnifiedSideMenu";
 import { useEdgeSwipeDrawer } from "../../hooks/useEdgeSwipeDrawer";
 import { useScrollDirection } from "../../hooks/useScrollDirection";
+import { SIDEBAR_GROUPS_META } from "../../shared/hooks/sidebar-state";
+import { useSidebarState } from "../../shared/hooks/useSidebarState";
 import { GlobalSearchModal } from "../busqueda/GlobalSearchModal";
 import { DemoTutorialBanner, useDemoMode } from "../demo/DemoModeContext";
 import { useAuth } from "./AuthContext";
@@ -230,6 +235,7 @@ function configurarFabContextual(pathname: string): {
   ariaLabel: string;
   modo: "menu" | "visitante";
   ocultarEnMobile: boolean;
+  ocultarEnDesktop: boolean;
 } {
   if (
     pathname === "/agenda" ||
@@ -255,7 +261,8 @@ function configurarFabContextual(pathname: string): {
       label: "Nuevo",
       ariaLabel: "Abrir acciones rápidas",
       modo: "menu",
-      ocultarEnMobile: true
+      ocultarEnMobile: true,
+      ocultarEnDesktop: false
     };
   }
   if (pathname === "/personas") {
@@ -263,7 +270,17 @@ function configurarFabContextual(pathname: string): {
       label: "Persona",
       ariaLabel: "Agregar persona",
       modo: "menu",
-      ocultarEnMobile: false
+      ocultarEnMobile: false,
+      ocultarEnDesktop: true
+    };
+  }
+  if (pathname === "/familias") {
+    return {
+      label: "Nuevo",
+      ariaLabel: "Abrir acciones rápidas",
+      modo: "menu",
+      ocultarEnMobile: true,
+      ocultarEnDesktop: true
     };
   }
   if (pathname === "/dashboard") {
@@ -271,14 +288,16 @@ function configurarFabContextual(pathname: string): {
       label: "Visitante",
       ariaLabel: "Registrar nuevo visitante",
       modo: "visitante",
-      ocultarEnMobile: true
+      ocultarEnMobile: true,
+      ocultarEnDesktop: false
     };
   }
   return {
     label: "Nuevo",
     ariaLabel: "Abrir acciones rápidas",
     modo: "menu",
-    ocultarEnMobile: true
+    ocultarEnMobile: true,
+    ocultarEnDesktop: false
   };
 }
 
@@ -299,12 +318,6 @@ function tituloSeccionMobile(pathname: string): string {
 
 const cacheNotasCompartidasPorUsuario = new Map<string, boolean>();
 const cacheAccesoCelulasPorUsuario = new Map<string, boolean>();
-
-interface PillMetrics {
-  top: number;
-  height: number;
-  visible: boolean;
-}
 
 interface MobilePillMetrics {
   left: number;
@@ -436,15 +449,28 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     label: string;
   } | null>(null);
 
-  // Indicador deslizante escritorio
-  const desktopNavRef = useRef<HTMLElement | null>(null);
-  const desktopItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
-  const [desktopPill, setDesktopPill] = useState<PillMetrics>({
-    top: 0,
-    height: 42,
-    visible: false
-  });
-  const [desktopPillAnimated, setDesktopPillAnimated] = useState(false);
+  // Tooltip flotante sobrio para la sidebar colapsada
+  const [sidebarTooltip, setSidebarTooltip] = useState<{
+    label: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  const showSidebarTooltip = useCallback(
+    (label: string, el: HTMLElement) => {
+      const rect = el.getBoundingClientRect();
+      setSidebarTooltip({
+        label,
+        top: rect.top + rect.height / 2,
+        left: rect.right + 10
+      });
+    },
+    []
+  );
+
+  const hideSidebarTooltip = useCallback(() => {
+    setSidebarTooltip(null);
+  }, []);
 
   // Indicador deslizante móvil (5 ítems: Inicio, Ministerios, Agenda, Células, Más)
   const mobileNavRef = useRef<HTMLDivElement | null>(null);
@@ -660,6 +686,29 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     return match?.href ?? null;
   }, [itemsVisibles, rutaVisualActiva]);
 
+  const {
+    collapsed: sidebarCollapsed,
+    groups: sidebarGroups,
+    toggleCollapsed: toggleSidebarCollapsed,
+    toggleGroup: toggleSidebarGroup
+  } = useSidebarState(activeNavHref);
+
+  useEffect(() => {
+    if (!sidebarCollapsed) {
+      setSidebarTooltip(null);
+    }
+  }, [sidebarCollapsed]);
+
+  const categoriasSidebar = useMemo(() => {
+    const byHref = new Map(itemsVisibles.map((item) => [item.href, item]));
+    return SIDEBAR_GROUPS_META.map((group) => ({
+      ...group,
+      items: group.hrefs
+        .map((href) => byHref.get(href))
+        .filter((item): item is NavItem => Boolean(item))
+    })).filter((group) => group.items.length > 0);
+  }, [itemsVisibles]);
+
   const activeBottomKey = useMemo(() => {
     if (menuMasAbierto) return "__mas__";
     const match = itemsBottomDirectos.find(
@@ -671,29 +720,6 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     // Si está en Personas, Familias, Reportes, Consejería, Usuarios o Configuración -> resaltar "Más"
     return "__mas__";
   }, [itemsBottomDirectos, rutaVisualActiva, menuMasAbierto]);
-
-  const actualizarIndicadorDesktop = useCallback((targetHref: string | null) => {
-    if (!targetHref) {
-      setDesktopPill((prev) =>
-        prev.visible ? { ...prev, visible: false } : prev
-      );
-      return;
-    }
-    const el = desktopItemRefs.current[targetHref];
-    if (!el) return;
-    const nextTop = el.offsetTop;
-    const nextHeight = el.offsetHeight;
-    setDesktopPill((prev) => {
-      if (
-        prev.visible &&
-        prev.top === nextTop &&
-        prev.height === nextHeight
-      ) {
-        return prev;
-      }
-      return { top: nextTop, height: nextHeight, visible: true };
-    });
-  }, []);
 
   const actualizarIndicadorMobile = useCallback((targetKey: string | null) => {
     if (!targetKey) {
@@ -720,16 +746,13 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (esRutaPublica || !usuario) return;
-    actualizarIndicadorDesktop(activeNavHref);
     actualizarIndicadorMobile(activeBottomKey);
 
     const frame = window.requestAnimationFrame(() => {
-      setDesktopPillAnimated(true);
       setMobilePillAnimated(true);
     });
 
     const onResize = () => {
-      actualizarIndicadorDesktop(activeNavHref);
       actualizarIndicadorMobile(activeBottomKey);
     };
     window.addEventListener("resize", onResize);
@@ -740,10 +763,8 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   }, [
     esRutaPublica,
     usuario,
-    activeNavHref,
     activeBottomKey,
     itemsVisibles.length,
-    actualizarIndicadorDesktop,
     actualizarIndicadorMobile
   ]);
 
@@ -755,11 +776,11 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
       return;
     }
     setMenuMasAbierto(false);
+    setSidebarTooltip(null);
     if (pathname === item.href) {
       return;
     }
     setPendingNav({ href: item.href, label: item.label });
-    actualizarIndicadorDesktop(item.href);
     const esDirectoMobile = itemsBottomDirectos.some(
       (directo) => directo.href === item.href
     );
@@ -891,136 +912,306 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
 
   const esInicio = pathname === "/dashboard";
   const fabConfig = configurarFabContextual(pathname);
+  const sidebarStatusBadge = {
+    label: isDemoMode ? "DEMO" : "ACTIVO",
+    tone: isDemoMode ? ("demo" as const) : ("active" as const),
+    tooltip: isDemoMode
+      ? "Explorás datos de ejemplo sin modificar información real."
+      : "Sesión activa y protegida para tu equipo."
+  };
+  const nombreUsuarioCorto = usuario.email.split("@")[0] ?? usuario.email;
+  const rolUsuarioEtiqueta = etiquetaRol(usuario.rol);
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--background)] text-[var(--foreground)] lg:flex-row">
       <ChristmasLightsBar />
       <NavidadSnowfall />
 
-      {/* Sidebar Izquierdo Desktop con altura fija e indicador deslizante */}
-      <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col justify-between overflow-hidden border-r border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-4 print:hidden dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex">
+      {/* Sidebar Izquierdo Desktop/Laptop colapsable con categorías desplegables */}
+      <aside
+        className={`sticky top-0 hidden h-screen shrink-0 flex-col justify-between overflow-hidden border-r border-[#E6E3DC] bg-[#F7F5F0] py-3 transition-[width] duration-200 ease-out print:hidden dark:border-[#2B2E2C] dark:bg-[#141514] lg:flex ${
+          sidebarCollapsed ? "w-[68px] px-2" : "w-60 px-3"
+        }`}
+      >
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="shrink-0 px-2 pb-5 pt-1">
-            <BrandLogo variant="sidebar" />
+          {/* Cabecera compacta + toggle colapsar/expandir */}
+          <div
+            className={`shrink-0 pb-3 pt-0.5 ${
+              sidebarCollapsed
+                ? "flex flex-col items-center gap-2"
+                : "flex items-center justify-between gap-2 px-1"
+            }`}
+          >
+            <BrandLogo
+              variant="sidebar"
+              collapsed={sidebarCollapsed}
+              statusBadge={sidebarStatusBadge}
+            />
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              aria-expanded={!sidebarCollapsed}
+              aria-label={
+                sidebarCollapsed
+                  ? "Expandir menú lateral"
+                  : "Contraer menú lateral"
+              }
+              title={
+                sidebarCollapsed
+                  ? "Expandir menú lateral"
+                  : "Contraer menú lateral"
+              }
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#6E6B63] transition hover:bg-[#EFECE6] hover:text-[#1C1B18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] dark:hover:text-[#F3F2EE]"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
           </div>
 
+          {/* Navegación por categorías */}
           <nav
-            ref={desktopNavRef}
             aria-label="Navegación principal"
-            className="relative min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5"
+            onScroll={hideSidebarTooltip}
+            className="sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-0.5"
           >
-            <div
-              aria-hidden="true"
-              style={{
-                transform: `translate3d(0, ${desktopPill.top}px, 0)`,
-                height: `${desktopPill.height}px`,
-                opacity: desktopPill.visible ? 1 : 0
-              }}
-              className={`pointer-events-none absolute left-0 right-0.5 top-0 z-0 rounded-xl bg-[#005A70] shadow-[0_2px_8px_rgba(0,90,112,0.18)] ${
-                desktopPillAnimated
-                  ? "transition-[transform,height,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                  : ""
-              }`}
-            />
-
-            {itemsVisibles.map((item) => {
-              const activo = activeNavHref === item.href;
-              const IconComp = item.Icon;
+            {categoriasSidebar.map((group, groupIdx) => {
+              const abierta = sidebarGroups[group.id];
               return (
-                <Link
-                  key={item.href}
-                  ref={(node) => {
-                    desktopItemRefs.current[item.href] = node;
-                  }}
-                  href={item.href}
-                  prefetch={true}
-                  onClick={(e) => manejarClickNavegacion(e, item)}
-                  className={`relative z-10 flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-[14.5px] transition-colors duration-200 ${
-                    activo
-                      ? "font-semibold text-white"
-                      : "font-medium text-[#57534E] hover:bg-[#EFECE6]/80 hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D]/80 dark:hover:text-[#F3F2EE]"
-                  }`}
+                <div
+                  key={group.id}
+                  className={groupIdx > 0 ? (sidebarCollapsed ? "mt-1" : "mt-2.5") : ""}
                 >
-                  <IconComp
-                    className={`h-[18px] w-[18px] shrink-0 transition-colors duration-200 ${
-                      activo ? "text-white" : "opacity-80"
-                    }`}
-                  />
-                  <span className="truncate">{item.label}</span>
-                </Link>
+                  {sidebarCollapsed ? (
+                    groupIdx > 0 ? (
+                      <div
+                        aria-hidden="true"
+                        className="mx-2.5 my-2 border-t border-[#E6E3DC] dark:border-[#2B2E2C]"
+                      />
+                    ) : null
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => toggleSidebarGroup(group.id)}
+                      aria-expanded={abierta}
+                      className="mb-1 flex w-full items-center justify-between rounded-md px-2.5 py-1 text-left text-[11px] font-semibold uppercase tracking-wider text-[#78746C] transition hover:text-[#1C1B18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70] dark:text-[#9E9B93] dark:hover:text-[#F3F2EE]"
+                    >
+                      <span className="truncate">{group.label}</span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                          abierta ? "rotate-0" : "-rotate-90"
+                        }`}
+                      />
+                    </button>
+                  )}
+
+                  {sidebarCollapsed || abierta ? (
+                    <div className="space-y-0.5">
+                      {group.items.map((item) => {
+                        const activo = activeNavHref === item.href;
+                        const IconComp = item.Icon;
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            prefetch={true}
+                            aria-label={sidebarCollapsed ? item.label : undefined}
+                            title={sidebarCollapsed ? item.label : undefined}
+                            onClick={(e) => manejarClickNavegacion(e, item)}
+                            onMouseEnter={
+                              sidebarCollapsed
+                                ? (e) =>
+                                    showSidebarTooltip(item.label, e.currentTarget)
+                                : undefined
+                            }
+                            onMouseLeave={
+                              sidebarCollapsed ? hideSidebarTooltip : undefined
+                            }
+                            onFocus={
+                              sidebarCollapsed
+                                ? (e) =>
+                                    showSidebarTooltip(item.label, e.currentTarget)
+                                : undefined
+                            }
+                            onBlur={
+                              sidebarCollapsed ? hideSidebarTooltip : undefined
+                            }
+                            className={
+                              sidebarCollapsed
+                                ? `mx-auto flex h-10 w-10 items-center justify-center rounded-xl transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70] ${
+                                    activo
+                                      ? "bg-[#005A70] text-white shadow-[0_2px_8px_rgba(0,90,112,0.18)]"
+                                      : "text-[#57534E] hover:bg-[#EFECE6]/90 hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] dark:hover:text-[#F3F2EE]"
+                                  }`
+                                : `flex min-h-[36px] items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-[14px] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70] [@media(min-height:821px)]:min-h-[40px] [@media(min-height:821px)]:py-2 ${
+                                    activo
+                                      ? "bg-[#005A70] font-semibold text-white shadow-[0_2px_8px_rgba(0,90,112,0.18)]"
+                                      : "font-medium text-[#57534E] hover:bg-[#EFECE6]/80 hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D]/80 dark:hover:text-[#F3F2EE]"
+                                  }`
+                            }
+                          >
+                            <IconComp
+                              className={`h-[18px] w-[18px] shrink-0 transition-colors duration-200 ${
+                                activo ? "text-white" : "opacity-80"
+                              }`}
+                            />
+                            {!sidebarCollapsed ? (
+                              <span className="truncate">{item.label}</span>
+                            ) : null}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
               );
             })}
           </nav>
         </div>
 
-        <div className="space-y-3 pt-4">
-          <NativityEasterEgg compact />
-          <div className="rounded-xl border border-[#E6E3DC] bg-[#F2EFE9]/80 p-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[12px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                {isDemoMode ? "Modo Tutorial" : "Iglesia Río de Vida"}
-              </span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                  isDemoMode
-                    ? "bg-[#FEF3E6] text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300"
-                    : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#67C6D4]"
-                }`}
-              >
-                {isDemoMode ? "DEMO" : "ACTIVO"}
-              </span>
-            </div>
-            <p className="mt-1.5 text-[12px] leading-snug text-[#6E6B63] dark:text-[#9E9B93]">
-              {isDemoMode
-                ? "Explorás datos de ejemplo sin modificar información real."
-                : "Sesión activa y protegida para tu equipo."}
-            </p>
-          </div>
+        {/* Pie compacto: sin tarjeta pesada de estado */}
+        <div className="shrink-0 space-y-2 pt-3">
+          {!sidebarCollapsed ? <NativityEasterEgg compact /> : null}
 
-          <div className="space-y-2 border-t border-[#E6E3DC] pt-3 dark:border-[#2B2E2C]">
+          <div className="border-t border-[#E6E3DC] pt-2.5 dark:border-[#2B2E2C]">
             <button
               type="button"
               disabled={abriendoSaac}
+              aria-label="Abrir SAAC (Campamentos)"
+              title="Abrir SAAC (Campamentos)"
               onClick={() => void abrirSaacConSso()}
-              className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#D5E2D9] bg-[#F2F6F3] px-3 py-2 text-[12.5px] font-semibold text-[#1F5E4B] transition hover:bg-[#E7EFE9] disabled:opacity-60 dark:border-[#2A4035] dark:bg-[#17261F] dark:text-[#67C6D4] dark:hover:bg-[#1F3229]"
+              onMouseEnter={
+                sidebarCollapsed
+                  ? (e) =>
+                      showSidebarTooltip(
+                        "Abrir SAAC (Campamentos)",
+                        e.currentTarget
+                      )
+                  : undefined
+              }
+              onMouseLeave={sidebarCollapsed ? hideSidebarTooltip : undefined}
+              onFocus={
+                sidebarCollapsed
+                  ? (e) =>
+                      showSidebarTooltip(
+                        "Abrir SAAC (Campamentos)",
+                        e.currentTarget
+                      )
+                  : undefined
+              }
+              onBlur={sidebarCollapsed ? hideSidebarTooltip : undefined}
+              className={
+                sidebarCollapsed
+                  ? "mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-[#D5E2D9] bg-[#F2F6F3] text-[#1F5E4B] transition hover:bg-[#E7EFE9] disabled:opacity-60 dark:border-[#2A4035] dark:bg-[#17261F] dark:text-[#67C6D4] dark:hover:bg-[#1F3229]"
+                  : "flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl border border-[#D5E2D9] bg-[#F2F6F3] px-3 py-2 text-[12.5px] font-semibold text-[#1F5E4B] transition hover:bg-[#E7EFE9] disabled:opacity-60 dark:border-[#2A4035] dark:bg-[#17261F] dark:text-[#67C6D4] dark:hover:bg-[#1F3229]"
+              }
             >
-              <span className="flex items-center gap-2 truncate">
-                <Tent className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                <span className="truncate">Abrir SAAC (Campamentos)</span>
-              </span>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {sidebarCollapsed ? (
+                <Tent className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Tent className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="truncate">Abrir SAAC</span>
+                  </span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </>
+              )}
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-2 border-t border-[#E6E3DC] pt-3 dark:border-[#2B2E2C]">
+          <div
+            className={`border-t border-[#E6E3DC] pt-2.5 dark:border-[#2B2E2C] ${
+              sidebarCollapsed
+                ? "flex flex-col items-center gap-1.5"
+                : "flex items-center justify-between gap-1.5"
+            }`}
+          >
             <Link
-              href="/configuracion"
-              title="Ver mi perfil"
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl p-1 transition hover:bg-[#EFECE6] dark:hover:bg-[#1C1E1D]"
+              href="/configuracion?section=cuenta"
+              title={`${nombreUsuarioCorto} · ${rolUsuarioEtiqueta}`}
+              onMouseEnter={
+                sidebarCollapsed
+                  ? (e) =>
+                      showSidebarTooltip(
+                        `${nombreUsuarioCorto} · ${rolUsuarioEtiqueta}`,
+                        e.currentTarget
+                      )
+                  : undefined
+              }
+              onMouseLeave={sidebarCollapsed ? hideSidebarTooltip : undefined}
+              onFocus={
+                sidebarCollapsed
+                  ? (e) =>
+                      showSidebarTooltip(
+                        `${nombreUsuarioCorto} · ${rolUsuarioEtiqueta}`,
+                        e.currentTarget
+                      )
+                  : undefined
+              }
+              onBlur={sidebarCollapsed ? hideSidebarTooltip : undefined}
+              className={
+                sidebarCollapsed
+                  ? "flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-[#EFECE6] dark:hover:bg-[#1C1E1D]"
+                  : "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl p-1 transition hover:bg-[#EFECE6] dark:hover:bg-[#1C1E1D]"
+              }
             >
               <UserAvatar usuario={usuario} size="sm" />
-              <div className="min-w-0 leading-tight">
-                <p className="truncate text-[13px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                  {usuario.email.split("@")[0]}
-                </p>
-                <p className="truncate text-[11.5px] text-[#78746C] dark:text-[#9E9B93]">
-                  {etiquetaRol(usuario.rol)}
-                </p>
-              </div>
+              {!sidebarCollapsed ? (
+                <div className="min-w-0 leading-tight">
+                  <p className="truncate text-[13px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                    {nombreUsuarioCorto}
+                  </p>
+                  <p className="truncate text-[11px] text-[#78746C] dark:text-[#9E9B93]">
+                    {rolUsuarioEtiqueta}
+                  </p>
+                </div>
+              ) : null}
             </Link>
 
             <button
               type="button"
               onClick={() => logout()}
+              aria-label="Cerrar sesión"
               title="Cerrar sesión"
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-[#6E6B63] transition hover:bg-[#EFECE6] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] dark:hover:text-[#F3F2EE]"
+              onMouseEnter={
+                sidebarCollapsed
+                  ? (e) => showSidebarTooltip("Cerrar sesión", e.currentTarget)
+                  : undefined
+              }
+              onMouseLeave={sidebarCollapsed ? hideSidebarTooltip : undefined}
+              onFocus={
+                sidebarCollapsed
+                  ? (e) => showSidebarTooltip("Cerrar sesión", e.currentTarget)
+                  : undefined
+              }
+              onBlur={sidebarCollapsed ? hideSidebarTooltip : undefined}
+              className={
+                sidebarCollapsed
+                  ? "inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#6E6B63] transition hover:bg-[#EFECE6] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] dark:hover:text-[#F3F2EE]"
+                  : "inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-[#6E6B63] transition hover:bg-[#EFECE6] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] dark:hover:text-[#F3F2EE]"
+              }
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Salir</span>
+              {!sidebarCollapsed ? <span>Salir</span> : null}
             </button>
           </div>
         </div>
       </aside>
+
+      {/* Tooltip flotante sobrio para sidebar colapsada (evita recortes por overflow) */}
+      {sidebarCollapsed && sidebarTooltip ? (
+        <div
+          role="tooltip"
+          style={{ top: sidebarTooltip.top, left: sidebarTooltip.left }}
+          className="pointer-events-none fixed z-50 hidden -translate-y-1/2 whitespace-nowrap rounded-lg border border-[#2B2E2C]/20 bg-[#1C1B18] px-2.5 py-1.5 text-xs font-medium text-white shadow-sm dark:border-[#3A3E3B] dark:bg-[#242725] lg:block"
+        >
+          {sidebarTooltip.label}
+        </div>
+      ) : null}
 
       {/* Columna principal */}
       <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
@@ -1105,9 +1296,12 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
             </div>
 
             {/* Encabezado desktop (>= 1024px) */}
-            <div className="hidden items-center gap-2 lg:flex">
-              <span className="inline-flex h-9 items-center rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-[13.5px] font-semibold text-[#1C1B18] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]">
-                Iglesia Río de Vida · Río II
+            <div className="hidden min-w-0 items-center gap-2 lg:flex">
+              <span
+                title="Iglesia Río de Vida · Río II"
+                className="inline-flex h-9 max-w-[190px] items-center truncate rounded-xl border border-[#E6E3DC] bg-white px-3 text-[13px] font-semibold text-[#1C1B18] shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] xl:max-w-none xl:px-3.5 xl:text-[13.5px]"
+              >
+                <span className="truncate">Iglesia Río de Vida · Río II</span>
               </span>
 
               <button
@@ -1116,13 +1310,13 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
                   setModoAcciones("visitante");
                   setAccionesAbiertas(true);
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-[13.5px] font-semibold text-white transition hover:bg-[#004657]"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#005A70] px-3 text-[13px] font-semibold text-white transition hover:bg-[#004657] xl:px-3.5 xl:text-[13.5px]"
               >
-                <Plus className="h-4 w-4" aria-hidden="true" />
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Nuevo Visitante</span>
               </button>
 
-              <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#E6F2F4] px-2.5 text-[12px] font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]">
+              <span className="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#E6F2F4] px-2.5 text-[12px] font-semibold text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]">
                 <span className="h-1.5 w-1.5 rounded-full bg-current" />
                 <span>{isDemoMode ? "Demo" : "Online"}</span>
               </span>
@@ -1135,7 +1329,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => setBuscadorAbierto(true)}
               aria-label="Buscar personas o ministerios"
-              className="inline-flex h-9 items-center justify-between gap-2 rounded-xl border border-[#E6E3DC] bg-[#F2EFE9] px-2.5 text-[13.5px] text-[#6E6B63] transition hover:border-[#005A70]/40 hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] sm:w-52 sm:px-3"
+              className="inline-flex h-9 shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-xl border border-[#E6E3DC] bg-[#F2EFE9] px-2.5 text-[13.5px] text-[#6E6B63] transition hover:border-[#005A70]/40 hover:bg-white dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#9E9B93] dark:hover:bg-[#1C1E1D] sm:w-44 sm:px-3 xl:w-52"
             >
               <span className="flex items-center gap-2 truncate">
                 <Search className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
@@ -1162,7 +1356,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
               type="button"
               onClick={toggleTheme}
               title={isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
-              className="hidden h-9 items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-[13px] font-medium text-[#57534E] transition hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725] lg:inline-flex"
+              className="hidden h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-[13px] font-medium text-[#57534E] transition hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725] lg:inline-flex"
             >
               {isDark ? (
                 <Sun className="h-4 w-4" aria-hidden="true" />
@@ -1177,13 +1371,13 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
 
         {/* Contenido principal con espacio inferior seguro y soporte de viewport-lock para SwipeableTabPager */}
         <main
-          className={`flex-1 print:p-0 print:pb-0 lg:px-8 lg:py-7 lg:pb-24 ${
+          className={`min-w-0 flex-1 overflow-x-clip print:p-0 print:pb-0 lg:px-6 lg:py-6 lg:pb-20 xl:px-8 ${
             pagerModeMobile
               ? "max-md:overflow-hidden max-md:p-0 max-md:pb-0 md:px-6 md:pt-4 md:pb-[calc(88px+env(safe-area-inset-bottom))]"
               : "px-4 pt-3 pb-[calc(112px+env(safe-area-inset-bottom))] md:px-6"
           }`}
         >
-          <div className="relative mx-auto max-w-[1160px] print:max-w-none md:min-h-[60vh]">
+          <div className="relative mx-auto w-full min-w-0 max-w-[1200px] print:max-w-none md:min-h-[60vh]">
             <div className={`print:hidden ${pagerModeMobile ? "max-md:hidden" : ""}`}>
               <DemoTutorialBanner />
             </div>
@@ -1227,9 +1421,13 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
           }}
           aria-label={fabConfig.ariaLabel}
           className={`fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-4 z-30 min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#005A70] px-4 text-sm font-semibold text-white shadow-sm transition-all duration-200 active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#004657] print:hidden lg:bottom-6 lg:right-6 lg:h-12 ${
-            fabConfig.ocultarEnMobile || mobileHeaderOverride?.ocultarFabMobile
-              ? "hidden lg:inline-flex"
-              : "inline-flex"
+            fabConfig.ocultarEnDesktop
+              ? fabConfig.ocultarEnMobile || mobileHeaderOverride?.ocultarFabMobile
+                ? "hidden"
+                : "inline-flex md:hidden"
+              : fabConfig.ocultarEnMobile || mobileHeaderOverride?.ocultarFabMobile
+                ? "hidden lg:inline-flex"
+                : "inline-flex"
           } ${
             scrollDir === "down" ||
             accionesAbiertas ||

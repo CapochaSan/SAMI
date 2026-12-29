@@ -531,7 +531,7 @@ export function FamiliasView() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="hidden items-center gap-2 text-[22px] font-semibold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE] lg:flex">
           <Home className="h-5 w-5 text-[#005A70] dark:text-[#67C6D4]" />
@@ -665,7 +665,7 @@ export function FamiliasView() {
         </div>
       ) : (
         <div className="space-y-4">
-          <section className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+          <section className="grid grid-cols-1 items-start gap-3.5 lg:grid-cols-2">
             {familiasFiltradas
               .slice((page - 1) * pageSize, page * pageSize)
               .map((fam) => {
@@ -694,116 +694,117 @@ export function FamiliasView() {
                     : "border-[#E6E3DC] hover:border-[#CFCAC0] dark:border-[#2B2E2C] dark:hover:border-[#3E423F]"
                 }`}
               >
-                {/* Encabezado compacto (resumen de familia) */}
-                <div className="flex items-start justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleExpandir(fam.id)}
-                    aria-expanded={expandida}
-                    className="group min-w-0 flex-1 text-left"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-[15.5px] font-semibold text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
+                {/* Encabezado simétrico: Fila 1 (título 1 línea + acciones) + Fila 2 (conteo e integrantes) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleExpandir(fam.id)}
+                      aria-expanded={expandida}
+                      title={
+                        fam.notas
+                          ? `${formatearNombreFamilia(fam.apellidoFamilia)} — ${fam.notas}`
+                          : formatearNombreFamilia(fam.apellidoFamilia)
+                      }
+                      className="group min-w-0 flex-1 text-left"
+                    >
+                      <h2 className="truncate text-[15px] font-semibold leading-snug text-[#1C1B18] group-hover:text-[#005A70] dark:text-[#F3F2EE] dark:group-hover:text-[#67C6D4]">
                         <HighlightedText
                           text={formatearNombreFamilia(fam.apellidoFamilia)}
                           query={consultaActiva}
                         />
                       </h2>
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
-                        <Users className="h-3 w-3" aria-hidden="true" />
-                        <span>
-                          {fam.integrantes.length}{" "}
-                          {fam.integrantes.length === 1
-                            ? "integrante"
-                            : "integrantes"}
-                        </span>
-                      </span>
-                    </div>
+                    </button>
 
-                    {fam.notas ? (
-                      <p className="mt-0.5 truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                        <HighlightedText
-                          text={fam.notas}
-                          query={consultaActiva}
-                        />
-                      </p>
-                    ) : null}
-
-                    {/* Cuando está contraída, mostrar resumen compacto o coincidencias */}
-                    {!expandida ? (
-                      <p className="mt-1.5 truncate text-xs text-[#78746C] dark:text-[#9E9B93]">
-                        {hayBusqueda && integrantesCoincidentes.length > 0 ? (
-                          <span>
-                            Coincide:{" "}
-                            {integrantesCoincidentes.map((m, idx) => (
-                              <span key={m.personaId}>
-                                {idx > 0 ? ", " : ""}
-                                <HighlightedText
-                                  text={m.nombreCompleto}
-                                  query={consultaActiva}
-                                />
-                              </span>
-                            ))}
-                          </span>
-                        ) : fam.integrantes.length > 0 ? (
-                          fam.integrantes
-                            .map((i) => i.nombreCompleto.split(" ")[0])
-                            .join(" · ")
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => abrirModalSumar(fam)}
+                        title="Sumar integrantes"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[#005A70] px-2.5 text-xs font-semibold text-white transition hover:bg-[#004657]"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">Sumar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => abrirModalEditar(fam)}
+                        title="Renombrar o editar referencia"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F3EE] text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmandoEliminarId(
+                            confirmandoEliminar ? null : fam.id
+                          )
+                        }
+                        title="Eliminar grupo familiar"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F3EE] text-[#B91C1C] transition hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleExpandir(fam.id)}
+                        aria-label={
+                          expandida
+                            ? "Contraer integrantes"
+                            : "Desplegar integrantes"
+                        }
+                        title={expandida ? "Contraer" : "Desplegar"}
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E6E3DC] bg-white text-[#57534E] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                      >
+                        {expandida ? (
+                          <ChevronUp className="h-4 w-4" aria-hidden="true" />
                         ) : (
-                          "Sin integrantes cargados"
+                          <ChevronDown className="h-4 w-4" aria-hidden="true" />
                         )}
-                      </p>
-                    ) : null}
-                  </button>
-
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => abrirModalSumar(fam)}
-                      title="Sumar integrantes"
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#005A70] px-2.5 text-xs font-semibold text-white transition hover:bg-[#004657]"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="hidden sm:inline">Sumar</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => abrirModalEditar(fam)}
-                      title="Renombrar o editar referencia"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#F5F3EE] text-[#1C1B18] transition hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmandoEliminarId(
-                          confirmandoEliminar ? null : fam.id
-                        )
-                      }
-                      title="Eliminar grupo familiar"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#F5F3EE] text-[#B91C1C] transition hover:bg-[#FDECEC] dark:bg-[#242725] dark:text-[#FCA5A5] dark:hover:bg-[#3A1E1E]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleExpandir(fam.id)}
-                      aria-label={
-                        expandida
-                          ? "Contraer integrantes"
-                          : "Desplegar integrantes"
-                      }
-                      title={expandida ? "Contraer" : "Desplegar"}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E6E3DC] bg-white text-[#57534E] transition hover:bg-[#F5F3EE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#C8C4BC]"
-                    >
-                      {expandida ? (
-                        <ChevronUp className="h-4 w-4" aria-hidden="true" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                      )}
-                    </button>
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Fila 2: metadatos e integrantes siempre en 1 línea uniforme */}
+                  <button
+                    type="button"
+                    onClick={() => toggleExpandir(fam.id)}
+                    aria-expanded={expandida}
+                    className="flex min-w-0 w-full items-center gap-2 text-left"
+                  >
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6F2F4] px-2 py-0.5 text-xs font-semibold tabular-nums text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                      <Users className="h-3 w-3" aria-hidden="true" />
+                      <span>
+                        {fam.integrantes.length}{" "}
+                        {fam.integrantes.length === 1
+                          ? "integrante"
+                          : "integrantes"}
+                      </span>
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                      {hayBusqueda && integrantesCoincidentes.length > 0 ? (
+                        <>
+                          · Coincide:{" "}
+                          {integrantesCoincidentes.map((m, idx) => (
+                            <span key={m.personaId}>
+                              {idx > 0 ? ", " : ""}
+                              <HighlightedText
+                                text={m.nombreCompleto}
+                                query={consultaActiva}
+                              />
+                            </span>
+                          ))}
+                        </>
+                      ) : fam.integrantes.length > 0 ? (
+                        `· ${fam.integrantes
+                          .map((i) => i.nombreCompleto.split(" ")[0])
+                          .join(" · ")}`
+                      ) : (
+                        "· Sin integrantes cargados"
+                      )}
+                    </span>
+                  </button>
                 </div>
 
                 {confirmandoEliminar ? (
@@ -837,6 +838,14 @@ export function FamiliasView() {
                 {/* Detalle desplegable de integrantes */}
                 {expandida ? (
                   <div className="mt-3 border-t border-[#EFECE6] pt-2.5 dark:border-[#2B2E2C]">
+                    {fam.notas ? (
+                      <p className="mb-2 rounded-lg bg-[#F7F5F0] px-3 py-1.5 text-xs text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
+                        <HighlightedText
+                          text={fam.notas}
+                          query={consultaActiva}
+                        />
+                      </p>
+                    ) : null}
                     {fam.integrantes.length === 0 ? (
                       <p className="rounded-xl bg-[#F7F5F0] px-3.5 py-3 text-sm text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]">
                         Este grupo no tiene integrantes todavía. Tocá{" "}

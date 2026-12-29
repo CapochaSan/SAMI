@@ -231,6 +231,14 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 17 (Fase 12 SAMI Web) — Optimización Laptops `1280×720` y Edge Glow Mobile ✅
+
+- [x] **Sidebar desktop/laptop colapsable y agrupada (`useSidebarState`):** Toggle `PanelLeftClose` / `PanelLeftOpen` (`w-60` ↔ `w-[68px]`), auto-colapso inteligente en `1024px–1366px` sin preferencia manual, persistencia en `localStorage` (`sami:sidebar:collapsed` y `sami:sidebar:groups`), 4 categorías desplegables (`Principal`, `Comunidad`, `Recursos`, `Sistema`) respetando RBAC/RN-06 y auto-expansión de categoría activa, tooltips flotantes, badge compacto `ACTIVO`/`DEMO` junto a `SAMI`, eliminación de la tarjeta pesada de estado, acceso `Abrir SAAC` compactado y `.sidebar-scroll` discreta.
+- [x] **Contención horizontal en `1280px` (`ProtectedShell`, `/personas` y `/familias`):** `min-w-0 overflow-x-clip` en `<main>` y wrappers, topbar desktop sin compresión, tabla de `/personas` sin `min-w-[820px]` con columna `Primera Visita` en `2xl:table-cell`, `Ver ficha` compacto siempre visible y FAB `+ Persona` oculto en `md:hidden`; tarjetas de `/familias` simétricas en 2 filas uniformes (`lg:grid-cols-2`).
+- [x] **`SamiMobileEdgeGlow` (CSS puro):** Resplandor perimetral editorial (petróleo / verde agua / crema en claro; intensidad controlada + marfil tenue en oscuro) integrado en `SamiFluidLoader`, visible solo en `< md`, con fade-out limpio, desmontaje automático, fallback de halo difuso y soporte `prefers-reduced-motion`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).
