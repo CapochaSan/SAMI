@@ -14,6 +14,7 @@ import {
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
+  ClonarEstructuraCampamentoUseCase,
   EquipoInvitacionesCampamentoUseCases,
   GestionCampamentosUseCases
 } from "@sami/application";
@@ -28,6 +29,8 @@ import {
   AsignarEquipoCampamentoSchema,
   CambiarEstadoCampamentoInputDto,
   CambiarEstadoCampamentoSchema,
+  ClonarEstructuraCampamentoInputDto,
+  ClonarEstructuraCampamentoSchema,
   CrearCampamentoInputDto,
   CrearCampamentoSchema,
   CrearInvitacionExternaCampamentoInputDto,
@@ -60,7 +63,9 @@ export class CampamentosController {
     @Inject(GestionCampamentosUseCases)
     private readonly gestionUseCases: GestionCampamentosUseCases,
     @Inject(EquipoInvitacionesCampamentoUseCases)
-    private readonly equipoUseCases: EquipoInvitacionesCampamentoUseCases
+    private readonly equipoUseCases: EquipoInvitacionesCampamentoUseCases,
+    @Inject(ClonarEstructuraCampamentoUseCase)
+    private readonly clonarUseCase: ClonarEstructuraCampamentoUseCase
   ) {}
 
   @Get()
@@ -89,6 +94,27 @@ export class CampamentosController {
     }
     return this.gestionUseCases.crear({
       iglesiaId: user.iglesiaId,
+      actorUsuarioId: user.userId,
+      datos: body
+    });
+  }
+
+  @Post(":campamentoId/clonar")
+  @UseGuards(CampamentoAccesoGuard)
+  @RolesCampamento("ADMIN_CAMPAMENTO")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      "Clonar estructura reutilizable de un campamento previo (sin inscriptos, pagos ni caja)"
+  })
+  public clonar(
+    @Param("campamentoId") campamentoId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(ClonarEstructuraCampamentoSchema))
+    body: ClonarEstructuraCampamentoInputDto
+  ) {
+    return this.clonarUseCase.ejecutar({
+      campamentoOrigenId: campamentoId,
       actorUsuarioId: user.userId,
       datos: body
     });

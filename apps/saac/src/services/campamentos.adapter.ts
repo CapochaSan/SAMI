@@ -11,6 +11,7 @@ import type {
   ActualizarHabitacionInscripcionInputDto,
   ActualizarIdentidadInscripcionInputDto,
   ActualizarInscripcionCampamentoInputDto,
+  ActualizarPinMapaInputDto,
   ActualizarPlanCuotasCampamentoInputDto,
   ActualizarSaludInscripcionInputDto,
   ActualizarTarifaDiferenciadaInputDto,
@@ -27,6 +28,8 @@ import type {
   CampamentoDto,
   CampamentoListItem,
   CategoriaActividadCampamentoDto,
+  ClonarCampamentoResultadoDto,
+  ClonarEstructuraCampamentoInputDto,
   CrearActividadCronogramaCampamentoInputDto,
   CrearCampamentoInputDto,
   CrearCategoriaActividadCampamentoInputDto,
@@ -35,6 +38,7 @@ import type {
   CrearInvitacionExternaCampamentoInputDto,
   CrearMovimientoCajaExtendidoInputDto,
   CrearPagoCampamentoInputDto,
+  CrearPinMapaInputDto,
   CrearPlanCuotasCampamentoInputDto,
   CrearTarifaDiferenciadaInputDto,
   CrearVehiculoCampamentoInputDto,
@@ -48,6 +52,8 @@ import type {
   InscripcionDetalle,
   InvitacionExternaCampamentoDto,
   InvitacionExternaPublicaDto,
+  MapaPredioPinDto,
+  MapaPredioResponseDto,
   MovimientoCajaCampamentoDto,
   PagoCampamentoDto,
   PaseListaVehiculoInputDto,
@@ -92,6 +98,78 @@ export const campamentosAdapter = {
       method: "POST",
       body: datos
     });
+  },
+
+  clonar(
+    campamentoOrigenId: string,
+    datos: ClonarEstructuraCampamentoInputDto
+  ): Promise<ClonarCampamentoResultadoDto> {
+    return apiRequest<ClonarCampamentoResultadoDto>(
+      `/campamentos/${campamentoOrigenId}/clonar`,
+      {
+        method: "POST",
+        body: datos
+      }
+    );
+  },
+
+  // --- Mapa del Predio ---
+  obtenerMapa(campamentoId: string): Promise<MapaPredioResponseDto> {
+    return apiRequest<MapaPredioResponseDto>(`/campamentos/${campamentoId}/mapa`);
+  },
+
+  subirMapaImagen(
+    campamentoId: string,
+    archivo: File
+  ): Promise<MapaPredioResponseDto> {
+    const form = new FormData();
+    form.append("archivo", archivo);
+    return apiRequest<MapaPredioResponseDto>(
+      `/campamentos/${campamentoId}/mapa/imagen`,
+      { method: "POST", body: form }
+    );
+  },
+
+  eliminarMapaImagen(
+    campamentoId: string,
+    limpiarPines = false
+  ): Promise<MapaPredioResponseDto> {
+    const qs = limpiarPines ? "?limpiarPines=true" : "";
+    return apiRequest<MapaPredioResponseDto>(
+      `/campamentos/${campamentoId}/mapa/imagen${qs}`,
+      { method: "DELETE" }
+    );
+  },
+
+  crearPinMapa(
+    campamentoId: string,
+    datos: CrearPinMapaInputDto
+  ): Promise<MapaPredioPinDto> {
+    return apiRequest<MapaPredioPinDto>(
+      `/campamentos/${campamentoId}/mapa/pines`,
+      { method: "POST", body: datos }
+    );
+  },
+
+  actualizarPinMapa(
+    campamentoId: string,
+    pinId: string,
+    datos: ActualizarPinMapaInputDto
+  ): Promise<MapaPredioPinDto> {
+    return apiRequest<MapaPredioPinDto>(
+      `/campamentos/${campamentoId}/mapa/pines/${pinId}`,
+      { method: "PATCH", body: datos }
+    );
+  },
+
+  eliminarPinMapa(
+    campamentoId: string,
+    pinId: string
+  ): Promise<{ ok: true }> {
+    return apiRequest<{ ok: true }>(
+      `/campamentos/${campamentoId}/mapa/pines/${pinId}`,
+      { method: "DELETE" }
+    );
   },
 
   actualizar(

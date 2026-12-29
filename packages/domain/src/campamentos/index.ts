@@ -10,5 +10,6 @@ export * from "./entities/finanzas-campamento.entity";
 export * from "./entities/actividad-cronograma.entity";
 export * from "./entities/invitacion-externa.entity";
 export * from "./entities/transporte-campamento.rules";
+export * from "./entities/mapa-predio.rules";
 export * from "./factories/campamento.factory";
 export * from "./repositories/campamento.repositories";

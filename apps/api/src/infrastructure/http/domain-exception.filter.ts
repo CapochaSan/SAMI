@@ -70,6 +70,7 @@ export class DomainExceptionFilter implements ExceptionFilter {
       case "SOLAPAMIENTO_CRONOGRAMA":
       case "CUPO_VEHICULO_EXCEDIDO":
       case "CONFLICTO_TRAMO_VEHICULO":
+      case "HABITACION_YA_UBICADA_EN_MAPA":
         return HttpStatus.CONFLICT;
       case "PERSONA_NO_ENCONTRADA":
       case "MINISTERIO_NO_ENCONTRADO":
@@ -77,6 +78,7 @@ export class DomainExceptionFilter implements ExceptionFilter {
       case "CAMPAMENTO_NO_ENCONTRADO":
       case "INSCRIPCION_NO_ENCONTRADA":
       case "RECURSO_CAMPAMENTO_NO_ENCONTRADO":
+      case "PIN_MAPA_NO_ENCONTRADO":
         return HttpStatus.NOT_FOUND;
       case "BAUTISMO_REQUERIDO":
       case "BAUTISMO_TRASLADO_INVALIDO":

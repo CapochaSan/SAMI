@@ -17,7 +17,7 @@ interface AppState {
   activeCampamentoId: string | null;
   activeInscripcionId: string | null;
   activeCamperInitialTab: "datos" | "salud" | "cuenta";
-  groupsInitialTab: "EQUIPO" | "HABITACION" | "DEVOCIONAL" | "SERVICIO";
+  groupsInitialTab: "EQUIPO" | "HABITACION" | "DEVOCIONAL" | "SERVICIO" | "MAPA";
   showArchivedEvents: boolean;
   campOfflineMode: boolean;
   isOnline: boolean;
@@ -42,7 +42,7 @@ interface AppState {
     initialTab?: "datos" | "salud" | "cuenta"
   ) => void;
   openGroupsTab: (
-    tab: "EQUIPO" | "HABITACION" | "DEVOCIONAL" | "SERVICIO"
+    tab: "EQUIPO" | "HABITACION" | "DEVOCIONAL" | "SERVICIO" | "MAPA"
   ) => void;
   setShowArchivedEvents: (show: boolean) => void;
   setCampOfflineMode: (active: boolean) => void;

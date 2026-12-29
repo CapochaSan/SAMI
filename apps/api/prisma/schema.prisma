@@ -1308,6 +1308,18 @@ enum TipoMovimientoCajaCampamento {
   AJUSTE
 }
 
+enum TipoPinMapaPredio {
+  HABITACION
+  COMEDOR
+  BOTIQUIN
+  BANOS
+  PUNTO_ENCUENTRO
+  DEPORTES
+  ACTIVIDAD
+  RESTRINGIDA
+  OTRO
+}
+
 model Campamento {
   id                             String           @id @default(uuid())
   iglesiaId                      String           @map("iglesia_id")
@@ -1330,6 +1342,10 @@ model Campamento {
   estado                         EstadoCampamento @default(BORRADOR)
   permitirSolapamientoCronograma Boolean          @default(true) @map("permitir_solapamiento_cronograma")
   hitosCronogramaPorDia          Json?            @map("hitos_cronograma_por_dia")
+  mapaPredioUrl                  String?          @map("mapa_predio_url") @db.Text
+  mapaPredioPath                 String?          @map("mapa_predio_path") @db.Text
+  mapaPredioActualizadoEn        DateTime?        @map("mapa_predio_actualizado_en")
+  clonadoDesdeCampamentoId       String?          @map("clonado_desde_campamento_id")
   legacySaacId                   Int?             @unique @map("legacy_saac_id")
   creadoEn                       DateTime         @default(now()) @map("creado_en")
   actualizadoEn                  DateTime         @updatedAt @map("actualizado_en")
@@ -1337,6 +1353,8 @@ model Campamento {
   iglesia        IglesiaRecord                   @relation(fields: [iglesiaId], references: [id], onDelete: Restrict)
   ministerio     MinisterioRecord?               @relation(fields: [ministerioId], references: [id], onDelete: SetNull)
   reunionAgenda  ReunionAgendaRecord?            @relation(fields: [reunionAgendaId], references: [id], onDelete: SetNull)
+  clonadoDesde   Campamento?                     @relation("CampamentoClonadoDesde", fields: [clonadoDesdeCampamentoId], references: [id], onDelete: SetNull)
+  clones         Campamento[]                    @relation("CampamentoClonadoDesde")
   equipos        EquipoCampamento[]
   invitaciones   InvitacionExternaCampamento[]
   planesCuotas          PlanCuotasCampamento[]
@@ -1348,10 +1366,12 @@ model Campamento {
   vehiculos      VehiculoCampamento[]
   categorias     CategoriaActividadCampamento[]
   actividades    ActividadCronogramaCampamento[]
+  mapaPines      CampamentoMapaPin[]
 
   @@index([iglesiaId, estado])
   @@index([ministerioId])
   @@index([fechaInicio, fechaFin])
+  @@index([clonadoDesdeCampamentoId])
   @@map("camp_campamentos")
 }
 
@@ -1536,10 +1556,32 @@ model GrupoCampamento {
 
   campamento    Campamento                   @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
   inscripciones InscripcionGrupoCampamento[]
+  mapaPines     CampamentoMapaPin[]
 
   @@index([campamentoId, tipo])
   @@index([legacySaacId])
   @@map("camp_grupos")
+}
+
+model CampamentoMapaPin {
+  id           String            @id @default(uuid())
+  campamentoId String            @map("campamento_id")
+  tipo         TipoPinMapaPredio
+  grupoId      String?           @map("grupo_id")
+  titulo       String            @db.VarChar(100)
+  nota         String?           @db.VarChar(255)
+  xPct         Decimal           @map("x_pct") @db.Decimal(5, 2)
+  yPct         Decimal           @map("y_pct") @db.Decimal(5, 2)
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  campamento Campamento       @relation(fields: [campamentoId], references: [id], onDelete: Cascade)
+  grupo      GrupoCampamento? @relation(fields: [grupoId], references: [id], onDelete: SetNull)
+
+  @@unique([campamentoId, grupoId])
+  @@index([campamentoId])
+  @@index([grupoId])
+  @@map("camp_mapa_pines")
 }
 
 model InscripcionGrupoCampamento {

@@ -19,3 +19,5 @@ export { InscripcionesCampamentoUseCases } from "./use-cases/inscripciones-campa
 export { FinanzasCampamentoUseCases } from "./use-cases/finanzas-campamento.use-cases";
 export { LogisticaCronogramaUseCases } from "./use-cases/logistica-cronograma.use-cases";
 export { ReportesCampamentoUseCases } from "./use-cases/reportes-campamento.use-cases";
+export { MapaPredioCampamentoUseCases } from "./use-cases/mapa-predio.use-cases";
+export { ClonarEstructuraCampamentoUseCase } from "./use-cases/clonar-campamento.use-case";

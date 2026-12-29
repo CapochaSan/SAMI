@@ -1,4 +1,5 @@
-const CACHE_NAME = "saac-pwa-shell-v4";
+const CACHE_NAME = "saac-pwa-shell-v5";
+const MAPA_IMAGE_CACHE = "saac-mapa-images-v1";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -8,6 +9,19 @@ const APP_SHELL = [
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
 ];
+
+function isMapaImageRequest(url) {
+  if (url.pathname.includes("/campamentos/mapa-local/")) {
+    return true;
+  }
+  if (
+    url.pathname.includes("/storage/v1/object/public/") &&
+    url.pathname.includes("/campamentos/")
+  ) {
+    return true;
+  }
+  return false;
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -21,7 +35,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key !== CACHE_NAME && key !== MAPA_IMAGE_CACHE)
           .map((key) => caches.delete(key))
       )
     )
@@ -34,6 +48,27 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+
+  // Cachear imágenes estáticas del mapa del predio (Supabase Storage o fallback local) para modo offline
+  if (isMapaImageRequest(url)) {
+    event.respondWith(
+      caches.open(MAPA_IMAGE_CACHE).then((cache) =>
+        cache.match(request).then((cached) => {
+          const networkFetch = fetch(request)
+            .then((response) => {
+              if (response.ok) {
+                cache.put(request, response.clone());
+              }
+              return response;
+            })
+            .catch(() => cached);
+          return cached || networkFetch;
+        })
+      )
+    );
+    return;
+  }
+
   // Nunca interceptar orígenes externos ni rutas ajenas al propio origen
   if (url.origin !== self.location.origin) return;
   // Bypass directo a red para rutas de autenticación SSO y API (no cachear ni interceptar)

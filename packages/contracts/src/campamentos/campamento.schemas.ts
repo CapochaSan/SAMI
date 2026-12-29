@@ -217,6 +217,9 @@ export interface CampamentoDto {
   estado: EstadoCampamentoDto;
   permitirSolapamientoCronograma: boolean;
   hitosCronogramaPorDia: Record<string, unknown> | null;
+  mapaPredioUrl?: string | null;
+  mapaPredioActualizadoEn?: string | null;
+  clonadoDesdeCampamentoId?: string | null;
   legacySaacId: number | null;
   creadoEn: string;
   actualizadoEn: string;
@@ -1260,4 +1263,182 @@ export interface ReporteHabitacionesDto {
     sexo: string | null;
     rol: RolParticipanteCampamentoDto;
   }>;
+}
+
+// --- 9. Mapa Interactivo del Predio y Clonar Estructura (v2.6.0 — Pasada A) ---
+
+export const TipoPinMapaPredioSchema = z.enum(
+  [
+    "HABITACION",
+    "COMEDOR",
+    "BOTIQUIN",
+    "BANOS",
+    "PUNTO_ENCUENTRO",
+    "DEPORTES",
+    "ACTIVIDAD",
+    "RESTRINGIDA",
+    "OTRO"
+  ],
+  {
+    errorMap: () => ({ message: "Seleccioná un tipo de pin válido." })
+  }
+);
+export type TipoPinMapaPredioDto = z.infer<typeof TipoPinMapaPredioSchema>;
+
+const CoordenadaPorcentajeSchema = z
+  .number({
+    required_error: "Indicá la posición del pin en el mapa.",
+    invalid_type_error: "La posición del pin debe ser numérica."
+  })
+  .finite("La posición del pin no es válida.")
+  .min(0, "La coordenada debe estar entre 0 y 100%.")
+  .max(100, "La coordenada debe estar entre 0 y 100%.");
+
+export const CrearPinMapaSchema = z
+  .object({
+    tipo: TipoPinMapaPredioSchema,
+    grupoId: z.string().trim().min(1).optional().nullable(),
+    titulo: z
+      .string({ required_error: "Ingresá un título para el pin." })
+      .trim()
+      .min(1, "Ingresá un título para el pin.")
+      .max(100, "El título del pin no puede superar los 100 caracteres."),
+    nota: z
+      .string()
+      .trim()
+      .max(255, "La nota del pin no puede superar los 255 caracteres.")
+      .optional()
+      .nullable()
+      .or(z.literal("").transform(() => null)),
+    xPct: CoordenadaPorcentajeSchema,
+    yPct: CoordenadaPorcentajeSchema
+  })
+  .superRefine((data, ctx) => {
+    if (data.tipo === "HABITACION" && !data.grupoId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["grupoId"],
+        message: "Seleccioná la habitación que querés ubicar en el mapa."
+      });
+    }
+  });
+export type CrearPinMapaInputDto = z.infer<typeof CrearPinMapaSchema>;
+
+export const ActualizarPinMapaSchema = z.object({
+  tipo: TipoPinMapaPredioSchema.optional(),
+  grupoId: z.string().trim().min(1).optional().nullable(),
+  titulo: z
+    .string()
+    .trim()
+    .min(1, "Ingresá un título para el pin.")
+    .max(100, "El título del pin no puede superar los 100 caracteres.")
+    .optional(),
+  nota: z
+    .string()
+    .trim()
+    .max(255, "La nota del pin no puede superar los 255 caracteres.")
+    .optional()
+    .nullable()
+    .or(z.literal("").transform(() => null)),
+  xPct: CoordenadaPorcentajeSchema.optional(),
+  yPct: CoordenadaPorcentajeSchema.optional()
+});
+export type ActualizarPinMapaInputDto = z.infer<typeof ActualizarPinMapaSchema>;
+
+export interface MapaPredioHabitacionIntegranteDto {
+  inscripcionId: string;
+  nombre: string;
+  apellido: string;
+  rol: RolParticipanteCampamentoDto;
+  esEncargado: boolean;
+}
+
+export interface MapaPredioHabitacionResumenDto {
+  id: string;
+  nombre: string;
+  capacidad: number | null;
+  ocupantesCount: number;
+  restriccionSexo: string | null;
+  color: string | null;
+  encargados: string[];
+  integrantes: MapaPredioHabitacionIntegranteDto[];
+}
+
+export interface MapaPredioPinDto {
+  id: string;
+  campamentoId: string;
+  tipo: TipoPinMapaPredioDto;
+  grupoId: string | null;
+  titulo: string;
+  nota: string | null;
+  xPct: number;
+  yPct: number;
+  createdAt: string;
+  updatedAt: string;
+  habitacion: MapaPredioHabitacionResumenDto | null;
+}
+
+export interface MapaPredioResponseDto {
+  mapaPredioUrl: string | null;
+  mapaPredioActualizadoEn: string | null;
+  pines: MapaPredioPinDto[];
+}
+
+export const OpcionesClonadoCampamentoSchema = z.object({
+  clonarGrupos: z.boolean().default(true),
+  clonarMapaYPines: z.boolean().default(true),
+  clonarTarifasDiferenciadas: z.boolean().default(true),
+  clonarCronogramaCategorias: z.boolean().default(true),
+  clonarCronogramaActividades: z.boolean().default(false),
+  clonarStaff: z.boolean().default(false)
+});
+export type OpcionesClonadoCampamentoDto = z.infer<
+  typeof OpcionesClonadoCampamentoSchema
+>;
+
+export const ClonarEstructuraCampamentoSchema = z
+  .object({
+    nombre: z
+      .string({ required_error: "Ingresá el nombre del nuevo campamento." })
+      .trim()
+      .min(2, "El nombre debe tener al menos 2 caracteres.")
+      .max(160, "El nombre no puede superar los 160 caracteres."),
+    descripcion: z.string().trim().max(2000).optional().default(""),
+    lugar: z.string().trim().max(200).optional().default(""),
+    ubicacionUrl: z.string().trim().max(500).optional().nullable(),
+    coordenadas: z.string().trim().max(80).optional().nullable(),
+    esGeneralIglesia: z.boolean().optional().default(true),
+    sincronizarAgendaSami: z.boolean().optional().default(false),
+    ministerioId: z.string().trim().min(1).optional().nullable(),
+    fechaInicio: FechaIsoSchema,
+    fechaFin: FechaIsoSchema,
+    horaInicio: HoraOpcionalSchema,
+    horaFin: HoraOpcionalSchema,
+    costoBase: MontoNoNegativoSchema,
+    costoProfe: MontoNoNegativoSchema,
+    permitirSolapamientoCronograma: z.boolean().optional().default(true),
+    opcionesClonado: OpcionesClonadoCampamentoSchema.default({})
+  })
+  .refine((data) => data.fechaFin >= data.fechaInicio, {
+    message: "La fecha de fin no puede ser anterior a la fecha de inicio.",
+    path: ["fechaFin"]
+  });
+export type ClonarEstructuraCampamentoInputDto = z.infer<
+  typeof ClonarEstructuraCampamentoSchema
+>;
+
+export interface ResumenClonadoCampamentoDto {
+  gruposClonados: number;
+  pinesClonados: number;
+  mapaImagenCopiada: boolean;
+  tarifasClonadas: number;
+  categoriasClonadas: number;
+  actividadesClonadas: number;
+  staffClonado: number;
+}
+
+export interface ClonarCampamentoResultadoDto {
+  campamento: CampamentoDto;
+  resumen: ResumenClonadoCampamentoDto;
+  avisos: string[];
 }

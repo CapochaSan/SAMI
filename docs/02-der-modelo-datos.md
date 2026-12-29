@@ -193,6 +193,9 @@ erDiagram
     CAMP_CAMPAMENTOS ||--o{ CAMP_VEHICULOS : "vehiculos"
     CAMP_CAMPAMENTOS ||--o{ CAMP_CRONOGRAMA_CATEGORIAS : "categorias"
     CAMP_CAMPAMENTOS ||--o{ CAMP_CRONOGRAMA_ACTIVIDADES : "actividades"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_MAPA_PINES : "pines_mapa"
+    CAMP_CAMPAMENTOS ||--o{ CAMP_CAMPAMENTOS : "clonado_desde"
+    CAMP_GRUPOS ||--o{ CAMP_MAPA_PINES : "ubicada_en_mapa"
     PERSONA ||--o{ CAMP_INSCRIPCIONES : "identidad_unica"
     USUARIO ||--o{ CAMP_EQUIPOS_STAFF : "participa_staff"
     CAMP_INSCRIPCIONES ||--o{ CAMP_PAGOS : "abona"
@@ -213,6 +216,21 @@ erDiagram
         enum estado "BORRADOR | ACTIVO | FINALIZADO | ARCHIVADO"
         boolean permitir_solapamiento_cronograma
         json hitos_cronograma_por_dia
+        text mapa_predio_url "Nullable (v2.6.0)"
+        text mapa_predio_path "Nullable (Storage bucket:path / local:...)"
+        timestamp mapa_predio_actualizado_en "Nullable"
+        uuid clonado_desde_campamento_id FK "Nullable autorrelación SetNull"
+    }
+
+    CAMP_MAPA_PINES {
+        uuid id PK
+        uuid campamento_id FK "Cascade"
+        enum tipo "HABITACION | COMEDOR | BOTIQUIN | BANOS | PUNTO_ENCUENTRO | DEPORTES | ACTIVIDAD | RESTRINGIDA | OTRO"
+        uuid grupo_id FK "Nullable SetNull; UK(campamento_id, grupo_id)"
+        varchar titulo "Max 100"
+        varchar nota "Nullable max 255"
+        decimal x_pct "Decimal(5,2) 0..100"
+        decimal y_pct "Decimal(5,2) 0..100"
     }
 
     CAMP_EQUIPOS_STAFF {

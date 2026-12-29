@@ -5,8 +5,10 @@ import {
   ICampamentosStorePort,
   InscripcionDetallePersistida,
   InvitacionExternaPersistida,
+  MapaPredioPersistido,
   MovimientoPersistido,
-  PagoPersistido
+  PagoPersistido,
+  PinMapaPersistidoInput
 } from "@sami/application";
 import {
   ActividadCronogramaCampamentoDto,
@@ -38,6 +40,8 @@ import {
   EstadoCampamentoDto,
   GrupoCampamentoDto,
   InvitacionExternaCampamentoDto,
+  MapaPredioHabitacionResumenDto,
+  MapaPredioPinDto,
   MovimientoCajaCampamentoDto,
   PagoCampamentoDto,
   PaseListaVehiculoInputDto,
@@ -49,6 +53,7 @@ import {
   TarifaDiferenciadaCampamentoDto,
   TipoGrupoCampamentoDto,
   TipoMovimientoCajaCampamentoDto,
+  TipoPinMapaPredioDto,
   TipoVehiculoCampamentoDto,
   TramoVehiculoCampamentoDto,
   VehiculoCampamentoDto
@@ -149,6 +154,9 @@ function mapCampamentoDto(row: {
   estado: string;
   permitirSolapamientoCronograma: boolean;
   hitosCronogramaPorDia: Prisma.JsonValue | null;
+  mapaPredioUrl: string | null;
+  mapaPredioActualizadoEn: Date | null;
+  clonadoDesdeCampamentoId: string | null;
   legacySaacId: number | null;
   creadoEn: Date;
   actualizadoEn: Date;
@@ -175,6 +183,11 @@ function mapCampamentoDto(row: {
     estado: row.estado as EstadoCampamentoDto,
     permitirSolapamientoCronograma: row.permitirSolapamientoCronograma,
     hitosCronogramaPorDia: asRecord(row.hitosCronogramaPorDia),
+    mapaPredioUrl: row.mapaPredioUrl ?? null,
+    mapaPredioActualizadoEn: row.mapaPredioActualizadoEn
+      ? row.mapaPredioActualizadoEn.toISOString()
+      : null,
+    clonadoDesdeCampamentoId: row.clonadoDesdeCampamentoId ?? null,
     legacySaacId: row.legacySaacId,
     creadoEn: row.creadoEn.toISOString(),
     actualizadoEn: row.actualizadoEn.toISOString()
@@ -2316,6 +2329,10 @@ export class PrismaCampamentosStore
     campamentoId: string,
     grupoId: string
   ): Promise<void> {
+    // Evita pines huérfanos en el mapa del predio al eliminar una habitación
+    await this.db.campamentoMapaPin.deleteMany({
+      where: { campamentoId, grupoId }
+    });
     await this.db.grupoCampamento.deleteMany({
       where: { id: grupoId, campamentoId }
     });
@@ -2905,6 +2922,277 @@ export class PrismaCampamentosStore
       }
     });
     return mapCampamentoDto(row);
+  }
+
+  // --- Mapa interactivo del predio y clonado de estructura (v2.6.0 — Pasada A) ---
+
+  private mapPinMapaDto(
+    row: {
+      id: string;
+      campamentoId: string;
+      tipo: string;
+      grupoId: string | null;
+      titulo: string;
+      nota: string | null;
+      xPct: Prisma.Decimal;
+      yPct: Prisma.Decimal;
+      createdAt: Date;
+      updatedAt: Date;
+      grupo?: {
+        id: string;
+        nombre: string;
+        capacidad: number | null;
+        restriccionSexo: string | null;
+        color: string | null;
+        inscripciones: Array<{
+          esCapitan: boolean;
+          inscripcion: {
+            id: string;
+            rol: string;
+            persona: { nombre: string; apellido: string };
+          };
+        }>;
+      } | null;
+    }
+  ): MapaPredioPinDto {
+    let habitacion: MapaPredioHabitacionResumenDto | null = null;
+    if (row.tipo === "HABITACION" && row.grupo) {
+      const integrantes = row.grupo.inscripciones
+        .map((rel) => ({
+          inscripcionId: rel.inscripcion.id,
+          nombre: rel.inscripcion.persona.nombre,
+          apellido: rel.inscripcion.persona.apellido,
+          rol: rel.inscripcion.rol as RolParticipanteCampamentoDto,
+          esEncargado: rel.esCapitan
+        }))
+        .sort((a, b) => {
+          if (a.esEncargado !== b.esEncargado) return a.esEncargado ? -1 : 1;
+          return `${a.apellido} ${a.nombre}`.localeCompare(
+            `${b.apellido} ${b.nombre}`
+          );
+        });
+      const encargados = integrantes
+        .filter((i) => i.esEncargado)
+        .map((i) => `${i.apellido} ${i.nombre}`.trim());
+      habitacion = {
+        id: row.grupo.id,
+        nombre: row.grupo.nombre,
+        capacidad: row.grupo.capacidad,
+        ocupantesCount: integrantes.length,
+        restriccionSexo: row.grupo.restriccionSexo,
+        color: row.grupo.color,
+        encargados,
+        integrantes
+      };
+    }
+
+    return {
+      id: row.id,
+      campamentoId: row.campamentoId,
+      tipo: row.tipo as TipoPinMapaPredioDto,
+      grupoId: row.grupoId,
+      titulo: row.titulo,
+      nota: row.nota,
+      xPct: Number(new Prisma.Decimal(row.xPct).toFixed(2)),
+      yPct: Number(new Prisma.Decimal(row.yPct).toFixed(2)),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      habitacion
+    };
+  }
+
+  public async obtenerMapaPredio(
+    campamentoId: string
+  ): Promise<MapaPredioPersistido> {
+    const camp = await this.db.campamento.findUnique({
+      where: { id: campamentoId },
+      select: {
+        mapaPredioUrl: true,
+        mapaPredioPath: true,
+        mapaPredioActualizadoEn: true
+      }
+    });
+    if (!camp) {
+      throw new DomainError(
+        "CAMPAMENTO_NO_ENCONTRADO",
+        "No se encontró el campamento solicitado."
+      );
+    }
+
+    const pines = await this.db.campamentoMapaPin.findMany({
+      where: { campamentoId },
+      orderBy: [{ createdAt: "asc" }],
+      include: {
+        grupo: {
+          select: {
+            id: true,
+            nombre: true,
+            capacidad: true,
+            restriccionSexo: true,
+            color: true,
+            inscripciones: {
+              select: {
+                esCapitan: true,
+                inscripcion: {
+                  select: {
+                    id: true,
+                    rol: true,
+                    persona: {
+                      select: { nombre: true, apellido: true }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    return {
+      mapaPredioUrl: camp.mapaPredioUrl ?? null,
+      mapaPredioPath: camp.mapaPredioPath ?? null,
+      mapaPredioActualizadoEn: camp.mapaPredioActualizadoEn
+        ? camp.mapaPredioActualizadoEn.toISOString()
+        : null,
+      pines: pines.map((p) => this.mapPinMapaDto(p))
+    };
+  }
+
+  public async actualizarMapaImagen(
+    campamentoId: string,
+    params: {
+      mapaPredioUrl: string | null;
+      mapaPredioPath: string | null;
+      mapaPredioActualizadoEn: Date | null;
+      limpiarPines?: boolean;
+    }
+  ): Promise<void> {
+    await this.db.campamento.update({
+      where: { id: campamentoId },
+      data: {
+        mapaPredioUrl: params.mapaPredioUrl,
+        mapaPredioPath: params.mapaPredioPath,
+        mapaPredioActualizadoEn: params.mapaPredioActualizadoEn
+      }
+    });
+    if (params.limpiarPines) {
+      await this.db.campamentoMapaPin.deleteMany({
+        where: { campamentoId }
+      });
+    }
+  }
+
+  public async crearPinMapa(
+    campamentoId: string,
+    datos: PinMapaPersistidoInput
+  ): Promise<MapaPredioPinDto> {
+    const row = await this.db.campamentoMapaPin.create({
+      data: {
+        campamentoId,
+        tipo: datos.tipo,
+        grupoId: datos.grupoId,
+        titulo: datos.titulo,
+        nota: datos.nota,
+        xPct: new Prisma.Decimal(datos.xPct.toFixed(2)),
+        yPct: new Prisma.Decimal(datos.yPct.toFixed(2))
+      },
+      include: {
+        grupo: {
+          select: {
+            id: true,
+            nombre: true,
+            capacidad: true,
+            restriccionSexo: true,
+            color: true,
+            inscripciones: {
+              select: {
+                esCapitan: true,
+                inscripcion: {
+                  select: {
+                    id: true,
+                    rol: true,
+                    persona: {
+                      select: { nombre: true, apellido: true }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+    return this.mapPinMapaDto(row);
+  }
+
+  public async actualizarPinMapa(
+    campamentoId: string,
+    pinId: string,
+    datos: PinMapaPersistidoInput
+  ): Promise<MapaPredioPinDto> {
+    const row = await this.db.campamentoMapaPin.update({
+      where: { id: pinId },
+      data: {
+        tipo: datos.tipo,
+        grupoId: datos.grupoId,
+        titulo: datos.titulo,
+        nota: datos.nota,
+        xPct: new Prisma.Decimal(datos.xPct.toFixed(2)),
+        yPct: new Prisma.Decimal(datos.yPct.toFixed(2))
+      },
+      include: {
+        grupo: {
+          select: {
+            id: true,
+            nombre: true,
+            capacidad: true,
+            restriccionSexo: true,
+            color: true,
+            inscripciones: {
+              select: {
+                esCapitan: true,
+                inscripcion: {
+                  select: {
+                    id: true,
+                    rol: true,
+                    persona: {
+                      select: { nombre: true, apellido: true }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+    if (row.campamentoId !== campamentoId) {
+      throw new DomainError(
+        "PIN_MAPA_NO_ENCONTRADO",
+        "No se encontró el pin solicitado en este campamento."
+      );
+    }
+    return this.mapPinMapaDto(row);
+  }
+
+  public async eliminarPinMapa(
+    campamentoId: string,
+    pinId: string
+  ): Promise<void> {
+    await this.db.campamentoMapaPin.deleteMany({
+      where: { id: pinId, campamentoId }
+    });
+  }
+
+  public async marcarClonadoDesde(
+    campamentoId: string,
+    origenCampamentoId: string
+  ): Promise<void> {
+    await this.db.campamento.update({
+      where: { id: campamentoId },
+      data: { clonadoDesdeCampamentoId: origenCampamentoId }
+    });
   }
 
   public async buscarUsuarioPorEmail(

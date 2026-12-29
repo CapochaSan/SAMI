@@ -9,6 +9,7 @@ import {
   HandHelping,
   LayoutGrid,
   List,
+  MapPin,
   Plus,
   Search,
   SlidersHorizontal,
@@ -25,6 +26,7 @@ import {
   type GroupUnassignedSort
 } from "@/adapters/campamentos-view.adapter";
 import { SwipeableTabPager } from "@/components/mobile/SwipeableTabPager";
+import { CampamentoMapaPredioView } from "@/components/subgroups/CampamentoMapaPredioView";
 import { DragDropBoard } from "@/components/subgroups/DragDropBoard";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useGruposQuery, useInscripcionesQuery } from "@/hooks/useCampamentosQueries";
@@ -49,7 +51,7 @@ import {
   type TipoGrupoCampamentoDto
 } from "@/types/campamentos";
 
-type TabTipo = "EQUIPO" | "HABITACION" | "DEVOCIONAL" | "SERVICIO";
+type TabTipo = "EQUIPO" | "HABITACION" | "DEVOCIONAL" | "SERVICIO" | "MAPA";
 
 const TAB_CONFIG: Array<{
   id: TabTipo;
@@ -60,7 +62,8 @@ const TAB_CONFIG: Array<{
   { id: "EQUIPO", label: "Equipos", singular: "Equipo", Icon: UsersRound },
   { id: "HABITACION", label: "Habitaciones", singular: "Habitación", Icon: BedDouble },
   { id: "DEVOCIONAL", label: "Devocionales", singular: "Devocional", Icon: BookOpen },
-  { id: "SERVICIO", label: "Servicio", singular: "Grupo de Servicio", Icon: HandHelping }
+  { id: "SERVICIO", label: "Servicio", singular: "Grupo de Servicio", Icon: HandHelping },
+  { id: "MAPA", label: "Mapa del Predio", singular: "Pin", Icon: MapPin }
 ];
 
 const COLOR_SWATCHES = [
@@ -147,9 +150,14 @@ export function GroupsRoomsPage({
     setFocusGroupId("ALL");
   }, [activeTab]);
 
-  const canEditActiveTab = isPiezasOnly
-    ? activeTab === "HABITACION" && editable
-    : canManageGroupsBase;
+  const canEditActiveTab =
+    activeTab === "MAPA"
+      ? false
+      : isPiezasOnly
+        ? activeTab === "HABITACION" && editable
+        : canManageGroupsBase;
+  const canEditMapaPredio =
+    campPermisos.editarMapaPredio(rol, accesoTotal) && editable;
   const canDeleteActiveTab = isPiezasOnly
     ? activeTab === "HABITACION" && editable
     : canDeleteGroupsBase;
@@ -278,7 +286,7 @@ export function GroupsRoomsPage({
   const openCreateGroup = () => {
     setEditingGroup(null);
     setGNombre("");
-    setGTipo(activeTab);
+    setGTipo(activeTab === "MAPA" ? "HABITACION" : activeTab);
     setGCapacidad(activeTab === "HABITACION" ? "8" : "");
     setGSexo("MIXTO");
     setGColor(COLOR_SWATCHES[gruposDelTab.length % COLOR_SWATCHES.length]!);
@@ -630,22 +638,26 @@ export function GroupsRoomsPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleExportExcel()}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
-            <span>Exportar Excel</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportPdf}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
-          >
-            <Download className="h-4 w-4" />
-            <span>Exportar PDF</span>
-          </button>
+          {activeTab !== "MAPA" && (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleExportExcel()}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
+                <span>Exportar Excel</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--text)] hover:border-[var(--primary)]/50"
+              >
+                <Download className="h-4 w-4" />
+                <span>Exportar PDF</span>
+              </button>
+            </>
+          )}
           {canEditActiveTab && (
             <button
               type="button"
@@ -659,14 +671,17 @@ export function GroupsRoomsPage({
         </div>
       </div>
 
-      {/* 4 Tabs con arrastre 1:1 en mobile */}
+      {/* 5 Tabs con arrastre 1:1 en mobile */}
       <SwipeableTabPager
         ariaLabel="Secciones de grupos y habitaciones"
         activeTabId={activeTab}
         onTabChange={setActiveTab}
         disableViewportLock
         tabs={TAB_CONFIG.map((t) => {
-          const count = grupos.filter((g) => g.tipo === t.id).length;
+          const isMapa = t.id === "MAPA";
+          const count = isMapa
+            ? undefined
+            : grupos.filter((g) => g.tipo === t.id).length;
           const Icon = t.Icon;
           return {
             id: t.id,
@@ -674,6 +689,16 @@ export function GroupsRoomsPage({
             icon: <Icon className="h-4 w-4" />,
             count,
             render: () => {
+              if (isMapa) {
+                return (
+                  <CampamentoMapaPredioView
+                    campamentoId={activeCampamento.id}
+                    gruposHabitacion={grupos.filter((g) => g.tipo === "HABITACION")}
+                    canEdit={canEditMapaPredio}
+                    onManageRoom={(grupoId) => setManageGroupId(grupoId)}
+                  />
+                );
+              }
               if (t.id !== activeTab) {
                 return (
                   <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[13px] text-[var(--text-muted)]">

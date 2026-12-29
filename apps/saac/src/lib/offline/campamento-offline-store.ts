@@ -5,6 +5,7 @@ import type {
   CategoriaActividadCampamentoDto,
   GrupoConIntegrantes,
   InscripcionDetalle,
+  MapaPredioResponseDto,
   ResumenFinancieroCampamentoDto,
   VehiculoConPasajeros
 } from "@/types/campamentos";
@@ -35,6 +36,7 @@ class SaacV2OfflineDatabase extends Dexie {
     string
   >;
   finanzasResumen!: Table<CachedSnapshot<ResumenFinancieroCampamentoDto>, string>;
+  mapaPredio!: Table<CachedSnapshot<MapaPredioResponseDto>, string>;
   paseListaQueue!: Table<PaseListaQueueItem, string>;
 
   constructor() {
@@ -54,6 +56,17 @@ class SaacV2OfflineDatabase extends Dexie {
       finanzasResumen: "key, campamentoId",
       paseListaQueue: "key, campamentoId, seq"
     });
+    this.version(3).stores({
+      campamentos: "id, estado, fechaInicio",
+      inscripciones: "key, campamentoId",
+      grupos: "key, campamentoId",
+      vehiculos: "key, campamentoId",
+      cronogramaCategorias: "key, campamentoId",
+      cronogramaActividades: "key, campamentoId",
+      finanzasResumen: "key, campamentoId",
+      mapaPredio: "key, campamentoId",
+      paseListaQueue: "key, campamentoId, seq"
+    });
   }
 }
 
@@ -65,7 +78,8 @@ export const cacheKeys = {
   vehiculos: (campamentoId: string) => `veh:${campamentoId}`,
   cronogramaCategorias: (campamentoId: string) => `ccat:${campamentoId}`,
   cronogramaActividades: (campamentoId: string) => `cact:${campamentoId}`,
-  finanzasResumen: (campamentoId: string) => `fin:${campamentoId}`
+  finanzasResumen: (campamentoId: string) => `fin:${campamentoId}`,
+  mapaPredio: (campamentoId: string) => `mapa:${campamentoId}`
 };
 
 const dexieQueueStorage: IPaseListaQueueStorage = {
@@ -240,6 +254,26 @@ export const campamentoOfflineStore = {
     return snap ? snap.data : null;
   },
 
+  async saveMapaPredio(
+    campamentoId: string,
+    data: MapaPredioResponseDto
+  ): Promise<void> {
+    await offlineDb.mapaPredio.put({
+      key: cacheKeys.mapaPredio(campamentoId),
+      campamentoId,
+      updatedAt: new Date().toISOString(),
+      data
+    });
+  },
+  async getMapaPredio(
+    campamentoId: string
+  ): Promise<MapaPredioResponseDto | null> {
+    const snap = await offlineDb.mapaPredio.get(
+      cacheKeys.mapaPredio(campamentoId)
+    );
+    return snap ? snap.data : null;
+  },
+
   /**
    * Purga por completo IndexedDB al cerrar sesión para proteger fichas médicas
    * y datos personales en dispositivos compartidos.
@@ -253,6 +287,7 @@ export const campamentoOfflineStore = {
       offlineDb.cronogramaCategorias.clear(),
       offlineDb.cronogramaActividades.clear(),
       offlineDb.finanzasResumen.clear(),
+      offlineDb.mapaPredio.clear(),
       offlineDb.paseListaQueue.clear()
     ]);
   }

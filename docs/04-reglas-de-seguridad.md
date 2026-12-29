@@ -129,3 +129,15 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
 - **Cero exposición de secretos:** `SUPABASE_SERVICE_ROLE_KEY` permanece exclusivamente en `apps/api` dentro de `SupabaseStorageMetricsAdapter` (jamás se devuelve al cliente ni se incluye en logs o errores).
 - **Eliminación segura solo de huérfanos:** el borrado exige verificar que el objeto no esté referenciado por ningún `Material` ni `Usuario.avatarUrl`, requiere `motivo` obligatorio (`>= 5` caracteres) y registra el evento `STORAGE_ARCHIVO_HUERFANO_ELIMINADO` en `AuditoriaSistema`.
 - **Aislamiento RN-06:** el monitor jamás consulta `notas_pastorales_confidenciales` ni adjuntos pastorales privados.
+
+---
+
+## 11. Seguridad de Mapa del Predio y Clonado de Estructura (`v2.6.0` — Pasada A)
+
+- **Validación de imágenes por magic bytes:** `POST /api/v1/campamentos/:campamentoId/mapa/imagen` (campo `archivo`, máx. **8 MB**) valida estrictamente la firma binaria real (`PNG`, `JPEG`, `WebP`) y rechaza explícitamente archivos `SVG`, `XML`, `HTML`, scripts o binarios disfrazados.
+- **Matriz RBAC + Anti-IDOR (`CampamentoAccesoGuard`):**
+  - `GET /mapa`: lectura permitida para cualquier rol activo del campamento (o `ADMIN_PASTOR`/`esSuperAdmin`).
+  - `POST/DELETE /mapa/imagen` y `POST/PATCH/DELETE /mapa/pines`: restringidos a `@RolesCampamento("ADMIN_CAMPAMENTO", "LOGISTICA")` (un usuario `COCINA` recibe `403`).
+  - `POST /campamentos/:campamentoId/clonar`: restringido a `@RolesCampamento("ADMIN_CAMPAMENTO")` con acceso al campamento origen.
+- **Aislamiento del clonado y prevención de fuga de datos:** el caso de uso `ClonarEstructuraCampamentoUseCase` **jamás** clona `camp_inscripciones`, `camp_pagos`, `camp_movimientos_caja`, `camp_pasajeros_vehiculos`, `camp_invitaciones_externas` ni `legacySaacId`. El mapa del predio se duplica como copia física independiente en Storage.
+- **Prevención de path traversal en modo local:** `CampamentosMapaLocalController` valida `fileName` contra `/^mapa-\d+\.(png|jpg|webp)$/` y confina las rutas dentro de `LOCAL_MAPAS_ROOT`.

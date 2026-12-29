@@ -86,6 +86,25 @@ export const campPermisos = {
       accesoTotal
     ),
 
+  verMapaPredio: (rol?: RolEquipoCampamentoDto | null, accesoTotal = false) =>
+    tieneRol(
+      rol,
+      [
+        "ADMIN_CAMPAMENTO",
+        "LOGISTICA",
+        "PROFE",
+        "PIEZAS",
+        "MEDICO",
+        "COCINA",
+        "TESORERO",
+        "SOLO_LECTURA"
+      ],
+      accesoTotal
+    ),
+
+  editarMapaPredio: (rol?: RolEquipoCampamentoDto | null, accesoTotal = false) =>
+    tieneRol(rol, ["ADMIN_CAMPAMENTO", "LOGISTICA"], accesoTotal),
+
   verTransporte: (rol?: RolEquipoCampamentoDto | null, accesoTotal = false) =>
     tieneRol(
       rol,

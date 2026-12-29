@@ -9,6 +9,7 @@ import type {
   CategoriaActividadCampamentoDto,
   GrupoConIntegrantes,
   InscripcionDetalle,
+  MapaPredioResponseDto,
   ResumenFinancieroCampamentoDto,
   VehiculoConPasajeros
 } from "@/types/campamentos";
@@ -248,5 +249,70 @@ export function useEmergenciaQuery(campamentoId: string | null, enabled = true) 
     queryKey: ["emergencia", campamentoId],
     enabled: Boolean(campamentoId) && enabled && isOnline,
     queryFn: () => campamentosAdapter.obtenerEmergencia(campamentoId!)
+  });
+}
+
+const MAPA_IMAGE_CACHE = "saac-mapa-images-v1";
+
+async function precacheMapaImage(url: string | null | undefined): Promise<void> {
+  if (!url || typeof window === "undefined" || !("caches" in window)) return;
+  try {
+    const cache = await window.caches.open(MAPA_IMAGE_CACHE);
+    const absoluteUrl = resolveMapaImageUrl(url);
+    if (!absoluteUrl) return;
+    await cache.add(absoluteUrl).catch(() => {});
+  } catch {
+    // Fallback silencioso si el navegador restringe Cache API
+  }
+}
+
+export function resolveMapaImageUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (/^https?:\/\//i.test(url)) return url;
+  const apiBase = (
+    (import.meta.env.VITE_API_BASE_URL as string | undefined) || "/api/v1"
+  ).replace(/\/$/, "");
+  if (url.startsWith("/api/v1/")) {
+    const origin = apiBase.endsWith("/api/v1")
+      ? apiBase.slice(0, -"/api/v1".length)
+      : apiBase;
+    return `${origin}${url}`;
+  }
+  return url;
+}
+
+export function useMapaPredioQuery(campamentoId: string | null, enabled = true) {
+  const isOnline = useCanFetchOnline();
+  return useQuery<MapaPredioResponseDto>({
+    queryKey: ["mapa-predio", campamentoId],
+    enabled: Boolean(campamentoId) && enabled,
+    queryFn: async () => {
+      if (!campamentoId) {
+        return {
+          mapaPredioUrl: null,
+          mapaPredioActualizadoEn: null,
+          pines: []
+        };
+      }
+      if (isOnline) {
+        try {
+          const data = await campamentosAdapter.obtenerMapa(campamentoId);
+          await campamentoOfflineStore.saveMapaPredio(campamentoId, data);
+          void precacheMapaImage(data.mapaPredioUrl);
+          return data;
+        } catch (err) {
+          const cached = await campamentoOfflineStore.getMapaPredio(campamentoId);
+          if (cached) return cached;
+          throw err;
+        }
+      }
+      return (
+        (await campamentoOfflineStore.getMapaPredio(campamentoId)) ?? {
+          mapaPredioUrl: null,
+          mapaPredioActualizadoEn: null,
+          pines: []
+        }
+      );
+    }
   });
 }

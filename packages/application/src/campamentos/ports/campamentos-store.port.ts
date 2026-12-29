@@ -24,6 +24,7 @@ import {
   CrearInscripcionFlexibleInputDto,
   CrearMovimientoCajaExtendidoInputDto,
   CrearPagoCampamentoInputDto,
+  CrearPinMapaInputDto,
   CrearPlanCuotasCampamentoInputDto,
   CrearTarifaDiferenciadaInputDto,
   CrearVehiculoCampamentoInputDto,
@@ -32,6 +33,7 @@ import {
   GrupoCampamentoDto,
   InvitacionExternaCampamentoDto,
   InvitacionExternaPublicaDto,
+  MapaPredioPinDto,
   MovimientoCajaCampamentoDto,
   PagoCampamentoDto,
   PaseListaVehiculoInputDto,
@@ -43,6 +45,7 @@ import {
   ReporteSeguroDto,
   RolEquipoCampamentoDto,
   TarifaDiferenciadaCampamentoDto,
+  TipoPinMapaPredioDto,
   VehiculoCampamentoDto
 } from "@sami/contracts";
 import { Campamento } from "@sami/domain";
@@ -159,6 +162,36 @@ export interface InvitacionExternaPersistida {
  * Puerto unificado de persistencia para el Bounded Context `campamentos`.
  * Por invariante RN-06, NO expone ninguna tabla confidencial ni notas pastorales.
  */
+export interface ICampamentoMapaStoragePort {
+  subirImagenMapa(params: {
+    campamentoId: string;
+    buffer: Uint8Array;
+    contentType: string;
+    extension: string;
+  }): Promise<{ url: string; path: string }>;
+  eliminarImagenMapa(path: string | null | undefined): Promise<void>;
+  copiarImagenMapa(params: {
+    origenPath: string;
+    destinoCampamentoId: string;
+  }): Promise<{ url: string; path: string } | null>;
+}
+
+export interface MapaPredioPersistido {
+  mapaPredioUrl: string | null;
+  mapaPredioPath: string | null;
+  mapaPredioActualizadoEn: string | null;
+  pines: MapaPredioPinDto[];
+}
+
+export interface PinMapaPersistidoInput {
+  tipo: TipoPinMapaPredioDto;
+  grupoId: string | null;
+  titulo: string;
+  nota: string | null;
+  xPct: number;
+  yPct: number;
+}
+
 export interface ICampamentosStorePort {
   // Campamentos
   listarCampamentosParaUsuario(params: {
@@ -460,11 +493,39 @@ export interface ICampamentosStorePort {
     datos: ActualizarConfigCronogramaInputDto
   ): Promise<CampamentoDto>;
 
+  // Mapa interactivo del predio y clonado de estructura (v2.6.0 — Pasada A)
+  obtenerMapaPredio(campamentoId: string): Promise<MapaPredioPersistido>;
+  actualizarMapaImagen(
+    campamentoId: string,
+    params: {
+      mapaPredioUrl: string | null;
+      mapaPredioPath: string | null;
+      mapaPredioActualizadoEn: Date | null;
+      limpiarPines?: boolean;
+    }
+  ): Promise<void>;
+  crearPinMapa(
+    campamentoId: string,
+    datos: PinMapaPersistidoInput
+  ): Promise<MapaPredioPinDto>;
+  actualizarPinMapa(
+    campamentoId: string,
+    pinId: string,
+    datos: PinMapaPersistidoInput
+  ): Promise<MapaPredioPinDto>;
+  eliminarPinMapa(campamentoId: string, pinId: string): Promise<void>;
+  marcarClonadoDesde(
+    campamentoId: string,
+    origenCampamentoId: string
+  ): Promise<void>;
+
   // Helpers internos
   buscarUsuarioPorEmail(
     email: string
   ): Promise<{ id: string; email: string } | null>;
 }
+
+export type CrearPinMapaPayload = CrearPinMapaInputDto;
 
 export interface ICampamentosBackendUnitOfWork {
   ejecutarEnTransaccion<T>(
