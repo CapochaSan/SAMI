@@ -74,9 +74,16 @@ test.describe("Aislamiento estricto RN-06 (Consejería y Disciplina)", () => {
     await loginAs(page, "ADMIN_PASTOR");
     await page.goto("/admin/auditoria");
 
-    await expect(
-      page.getByRole("heading", { name: /Auditoría del Sistema/i })
-    ).toBeVisible({ timeout: 10_000 });
+    const vp = page.viewportSize();
+    if (vp && vp.width < 768) {
+      await expect(
+        page.getByRole("tablist", { name: /Secciones de Auditoría del Sistema/i })
+      ).toBeVisible({ timeout: 10_000 });
+    } else {
+      await expect(
+        page.getByRole("heading", { name: /Auditoría del Sistema/i })
+      ).toBeVisible({ timeout: 10_000 });
+    }
 
     const bodyText = (await page.locator("main").innerText()).toLowerCase();
     expect(bodyText).not.toContain("notapastoralconfidencial");

@@ -1,6 +1,6 @@
 # Reglas de Seguridad de SAMI
 
-> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI `v1.7.0 · "Ecosistema"`) — Iglesia Río de Vida (Río II)  
+> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI `v2.5.0 · "Ecosistema Unificado"`, Variante C.1) — Iglesia Río de Vida (Río II)  
 > **Última actualización:** Diciembre 2026
 
 Este documento resume las políticas, controles técnicos y defensas implementadas en `packages/domain`, `packages/application`, `apps/api` y `apps/web` para proteger la confidencialidad, integridad y disponibilidad de la información congregacional.
@@ -12,7 +12,7 @@ Este documento resume las políticas, controles técnicos y defensas implementad
 - **Defensa en profundidad:** Ninguna regla crítica depende únicamente del frontend. La interfaz oculta acciones por comodidad UX, pero **la autoridad final vive siempre en `apps/api` y `packages/domain`**.
 - **Menor privilegio:** Cada rol accede estrictamente a las operaciones y ministerios que le corresponden.
 - **Separación de secretos pastorales (RN-06):** Las notas de consejería están aisladas a nivel de modelo de datos, consultas SQL, cifrado en reposo y rutas de red.
-- **Cero secretos en el cliente:** Ninguna clave privada (`JWT_SECRET`, `ENCRYPTION_MASTER_KEY`, `ECOSISTEMA_API_KEY`, `SMTP_PASS`, `BREVO_API_KEY`, `DATABASE_URL`) existe en `apps/web` ni se expone con prefijo `NEXT_PUBLIC_`.
+- **Cero secretos en el cliente:** Ninguna clave privada (`JWT_SECRET`, `ENCRYPTION_MASTER_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SMTP_PASS`, `BREVO_API_KEY`, `DATABASE_URL`) existe en `apps/web` ni en `apps/saac`, ni se expone con prefijo `NEXT_PUBLIC_` o `VITE_`.
 
 ---
 
@@ -104,12 +104,11 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
 
 ---
 
-## 8. Seguridad de Integración Servidor-a-Servidor (SAMI ↔ SAAC)
+## 8. SSO Interno y Retiro del Puente S2S Legacy (Fase 5B)
 
-- Todas las rutas bajo `/api/v1/integracion/saac/*` exigen la cabecera `X-Ecosistema-Key` coincidente con `ECOSISTEMA_API_KEY` (comparación segura en backend; o sesión `ADMIN_PASTOR` / `esSuperAdmin` en los endpoints de lectura/emisión que lo admitan).
-- **`GET /api/v1/integracion/saac/usuarios/verificar?email=...`:** devuelve exclusivamente `{ exists, usuario?: { id, email, nombre, avatarUrl, activo } }`. Jamás expone `passwordHash`, tokens, `esSuperAdmin` ni información **RN-06**.
-- **Tickets SSO:** expiración corta de **60 segundos** y consumo de **un solo uso** para impedir reutilización o intercepción.
-- **Política no destructiva:** ninguna operación entrante desde SAAC puede degradar estados eclesiásticos ni sobrescribir datos ya cargados con valores nulos o vacíos.
+- **Puente S2S legacy retirado:** Tras completarse la convergencia Variante C.1 y el cutover en producción, el módulo `integracion-saac` (`/api/v1/integracion/saac/*`, `X-Ecosistema-Key`, `ECOSISTEMA_API_KEY` y `SAAC_API_URL`) fue **eliminado definitivamente en Fase 5B**.
+- **Tickets SSO internos (`apps/web` → `apps/saac`):** `POST /api/v1/auth/sso-ticket` (autenticado con JWT) emite un ticket efímero de **60 segundos** y **un solo uso** en `SsoTicketService`. `POST /api/v1/auth/sso-exchange` (público, con rate limit) consume el ticket atómicamente antes de emitir la sesión estándar de SAMI; `apps/saac` deduplica el canje en vuelo por `ticket` para compatibilidad con React StrictMode.
+- **Sin exposición de secretos:** ninguna respuesta de autenticación o SSO expone `passwordHash`, `ENCRYPTION_MASTER_KEY` ni datos de la bóveda **RN-06**.
 
 ---
 

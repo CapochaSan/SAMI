@@ -142,6 +142,8 @@ function createMemoryUow(initial?: {
     listarInscripcionesDetalle: async () => inscripciones,
     listarPagos: async () => pagos,
     listarMovimientos: async () => movimientos,
+    listarPlanesCuotas: async () => [],
+    listarTarifasDiferenciadas: async () => [],
     crearMovimiento: async (params: {
       campamentoId: string;
       datos: {

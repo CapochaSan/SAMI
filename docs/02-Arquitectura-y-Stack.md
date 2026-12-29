@@ -1,6 +1,6 @@
 # 02 - Arquitectura y Stack Tecnológico de SAMI
 
-> **Versión:** `v2.0.0` · **"Ecosistema Unificado"** (Variante C.1)
+> **Versión:** `v2.5.0` · **"Ecosistema Unificado"** (Variante C.1 — Post-Cutover Fase 5B)
 
 ## 1. Estilo Arquitectónico
 SAMI adopta **Clean Architecture / Arquitectura Hexagonal** dentro de un **monorepo Turborepo + pnpm workspaces**, con `strict: true` heredado desde `tsconfig.base.json`.
@@ -43,11 +43,11 @@ flowchart TD
 
 ---
 
-## 3. SSO Interno y Compatibilidad Legacy
+## 3. SSO Interno (Post-Cutover — Puente S2S Legacy Retirado)
 - **SSO Interno (`apps/web` → `apps/saac`):**
   - `POST /api/v1/auth/sso-ticket` (`JwtAuthGuard`): emite ticket efímero de 60 segundos y un solo uso en `SsoTicketService`.
-  - `POST /api/v1/auth/sso-exchange` (público, con rate limit): consume el ticket atómicamente y devuelve `{ accessToken, refreshToken, expiresIn, usuario }` estándar de SAMI (incluyendo `estadoVinculacion`, `accesoTotalCampamentos` y `campamentosAsignados`).
-- **Módulo legacy `integracion-saac` (`/api/v1/integracion/saac/*`):** se mantiene temporalmente para transición hasta el cutover definitivo (Fase 5).
+  - `POST /api/v1/auth/sso-exchange` (público, con rate limit): consume el ticket atómicamente y devuelve `{ accessToken, refreshToken, expiresIn, usuario }` estándar de SAMI (incluyendo `estadoVinculacion`, `accesoTotalCampamentos` y `campamentosAsignados`). En `apps/saac`, `exchangeSsoTicket` deduplica la llamada en vuelo por `ticket` (compatibilidad con React StrictMode).
+- **Retiro del puente S2S legacy (Fase 5B):** el módulo `integracion-saac` (`/api/v1/integracion/saac/*`, `IntegracionSaacGuard`, `X-Ecosistema-Key`, `ECOSISTEMA_API_KEY` y `SAAC_API_URL`) fue eliminado por completo tras verificarse 0 consumidores activos en el monorepo. Toda la operación de campamentos y sincronización de Agenda/Personas es ahora 100% nativa sobre la base PostgreSQL unificada.
 
 ---
 
@@ -59,7 +59,7 @@ flowchart TD
 - **`apps/saac` (Offline-First):**
   - **Repository/Adapter Pattern (`src/lib/offline/campamento-offline-store.ts`):** IndexedDB (Dexie `saac-v2-db` v2) particionado por `campamentoId` (inscripciones, salud/cocina, grupos, vehículos, cronograma y resumen financiero). Purga total al ejecutar `logout()`.
   - **Queue/Command Pattern (`src/lib/offline/offline-sync-queue.ts`):** cola FIFO idempotente con coalescing por `${campamentoId}:${vehiculoId}:${inscripcionId}` para pase de lista `IDA`/`VUELTA`, actualización optimista y drenado automático al recuperar señal (deteniéndose sin perder datos ante `401`/`403`).
-  - **Exportaciones:** cronograma diario en **JPEG** (`html-to-image`) y **PDF** (`jspdf`); 5 reportes operativos exportables en **PDF** y **Excel/CSV** (`xlsx`).
+  - **Exportaciones:** cronograma diario en **JPEG** (`html-to-image`) y **PDF** (`jspdf`); reportes operativos y estadísticas exportables en **PDF** (`jspdf-autotable` + gráficos `3x` DPR) y **Excel `.xlsx`** (`exceljs`).
   - **Service Worker (`sw.js`):** acotado estrictamente a `url.origin === self.location.origin` y sin cachear `/api/*` ni datos RN-06.
 
 ---
@@ -67,8 +67,9 @@ flowchart TD
 ## 5. Stack Tecnológico
 - **Monorepo:** Turborepo + pnpm 9 + TypeScript 5 (`strict: true`) + ESLint.
 - **Testing:** Vitest (unitarios y E2E Supertest en `@sami/domain`, `@sami/application`, `@sami/api`) y Playwright (E2E navegador en `@sami/web`).
-- **Backend:** NestJS 10, Passport JWT, bcryptjs, Swagger/OpenAPI (`1.7.0`), Prisma ORM 5, PostgreSQL 16 (Supabase), `pdfkit`, `nodemailer`/Brevo HTTPS, `web-push` (VAPID).
-- **Frontend Web:** Next.js 14 (App Router), Tailwind CSS, Lucide React, `@dnd-kit/core`, `recharts`, `xlsx`, `qrcode.react`, `jsqr`.
+- **Backend:** NestJS 10, Passport JWT, bcryptjs, Swagger/OpenAPI (`@sami/contracts` `version.ts`), Prisma ORM 5, PostgreSQL 16 (Supabase), `pdfkit`, `nodemailer`/Brevo HTTPS, `web-push` (VAPID), Supabase Storage (`avatars`, `materiales`).
+- **Frontend Web (`apps/web`):** Next.js 14 (App Router), Tailwind CSS, Lucide React, `@dnd-kit/core`, `recharts`, `xlsx`, `pdfjs-dist`, `qrcode.react`, `jsqr`.
+- **Frontend Campamentos (`apps/saac`):** React 18, Vite 5, Tailwind CSS, Lucide React, Dexie (IndexedDB offline-first), `jspdf`, `jspdf-autotable`, `exceljs`, `html-to-image`.
 - **Mobile:** React Native + Expo (`expo-secure-store`, `expo-notifications`).
 
 ---
@@ -87,7 +88,7 @@ Siguiendo la **Variante C.1** (1 PostgreSQL + 1 NestJS/Prisma + 2 PWAs futuras: 
   - Finanzas: `GET /:campamentoId/finanzas/resumen`, `GET/POST/DELETE /:campamentoId/pagos[/:pagoId]`, `GET/POST/DELETE /:campamentoId/movimientos[/:movimientoId]`, `GET/POST/PATCH/DELETE /:campamentoId/planes-cuotas[/:planId]`, `POST /:campamentoId/planes-cuotas/asignar`
   - Logística y cronograma: `GET/POST/PATCH/DELETE /:campamentoId/grupos[/:grupoId]`, `POST /:campamentoId/grupos/asignaciones`, `DELETE /:campamentoId/grupos/:grupoId/integrantes/:inscripcionId`, `GET/POST/PATCH/DELETE /:campamentoId/vehiculos[/:vehiculoId]`, `POST /:campamentoId/vehiculos/pasajeros`, `DELETE /:campamentoId/vehiculos/:vehiculoId/pasajeros/:inscripcionId`, `PATCH /:campamentoId/vehiculos/:vehiculoId/pase-lista`, `GET/POST/PATCH/DELETE /:campamentoId/cronograma/categorias[/:categoriaId]`, `GET/POST/PATCH/DELETE /:campamentoId/cronograma/actividades[/:actividadId]`, `PATCH /:campamentoId/cronograma/configuracion`
   - Reportes: `GET /:campamentoId/reportes/{seguro,medico,cocina,financiero,habitaciones}`
-- **Legacy S2S preservado:** `/api/v1/integracion/saac/*` permanece activo hasta el cutover de Fase 4/5.
+- **Estado post-cutover (Fase 5B):** El puente S2S legacy `/api/v1/integracion/saac/*` fue retirado definitivamente; `CampamentosModule` y el SSO interno (`/api/v1/auth/sso-ticket` + `/api/v1/auth/sso-exchange`) son la única arquitectura activa.
 
 ---
 

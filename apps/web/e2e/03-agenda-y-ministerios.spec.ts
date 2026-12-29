@@ -8,9 +8,15 @@ test.describe("Agenda y Ministerios UX", () => {
     await loginAs(page, "ADMIN_PASTOR");
     await page.goto("/agenda");
 
-    await expect(
-      page.getByRole("heading", { name: /Agenda General y Cronogramas/i })
-    ).toBeVisible({ timeout: 10_000 });
+    if (await esViewportMobile(page)) {
+      await expect(
+        page.getByRole("tablist", { name: /Secciones de agenda/i })
+      ).toBeVisible({ timeout: 10_000 });
+    } else {
+      await expect(
+        page.getByRole("heading", { name: /Agenda General y Cronogramas/i })
+      ).toBeVisible({ timeout: 10_000 });
+    }
 
     const filtroBtn = page.getByRole("button", { name: /Todo/i }).first();
     if (await filtroBtn.isVisible().catch(() => false)) {
@@ -74,5 +80,31 @@ test.describe("Agenda y Ministerios UX", () => {
         expect(barBox.y + barBox.height).toBeLessThanOrEqual(navBox.y + 4);
       }
     }
+  });
+
+  test("en /biblioteca el portal unificado carga sin errores 5xx ni fallos de consola", async ({
+    page
+  }) => {
+    const erroresConsola: string[] = [];
+    const errores5xx: string[] = [];
+
+    page.on("console", (msg) => {
+      if (msg.type() !== "error") return;
+      const texto = msg.text();
+      if (texto.includes("GSI_LOGGER")) return;
+      erroresConsola.push(texto);
+    });
+    page.on("response", (res) => {
+      if (res.status() >= 500) {
+        errores5xx.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
+    await loginAs(page, "ADMIN_PASTOR");
+    await page.goto("/biblioteca");
+    await page.waitForLoadState("networkidle");
+
+    expect(errores5xx).toEqual([]);
+    expect(erroresConsola).toEqual([]);
   });
 });

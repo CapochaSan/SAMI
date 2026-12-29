@@ -1,9 +1,10 @@
 # Guía de Despliegue en Producción (Supabase + Render + Vercel)
 
-> **Arquitectura de despliegue:**  
-> - **Base de datos PostgreSQL:** Supabase  
-> - **Backend (`@sami/api`):** Render (Web Service Node.js)  
-> - **Frontend (`@sami/web`):** Vercel (Next.js App Router)
+> **Arquitectura de despliegue (`v2.5.0 · "Ecosistema Unificado"`, Variante C.1):**  
+> - **Base de datos PostgreSQL única:** Supabase (Core + Biblioteca + 13+ tablas `camp_*`)  
+> - **Backend único (`@sami/api`):** Render (Web Service Node.js)  
+> - **Frontend SAMI (`@sami/web`):** Vercel (Next.js App Router)  
+> - **Frontend SAAC (`@sami/saac`):** Vercel (Vite PWA con SPA fallback `vercel.json`)
 
 SAMI puede convivir en paralelo con otra aplicación dentro de las mismas cuentas gratuitas de **Vercel**, **Supabase** (hasta 2 proyectos activos gratis) y **Render** (750 horas/mes compartidas entre servicios gratuitos que se duermen tras 15 min de inactividad).
 
@@ -62,8 +63,12 @@ Podés usar el archivo [`render.yaml`](file:///c:/Users/Santiago/Documents/Santi
 | `GOOGLE_CLIENT_ID` | Tu Client ID de Google Cloud Console |
 | `BREVO_API_KEY` | API Key de Brevo (`xkeysib-...`, desde *SMTP & API → API Keys*). Se usa por HTTPS (puerto 443) porque Render Free bloquea los puertos SMTP salientes (25/465/587) |
 | `SMTP_FROM` | `SAMI · Iglesia Río de Vida <tu-remitente-verificado@dominio.com>` |
-| `ECOSISTEMA_API_KEY` | Secreto S2S compartido idéntico al configurado en **SAAC** (`X-Ecosistema-Key`) para sincronización de personas, participaciones, verificación de emails y SSO |
-| `SAAC_API_URL` | URL base del backend de SAAC en producción (ej. `https://saac-api.onrender.com`) |
+| `SUPABASE_URL` | URL del proyecto Supabase (usada por Storage para `avatars` y `materiales`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clave de servicio exclusiva de backend para métricas/limpieza de Storage Super-Admin (jamás exponer al cliente) |
+| `SUPABASE_STORAGE_LIMIT_MB` | Límite de cuota de referencia para el Monitor de Almacenamiento (ej. `1024`) |
+| `SUPABASE_STORAGE_BUCKETS` | Buckets auditados separados por coma (`materiales,avatars`) |
+
+> **Nota (Fase 5B — Post-Cutover):** Las variables legacy `ECOSISTEMA_API_KEY` y `SAAC_API_URL` fueron retiradas tras eliminar el puente S2S `integracion-saac`. No deben configurarse en Render ni en Vercel.
 
 > **Primera carga (opcional):** Una vez que Render levante y aplique las 12 migraciones, si querés crear el primer usuario `ADMIN_PASTOR` y la iglesia inicial, podés ejecutar una única vez desde tu PC apuntando `DATABASE_URL` y `DIRECT_URL` a Supabase (o desde Render Shell):  
 > `pnpm --filter @sami/api prisma:seed`  
@@ -121,7 +126,7 @@ Podés usar el archivo [`render.yaml`](file:///c:/Users/Santiago/Documents/Santi
 2. Ejecutar `pnpm --filter @sami/api prisma:deploy` en Render/Supabase.
 3. Correr `etl:dry-run`, revisar `MATCH_BY_NAME_ONLY` / `personasACrear`, y ejecutar `etl:apply` + `etl:reconcile` verificando 0 centavos de diferencia.
 4. Apuntar el dominio de SAAC en Vercel al proyecto `apps/saac` (`VITE_API_BASE_URL` → Render NestJS) y validar SSO desde `apps/web`.
-5. Retirar el backend FastAPI y las variables S2S legacy una vez estabilizado el cutover.
+5. *(Completado en Fase 5B)* Backend FastAPI y puente S2S legacy (`integracion-saac`, `ECOSISTEMA_API_KEY`, `SAAC_API_URL`) retirados definitivamente.
 
 ---
 

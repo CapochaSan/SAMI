@@ -18,12 +18,13 @@ test.describe("Autenticación y visibilidad por rol", () => {
     const mobile = await esViewportMobile(page);
 
     if (!mobile) {
-      await expect(
-        page.getByRole("link", { name: /Auditoría/i }).first()
-      ).toBeVisible();
-      await expect(
-        page.getByRole("link", { name: /Consejería/i }).first()
-      ).toBeVisible();
+      const auditoriaLink = page.getByRole("link", { name: /Auditoría/i }).first();
+      await auditoriaLink.scrollIntoViewIfNeeded();
+      await expect(auditoriaLink).toBeVisible();
+
+      const consejeriaLink = page.getByRole("link", { name: /Consejería/i }).first();
+      await consejeriaLink.scrollIntoViewIfNeeded();
+      await expect(consejeriaLink).toBeVisible();
     } else {
       await expect(page.getByRole("navigation").last()).toBeVisible();
     }
@@ -64,8 +65,14 @@ test.describe("Autenticación y visibilidad por rol", () => {
     await expect(page.getByRole("link", { name: /Usuarios/i })).toHaveCount(0);
 
     await page.goto("/personas");
-    await expect(
-      page.getByRole("heading", { name: /Personas|Directorio/i }).first()
-    ).toBeVisible({ timeout: 10_000 });
+    if (await esViewportMobile(page)) {
+      await expect(
+        page.getByLabel(/Buscar persona por nombre, apellido o teléfono/i).first()
+      ).toBeVisible({ timeout: 10_000 });
+    } else {
+      await expect(
+        page.getByRole("heading", { name: /Personas|Directorio/i }).first()
+      ).toBeVisible({ timeout: 10_000 });
+    }
   });
 });

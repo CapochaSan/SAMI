@@ -14,7 +14,15 @@ coverage/
 .env
 .env.local
 .env.*.local
+!.env.example
 !apps/api/.env.example
+!apps/web/.env.example
+!apps/saac/.env.example
+
+# Backups y volcados de base de datos (nunca commitear)
+*.dump
+backup_datos_sami.sql
+backup_*.sql
 
 # Logs
 *.log

@@ -1,6 +1,6 @@
-# 02 - Diagrama Entidad-Relación (DER) — SAMI `v1.7.0`
+# 02 - Diagrama Entidad-Relación (DER) — SAMI `v2.5.0` ("Ecosistema Unificado")
 
-Refleja el modelo real persistido en `SAMI/apps/api/prisma/schema.prisma`. Las tablas confidenciales (**RN-06**) están aisladas de `SeguimientoOperativo`, `AuditoriaSistemaRecord` y de toda integración S2S con SAAC.
+Refleja el modelo real persistido en `SAMI/apps/api/prisma/schema.prisma` (Variante C.1: Core Congregacional + Biblioteca + Bounded Context `campamentos` `camp_*`). Las tablas confidenciales (**RN-06**) están estrictamente aisladas de `SeguimientoOperativo`, `AuditoriaSistemaRecord` y del Bounded Context `campamentos` (`camp_*` y usuarios `SOLO_CAMPAMENTO`).
 
 ```mermaid
 erDiagram
@@ -70,7 +70,8 @@ erDiagram
         uuid persona_id FK "Nullable 1:1"
         string email UK
         string password_hash
-        enum rol "ADMIN_PASTOR | LIDER_MINISTERIO | SERVIDOR | MIEMBRO"
+        enum rol "ADMIN_PASTOR | ADMIN_SISTEMA | PASTOR_ANCIANO | LIDER_MINISTERIO | SERVIDOR | MIEMBRO"
+        enum estado_vinculacion "ACTIVO_EN_IGLESIA | SIN_IGLESIA | SOLO_CAMPAMENTO"
         boolean es_anciano_o_pastor "Habilita RN-06"
         boolean es_super_admin "Rollback auditoria"
         string avatar_url "Supabase Storage"
@@ -281,3 +282,5 @@ erDiagram
 ```
 
 > **Tabla `materiales_usuario_estado` (Fase 11 — migración `20261229120000_fase11_material_usuario_estado`):** almacena estado personal de lectura y favoritos por usuario sobre materiales de biblioteca. Posee restricción `UNIQUE (usuario_id, material_id)` e índices en `(usuario_id, es_favorito)`, `(usuario_id, en_lectura)`, `(usuario_id, ministerio_id)` y `(material_id)`.
+>
+> **Nota post-cutover (`v2.5.0` — Fase 5B):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. El esquema no sufrió cambios ni migraciones destructivas al retirar el módulo S2S legacy `integracion-saac`.

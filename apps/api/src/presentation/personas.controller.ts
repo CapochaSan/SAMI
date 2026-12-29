@@ -750,8 +750,13 @@ export class PersonasController {
       const esEncargadoDeCelula = celulasPersona.some(
         (c) => c.activa && alcance.celulasEncargadoIds.includes(c.celulaId)
       );
+      const esAutorDeSeguimientoLider =
+        usuario.rol === RolSistema.LIDER_MINISTERIO &&
+        seguimientos.some((s) => s.autorId === usuario.userId);
       puedeVerHistorialOperativo =
-        esEncargadoDeMinisterio || esEncargadoDeCelula;
+        esEncargadoDeMinisterio ||
+        esEncargadoDeCelula ||
+        esAutorDeSeguimientoLider;
     }
 
     let dniPersona: string | null = null;

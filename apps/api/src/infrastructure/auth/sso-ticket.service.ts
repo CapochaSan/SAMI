@@ -20,7 +20,7 @@ export interface EmitirSsoTicketResult {
 
 /**
  * Emite y consume tickets efímeros de un solo uso (TTL 60s) para el salto SSO interno
- * entre `apps/web` (SAMI) y `apps/saac` (Campamentos), sin requerir `X-Ecosistema-Key`.
+ * entre `apps/web` (SAMI) y `apps/saac` (Campamentos) dentro del monorepo unificado.
  */
 @Injectable()
 export class SsoTicketService {
