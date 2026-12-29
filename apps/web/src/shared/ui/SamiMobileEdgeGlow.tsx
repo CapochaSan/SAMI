@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 
 export interface SamiMobileEdgeGlowProps {
   active: boolean;
@@ -9,25 +8,18 @@ export interface SamiMobileEdgeGlowProps {
 }
 
 /**
- * Resplandor perimetral full-bleed (GPU-accelerated conic-gradient + máscara exclude/xor)
- * montado vía portal en `document.body` para envolver toda la pantalla curva en iPhone PWA
- * sin cortes rectos por `safe-area`, `overflow: hidden` ni `transform` de ancestros.
+ * Resplandor ambiental inferior minimalista (Bottom Ambient Glow) para el Splash Screen
+ * mobile de SAMI. Se extiende hasta `bottom: 0` (detrás del home indicator de iOS) y deja
+ * la parte superior completamente limpia y sólida coincidiendo con el `theme-color` activo.
  */
 export function SamiMobileEdgeGlow({
   active,
   fadeDurationMs = 300
 }: SamiMobileEdgeGlowProps) {
-  const [isClient, setIsClient] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [visible, setVisible] = useState(false);
+  const [mounted, setMounted] = useState(active);
+  const [visible, setVisible] = useState(active);
 
   useEffect(() => {
-    setIsClient(true);
-  }, []);
-
-  useEffect(() => {
-    if (!isClient) return;
-
     if (active) {
       setMounted(true);
       const frame = window.requestAnimationFrame(() => {
@@ -41,27 +33,19 @@ export function SamiMobileEdgeGlow({
       setMounted(false);
     }, fadeDurationMs + 20);
     return () => window.clearTimeout(timer);
-  }, [active, fadeDurationMs, isClient]);
+  }, [active, fadeDurationMs]);
 
-  if (!isClient || !mounted) return null;
+  if (!mounted) return null;
 
-  return createPortal(
+  return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 z-[9999] overflow-hidden transition-opacity ease-out md:hidden ${
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-0 h-[32vh] overflow-visible transition-opacity ease-out md:hidden ${
         visible ? "opacity-100" : "opacity-0"
       }`}
       style={{ transitionDuration: `${fadeDurationMs}ms` }}
     >
-      <div className="sami-edge-halo-wrap">
-        <div className="sami-edge-layer-halo">
-          <div className="sami-edge-spinner sami-edge-spinner--halo" />
-        </div>
-      </div>
-      <div className="sami-edge-layer-ring">
-        <div className="sami-edge-spinner" />
-      </div>
-    </div>,
-    document.body
+      <div className="sami-bottom-ambient-wash" />
+    </div>
   );
 }

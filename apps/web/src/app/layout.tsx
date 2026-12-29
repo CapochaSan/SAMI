@@ -56,7 +56,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "SAMI"
   },
   other: {
@@ -142,13 +142,13 @@ const ANTI_FOUC_THEME_SCRIPT = `
     var statusMetas = document.querySelectorAll('meta[name="apple-mobile-web-app-status-bar-style"]');
     if (statusMetas.length > 0) {
       for (var j = 0; j < statusMetas.length; j++) {
-        statusMetas[j].setAttribute('content', 'black-translucent');
+        statusMetas[j].setAttribute('content', isDark ? 'black-translucent' : 'default');
       }
     } else {
       var sm = document.createElement('meta');
       sm.id = 'sami-status-bar';
       sm.setAttribute('name', 'apple-mobile-web-app-status-bar-style');
-      sm.setAttribute('content', 'black-translucent');
+      sm.setAttribute('content', isDark ? 'black-translucent' : 'default');
       document.head.appendChild(sm);
     }
   } catch (e) {}

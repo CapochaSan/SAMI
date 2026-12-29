@@ -509,13 +509,13 @@ function aplicarTemaEnDom(
   );
   if (statusMetas.length > 0) {
     statusMetas.forEach((m) => {
-      m.setAttribute("content", "black-translucent");
+      m.setAttribute("content", oscuro ? "black-translucent" : "default");
     });
   } else {
     const statusMeta = document.createElement("meta");
     statusMeta.id = "sami-status-bar";
     statusMeta.setAttribute("name", "apple-mobile-web-app-status-bar-style");
-    statusMeta.setAttribute("content", "black-translucent");
+    statusMeta.setAttribute("content", oscuro ? "black-translucent" : "default");
     document.head.appendChild(statusMeta);
   }
 }
