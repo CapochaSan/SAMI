@@ -258,6 +258,15 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 20 (Fase 13 Ecosistema Unificado) — Mapa Independiente `/mapa`, Constructor SVG 2D y Caché SWR en SAMI ✅
+
+- [x] **SAAC — Sección `/mapa` independiente y widget Dashboard:** `MapaPredioPage` como módulo de primer nivel (sidebar desktop + `UnifiedSideMenu` mobile + widget compacto en `DashboardPage`); eliminada la pestaña `MAPA` de `GroupsRoomsPage` manteniendo el enlace contextual `"Ver en el mapa →"` dentro de `Habitaciones`.
+- [x] **SAAC — Pines Personalizados y Estado Optimista (`mapa-optimistic.ts`):** `TipoPinMapaPredio` ampliado (`SUM`, `PILETA`, `CANCHA`, `PERSONALIZADO`), columnas `icono_personalizado` (whitelist 33 íconos Lucide) y `color_hex` (`#RRGGBB`), alta/edición/borrado optimista en `0 ms`, debounce `350 ms` en arrastre/lienzo con rollback automático + toast, e indicador `"Guardando..."` / `"Guardado"`.
+- [x] **SAAC — Constructor Visual 2D SVG puro (`svg-elements/`):** cambio no destructivo `Imagen subida` ↔ `Diseñar mapa (Lienzo)` con 19 elementos arquitectónicos/deportivos/naturales/accesos, Pointer Events (touch iPhone + desktop), rotación (`+90°` y slider), grilla/snap, duplicado, z-index, zoom/pan, `PATCH /api/v1/campamentos/:campamentoId/mapa/lienzo` y clonado completo de lienzo y pines custom con 0 inscriptos/pagos/movimientos.
+- [x] **SAMI Web — Caché SWR (`@tanstack/react-query`) y Biblioteca Optimista:** `SamiQueryProvider` (`staleTime: 3m`, `gcTime: 15m`, `refetchOnWindowFocus: true`), prefetch en hover/focus del sidebar desktop, `clearSamiQueryClient` en logout/`401`/cambio de usuario o iglesia, exclusión estricta de **RN-06**, y toggle optimista (`0 ms`) de `Favorito` / `En lectura` sincronizado entre `BibliotecaExplorerView` y `MisLecturasFavoritosWidget`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

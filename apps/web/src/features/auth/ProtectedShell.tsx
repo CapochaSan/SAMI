@@ -30,8 +30,10 @@ import {
   Users,
   UsersRound
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { prefetchRutaSami } from "../../shared/query/biblioteca-optimistic";
 import { UserAvatar } from "../../shared/ui/UserAvatar";
 import {
   ComponentType,
@@ -330,6 +332,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const { isDemoMode } = useDemoMode();
   const { isDark, toggleTheme } = useTheme();
   const { override: mobileHeaderOverride, pagerModeMobile } = useMobileHeader();
+  const queryClient = useQueryClient();
   const pathname = usePathname() || "/";
   const router = useRouter();
   const scrollDir = useScrollDirection({ resetKey: pathname });
@@ -1021,21 +1024,21 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
                             aria-label={sidebarCollapsed ? item.label : undefined}
                             title={sidebarCollapsed ? item.label : undefined}
                             onClick={(e) => manejarClickNavegacion(e, item)}
-                            onMouseEnter={
-                              sidebarCollapsed
-                                ? (e) =>
-                                    showSidebarTooltip(item.label, e.currentTarget)
-                                : undefined
-                            }
+                            onMouseEnter={(e) => {
+                              prefetchRutaSami(queryClient, item.href);
+                              if (sidebarCollapsed) {
+                                showSidebarTooltip(item.label, e.currentTarget);
+                              }
+                            }}
                             onMouseLeave={
                               sidebarCollapsed ? hideSidebarTooltip : undefined
                             }
-                            onFocus={
-                              sidebarCollapsed
-                                ? (e) =>
-                                    showSidebarTooltip(item.label, e.currentTarget)
-                                : undefined
-                            }
+                            onFocus={(e) => {
+                              prefetchRutaSami(queryClient, item.href);
+                              if (sidebarCollapsed) {
+                                showSidebarTooltip(item.label, e.currentTarget);
+                              }
+                            }}
                             onBlur={
                               sidebarCollapsed ? hideSidebarTooltip : undefined
                             }

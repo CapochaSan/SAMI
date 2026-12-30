@@ -33,7 +33,10 @@ import {
   GrupoCampamentoDto,
   InvitacionExternaCampamentoDto,
   InvitacionExternaPublicaDto,
+  MapaConfigDto,
+  MapElementDto,
   MapaPredioPinDto,
+  ModoMapaPredioDto,
   MovimientoCajaCampamentoDto,
   PagoCampamentoDto,
   PaseListaVehiculoInputDto,
@@ -177,9 +180,12 @@ export interface ICampamentoMapaStoragePort {
 }
 
 export interface MapaPredioPersistido {
+  mapaModo: ModoMapaPredioDto;
   mapaPredioUrl: string | null;
   mapaPredioPath: string | null;
   mapaPredioActualizadoEn: string | null;
+  mapaElementos: MapElementDto[];
+  mapaConfig: MapaConfigDto | null;
   pines: MapaPredioPinDto[];
 }
 
@@ -188,6 +194,8 @@ export interface PinMapaPersistidoInput {
   grupoId: string | null;
   titulo: string;
   nota: string | null;
+  iconoPersonalizado: string | null;
+  colorHex: string | null;
   xPct: number;
   yPct: number;
 }
@@ -502,6 +510,14 @@ export interface ICampamentosStorePort {
       mapaPredioPath: string | null;
       mapaPredioActualizadoEn: Date | null;
       limpiarPines?: boolean;
+    }
+  ): Promise<void>;
+  actualizarMapaLienzo(
+    campamentoId: string,
+    params: {
+      mapaModo?: ModoMapaPredioDto;
+      mapaElementos?: MapElementDto[];
+      mapaConfig?: MapaConfigDto | null;
     }
   ): Promise<void>;
   crearPinMapa(

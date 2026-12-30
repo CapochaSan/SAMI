@@ -1,0 +1,101 @@
+"use client";
+
+import { QueryClient } from "@tanstack/react-query";
+import { invalidatePersonasCache } from "../../features/personas/personas-directory-cache";
+
+export const SAMI_QUERY_STALE_TIME_MS = 3 * 60 * 1000;
+export const SAMI_QUERY_GC_TIME_MS = 15 * 60 * 1000;
+
+const RN06_TOKENS = [
+  "consejeria",
+  "notas-confidenciales",
+  "nota-confidencial",
+  "procesos-pastorales",
+  "proceso-pastoral",
+  "disciplina",
+  "auditoria-confidencial",
+  "rn06",
+  "rn-06"
+] as const;
+
+export function isRn06Route(href: string): boolean {
+  const normalized = href.trim().toLowerCase();
+  if (!normalized) return false;
+  return RN06_TOKENS.some((token) => normalized.includes(token));
+}
+
+export function isRn06QueryKey(queryKey: readonly unknown[]): boolean {
+  return queryKey.some((part) => {
+    if (typeof part !== "string") return false;
+    const normalized = part.trim().toLowerCase();
+    return RN06_TOKENS.some((token) => normalized.includes(token));
+  });
+}
+
+export const samiQueryKeys = {
+  dashboard: () => ["dashboard", "resumen"] as const,
+  dashboardAgenda: (desde: string, hasta: string) =>
+    ["agenda", "calendario", { desde, hasta, ministerioId: null }] as const,
+  dashboardBandeja: () => ["dashboard", "bandeja-seguimiento"] as const,
+  personasRoot: () => ["personas"] as const,
+  personasLista: (cacheKey: string) => ["personas", "lista", cacheKey] as const,
+  familiasRoot: () => ["familias"] as const,
+  familiasLista: () => ["familias", "lista"] as const,
+  ministeriosRoot: () => ["ministerios"] as const,
+  ministeriosLista: () => ["ministerios", "lista"] as const,
+  celulasRoot: () => ["celulas"] as const,
+  celulasResumen: () => ["celulas", "resumen"] as const,
+  celulasEncuentros: () => ["celulas", "encuentros"] as const,
+  miAlcance: () => ["auth", "mi-alcance"] as const,
+  agendaRoot: () => ["agenda"] as const,
+  agendaCalendario: (params: {
+    desde: string;
+    hasta: string;
+    ministerioId?: string;
+  }) =>
+    [
+      "agenda",
+      "calendario",
+      {
+        desde: params.desde,
+        hasta: params.hasta,
+        ministerioId: params.ministerioId ?? null
+      }
+    ] as const,
+  materialesRoot: () => ["materiales"] as const,
+  biblioteca: (params: {
+    alcance?: string;
+    ministerioId?: string;
+    categoria?: string;
+    serieId?: string;
+    q?: string;
+  }) => ["materiales", "biblioteca", params] as const,
+  celulaMateriales: (
+    celulaId: string,
+    params: { categoria?: string; serieId?: string; q?: string }
+  ) => ["materiales", "celula", celulaId, params] as const,
+  misMaterialesGuardadosRoot: () => ["materiales", "mis-guardados"] as const,
+  misMaterialesGuardados: (ministerioId?: string) =>
+    ["materiales", "mis-guardados", ministerioId ?? "all"] as const
+};
+
+export function createSamiQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: SAMI_QUERY_STALE_TIME_MS,
+        gcTime: SAMI_QUERY_GC_TIME_MS,
+        refetchOnWindowFocus: true,
+        retry: 1
+      },
+      mutations: {
+        retry: 0
+      }
+    }
+  });
+}
+
+export function clearSamiQueryClient(queryClient: QueryClient): void {
+  queryClient.clear();
+  invalidatePersonasCache();
+}

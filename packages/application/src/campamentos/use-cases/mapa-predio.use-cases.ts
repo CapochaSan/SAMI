@@ -1,4 +1,5 @@
 import {
+  ActualizarLienzoMapaInputDto,
   ActualizarPinMapaInputDto,
   CrearPinMapaInputDto,
   MapaPredioPinDto,
@@ -8,8 +9,20 @@ import { DomainError, validarPinMapaPredio } from "@sami/domain";
 import {
   ICampamentoMapaStoragePort,
   ICampamentosAuditoriaPort,
-  ICampamentosBackendUnitOfWork
+  ICampamentosBackendUnitOfWork,
+  MapaPredioPersistido
 } from "../ports/campamentos-store.port";
+
+function toPublicMapaResponse(mapa: MapaPredioPersistido): MapaPredioResponseDto {
+  return {
+    mapaModo: mapa.mapaModo,
+    mapaPredioUrl: mapa.mapaPredioUrl,
+    mapaPredioActualizadoEn: mapa.mapaPredioActualizadoEn,
+    mapaElementos: mapa.mapaElementos,
+    mapaConfig: mapa.mapaConfig,
+    pines: mapa.pines
+  };
+}
 
 export class MapaPredioCampamentoUseCases {
   constructor(
@@ -24,11 +37,41 @@ export class MapaPredioCampamentoUseCases {
     const mapa = await this.uow.ejecutarEnTransaccion(({ store }) =>
       store.obtenerMapaPredio(campamentoId)
     );
-    return {
-      mapaPredioUrl: mapa.mapaPredioUrl,
-      mapaPredioActualizadoEn: mapa.mapaPredioActualizadoEn,
-      pines: mapa.pines
-    };
+    return toPublicMapaResponse(mapa);
+  }
+
+  public async actualizarLienzo(params: {
+    campamentoId: string;
+    actorUsuarioId: string;
+    datos: ActualizarLienzoMapaInputDto;
+  }): Promise<MapaPredioResponseDto> {
+    const resultado = await this.uow.ejecutarEnTransaccion(
+      async ({ store }) => {
+        await store.actualizarMapaLienzo(params.campamentoId, {
+          ...(params.datos.mapaModo !== undefined
+            ? { mapaModo: params.datos.mapaModo }
+            : {}),
+          ...(params.datos.mapaElementos !== undefined
+            ? { mapaElementos: params.datos.mapaElementos }
+            : {}),
+          ...(params.datos.mapaConfig !== undefined
+            ? { mapaConfig: params.datos.mapaConfig }
+            : {})
+        });
+        return store.obtenerMapaPredio(params.campamentoId);
+      }
+    );
+
+    await this.auditoria?.registrar({
+      usuarioId: params.actorUsuarioId,
+      modulo: "CAMPAMENTOS",
+      accion: "CAMPAMENTO_MAPA_LIENZO_ACTUALIZADO",
+      entidad: "Campamento",
+      entidadId: params.campamentoId,
+      resumen: `Se actualizó el lienzo del mapa del predio (${resultado.mapaModo}, ${resultado.mapaElementos.length} elementos).`
+    });
+
+    return toPublicMapaResponse(resultado);
   }
 
   public async subirImagen(params: {
@@ -74,13 +117,8 @@ export class MapaPredioCampamentoUseCases {
         resumen: "Se actualizó la imagen del mapa del predio."
       });
 
-      return {
-        mapaPredioUrl: resultado.mapaPredioUrl,
-        mapaPredioActualizadoEn: resultado.mapaPredioActualizadoEn,
-        pines: resultado.pines
-      };
+      return toPublicMapaResponse(resultado);
     } catch (error) {
-      // Limpiar la imagen recién subida si falló la actualización en BD
       await this.storage.eliminarImagenMapa(subida.path);
       throw error;
     }
@@ -121,11 +159,7 @@ export class MapaPredioCampamentoUseCases {
         : "Se eliminó la imagen del mapa del predio (conservando los pines)."
     });
 
-    return {
-      mapaPredioUrl: resultado.mapaPredioUrl,
-      mapaPredioActualizadoEn: resultado.mapaPredioActualizadoEn,
-      pines: resultado.pines
-    };
+    return toPublicMapaResponse(resultado);
   }
 
   public async crearPin(params: {
@@ -155,6 +189,8 @@ export class MapaPredioCampamentoUseCases {
         tipo: params.datos.tipo,
         titulo: params.datos.titulo,
         nota: params.datos.nota ?? null,
+        iconoPersonalizado: params.datos.iconoPersonalizado ?? null,
+        colorHex: params.datos.colorHex ?? null,
         xPct: params.datos.xPct,
         yPct: params.datos.yPct,
         grupoId: params.datos.grupoId ?? null,
@@ -226,6 +262,14 @@ export class MapaPredioCampamentoUseCases {
         titulo: params.datos.titulo ?? existente.titulo,
         nota:
           params.datos.nota !== undefined ? params.datos.nota : existente.nota,
+        iconoPersonalizado:
+          params.datos.iconoPersonalizado !== undefined
+            ? params.datos.iconoPersonalizado
+            : existente.iconoPersonalizado,
+        colorHex:
+          params.datos.colorHex !== undefined
+            ? params.datos.colorHex
+            : existente.colorHex,
         xPct: params.datos.xPct ?? existente.xPct,
         yPct: params.datos.yPct ?? existente.yPct,
         grupoId: grupoIdFinal,

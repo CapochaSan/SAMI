@@ -27,7 +27,9 @@ import {
   ActualizarPinMapaInputDto,
   ActualizarPinMapaSchema,
   CrearPinMapaInputDto,
-  CrearPinMapaSchema
+  CrearPinMapaSchema,
+  ActualizarLienzoMapaInputDto,
+  ActualizarLienzoMapaSchema
 } from "@sami/contracts";
 import {
   CampamentoAccesoGuard,
@@ -55,10 +57,28 @@ export class CampamentosMapaController {
 
   @Get()
   @ApiOperation({
-    summary: "Obtener plano del predio y pines enriquecidos con ocupación en vivo"
+    summary: "Obtener plano del predio (imagen o lienzo SVG) y pines con ocupación en vivo"
   })
   public obtener(@Param("campamentoId") campamentoId: string) {
     return this.useCases.obtenerMapa(campamentoId);
+  }
+
+  @Patch("lienzo")
+  @RolesCampamento("ADMIN_CAMPAMENTO", "LOGISTICA")
+  @ApiOperation({
+    summary: "Guardar modo de mapa (IMAGEN/LIENZO), elementos SVG y configuración de grilla"
+  })
+  public actualizarLienzo(
+    @Param("campamentoId") campamentoId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(ActualizarLienzoMapaSchema))
+    body: ActualizarLienzoMapaInputDto
+  ) {
+    return this.useCases.actualizarLienzo({
+      campamentoId,
+      actorUsuarioId: user.userId,
+      datos: body
+    });
   }
 
   @Post("imagen")

@@ -212,10 +212,22 @@ export class ClonarEstructuraCampamentoUseCase {
             }
           }
 
-          // 4. Mapa del predio (copia física independiente) y pines remapeados
+          // 4. Mapa del predio (copia física independiente, lienzo SVG y pines remapeados)
           let mapaImagenCopiada = false;
           let pinesClonados = 0;
           if (opciones.clonarMapaYPines && mapaOrigen) {
+            if (
+              mapaOrigen.mapaModo !== "IMAGEN" ||
+              mapaOrigen.mapaElementos.length > 0 ||
+              mapaOrigen.mapaConfig
+            ) {
+              await store.actualizarMapaLienzo(nuevo.id, {
+                mapaModo: mapaOrigen.mapaModo,
+                mapaElementos: mapaOrigen.mapaElementos,
+                mapaConfig: mapaOrigen.mapaConfig
+              });
+            }
+
             if (mapaOrigen.mapaPredioPath && this.storage) {
               try {
                 const copia = await this.storage.copiarImagenMapa({
@@ -244,6 +256,8 @@ export class ClonarEstructuraCampamentoUseCase {
                 grupoId: p.grupoId,
                 titulo: p.titulo,
                 nota: p.nota,
+                iconoPersonalizado: p.iconoPersonalizado ?? null,
+                colorHex: p.colorHex ?? null,
                 xPct: p.xPct,
                 yPct: p.yPct
               })),

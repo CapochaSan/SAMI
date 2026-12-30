@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Bus,
   HeartPulse,
+  Map as MapIcon,
   Plus,
   Users,
   Utensils,
@@ -17,6 +18,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   useGruposQuery,
   useInscripcionesQuery,
+  useMapaPredioQuery,
   useResumenFinancieroQuery,
   useVehiculosQuery
 } from "@/hooks/useCampamentosQueries";
@@ -168,6 +170,7 @@ export function DashboardPage({
   const showHealth = campPermisos.verSalud(rol, accesoTotal);
   const showLogistics = campPermisos.verTransporte(rol, accesoTotal);
   const showGroups = campPermisos.verGrupos(rol, accesoTotal);
+  const showMapa = campPermisos.verMapaPredio(rol, accesoTotal);
 
   const { data: inscripciones = [] } = useInscripcionesQuery(
     activeCampamento?.id ?? null
@@ -183,6 +186,24 @@ export function DashboardPage({
   const { data: vehiculos = [] } = useVehiculosQuery(
     activeCampamento?.id ?? null,
     Boolean(activeCampamento && showLogistics)
+  );
+  const { data: mapaPredio } = useMapaPredioQuery(
+    activeCampamento?.id ?? null,
+    Boolean(activeCampamento && showMapa)
+  );
+
+  const mapaHabitacionesCount = useMemo(
+    () => (mapaPredio?.pines ?? []).filter((p) => p.tipo === "HABITACION").length,
+    [mapaPredio?.pines]
+  );
+  const mapaOperativosCount = useMemo(
+    () => (mapaPredio?.pines ?? []).filter((p) => p.tipo !== "HABITACION").length,
+    [mapaPredio?.pines]
+  );
+  const mapaConfigurado = Boolean(
+    mapaPredio?.mapaPredioUrl ||
+      (mapaPredio?.mapaElementos?.length ?? 0) > 0 ||
+      (mapaPredio?.pines?.length ?? 0) > 0
   );
 
   const bento = useMemo(
@@ -571,6 +592,53 @@ export function DashboardPage({
                 className="rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2 text-xs font-bold text-[var(--text)] transition hover:border-pine-500"
               >
                 Consultar Fichas
+              </button>
+            </div>
+          </BentoItem>
+        )}
+
+        {/* 7. Mapa del Predio */}
+        {showMapa && (
+          <BentoItem
+            colSpan={2}
+            title="Mapa del Predio"
+            subtitle={
+              mapaConfigurado
+                ? mapaPredio?.mapaModo === "LIENZO"
+                  ? "Plano diseñado en lienzo 2D"
+                  : "Plano sobre imagen del predio"
+                : "Configurar plano del predio"
+            }
+            icon={<MapIcon className="h-4 w-4" strokeWidth={1.75} />}
+            action={
+              <button
+                type="button"
+                onClick={() => setActiveSection("mapa")}
+                className="inline-flex items-center gap-1 text-xs font-bold text-pine-700 hover:underline dark:text-pine-300"
+              >
+                Abrir mapa <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            }
+          >
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                {mapaConfigurado ? (
+                  <p className="text-[13px] font-medium tabular-nums text-[var(--text)]">
+                    <strong>{mapaHabitacionesCount}</strong> habitaciones ubicadas ·{" "}
+                    <strong>{mapaOperativosCount}</strong> puntos operativos
+                  </p>
+                ) : (
+                  <p className="text-[13px] text-[var(--text-muted)]">
+                    Subí una foto o diseñá el predio con bloques 2D para ubicar cabañas y botiquín.
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSection("mapa")}
+                className="min-h-[40px] shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2 text-xs font-bold text-[var(--text)] transition hover:border-pine-500"
+              >
+                {mapaConfigurado ? "Ver mapa" : "Configurar"}
               </button>
             </div>
           </BentoItem>

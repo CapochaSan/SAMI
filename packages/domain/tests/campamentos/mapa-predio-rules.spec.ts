@@ -121,8 +121,18 @@ describe("mapa-predio.rules (dominio puro)", () => {
         clonarGrupos: true
       })
     ).toEqual([
-      { ...pinesOrigen[0], grupoId: "new-hab-1" },
-      { ...pinesOrigen[1], grupoId: null }
+      {
+        ...pinesOrigen[0],
+        grupoId: "new-hab-1",
+        iconoPersonalizado: null,
+        colorHex: null
+      },
+      {
+        ...pinesOrigen[1],
+        grupoId: null,
+        iconoPersonalizado: null,
+        colorHex: null
+      }
     ]);
 
     expect(
@@ -131,6 +141,50 @@ describe("mapa-predio.rules (dominio puro)", () => {
         grupoIdMap: map,
         clonarGrupos: false
       })
-    ).toEqual([{ ...pinesOrigen[1], grupoId: null }]);
+    ).toEqual([
+      {
+        ...pinesOrigen[1],
+        grupoId: null,
+        iconoPersonalizado: null,
+        colorHex: null
+      }
+    ]);
+  });
+
+  it("valida iconoPersonalizado contra la whitelist y colorHex #RRGGBB", () => {
+    expect(
+      validarPinMapaPredio({
+        tipo: "PERSONALIZADO",
+        titulo: "Generador",
+        xPct: 30,
+        yPct: 40,
+        iconoPersonalizado: "Zap",
+        colorHex: "#D97706"
+      })
+    ).toMatchObject({
+      tipo: "PERSONALIZADO",
+      iconoPersonalizado: "Zap",
+      colorHex: "#D97706"
+    });
+
+    expect(() =>
+      validarPinMapaPredio({
+        tipo: "PERSONALIZADO",
+        titulo: "Pin inválido",
+        xPct: 30,
+        yPct: 40,
+        iconoPersonalizado: "IconoNoPermitido"
+      })
+    ).toThrow();
+
+    expect(() =>
+      validarPinMapaPredio({
+        tipo: "PERSONALIZADO",
+        titulo: "Color inválido",
+        xPct: 30,
+        yPct: 40,
+        colorHex: "azul"
+      })
+    ).toThrow();
   });
 });

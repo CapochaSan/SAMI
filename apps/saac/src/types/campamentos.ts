@@ -3,10 +3,12 @@ export {
   ECOSISTEMA_CODENAME,
   ECOSISTEMA_VERSION,
   formatWhatsAppUrl,
+  ICONOS_PIN_MAPA_PERMITIDOS,
   normalizarHitosDiaCronograma,
   RolSistema,
   SAAC_VERSION_LABEL,
-  sanitizePhone
+  sanitizePhone,
+  TIPOS_ELEMENTO_MAPA_SVG
 } from "@sami/contracts";
 
 export type {
@@ -21,6 +23,7 @@ export type {
   ActualizarHabitacionInscripcionInputDto,
   ActualizarIdentidadInscripcionInputDto,
   ActualizarInscripcionCampamentoInputDto,
+  ActualizarLienzoMapaInputDto,
   ActualizarPinMapaInputDto,
   ActualizarPlanCuotasCampamentoInputDto,
   ActualizarSaludInscripcionInputDto,
@@ -61,13 +64,17 @@ export type {
   GrupoCampamentoDto,
   HitoCronogramaItemDto,
   HitosDiaCronogramaDto,
+  IconoPinMapaDto,
   ImportarInscripcionesLoteInputDto,
   InvitacionExternaCampamentoDto,
   InvitacionExternaPublicaDto,
+  MapaConfigDto,
+  MapElementDto,
   MapaPredioHabitacionIntegranteDto,
   MapaPredioHabitacionResumenDto,
   MapaPredioPinDto,
   MapaPredioResponseDto,
+  ModoMapaPredioDto,
   MovimientoCajaCampamentoDto,
   OpcionesClonadoCampamentoDto,
   PagoCampamentoDto,
@@ -84,6 +91,7 @@ export type {
   RolEquipoCampamentoDto,
   RolParticipanteCampamentoDto,
   TarifaDiferenciadaCampamentoDto,
+  TipoElementoMapaSvgDto,
   TipoGrupoCampamentoDto,
   TipoMovimientoCajaCampamentoDto,
   TipoPinMapaPredioDto,
@@ -109,6 +117,7 @@ export type AppSection =
   | "finance"
   | "health"
   | "subgroups"
+  | "mapa"
   | "transport"
   | "schedule"
   | "reports"

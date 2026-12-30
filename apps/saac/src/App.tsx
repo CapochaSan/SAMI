@@ -17,6 +17,7 @@ import { FinancePage } from "@/pages/FinancePage";
 import { GroupsRoomsPage } from "@/pages/GroupsRoomsPage";
 import { HealthKitchenPage } from "@/pages/HealthKitchenPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { MapaPredioPage } from "@/features/mapa/MapaPredioPage";
 import { ReportsPage } from "@/pages/ReportsPage";
 import { SchedulePage } from "@/pages/SchedulePage";
 import { SettingsPage } from "@/pages/SettingsPage";
@@ -141,6 +142,27 @@ export function App() {
         // handled by api-client if 401
       });
   }, [accessToken]);
+
+  // Sincronización limpia con la ruta /mapa (sin interferir con /auth/sso ni /invitacion/:token)
+  useEffect(() => {
+    if (inviteToken || ssoStatus !== "idle") return;
+    if (window.location.pathname === "/mapa" || window.location.pathname === "/mapa/") {
+      if (useAppStore.getState().activeSection !== "mapa") {
+        useAppStore.getState().setActiveSection("mapa");
+      }
+    }
+  }, [inviteToken, ssoStatus]);
+
+  useEffect(() => {
+    if (inviteToken || ssoStatus !== "idle" || isSsoCallbackPath(window.location.pathname)) {
+      return;
+    }
+    if (activeSection === "mapa" && window.location.pathname !== "/mapa") {
+      window.history.replaceState(null, "", "/mapa");
+    } else if (activeSection !== "mapa" && window.location.pathname === "/mapa") {
+      window.history.replaceState(null, "", "/");
+    }
+  }, [activeSection, inviteToken, ssoStatus]);
 
   // Track online/offline
   useEffect(() => {
@@ -278,6 +300,8 @@ export function App() {
           return <HealthKitchenPage activeCampamento={activeCampamento} />;
         case "subgroups":
           return <GroupsRoomsPage activeCampamento={activeCampamento} />;
+        case "mapa":
+          return <MapaPredioPage activeCampamento={activeCampamento} />;
         case "transport":
           return (
             <TransportPage

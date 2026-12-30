@@ -16,6 +16,7 @@ describe("Gating de UI por RolEquipoCampamento y EstadoVinculacion", () => {
     expect(nav).toEqual([
       "dashboard",
       "health",
+      "mapa",
       "schedule",
       "reports",
       "settings"

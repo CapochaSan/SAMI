@@ -5,6 +5,7 @@ import { AuthProvider } from "../features/auth/AuthContext";
 import { PersistentAppChrome } from "../features/auth/ProtectedShell";
 import { DemoModeProvider } from "../features/demo/DemoModeContext";
 import { PwaProvider } from "../shared/pwa/PwaProvider";
+import { SamiQueryProvider } from "../shared/query/SamiQueryProvider";
 import { ThemeProvider } from "../shared/theme/ThemeProvider";
 import { CookieNoticeBanner } from "../shared/ui/CookieNoticeBanner";
 import { MobileHeaderProvider } from "../shared/ui/MobileHeaderContext";
@@ -177,16 +178,18 @@ export default function RootLayout({
       >
         <TopProgressBar />
         <PwaProvider>
-          <AuthProvider>
-            <ThemeProvider>
-              <DemoModeProvider>
-                <MobileHeaderProvider>
-                  <PersistentAppChrome>{children}</PersistentAppChrome>
-                </MobileHeaderProvider>
-              </DemoModeProvider>
-              <CookieNoticeBanner />
-            </ThemeProvider>
-          </AuthProvider>
+          <SamiQueryProvider>
+            <AuthProvider>
+              <ThemeProvider>
+                <DemoModeProvider>
+                  <MobileHeaderProvider>
+                    <PersistentAppChrome>{children}</PersistentAppChrome>
+                  </MobileHeaderProvider>
+                </DemoModeProvider>
+                <CookieNoticeBanner />
+              </ThemeProvider>
+            </AuthProvider>
+          </SamiQueryProvider>
         </PwaProvider>
       </body>
     </html>

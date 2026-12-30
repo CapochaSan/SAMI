@@ -259,10 +259,12 @@ describe("Pasada A v2.6.0 — Mapa del Predio y Clonar Estructura", () => {
       Array<{
         id: string;
         campamentoId: string;
-        tipo: "HABITACION" | "BOTIQUIN";
+        tipo: "HABITACION" | "BOTIQUIN" | "PERSONALIZADO";
         grupoId: string | null;
         titulo: string;
         nota: string | null;
+        iconoPersonalizado: string | null;
+        colorHex: string | null;
         xPct: number;
         yPct: number;
       }>
@@ -277,6 +279,8 @@ describe("Pasada A v2.6.0 — Mapa del Predio y Clonar Estructura", () => {
             grupoId: "old-hab-1",
             titulo: "Cabaña Pinos",
             nota: null,
+            iconoPersonalizado: null,
+            colorHex: null,
             xPct: 30,
             yPct: 40
           },
@@ -287,10 +291,53 @@ describe("Pasada A v2.6.0 — Mapa del Predio y Clonar Estructura", () => {
             grupoId: null,
             titulo: "Botiquín",
             nota: "24hs",
+            iconoPersonalizado: null,
+            colorHex: null,
             xPct: 70,
             yPct: 20
+          },
+          {
+            id: "pin-o-3",
+            campamentoId: origen.id,
+            tipo: "PERSONALIZADO",
+            grupoId: null,
+            titulo: "Generador",
+            nota: "Tablero principal",
+            iconoPersonalizado: "Zap",
+            colorHex: "#D97706",
+            xPct: 82,
+            yPct: 68
           }
         ]
+      ]
+    ]);
+    const lienzoPorCamp = new Map<
+      string,
+      {
+        mapaModo: "IMAGEN" | "LIENZO";
+        mapaElementos: Array<Record<string, unknown>>;
+        mapaConfig: Record<string, unknown> | null;
+      }
+    >([
+      [
+        origen.id,
+        {
+          mapaModo: "LIENZO",
+          mapaElementos: [
+            {
+              id: "el-1",
+              tipo: "salon_sum",
+              xPct: 20,
+              yPct: 25,
+              widthPct: 22,
+              heightPct: 16,
+              rotacion: 0,
+              etiqueta: "SUM Principal",
+              zIndex: 1
+            }
+          ],
+          mapaConfig: { gridSize: 20, mostrarGrilla: true, colorFondo: "#DCE5D2" }
+        }
       ]
     ]);
     const tarifasPorCamp = new Map([
@@ -403,30 +450,67 @@ describe("Pasada A v2.6.0 — Mapa del Predio y Clonar Estructura", () => {
         gruposPorCamp.set(campId, [...(gruposPorCamp.get(campId) ?? []), nuevo]);
         return nuevo;
       },
-      obtenerMapaPredio: async (id: string) => ({
-        mapaPredioUrl: id === origen.id ? "https://cdn/orig.png" : null,
-        mapaPredioPath: id === origen.id ? "bucket:campamentos/orig.png" : null,
-        mapaPredioActualizadoEn: null,
-        pines: (pinesPorCamp.get(id) ?? []).map((p) => ({
-          ...p,
-          createdAt: "2026-01-01T00:00:00.000Z",
-          updatedAt: "2026-01-01T00:00:00.000Z",
-          habitacion: null
-        }))
-      }),
+      obtenerMapaPredio: async (id: string) => {
+        const lienzo = lienzoPorCamp.get(id) ?? {
+          mapaModo: "IMAGEN" as const,
+          mapaElementos: [],
+          mapaConfig: null
+        };
+        return {
+          mapaModo: lienzo.mapaModo,
+          mapaPredioUrl: id === origen.id ? "https://cdn/orig.png" : null,
+          mapaPredioPath: id === origen.id ? "bucket:campamentos/orig.png" : null,
+          mapaPredioActualizadoEn: null,
+          mapaElementos: lienzo.mapaElementos,
+          mapaConfig: lienzo.mapaConfig,
+          pines: (pinesPorCamp.get(id) ?? []).map((p) => ({
+            ...p,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+            habitacion: null
+          }))
+        };
+      },
       actualizarMapaImagen: async () => undefined,
+      actualizarMapaLienzo: async (
+        id: string,
+        datos: {
+          mapaModo?: "IMAGEN" | "LIENZO";
+          mapaElementos?: Array<Record<string, unknown>>;
+          mapaConfig?: Record<string, unknown> | null;
+        }
+      ) => {
+        const prev = lienzoPorCamp.get(id) ?? {
+          mapaModo: "IMAGEN" as const,
+          mapaElementos: [],
+          mapaConfig: null
+        };
+        lienzoPorCamp.set(id, {
+          mapaModo: datos.mapaModo ?? prev.mapaModo,
+          mapaElementos: datos.mapaElementos ?? prev.mapaElementos,
+          mapaConfig: datos.mapaConfig !== undefined ? datos.mapaConfig : prev.mapaConfig
+        });
+      },
       crearPinMapa: async (
         campId: string,
         d: {
-          tipo: "HABITACION" | "BOTIQUIN";
+          tipo: "HABITACION" | "BOTIQUIN" | "PERSONALIZADO";
           grupoId: string | null;
           titulo: string;
           nota: string | null;
+          iconoPersonalizado?: string | null;
+          colorHex?: string | null;
           xPct: number;
           yPct: number;
         }
       ) => {
-        const nuevo = { id: `new-pin-${seq++}`, campamentoId: campId, ...d };
+        const nuevo = {
+          id: `new-pin-${seq++}`,
+          campamentoId: campId,
+          ...d,
+          iconoPersonalizado: d.iconoPersonalizado ?? null,
+          colorHex: d.colorHex ?? null
+        };
         pinesPorCamp.set(campId, [...(pinesPorCamp.get(campId) ?? []), nuevo]);
         return {
           ...nuevo,
@@ -560,7 +644,7 @@ describe("Pasada A v2.6.0 — Mapa del Predio y Clonar Estructura", () => {
     expect(res.campamento.clonadoDesdeCampamentoId).toBe(origen.id);
     expect(res.resumen).toEqual({
       gruposClonados: 1,
-      pinesClonados: 2,
+      pinesClonados: 3,
       mapaImagenCopiada: true,
       tarifasClonadas: 1,
       categoriasClonadas: 1,
@@ -571,9 +655,13 @@ describe("Pasada A v2.6.0 — Mapa del Predio y Clonar Estructura", () => {
     const newGrupos = gruposPorCamp.get(res.campamento.id)!;
     const newPines = pinesPorCamp.get(res.campamento.id)!;
     const pinHab = newPines.find((p) => p.tipo === "HABITACION")!;
+    const pinCustom = newPines.find((p) => p.tipo === "PERSONALIZADO")!;
     // Remapeo exacto al nuevo grupoId (no al viejo)
     expect(pinHab.grupoId).toBe(newGrupos[0]!.id);
     expect(pinHab.grupoId).not.toBe("old-hab-1");
+    // Pin personalizado conserva icono y colorHex
+    expect(pinCustom.iconoPersonalizado).toBe("Zap");
+    expect(pinCustom.colorHex).toBe("#D97706");
     // Habitaciones vacías
     expect(newGrupos[0]!.integrantesIds).toEqual([]);
     // Fecha de actividad desplazada +5 días respecto al inicio (12 - 10 = +2 => 15 + 2 = 17)
@@ -585,9 +673,72 @@ describe("Pasada A v2.6.0 — Mapa del Predio y Clonar Estructura", () => {
     expect(crearPagoSpy).not.toHaveBeenCalled();
     expect(crearMovSpy).not.toHaveBeenCalled();
 
-    // Smoke: MapaPredioCampamentoUseCases lee correctamente
+    // Smoke: MapaPredioCampamentoUseCases lee lienzo y pines clonados
     const mapaUc = new MapaPredioCampamentoUseCases(uow, storage);
     const mapaNuevo = await mapaUc.obtenerMapa(res.campamento.id);
-    expect(mapaNuevo.pines).toHaveLength(2);
+    expect(mapaNuevo.pines).toHaveLength(3);
+    expect(mapaNuevo.mapaModo).toBe("LIENZO");
+    expect(mapaNuevo.mapaElementos).toHaveLength(1);
+    expect(mapaNuevo.mapaConfig).toMatchObject({ gridSize: 20, mostrarGrilla: true });
+
+    // Fase 13: PATCH /mapa/lienzo y validación de pines custom (whitelist icono + colorHex)
+    const patchLienzoHandler = CampamentosMapaController.prototype.actualizarLienzo;
+    expect(
+      new Reflector().get<string[]>(ROLES_CAMPAMENTO_KEY, patchLienzoHandler)
+    ).toEqual(["ADMIN_CAMPAMENTO", "LOGISTICA"]);
+
+    const lienzoActualizado = await mapaUc.actualizarLienzo({
+      campamentoId: res.campamento.id,
+      actorUsuarioId: "admin-1",
+      datos: {
+        mapaModo: "IMAGEN",
+        mapaElementos: [
+          {
+            id: "el-2",
+            tipo: "pileta",
+            xPct: 50,
+            yPct: 50,
+            widthPct: 20,
+            heightPct: 13,
+            rotacion: 90,
+            etiqueta: "Pileta",
+            zIndex: 2
+          }
+        ],
+        mapaConfig: { gridSize: 10, mostrarGrilla: false }
+      }
+    });
+    expect(lienzoActualizado.mapaModo).toBe("IMAGEN");
+    expect(lienzoActualizado.mapaElementos).toHaveLength(1);
+
+    await expect(
+      mapaUc.crearPin({
+        campamentoId: res.campamento.id,
+        actorUsuarioId: "admin-1",
+        datos: {
+          tipo: "PERSONALIZADO",
+          titulo: "Pin inválido icono",
+          iconoPersonalizado: "HackIcon" as never,
+          colorHex: "#1B4D3E",
+          xPct: 10,
+          yPct: 10
+        }
+      })
+    ).rejects.toThrow();
+
+    await expect(
+      mapaUc.crearPin({
+        campamentoId: res.campamento.id,
+        actorUsuarioId: "admin-1",
+        datos: {
+          tipo: "PERSONALIZADO",
+          titulo: "Pin inválido color",
+          iconoPersonalizado: "Zap",
+          colorHex: "red",
+          xPct: 10,
+          yPct: 10
+        }
+      })
+    ).rejects.toThrow();
   });
 });

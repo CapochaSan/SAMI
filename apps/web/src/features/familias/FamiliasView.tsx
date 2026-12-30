@@ -16,10 +16,15 @@ import {
   Users,
   X
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
+import {
+  SAMI_QUERY_STALE_TIME_MS,
+  samiQueryKeys
+} from "../../shared/query/sami-query-client";
 import {
   FamiliaConsultaItemDto,
   PersonaListaItemDto,
@@ -59,14 +64,29 @@ function formatearNombreFamilia(nombre: string): string {
 }
 
 export function FamiliasView() {
+  const queryClient = useQueryClient();
+  const cachedFam = queryClient.getQueryData<{
+    total: number;
+    items: FamiliaConsultaItemDto[];
+  }>(samiQueryKeys.familiasLista());
+  const cachedPer = queryClient.getQueryData<{
+    items: PersonaListaItemDto[];
+  }>(samiQueryKeys.personasLista(""));
   const [busqueda, setBusqueda] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [todasFamilias, setTodasFamilias] = useState<FamiliaConsultaItemDto[]>(
-    []
+    cachedFam?.items ?? []
   );
-  const [todasPersonas, setTodasPersonas] = useState<PersonaListaItemDto[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [todasPersonas, setTodasPersonas] = useState<PersonaListaItemDto[]>(
+    () =>
+      cachedPer?.items
+        ? [...cachedPer.items].sort((a, b) =>
+            a.nombreCompleto.localeCompare(b.nombreCompleto, "es")
+          )
+        : []
+  );
+  const [cargando, setCargando] = useState(!cachedFam);
   const [error, setError] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
 
@@ -112,34 +132,46 @@ export function FamiliasView() {
   const [guardandoModal, setGuardandoModal] = useState(false);
   const [errorModal, setErrorModal] = useState<string | null>(null);
 
-  const cargarInicial = useCallback(async (silencioso = false) => {
-    if (!silencioso) {
-      setCargando(true);
-    }
-    setError(null);
-    try {
-      const [resFam, resPer] = await Promise.all([
-        samiWebApi.listarFamilias(),
-        samiWebApi.listarPersonas()
-      ]);
-      setTodasFamilias(resFam.items);
-      setTodasPersonas(
-        [...resPer.items].sort((a, b) =>
-          a.nombreCompleto.localeCompare(b.nombreCompleto, "es")
-        )
-      );
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos cargar el directorio de familias."
-      );
-    } finally {
-      if (!silencioso) {
-        setCargando(false);
+  const cargarInicial = useCallback(
+    async (silencioso = false) => {
+      if (!silencioso && !queryClient.getQueryData(samiQueryKeys.familiasLista())) {
+        setCargando(true);
       }
-    }
-  }, []);
+      setError(null);
+      try {
+        const staleTime = silencioso ? 0 : SAMI_QUERY_STALE_TIME_MS;
+        const [resFam, resPer] = await Promise.all([
+          queryClient.fetchQuery({
+            queryKey: samiQueryKeys.familiasLista(),
+            queryFn: () => samiWebApi.listarFamilias(),
+            staleTime
+          }),
+          queryClient.fetchQuery({
+            queryKey: samiQueryKeys.personasLista(""),
+            queryFn: () => samiWebApi.listarPersonas(),
+            staleTime
+          })
+        ]);
+        setTodasFamilias(resFam.items);
+        setTodasPersonas(
+          [...resPer.items].sort((a, b) =>
+            a.nombreCompleto.localeCompare(b.nombreCompleto, "es")
+          )
+        );
+      } catch (err) {
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos cargar el directorio de familias."
+        );
+      } finally {
+        if (!silencioso) {
+          setCargando(false);
+        }
+      }
+    },
+    [queryClient]
+  );
 
   useEffect(() => {
     void cargarInicial(false);

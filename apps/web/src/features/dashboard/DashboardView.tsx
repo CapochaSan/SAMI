@@ -23,11 +23,16 @@ import {
   Users,
   UsersRound
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { formatWhatsAppUrl } from "@sami/contracts";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
+import {
+  SAMI_QUERY_STALE_TIME_MS,
+  samiQueryKeys
+} from "../../shared/query/sami-query-client";
 import {
   BandejaSeguimientoWebItemDto,
   CanalContactoOperativoDto,
@@ -156,9 +161,28 @@ function construirEnlaceBienvenidaWhatsApp(
 
 export function DashboardView() {
   const { usuario } = useAuth();
-  const [resumen, setResumen] = useState<DashboardResumenWebDto | null>(null);
-  const [bandeja, setBandeja] = useState<BandejaSeguimientoWebItemDto[]>([]);
-  const [totalDisponiblesSeg, setTotalDisponiblesSeg] = useState(0);
+  const queryClient = useQueryClient();
+  const cachedResumen = queryClient.getQueryData<DashboardResumenWebDto>(
+    samiQueryKeys.dashboard()
+  );
+  const cachedMinisterios = queryClient.getQueryData<{
+    total: number;
+    items: MinisterioWebItemDto[];
+  }>(samiQueryKeys.ministeriosLista());
+  const cachedBandeja = queryClient.getQueryData<{
+    totalPendientes: number;
+    totalDisponiblesParaTomar?: number;
+    items: BandejaSeguimientoWebItemDto[];
+  }>(samiQueryKeys.dashboardBandeja());
+  const [resumen, setResumen] = useState<DashboardResumenWebDto | null>(
+    cachedResumen ?? null
+  );
+  const [bandeja, setBandeja] = useState<BandejaSeguimientoWebItemDto[]>(
+    cachedBandeja?.items ?? []
+  );
+  const [totalDisponiblesSeg, setTotalDisponiblesSeg] = useState(
+    cachedBandeja?.totalDisponiblesParaTomar ?? 0
+  );
   const [modalSuscripcionAbierto, setModalSuscripcionAbierto] = useState(false);
   const [disponiblesSeg, setDisponiblesSeg] = useState<
     BandejaSeguimientoWebItemDto[]
@@ -167,8 +191,10 @@ export function DashboardView() {
   const [procesandoSuscripcionId, setProcesandoSuscripcionId] = useState<
     string | null
   >(null);
-  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>(
+    cachedMinisterios?.items ?? []
+  );
+  const [cargando, setCargando] = useState(!cachedResumen);
   const [error, setError] = useState<string | null>(null);
 
   const [enviandoRecordatorio, setEnviandoRecordatorio] = useState(false);
@@ -239,14 +265,35 @@ export function DashboardView() {
     usuario?.rol === RolSistema.LIDER_MINISTERIO ||
     ministerios.length > 0;
 
-  const cargarTablero = useCallback(async () => {
+  const cargarTablero = useCallback(async (forceRefresh = false) => {
     try {
+      const desdeAgenda = fechaCordobaIsoOffset(0);
+      const hastaAgenda = fechaCordobaIsoOffset(14);
+      const staleTime = forceRefresh ? 0 : SAMI_QUERY_STALE_TIME_MS;
+
       const [resResumen, resMinisterios, resBandeja, resAgenda] = await Promise.all([
-        samiWebApi.obtenerResumenDashboard(),
-        samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] })),
+        queryClient.fetchQuery({
+          queryKey: samiQueryKeys.dashboard(),
+          queryFn: () => samiWebApi.obtenerResumenDashboard(),
+          staleTime
+        }),
+        queryClient
+          .fetchQuery({
+            queryKey: samiQueryKeys.ministeriosLista(),
+            queryFn: () => samiWebApi.listarMinisterios(),
+            staleTime
+          })
+          .catch(() => ({ total: 0, items: [] })),
         puedeVerBandeja
-          ? samiWebApi
-              .listarBandejaSeguimiento({ alcance: "MIS_SUSCRIPCIONES" })
+          ? queryClient
+              .fetchQuery({
+                queryKey: samiQueryKeys.dashboardBandeja(),
+                queryFn: () =>
+                  samiWebApi.listarBandejaSeguimiento({
+                    alcance: "MIS_SUSCRIPCIONES"
+                  }),
+                staleTime
+              })
               .catch(() => ({
                 totalPendientes: 0,
                 totalDisponiblesParaTomar: 0,
@@ -257,10 +304,15 @@ export function DashboardView() {
               totalDisponiblesParaTomar: 0,
               items: []
             }),
-        samiWebApi
-          .obtenerCalendarioAgenda({
-            desde: fechaCordobaIsoOffset(0),
-            hasta: fechaCordobaIsoOffset(14)
+        queryClient
+          .fetchQuery({
+            queryKey: samiQueryKeys.dashboardAgenda(desdeAgenda, hastaAgenda),
+            queryFn: () =>
+              samiWebApi.obtenerCalendarioAgenda({
+                desde: desdeAgenda,
+                hasta: hastaAgenda
+              }),
+            staleTime
           })
           .catch(() => null)
       ]);
@@ -287,10 +339,10 @@ export function DashboardView() {
     } finally {
       setCargando(false);
     }
-  }, [puedeVerBandeja]);
+  }, [puedeVerBandeja, queryClient]);
 
   useEffect(() => {
-    void cargarTablero();
+    void cargarTablero(false);
   }, [cargarTablero]);
 
   const confirmarEnvioContactoPendiente = useCallback(async () => {
@@ -308,7 +360,7 @@ export function DashboardView() {
         nota: pendiente.nota,
         confirmarAsistenteRecurrente: pendiente.confirmarAsistenteRecurrente
       });
-      await cargarTablero();
+      await cargarTablero(true);
     } catch (err) {
       setErrorSyncContacto(
         err instanceof ApiClientError
@@ -358,7 +410,7 @@ export function DashboardView() {
       setDisponiblesSeg((prev) =>
         prev.filter((i) => i.personaId !== item.personaId)
       );
-      await cargarTablero();
+      await cargarTablero(true);
     } catch (err) {
       setErrorSyncContacto(
         err instanceof ApiClientError
@@ -375,7 +427,7 @@ export function DashboardView() {
     try {
       await samiWebApi.desuscribirseSeguimiento(item.personaId);
       setBandeja((prev) => prev.filter((i) => i.personaId !== item.personaId));
-      await cargarTablero();
+      await cargarTablero(true);
     } catch (err) {
       setErrorSyncContacto(
         err instanceof ApiClientError

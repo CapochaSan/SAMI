@@ -19,11 +19,16 @@ import {
   Users,
   X
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
+import {
+  SAMI_QUERY_STALE_TIME_MS,
+  samiQueryKeys
+} from "../../shared/query/sami-query-client";
 import { Skeleton, SkeletonCard } from "../../shared/ui/Skeleton";
 import {
   CelulaResumenDto,
@@ -120,18 +125,48 @@ function formatearFechaCorta(iso: string): string {
 
 export function CelulasView() {
   const { usuario } = useAuth();
+  const queryClient = useQueryClient();
   const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
+  const cachedCel = queryClient.getQueryData<{
+    total: number;
+    items: CelulaResumenDto[];
+  }>(samiQueryKeys.celulasResumen());
+  const cachedEnc = queryClient.getQueryData<{
+    total: number;
+    items: EncuentroCelulaResumenDto[];
+  }>(samiQueryKeys.celulasEncuentros());
+  const cachedMin = queryClient.getQueryData<{
+    total: number;
+    items: MinisterioWebItemDto[];
+  }>(samiQueryKeys.ministeriosLista());
+  const cachedPer = queryClient.getQueryData<{
+    items: PersonaListaItemDto[];
+  }>(samiQueryKeys.personasLista(""));
 
   const [subSeccion, setSubSeccion] = useState<SubSeccionCelulas>("inicio");
-  const [accesoPermitido, setAccesoPermitido] = useState<boolean | null>(null);
+  const [accesoPermitido, setAccesoPermitido] = useState<boolean | null>(
+    cachedCel ? true : null
+  );
   const [celulasEncargadoIds, setCelulasEncargadoIds] = useState<string[]>([]);
   const [puedeCrearCelula, setPuedeCrearCelula] = useState(false);
 
-  const [celulas, setCelulas] = useState<CelulaResumenDto[]>([]);
-  const [encuentros, setEncuentros] = useState<EncuentroCelulaResumenDto[]>([]);
-  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
-  const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [celulas, setCelulas] = useState<CelulaResumenDto[]>(
+    cachedCel?.items ?? []
+  );
+  const [encuentros, setEncuentros] = useState<EncuentroCelulaResumenDto[]>(
+    cachedEnc?.items ?? []
+  );
+  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>(
+    cachedMin?.items ?? []
+  );
+  const [personas, setPersonas] = useState<PersonaListaItemDto[]>(() =>
+    cachedPer?.items
+      ? [...cachedPer.items].sort((a, b) =>
+          a.nombreCompleto.localeCompare(b.nombreCompleto, "es")
+        )
+      : []
+  );
+  const [cargando, setCargando] = useState(!cachedCel);
   const [error, setError] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
 
@@ -206,52 +241,87 @@ export function CelulasView() {
   const [guardando, setGuardando] = useState(false);
   const [errorModal, setErrorModal] = useState<string | null>(null);
 
-  const cargar = useCallback(async (silencioso = false) => {
-    if (!silencioso) setCargando(true);
-    setError(null);
-    try {
-      const alcance = await samiWebApi.obtenerMiAlcance();
-      setAccesoPermitido(alcance.puedeAccederCelulas);
-      setCelulasEncargadoIds(alcance.celulasEncargadoIds);
-
-      const tieneGestionMinisterio = alcance.permisosMinisterios.some(
-        (p) => p.nivelAcceso === "GESTION"
-      );
-      setPuedeCrearCelula(alcance.esAdminGlobal || tieneGestionMinisterio);
-
-      if (!alcance.puedeAccederCelulas) {
-        if (!silencioso) setCargando(false);
-        return;
+  const cargar = useCallback(
+    async (silencioso = false) => {
+      if (
+        !silencioso &&
+        !queryClient.getQueryData(samiQueryKeys.celulasResumen())
+      ) {
+        setCargando(true);
       }
+      setError(null);
+      try {
+        const staleTime = silencioso ? 0 : SAMI_QUERY_STALE_TIME_MS;
+        const alcance = await queryClient.fetchQuery({
+          queryKey: samiQueryKeys.miAlcance(),
+          queryFn: () => samiWebApi.obtenerMiAlcance(),
+          staleTime
+        });
+        setAccesoPermitido(alcance.puedeAccederCelulas);
+        setCelulasEncargadoIds(alcance.celulasEncargadoIds);
 
-      const [resCel, resEnc, resMin, resPer] = await Promise.all([
-        samiWebApi.listarCelulas(),
-        samiWebApi.listarEncuentrosCelula().catch(() => ({
-          total: 0,
-          items: []
-        })),
-        samiWebApi.listarMinisterios().catch(() => ({ total: 0, items: [] })),
-        samiWebApi.listarPersonas().catch(() => ({ total: 0, items: [] }))
-      ]);
+        const tieneGestionMinisterio = alcance.permisosMinisterios.some(
+          (p) => p.nivelAcceso === "GESTION"
+        );
+        setPuedeCrearCelula(alcance.esAdminGlobal || tieneGestionMinisterio);
 
-      setCelulas(resCel.items);
-      setEncuentros(resEnc.items);
-      setMinisterios(resMin.items);
-      setPersonas(
-        [...resPer.items].sort((a, b) =>
-          a.nombreCompleto.localeCompare(b.nombreCompleto, "es")
-        )
-      );
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos cargar las células en este momento."
-      );
-    } finally {
-      if (!silencioso) setCargando(false);
-    }
-  }, []);
+        if (!alcance.puedeAccederCelulas) {
+          if (!silencioso) setCargando(false);
+          return;
+        }
+
+        const [resCel, resEnc, resMin, resPer] = await Promise.all([
+          queryClient.fetchQuery({
+            queryKey: samiQueryKeys.celulasResumen(),
+            queryFn: () => samiWebApi.listarCelulas(),
+            staleTime
+          }),
+          queryClient
+            .fetchQuery({
+              queryKey: samiQueryKeys.celulasEncuentros(),
+              queryFn: () => samiWebApi.listarEncuentrosCelula(),
+              staleTime
+            })
+            .catch(() => ({
+              total: 0,
+              items: []
+            })),
+          queryClient
+            .fetchQuery({
+              queryKey: samiQueryKeys.ministeriosLista(),
+              queryFn: () => samiWebApi.listarMinisterios(),
+              staleTime
+            })
+            .catch(() => ({ total: 0, items: [] })),
+          queryClient
+            .fetchQuery({
+              queryKey: samiQueryKeys.personasLista(""),
+              queryFn: () => samiWebApi.listarPersonas(),
+              staleTime
+            })
+            .catch(() => ({ total: 0, items: [] }))
+        ]);
+
+        setCelulas(resCel.items);
+        setEncuentros(resEnc.items);
+        setMinisterios(resMin.items);
+        setPersonas(
+          [...resPer.items].sort((a, b) =>
+            a.nombreCompleto.localeCompare(b.nombreCompleto, "es")
+          )
+        );
+      } catch (err) {
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos cargar las células en este momento."
+        );
+      } finally {
+        if (!silencioso) setCargando(false);
+      }
+    },
+    [queryClient]
+  );
 
   useEffect(() => {
     void cargar(false);

@@ -27,6 +27,30 @@ export const PIN_MAPA_TIPOS_META: Record<TipoPinMapaPredioDto, PinMapaTipoMeta> 
       "border-white/90 bg-[#B45309] text-white dark:border-[#101412] dark:bg-[#D97706]",
     defaultTitle: "Comedor"
   },
+  SUM: {
+    tipo: "SUM",
+    label: "Salón / SUM",
+    shortLabel: "SUM",
+    badgeClass:
+      "border-white/90 bg-[#6B3F5E] text-white dark:border-[#101412] dark:bg-[#7E4A6F]",
+    defaultTitle: "Salón SUM"
+  },
+  PILETA: {
+    tipo: "PILETA",
+    label: "Pileta",
+    shortLabel: "Pileta",
+    badgeClass:
+      "border-white/90 bg-[#0E5A6D] text-white dark:border-[#101412] dark:bg-[#14748D]",
+    defaultTitle: "Pileta"
+  },
+  CANCHA: {
+    tipo: "CANCHA",
+    label: "Cancha",
+    shortLabel: "Cancha",
+    badgeClass:
+      "border-white/90 bg-[#3B6E8C] text-white dark:border-[#101412] dark:bg-[#4985A8]",
+    defaultTitle: "Cancha"
+  },
   BOTIQUIN: {
     tipo: "BOTIQUIN",
     label: "Botiquín / Enfermería",
@@ -74,6 +98,14 @@ export const PIN_MAPA_TIPOS_META: Record<TipoPinMapaPredioDto, PinMapaTipoMeta> 
     badgeClass:
       "border-white/90 bg-[#991B1B] text-white dark:border-[#101412] dark:bg-[#B91C1C]",
     defaultTitle: "Zona restringida"
+  },
+  PERSONALIZADO: {
+    tipo: "PERSONALIZADO",
+    label: "Personalizado",
+    shortLabel: "Personalizado",
+    badgeClass:
+      "border-white/90 bg-[#1B4D3E] text-white dark:border-[#101412] dark:bg-[#2D6A4F]",
+    defaultTitle: ""
   },
   OTRO: {
     tipo: "OTRO",

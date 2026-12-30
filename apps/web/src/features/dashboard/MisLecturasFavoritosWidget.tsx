@@ -1,10 +1,13 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, BookOpen, Eye, Star } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { samiWebApi } from "../../shared/api/sami-api";
 import type { MaterialItemDto } from "../../shared/contracts";
+import { useToggleEstadoLecturaMutation } from "../../shared/query/biblioteca-optimistic";
+import { samiQueryKeys } from "../../shared/query/sami-query-client";
 import { DocumentPreviewModal } from "../biblioteca/DocumentPreviewModal";
 import {
   CAT_BIBLIOTECA_MAP,
@@ -12,33 +15,42 @@ import {
 } from "../biblioteca/MaterialFormModal";
 
 export function MisLecturasFavoritosWidget() {
-  const [items, setItems] = useState<MaterialItemDto[]>([]);
-  const [cargando, setCargando] = useState(true);
   const [tab, setTab] = useState<"enLectura" | "favoritos">("enLectura");
   const [previewItem, setPreviewItem] = useState<MaterialItemDto | null>(null);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [autoTabPicked, setAutoTabPicked] = useState(false);
+
+  const guardadosQuery = useQuery({
+    queryKey: samiQueryKeys.misMaterialesGuardados(),
+    queryFn: () => samiWebApi.listarMisMaterialesGuardados()
+  });
+
+  const toggleMutation = useToggleEstadoLecturaMutation({
+    onError: (mensaje) => setErrorToast(mensaje)
+  });
+
+  const items = guardadosQuery.data?.items ?? [];
+  const cargando = guardadosQuery.isLoading;
 
   useEffect(() => {
-    let active = true;
-    samiWebApi
-      .listarMisMaterialesGuardados()
-      .then((res) => {
-        if (!active) return;
-        setItems(res.items);
-        const hayLectura = res.items.some((i) => i.estadoUsuario?.enLectura);
-        if (!hayLectura && res.items.some((i) => i.estadoUsuario?.esFavorito)) {
-          setTab("favoritos");
-        }
-      })
-      .catch(() => {
-        if (active) setItems([]);
-      })
-      .finally(() => {
-        if (active) setCargando(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (autoTabPicked || !guardadosQuery.data) return;
+    const hayLectura = guardadosQuery.data.items.some(
+      (i) => i.estadoUsuario?.enLectura
+    );
+    if (
+      !hayLectura &&
+      guardadosQuery.data.items.some((i) => i.estadoUsuario?.esFavorito)
+    ) {
+      setTab("favoritos");
+    }
+    setAutoTabPicked(true);
+  }, [autoTabPicked, guardadosQuery.data]);
+
+  useEffect(() => {
+    if (!errorToast) return;
+    const timer = window.setTimeout(() => setErrorToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [errorToast]);
 
   const filtrados = items
     .filter((i) =>
@@ -114,10 +126,18 @@ export function MisLecturasFavoritosWidget() {
               : "border-[#E6E3DC] bg-[#F7F5F0] text-[#5C564C] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#C5BEB2]"
           }`}
         >
-          <Star className={`h-3.5 w-3.5 ${tab === "favoritos" ? "fill-current" : ""}`} />
+          <Star
+            className={`h-3.5 w-3.5 ${tab === "favoritos" ? "fill-current" : ""}`}
+          />
           <span>Favoritos</span>
         </button>
       </div>
+
+      {errorToast ? (
+        <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+          {errorToast}
+        </p>
+      ) : null}
 
       {cargando ? (
         <div className="mt-3 space-y-2">
@@ -140,11 +160,11 @@ export function MisLecturasFavoritosWidget() {
               CAT_BIBLIOTECA_MAP.get(m.categoria ?? "") ??
               CATEGORIAS_BIBLIOTECA_META[4]!;
             return (
-              <li key={m.id}>
+              <li key={m.id} className="flex items-center gap-2 py-1.5">
                 <button
                   type="button"
                   onClick={() => setPreviewItem(m)}
-                  className="flex min-h-[48px] w-full items-center gap-3 py-2 text-left transition hover:opacity-90"
+                  className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left transition hover:opacity-90"
                 >
                   <span
                     aria-hidden="true"
@@ -161,6 +181,53 @@ export function MisLecturasFavoritosWidget() {
                   </div>
                   <Eye className="h-4 w-4 shrink-0 text-[#78746C]" />
                 </button>
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-label={
+                      m.estadoUsuario?.enLectura
+                        ? "Quitar de En lectura"
+                        : "Marcar En lectura"
+                    }
+                    onClick={() =>
+                      toggleMutation.mutate({
+                        material: m,
+                        field: "enLectura"
+                      })
+                    }
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                      m.estadoUsuario?.enLectura
+                        ? "bg-[#005A70]/15 text-[#005A70] dark:bg-[#005A70]/35 dark:text-[#67C6D4]"
+                        : "text-[#8A8275] hover:text-[#005A70]"
+                    }`}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={
+                      m.estadoUsuario?.esFavorito
+                        ? "Quitar de favoritos"
+                        : "Marcar como favorito"
+                    }
+                    onClick={() =>
+                      toggleMutation.mutate({
+                        material: m,
+                        field: "esFavorito"
+                      })
+                    }
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                      m.estadoUsuario?.esFavorito
+                        ? "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                        : "text-[#8A8275] hover:text-amber-600"
+                    }`}
+                  >
+                    <Star
+                      className={`h-3.5 w-3.5 ${m.estadoUsuario?.esFavorito ? "fill-current" : ""}`}
+                      strokeWidth={1.75}
+                    />
+                  </button>
+                </div>
               </li>
             );
           })}

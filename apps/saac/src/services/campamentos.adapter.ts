@@ -11,6 +11,7 @@ import type {
   ActualizarHabitacionInscripcionInputDto,
   ActualizarIdentidadInscripcionInputDto,
   ActualizarInscripcionCampamentoInputDto,
+  ActualizarLienzoMapaInputDto,
   ActualizarPinMapaInputDto,
   ActualizarPlanCuotasCampamentoInputDto,
   ActualizarSaludInscripcionInputDto,
@@ -116,6 +117,16 @@ export const campamentosAdapter = {
   // --- Mapa del Predio ---
   obtenerMapa(campamentoId: string): Promise<MapaPredioResponseDto> {
     return apiRequest<MapaPredioResponseDto>(`/campamentos/${campamentoId}/mapa`);
+  },
+
+  actualizarLienzoMapa(
+    campamentoId: string,
+    datos: ActualizarLienzoMapaInputDto
+  ): Promise<MapaPredioResponseDto> {
+    return apiRequest<MapaPredioResponseDto>(
+      `/campamentos/${campamentoId}/mapa/lienzo`,
+      { method: "PATCH", body: datos }
+    );
   },
 
   subirMapaImagen(

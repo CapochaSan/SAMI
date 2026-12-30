@@ -9,6 +9,7 @@ import {
   useMemo,
   useState
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import {
   ApiClientError,
@@ -19,6 +20,7 @@ import {
   registerWebSessionExpiredHandler
 } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
+import { clearSamiQueryClient } from "../../shared/query/sami-query-client";
 import {
   AuthResponseDto,
   LoginRequestSchema,
@@ -40,6 +42,7 @@ const WebAuthContext = createContext<WebAuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [usuario, setUsuario] = useState<UsuarioPerfilDto | null>(null);
   const [cargando, setCargando] = useState(true);
   const [avisoSesion, setAvisoSesion] = useState<string | null>(null);
@@ -47,11 +50,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(
     (aviso?: string) => {
       limpiarSesionWeb();
+      clearSamiQueryClient(queryClient);
       setUsuario(null);
       setAvisoSesion(aviso ?? null);
       router.replace("/login");
     },
-    [router]
+    [queryClient, router]
   );
 
   useEffect(() => {
@@ -81,6 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         if (activo && error instanceof ApiClientError && error.statusCode === 401) {
           limpiarSesionWeb();
+          clearSamiQueryClient(queryClient);
           setUsuario(null);
           setAvisoSesion(MENSAJE_SESION_VENCIDA);
         } else if (activo) {
@@ -95,10 +100,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       activo = false;
     };
-  }, []);
+  }, [queryClient]);
 
   const aplicarSesionAuth = useCallback(
     (respuesta: AuthResponseDto, redirigir = true) => {
+      const prev = obtenerSesionWeb();
+      if (
+        prev &&
+        (prev.usuario.id !== respuesta.usuario.id ||
+          prev.usuario.iglesiaId !== respuesta.usuario.iglesiaId)
+      ) {
+        clearSamiQueryClient(queryClient);
+      }
       guardarSesionWeb({
         accessToken: respuesta.accessToken,
         refreshToken: respuesta.refreshToken,
@@ -110,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         router.replace("/dashboard");
       }
     },
-    [router]
+    [queryClient, router]
   );
 
   const login = useCallback(

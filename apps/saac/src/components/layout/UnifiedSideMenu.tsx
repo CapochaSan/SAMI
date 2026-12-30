@@ -10,6 +10,7 @@ import {
   ExternalLink,
   HeartPulse,
   LogOut,
+  Map as MapIcon,
   Palette,
   RefreshCw,
   Settings,
@@ -209,6 +210,7 @@ export function UnifiedSideMenu({
             </p>
             {renderLink("health", "Salud y Cocina", HeartPulse)}
             {renderLink("subgroups", "Grupos y Habitaciones", UsersRound)}
+            {renderLink("mapa", "Mapa del Predio", MapIcon)}
             {renderLink("schedule", "Cronograma", CalendarClock)}
             {renderLink("transport", "Transporte", Bus)}
             {renderLink("reports", "Reportes y Seguro", BarChart3)}

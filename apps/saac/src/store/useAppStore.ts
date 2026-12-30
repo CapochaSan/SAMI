@@ -17,7 +17,7 @@ interface AppState {
   activeCampamentoId: string | null;
   activeInscripcionId: string | null;
   activeCamperInitialTab: "datos" | "salud" | "cuenta";
-  groupsInitialTab: "EQUIPO" | "HABITACION" | "DEVOCIONAL" | "SERVICIO" | "MAPA";
+  groupsInitialTab: "EQUIPO" | "HABITACION" | "DEVOCIONAL" | "SERVICIO";
   showArchivedEvents: boolean;
   campOfflineMode: boolean;
   isOnline: boolean;
@@ -134,12 +134,17 @@ export const useAppStore = create<AppState>()(
           activeCamperInitialTab: initialTab
         }),
 
-      openGroupsTab: (groupsInitialTab) =>
+      openGroupsTab: (groupsInitialTab) => {
+        if (groupsInitialTab === "MAPA") {
+          set({ activeSection: "mapa", activeInscripcionId: null });
+          return;
+        }
         set({
           activeSection: "subgroups",
           activeInscripcionId: null,
           groupsInitialTab
-        }),
+        });
+      },
 
       setShowArchivedEvents: (showArchivedEvents) => set({ showArchivedEvents }),
       setCampOfflineMode: (campOfflineMode) => set({ campOfflineMode }),

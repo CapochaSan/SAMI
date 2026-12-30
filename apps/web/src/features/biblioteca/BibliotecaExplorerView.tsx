@@ -24,6 +24,11 @@ import {
   Video,
   X
 } from "lucide-react";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient
+} from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -33,6 +38,8 @@ import {
   SerieMaterialDto
 } from "../../shared/contracts";
 import { useDebounce } from "../../shared/hooks/useDebounce";
+import { useToggleEstadoLecturaMutation } from "../../shared/query/biblioteca-optimistic";
+import { samiQueryKeys } from "../../shared/query/sami-query-client";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { useAuth } from "../auth/AuthContext";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
@@ -113,16 +120,7 @@ export function BibliotecaExplorerView({
     ? esAdmin || puedeGestionarCelula || usuario?.rol === RolSistema.LIDER_MINISTERIO
     : esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
 
-  const [items, setItems] = useState<MaterialItemDto[]>([]);
-  const [series, setSeries] = useState<SerieMaterialDto[]>([]);
-  const [ministeriosVisibles, setMinisteriosVisibles] = useState<
-    Array<{ id: string; nombre: string }>
-  >([]);
-  const [ministeriosGestionables, setMinisteriosGestionables] = useState<
-    Array<{ id: string; nombre: string }>
-  >([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [toast, setToast] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<"estantes" | "lista">("estantes");
@@ -151,63 +149,102 @@ export function BibliotecaExplorerView({
   const [assignMinisterioId, setAssignMinisterioId] = useState("");
   const [mutating, setMutating] = useState(false);
 
-  const cargar = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (esCelula && celulaIdFija) {
-        const res = await samiWebApi.listarMaterialesCelula(celulaIdFija, {
-          categoria: categoriaFilter || undefined,
-          serieId: serieFilter || undefined,
-          q: searchDebounced.trim() || undefined
-        });
-        setItems(res.items);
-        setSeries(res.series);
-        setMinisteriosVisibles([]);
-        setMinisteriosGestionables([]);
-      } else {
-        const res = await samiWebApi.listarBiblioteca({
-          alcance: esMinisterio
-            ? undefined
-            : alcance === "TODO"
-              ? undefined
-              : alcance,
-          ministerioId: esMinisterio
-            ? ministerioIdFijo
-            : ministerioFilter || undefined,
-          categoria: categoriaFilter || undefined,
-          serieId: serieFilter || undefined,
-          q: searchDebounced.trim() || undefined
-        });
-        setItems(res.items);
-        setSeries(res.series);
-        setMinisteriosVisibles(res.ministeriosVisibles);
-        setMinisteriosGestionables(res.ministeriosGestionables);
-      }
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos cargar la biblioteca."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    alcance,
-    categoriaFilter,
-    celulaIdFija,
-    esCelula,
-    esMinisterio,
-    ministerioFilter,
-    ministerioIdFijo,
-    searchDebounced,
-    serieFilter
-  ]);
+  const bibliotecaParams = useMemo(
+    () => ({
+      alcance: esMinisterio
+        ? undefined
+        : alcance === "TODO"
+          ? undefined
+          : alcance,
+      ministerioId: esMinisterio
+        ? ministerioIdFijo
+        : ministerioFilter || undefined,
+      categoria: categoriaFilter || undefined,
+      serieId: serieFilter || undefined,
+      q: searchDebounced.trim() || undefined
+    }),
+    [alcance, categoriaFilter, esMinisterio, ministerioFilter, ministerioIdFijo, searchDebounced, serieFilter]
+  );
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  const celulaParams = useMemo(
+    () => ({
+      categoria: categoriaFilter || undefined,
+      serieId: serieFilter || undefined,
+      q: searchDebounced.trim() || undefined
+    }),
+    [categoriaFilter, searchDebounced, serieFilter]
+  );
+
+  const bibliotecaQuery = useQuery({
+    queryKey:
+      esCelula && celulaIdFija
+        ? samiQueryKeys.celulaMateriales(celulaIdFija, celulaParams)
+        : samiQueryKeys.biblioteca(bibliotecaParams),
+    queryFn: async () => {
+      if (esCelula && celulaIdFija) {
+        const res = await samiWebApi.listarMaterialesCelula(
+          celulaIdFija,
+          celulaParams
+        );
+        return {
+          items: res.items,
+          series: res.series,
+          ministeriosVisibles: [] as Array<{ id: string; nombre: string }>,
+          ministeriosGestionables: [] as Array<{ id: string; nombre: string }>
+        };
+      }
+      const res = await samiWebApi.listarBiblioteca(bibliotecaParams);
+      return {
+        items: res.items,
+        series: res.series,
+        ministeriosVisibles: res.ministeriosVisibles,
+        ministeriosGestionables: res.ministeriosGestionables
+      };
+    },
+    placeholderData: keepPreviousData
+  });
+
+  const items: MaterialItemDto[] = useMemo(
+    () => bibliotecaQuery.data?.items ?? [],
+    [bibliotecaQuery.data]
+  );
+  const series: SerieMaterialDto[] = useMemo(
+    () => bibliotecaQuery.data?.series ?? [],
+    [bibliotecaQuery.data]
+  );
+  const ministeriosVisibles = useMemo(
+    () => bibliotecaQuery.data?.ministeriosVisibles ?? [],
+    [bibliotecaQuery.data]
+  );
+  const ministeriosGestionables = useMemo(
+    () => bibliotecaQuery.data?.ministeriosGestionables ?? [],
+    [bibliotecaQuery.data]
+  );
+  const loading = bibliotecaQuery.isLoading;
+  const error = bibliotecaQuery.error
+    ? bibliotecaQuery.error instanceof ApiClientError
+      ? bibliotecaQuery.error.message
+      : "No pudimos cargar la biblioteca."
+    : null;
+
+  const cargar = useCallback(async () => {
+    await queryClient.invalidateQueries({
+      queryKey: samiQueryKeys.materialesRoot()
+    });
+  }, [queryClient]);
+
+  const toggleEstadoMutation = useToggleEstadoLecturaMutation({
+    onError: (mensaje) => {
+      setToast(mensaje);
+    },
+    onSuccess: (res) => {
+      setSelectedItem((curr) =>
+        curr && curr.id === res.materialId
+          ? { ...curr, estadoUsuario: res.estadoUsuario }
+          : curr
+      );
+    }
+  });
 
   useEffect(() => {
     if (!toast) return;
@@ -238,7 +275,7 @@ export function BibliotecaExplorerView({
     }));
   }, [itemsVisibles]);
 
-  const handleToggleEstadoLectura = async (
+  const handleToggleEstadoLectura = (
     item: MaterialItemDto,
     field: "esFavorito" | "enLectura"
   ) => {
@@ -247,44 +284,27 @@ export function BibliotecaExplorerView({
       ...prev,
       [field]: !prev[field]
     };
-    setItems((curr) =>
-      curr.map((it) => (it.id === item.id ? { ...it, estadoUsuario: next } : it))
-    );
     setSelectedItem((curr) =>
       curr && curr.id === item.id ? { ...curr, estadoUsuario: next } : curr
     );
-    try {
-      const res = await samiWebApi.actualizarEstadoLecturaMaterial(item.id, {
-        [field]: next[field],
+    toggleEstadoMutation.mutate(
+      {
+        material: item,
+        field,
         ministerioId: esMinisterio
           ? ministerioIdFijo
           : esCelula
             ? celulaMinisterioId ?? null
             : item.ministerioId ?? null
-      });
-      setItems((curr) =>
-        curr.map((it) =>
-          it.id === item.id ? { ...it, estadoUsuario: res.estadoUsuario } : it
-        )
-      );
-      setSelectedItem((curr) =>
-        curr && curr.id === item.id
-          ? { ...curr, estadoUsuario: res.estadoUsuario }
-          : curr
-      );
-    } catch (err) {
-      setItems((curr) =>
-        curr.map((it) => (it.id === item.id ? { ...it, estadoUsuario: prev } : it))
-      );
-      setSelectedItem((curr) =>
-        curr && curr.id === item.id ? { ...curr, estadoUsuario: prev } : curr
-      );
-      setToast(
-        err instanceof ApiClientError
-          ? err.message
-          : "No se pudo actualizar tu marca de lectura."
-      );
-    }
+      },
+      {
+        onError: () => {
+          setSelectedItem((curr) =>
+            curr && curr.id === item.id ? { ...curr, estadoUsuario: prev } : curr
+          );
+        }
+      }
+    );
   };
 
   const abrirCatalogoCelula = async () => {
@@ -1374,7 +1394,29 @@ export function BibliotecaExplorerView({
               : ""
         }
         onSerieCreated={(nueva) => {
-          setSeries((prev) => [...prev, nueva]);
+          const activeKey =
+            esCelula && celulaIdFija
+              ? samiQueryKeys.celulaMateriales(celulaIdFija, celulaParams)
+              : samiQueryKeys.biblioteca(bibliotecaParams);
+          queryClient.setQueryData(
+            activeKey,
+            (
+              prev:
+                | {
+                    items: MaterialItemDto[];
+                    series: SerieMaterialDto[];
+                    ministeriosVisibles: Array<{ id: string; nombre: string }>;
+                    ministeriosGestionables: Array<{ id: string; nombre: string }>;
+                  }
+                | undefined
+            ) =>
+              prev
+                ? { ...prev, series: [...prev.series, nueva] }
+                : prev
+          );
+          void queryClient.invalidateQueries({
+            queryKey: samiQueryKeys.materialesRoot()
+          });
         }}
         onSaved={async (msg, updated) => {
           setToast(msg);

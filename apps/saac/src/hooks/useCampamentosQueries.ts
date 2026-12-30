@@ -289,8 +289,11 @@ export function useMapaPredioQuery(campamentoId: string | null, enabled = true) 
     queryFn: async () => {
       if (!campamentoId) {
         return {
+          mapaModo: "IMAGEN",
           mapaPredioUrl: null,
           mapaPredioActualizadoEn: null,
+          mapaElementos: [],
+          mapaConfig: null,
           pines: []
         };
       }
@@ -308,8 +311,11 @@ export function useMapaPredioQuery(campamentoId: string | null, enabled = true) 
       }
       return (
         (await campamentoOfflineStore.getMapaPredio(campamentoId)) ?? {
+          mapaModo: "IMAGEN",
           mapaPredioUrl: null,
           mapaPredioActualizadoEn: null,
+          mapaElementos: [],
+          mapaConfig: null,
           pines: []
         }
       );

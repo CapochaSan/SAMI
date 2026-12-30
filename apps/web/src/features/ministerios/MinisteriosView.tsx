@@ -17,10 +17,15 @@ import {
   UserPlus,
   X
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
+import {
+  SAMI_QUERY_STALE_TIME_MS,
+  samiQueryKeys
+} from "../../shared/query/sami-query-client";
 import {
   AsignacionMasivaMinisterioOutput,
   CrearMinisterioSchema,
@@ -64,6 +69,14 @@ interface SolicitudExcepcionDrop {
 
 export function MinisteriosView() {
   const { usuario } = useAuth();
+  const queryClient = useQueryClient();
+  const cachedMin = queryClient.getQueryData<{
+    total: number;
+    items: MinisterioWebItemDto[];
+  }>(samiQueryKeys.ministeriosLista());
+  const cachedPer = queryClient.getQueryData<{
+    items: PersonaListaItemDto[];
+  }>(samiQueryKeys.personasLista(""));
   const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
 
   const sensors = useSensors(
@@ -72,9 +85,13 @@ export function MinisteriosView() {
     })
   );
 
-  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
-  const [personas, setPersonas] = useState<PersonaListaItemDto[]>([]);
-  const [cargando, setCargando] = useState(true);
+  const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>(
+    cachedMin?.items ?? []
+  );
+  const [personas, setPersonas] = useState<PersonaListaItemDto[]>(
+    cachedPer?.items ?? []
+  );
+  const [cargando, setCargando] = useState(!cachedMin);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [avisoRN03, setAvisoRN03] = useState<string | null>(null);
   const [confirmacion, setConfirmacion] = useState<string | null>(null);
@@ -153,14 +170,26 @@ export function MinisteriosView() {
 
   const cargarDatos = useCallback(
     async (silencioso = false) => {
-      if (!silencioso) {
+      if (
+        !silencioso &&
+        !queryClient.getQueryData(samiQueryKeys.ministeriosLista())
+      ) {
         setCargando(true);
       }
       setErrorGeneral(null);
       try {
+        const staleTime = silencioso ? 0 : SAMI_QUERY_STALE_TIME_MS;
         const [resMin, resPer] = await Promise.all([
-          samiWebApi.listarMinisterios(),
-          samiWebApi.listarPersonas()
+          queryClient.fetchQuery({
+            queryKey: samiQueryKeys.ministeriosLista(),
+            queryFn: () => samiWebApi.listarMinisterios(),
+            staleTime
+          }),
+          queryClient.fetchQuery({
+            queryKey: samiQueryKeys.personasLista(""),
+            queryFn: () => samiWebApi.listarPersonas(),
+            staleTime
+          })
         ]);
         setMinisterios(resMin.items);
         setPersonas(resPer.items);
@@ -179,7 +208,7 @@ export function MinisteriosView() {
         }
       }
     },
-    [asigMinisterioId]
+    [asigMinisterioId, queryClient]
   );
 
   useEffect(() => {

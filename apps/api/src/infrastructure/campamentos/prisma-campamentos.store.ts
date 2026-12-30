@@ -40,8 +40,11 @@ import {
   EstadoCampamentoDto,
   GrupoCampamentoDto,
   InvitacionExternaCampamentoDto,
+  MapaConfigDto,
+  MapElementDto,
   MapaPredioHabitacionResumenDto,
   MapaPredioPinDto,
+  ModoMapaPredioDto,
   MovimientoCajaCampamentoDto,
   PagoCampamentoDto,
   PaseListaVehiculoInputDto,
@@ -54,6 +57,7 @@ import {
   TipoGrupoCampamentoDto,
   TipoMovimientoCajaCampamentoDto,
   TipoPinMapaPredioDto,
+  IconoPinMapaDto,
   TipoVehiculoCampamentoDto,
   TramoVehiculoCampamentoDto,
   VehiculoCampamentoDto
@@ -2934,6 +2938,8 @@ export class PrismaCampamentosStore
       grupoId: string | null;
       titulo: string;
       nota: string | null;
+      iconoPersonalizado: string | null;
+      colorHex: string | null;
       xPct: Prisma.Decimal;
       yPct: Prisma.Decimal;
       createdAt: Date;
@@ -2993,6 +2999,8 @@ export class PrismaCampamentosStore
       grupoId: row.grupoId,
       titulo: row.titulo,
       nota: row.nota,
+      iconoPersonalizado: (row.iconoPersonalizado as IconoPinMapaDto | null) ?? null,
+      colorHex: row.colorHex ?? null,
       xPct: Number(new Prisma.Decimal(row.xPct).toFixed(2)),
       yPct: Number(new Prisma.Decimal(row.yPct).toFixed(2)),
       createdAt: row.createdAt.toISOString(),
@@ -3007,9 +3015,12 @@ export class PrismaCampamentosStore
     const camp = await this.db.campamento.findUnique({
       where: { id: campamentoId },
       select: {
+        mapaModo: true,
         mapaPredioUrl: true,
         mapaPredioPath: true,
-        mapaPredioActualizadoEn: true
+        mapaPredioActualizadoEn: true,
+        mapaElementosJson: true,
+        mapaConfigJson: true
       }
     });
     if (!camp) {
@@ -3049,14 +3060,52 @@ export class PrismaCampamentosStore
       }
     });
 
+    const mapaModo: ModoMapaPredioDto =
+      camp.mapaModo === "LIENZO" ? "LIENZO" : "IMAGEN";
+    const mapaElementos = Array.isArray(camp.mapaElementosJson)
+      ? (camp.mapaElementosJson as unknown as MapElementDto[])
+      : [];
+    const mapaConfig = asRecord(camp.mapaConfigJson) as MapaConfigDto | null;
+
     return {
+      mapaModo,
       mapaPredioUrl: camp.mapaPredioUrl ?? null,
       mapaPredioPath: camp.mapaPredioPath ?? null,
       mapaPredioActualizadoEn: camp.mapaPredioActualizadoEn
         ? camp.mapaPredioActualizadoEn.toISOString()
         : null,
+      mapaElementos,
+      mapaConfig,
       pines: pines.map((p) => this.mapPinMapaDto(p))
     };
+  }
+
+  public async actualizarMapaLienzo(
+    campamentoId: string,
+    params: {
+      mapaModo?: ModoMapaPredioDto;
+      mapaElementos?: MapElementDto[];
+      mapaConfig?: MapaConfigDto | null;
+    }
+  ): Promise<void> {
+    await this.db.campamento.update({
+      where: { id: campamentoId },
+      data: {
+        ...(params.mapaModo !== undefined ? { mapaModo: params.mapaModo } : {}),
+        ...(params.mapaElementos !== undefined
+          ? {
+              mapaElementosJson: params.mapaElementos as unknown as Prisma.InputJsonValue
+            }
+          : {}),
+        ...(params.mapaConfig !== undefined
+          ? {
+              mapaConfigJson: toJsonInput(
+                params.mapaConfig as Record<string, unknown> | null
+              )
+            }
+          : {})
+      }
+    });
   }
 
   public async actualizarMapaImagen(
@@ -3094,6 +3143,8 @@ export class PrismaCampamentosStore
         grupoId: datos.grupoId,
         titulo: datos.titulo,
         nota: datos.nota,
+        iconoPersonalizado: datos.iconoPersonalizado,
+        colorHex: datos.colorHex,
         xPct: new Prisma.Decimal(datos.xPct.toFixed(2)),
         yPct: new Prisma.Decimal(datos.yPct.toFixed(2))
       },
@@ -3138,6 +3189,8 @@ export class PrismaCampamentosStore
         grupoId: datos.grupoId,
         titulo: datos.titulo,
         nota: datos.nota,
+        iconoPersonalizado: datos.iconoPersonalizado,
+        colorHex: datos.colorHex,
         xPct: new Prisma.Decimal(datos.xPct.toFixed(2)),
         yPct: new Prisma.Decimal(datos.yPct.toFixed(2))
       },

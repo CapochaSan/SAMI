@@ -27,6 +27,7 @@ import {
   Trash2,
   XCircle
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   FormEvent,
   useCallback,
@@ -37,6 +38,10 @@ import {
 } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
+import {
+  SAMI_QUERY_STALE_TIME_MS,
+  samiQueryKeys
+} from "../../shared/query/sami-query-client";
 import { MaterialesClasePanel } from "../celulas/MaterialesClasePanel";
 import { DeskCalendarTaco } from "../../shared/ui/EditorialIllustrations";
 import { CleanDatePicker } from "../../components/ui/CleanDatePicker";
@@ -94,6 +99,7 @@ export function AgendaWorkspace({
   soloLectura = false
 }: AgendaWorkspaceProps) {
   const { usuario } = useAuth();
+  const queryClient = useQueryClient();
   const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
   const esVistaGlobal = !ministerioId;
   const [tieneGestionGlobal, setTieneGestionGlobal] = useState(esAdmin);
@@ -286,19 +292,47 @@ export function AgendaWorkspace({
     grilla[grilla.length - 1]?.fecha ??
     formatearYyyyMmDd(new Date(anio, mes + 1, 0));
 
-  const cargar = useCallback(async () => {
-    setCargando(true);
+  const cargar = useCallback(async (forceRefresh = true) => {
+    const agendaKey = samiQueryKeys.agendaCalendario({
+      desde: desdeRango,
+      hasta: hastaRango,
+      ministerioId: ministerioId || undefined
+    });
+    const cachedCal = queryClient.getQueryData<CalendarioAgendaResponseDto>(agendaKey);
+    const cachedMins = esVistaGlobal
+      ? queryClient.getQueryData<{ total: number; items: MinisterioWebItemDto[] }>(
+          samiQueryKeys.ministeriosLista()
+        )
+      : null;
+
+    if (cachedCal && !forceRefresh) {
+      setData(cachedCal);
+      if (cachedMins) setMinisterios(cachedMins.items);
+      setCargando(false);
+    } else if (!cachedCal) {
+      setCargando(true);
+    }
     setError(null);
     try {
       const alcanceMinisterio = ministerioId || undefined;
+      const staleTime = forceRefresh ? 0 : SAMI_QUERY_STALE_TIME_MS;
       const [cal, mins] = await Promise.all([
-        samiWebApi.obtenerCalendarioAgenda({
-          desde: desdeRango,
-          hasta: hastaRango,
-          ministerioId: alcanceMinisterio
+        queryClient.fetchQuery({
+          queryKey: agendaKey,
+          queryFn: () =>
+            samiWebApi.obtenerCalendarioAgenda({
+              desde: desdeRango,
+              hasta: hastaRango,
+              ministerioId: alcanceMinisterio
+            }),
+          staleTime
         }),
         esVistaGlobal
-          ? samiWebApi.listarMinisterios()
+          ? queryClient.fetchQuery({
+              queryKey: samiQueryKeys.ministeriosLista(),
+              queryFn: () => samiWebApi.listarMinisterios(),
+              staleTime
+            })
           : Promise.resolve({ total: 0, items: [] as MinisterioWebItemDto[] })
       ]);
       setData(cal);
@@ -314,10 +348,10 @@ export function AgendaWorkspace({
     } finally {
       setCargando(false);
     }
-  }, [desdeRango, hastaRango, ministerioId, esVistaGlobal]);
+  }, [desdeRango, hastaRango, ministerioId, esVistaGlobal, queryClient]);
 
   useEffect(() => {
-    void cargar();
+    void cargar(false);
   }, [cargar]);
 
   const reunionActiva: ReunionAgendaDto | null = useMemo(() => {

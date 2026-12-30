@@ -1311,12 +1311,16 @@ enum TipoMovimientoCajaCampamento {
 enum TipoPinMapaPredio {
   HABITACION
   COMEDOR
+  SUM
+  PILETA
+  CANCHA
   BOTIQUIN
   BANOS
   PUNTO_ENCUENTRO
   DEPORTES
   ACTIVIDAD
   RESTRINGIDA
+  PERSONALIZADO
   OTRO
 }
 
@@ -1345,6 +1349,9 @@ model Campamento {
   mapaPredioUrl                  String?          @map("mapa_predio_url") @db.Text
   mapaPredioPath                 String?          @map("mapa_predio_path") @db.Text
   mapaPredioActualizadoEn        DateTime?        @map("mapa_predio_actualizado_en")
+  mapaModo                       String           @default("IMAGEN") @map("mapa_modo") @db.VarChar(20)
+  mapaElementosJson              Json?            @map("mapa_elementos_json")
+  mapaConfigJson                 Json?            @map("mapa_config_json")
   clonadoDesdeCampamentoId       String?          @map("clonado_desde_campamento_id")
   legacySaacId                   Int?             @unique @map("legacy_saac_id")
   creadoEn                       DateTime         @default(now()) @map("creado_en")
@@ -1568,10 +1575,12 @@ model CampamentoMapaPin {
   campamentoId String            @map("campamento_id")
   tipo         TipoPinMapaPredio
   grupoId      String?           @map("grupo_id")
-  titulo       String            @db.VarChar(100)
-  nota         String?           @db.VarChar(255)
-  xPct         Decimal           @map("x_pct") @db.Decimal(5, 2)
-  yPct         Decimal           @map("y_pct") @db.Decimal(5, 2)
+  titulo             String            @db.VarChar(100)
+  nota               String?           @db.VarChar(255)
+  iconoPersonalizado String?           @map("icono_personalizado") @db.VarChar(60)
+  colorHex           String?           @map("color_hex") @db.VarChar(16)
+  xPct               Decimal           @map("x_pct") @db.Decimal(5, 2)
+  yPct               Decimal           @map("y_pct") @db.Decimal(5, 2)
   createdAt    DateTime          @default(now()) @map("created_at")
   updatedAt    DateTime          @updatedAt @map("updated_at")
 

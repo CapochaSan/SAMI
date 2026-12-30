@@ -1,9 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  addPinOptimistic,
+  crearEmptyMapaResponse,
+  mapaQueryKey,
+  movePinDebouncedOptimistic
+} from "../src/features/mapa/mapa-optimistic";
+import { ELEMENTOS_SVG_CATALOG } from "../src/features/mapa/svg-elements/types";
 import {
   calcularPorcentajeDesdeRect,
   filtrarPinesMapa
 } from "../src/lib/mapa-predio.utils";
-import type { MapaPredioPinDto } from "../src/types/campamentos";
+import { campamentosAdapter } from "../src/services/campamentos.adapter";
+import {
+  TIPOS_ELEMENTO_MAPA_SVG,
+  type MapaPredioPinDto,
+  type MapaPredioResponseDto
+} from "../src/types/campamentos";
 
 const mockPines: MapaPredioPinDto[] = [
   {
@@ -34,7 +47,12 @@ const mockPines: MapaPredioPinDto[] = [
   }
 ];
 
-describe("mapa-predio.utils (SAAC)", () => {
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("mapa-predio.utils y constructor SVG (SAAC Fase 13)", () => {
   it("calcula coordenadas porcentuales relativas y acota entre 0 y 100", () => {
     const rect = { left: 100, top: 50, width: 400, height: 200 };
     expect(calcularPorcentajeDesdeRect(300, 150, rect)).toEqual({
@@ -55,5 +73,95 @@ describe("mapa-predio.utils (SAAC)", () => {
     expect(filtrarPinesMapa(mockPines, "OPERATIVO").map((p) => p.id)).toEqual([
       "p2"
     ]);
+  });
+
+  it("el catálogo SVG contiene exactamente los 19 tipos definidos en el contrato", () => {
+    const catalogTypes = ELEMENTOS_SVG_CATALOG.map((el) => el.tipo);
+    expect(catalogTypes).toHaveLength(19);
+    expect(new Set(catalogTypes)).toEqual(new Set(TIPOS_ELEMENTO_MAPA_SVG));
+  });
+
+  it("addPinOptimistic agrega en 0 ms y hace rollback si la API falla", async () => {
+    const qc = new QueryClient();
+    const initial: MapaPredioResponseDto = {
+      ...crearEmptyMapaResponse(),
+      pines: [...mockPines]
+    };
+    qc.setQueryData(mapaQueryKey("c1"), initial);
+
+    vi.spyOn(campamentosAdapter, "crearPinMapa").mockRejectedValueOnce(
+      new Error("Network error")
+    );
+
+    const onError = vi.fn();
+    addPinOptimistic({
+      queryClient: qc,
+      campamentoId: "c1",
+      datos: {
+        tipo: "PERSONALIZADO",
+        titulo: "Generador",
+        iconoPersonalizado: "Zap",
+        colorHex: "#D97706",
+        xPct: 40,
+        yPct: 40
+      },
+      onError
+    });
+
+    // 0 ms: aparece inmediatamente en caché
+    const optimistic = qc.getQueryData<MapaPredioResponseDto>(
+      mapaQueryKey("c1")
+    );
+    expect(optimistic?.pines).toHaveLength(3);
+
+    // Esperar settlement del promise y rollback
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    const rolledBack = qc.getQueryData<MapaPredioResponseDto>(
+      mapaQueryKey("c1")
+    );
+    expect(rolledBack?.pines).toHaveLength(2);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it("movePinDebouncedOptimistic actualiza posición en 0 ms y envía un único PATCH tras 350ms", async () => {
+    vi.useFakeTimers();
+    const qc = new QueryClient();
+    qc.setQueryData(mapaQueryKey("c1"), {
+      ...crearEmptyMapaResponse(),
+      pines: [...mockPines]
+    });
+
+    const spy = vi
+      .spyOn(campamentosAdapter, "actualizarPinMapa")
+      .mockResolvedValue({ ...mockPines[0]!, xPct: 60, yPct: 70 });
+
+    movePinDebouncedOptimistic({
+      queryClient: qc,
+      campamentoId: "c1",
+      pinId: "p1",
+      xPct: 35,
+      yPct: 55
+    });
+    movePinDebouncedOptimistic({
+      queryClient: qc,
+      campamentoId: "c1",
+      pinId: "p1",
+      xPct: 60,
+      yPct: 70
+    });
+
+    // En caché ya está la última posición al instante
+    const cachedNow = qc.getQueryData<MapaPredioResponseDto>(
+      mapaQueryKey("c1")
+    );
+    const p1Now = cachedNow?.pines.find((p) => p.id === "p1");
+    expect(p1Now?.xPct).toBe(60);
+    expect(p1Now?.yPct).toBe(70);
+    expect(spy).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(360);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith("c1", "p1", { xPct: 60, yPct: 70 });
   });
 });

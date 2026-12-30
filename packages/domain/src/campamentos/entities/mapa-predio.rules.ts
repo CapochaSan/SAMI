@@ -3,16 +3,94 @@ import { DomainError } from "../../errors/domain-errors";
 export const TIPOS_PIN_MAPA_PREDIO = [
   "HABITACION",
   "COMEDOR",
+  "SUM",
+  "PILETA",
+  "CANCHA",
   "BOTIQUIN",
   "BANOS",
   "PUNTO_ENCUENTRO",
   "DEPORTES",
   "ACTIVIDAD",
   "RESTRINGIDA",
+  "PERSONALIZADO",
   "OTRO"
 ] as const;
 
 export type TipoPinMapaPredio = (typeof TIPOS_PIN_MAPA_PREDIO)[number];
+
+export const ICONOS_MAPA_PERMITIDOS = [
+  // Alojamiento
+  "BedDouble",
+  "Home",
+  "Tent",
+  "Building2",
+  "KeyRound",
+  // Comida
+  "Utensils",
+  "Coffee",
+  "Flame",
+  "ChefHat",
+  "Apple",
+  // Deportes
+  "Trophy",
+  "Waves",
+  "CircleDot",
+  "Dumbbell",
+  "Bike",
+  // Seguridad
+  "AlertTriangle",
+  "ShieldAlert",
+  "HeartPulse",
+  "Flag",
+  "Bell",
+  // Servicios
+  "Bath",
+  "Droplets",
+  "Zap",
+  "Wifi",
+  "Trash2",
+  // Logística
+  "Bus",
+  "Car",
+  "Package",
+  "Music",
+  "Camera",
+  "MapPin",
+  "Compass",
+  "Trees"
+] as const;
+
+export type IconoMapaPermitido = (typeof ICONOS_MAPA_PERMITIDOS)[number];
+
+export const TIPOS_ELEMENTO_SVG_MAPA = [
+  // Edificios y techos
+  "salon_sum",
+  "pieza",
+  "cabana",
+  "pabellon",
+  "edificio_planta",
+  "banos_pieza",
+  "bano_afuera",
+  // Deporte y recreación
+  "pileta",
+  "cancha_futbol",
+  "cancha_voley",
+  "fogon",
+  "gradas",
+  // Naturaleza y terreno
+  "pino",
+  "bosque_pinos",
+  "rio",
+  "lago",
+  "escalera",
+  // Accesos
+  "entrada",
+  "estacionamiento"
+] as const;
+
+export type TipoElementoSvgMapa = (typeof TIPOS_ELEMENTO_SVG_MAPA)[number];
+
+const COLOR_HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 
 export interface CoordenadasPinMapa {
   xPct: number;
@@ -56,6 +134,8 @@ export interface ValidarPinMapaParams {
   tipo: TipoPinMapaPredio;
   titulo: string;
   nota?: string | null;
+  iconoPersonalizado?: string | null;
+  colorHex?: string | null;
   xPct: number;
   yPct: number;
   grupoId?: string | null;
@@ -68,6 +148,8 @@ export interface PinMapaNormalizado {
   tipo: TipoPinMapaPredio;
   titulo: string;
   nota: string | null;
+  iconoPersonalizado: string | null;
+  colorHex: string | null;
   xPct: number;
   yPct: number;
   grupoId: string | null;
@@ -100,6 +182,30 @@ export function validarPinMapaPredio(
       "PIN_MAPA_INVALIDO",
       "La nota del pin no puede superar los 255 caracteres."
     );
+  }
+
+  let iconoLimpio: string | null = null;
+  if (params.iconoPersonalizado) {
+    const rawIcon = params.iconoPersonalizado.trim();
+    if (!ICONOS_MAPA_PERMITIDOS.includes(rawIcon as IconoMapaPermitido)) {
+      throw new DomainError(
+        "PIN_MAPA_INVALIDO",
+        "El ícono seleccionado no forma parte del catálogo permitido."
+      );
+    }
+    iconoLimpio = rawIcon;
+  }
+
+  let colorLimpio: string | null = null;
+  if (params.colorHex) {
+    const rawColor = params.colorHex.trim();
+    if (!COLOR_HEX_RE.test(rawColor)) {
+      throw new DomainError(
+        "PIN_MAPA_INVALIDO",
+        "El color debe tener formato hexadecimal válido (#RRGGBB)."
+      );
+    }
+    colorLimpio = rawColor.toUpperCase();
   }
 
   const coords = validarCoordenadasPinMapa(params.xPct, params.yPct);
@@ -138,6 +244,8 @@ export function validarPinMapaPredio(
     tipo: params.tipo,
     titulo,
     nota: notaLimpia,
+    iconoPersonalizado: iconoLimpio,
+    colorHex: colorLimpio,
     xPct: coords.xPct,
     yPct: coords.yPct,
     grupoId
@@ -191,6 +299,8 @@ export interface PinOrigenClonable {
   grupoId: string | null;
   titulo: string;
   nota: string | null;
+  iconoPersonalizado?: string | null;
+  colorHex?: string | null;
   xPct: number;
   yPct: number;
 }
@@ -200,6 +310,8 @@ export interface PinDestinoClonado {
   grupoId: string | null;
   titulo: string;
   nota: string | null;
+  iconoPersonalizado: string | null;
+  colorHex: string | null;
   xPct: number;
   yPct: number;
 }
@@ -228,6 +340,8 @@ export function construirPlanClonadoPines(params: {
         grupoId: nuevoGrupoId,
         titulo: pin.titulo,
         nota: pin.nota,
+        iconoPersonalizado: pin.iconoPersonalizado ?? null,
+        colorHex: pin.colorHex ?? null,
         xPct: pin.xPct,
         yPct: pin.yPct
       });
@@ -237,6 +351,8 @@ export function construirPlanClonadoPines(params: {
         grupoId: null,
         titulo: pin.titulo,
         nota: pin.nota,
+        iconoPersonalizado: pin.iconoPersonalizado ?? null,
+        colorHex: pin.colorHex ?? null,
         xPct: pin.xPct,
         yPct: pin.yPct
       });

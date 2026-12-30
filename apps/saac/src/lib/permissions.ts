@@ -212,6 +212,7 @@ export function getVisibleNavigationSections(params: {
     if (campPermisos.verFinanzas(rol, accesoTotal)) sections.push("finance");
     if (campPermisos.verSalud(rol, accesoTotal)) sections.push("health");
     if (campPermisos.verGrupos(rol, accesoTotal)) sections.push("subgroups");
+    if (campPermisos.verMapaPredio(rol, accesoTotal)) sections.push("mapa");
     if (campPermisos.verTransporte(rol, accesoTotal)) sections.push("transport");
     sections.push("schedule");
     if (getVisibleReportTabs({ rol, accesoTotal }).length > 0) {

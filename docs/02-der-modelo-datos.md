@@ -301,4 +301,9 @@ erDiagram
 
 > **Tabla `materiales_usuario_estado` (Fase 11 — migración `20261229120000_fase11_material_usuario_estado`):** almacena estado personal de lectura y favoritos por usuario sobre materiales de biblioteca. Posee restricción `UNIQUE (usuario_id, material_id)` e índices en `(usuario_id, es_favorito)`, `(usuario_id, en_lectura)`, `(usuario_id, ministerio_id)` y `(material_id)`.
 >
+> **Ampliación Mapa del Predio (Fase 13 — migración `20261230030000_fase13_mapa_lienzo_y_pines_custom`):**
+> - Enum `TipoPinMapaPredio` ampliado de forma aditiva con `SUM`, `PILETA`, `CANCHA` y `PERSONALIZADO`.
+> - `camp_campamentos` incorpora `mapa_modo` (`"IMAGEN" | "LIENZO"`, default `"IMAGEN"`), `mapa_elementos_json` (`Json?` con los elementos del constructor SVG 2D) y `mapa_config_json` (`Json?` con `gridSize`, `mostrarGrilla`, `colorFondo`).
+> - `camp_mapa_pines` incorpora `icono_personalizado` (`varchar?`, whitelist explícita de 33 íconos Lucide) y `color_hex` (`varchar?`, formato `#RRGGBB`).
+>
 > **Nota post-cutover (`v2.5.0` — Fase 5B):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. El esquema no sufrió cambios ni migraciones destructivas al retirar el módulo S2S legacy `integracion-saac`.

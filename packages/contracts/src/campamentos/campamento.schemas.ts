@@ -1265,18 +1265,103 @@ export interface ReporteHabitacionesDto {
   }>;
 }
 
-// --- 9. Mapa Interactivo del Predio y Clonar Estructura (v2.6.0 — Pasada A) ---
+// --- 9. Mapa Interactivo del Predio, Lienzo 2D y Clonar Estructura (v2.6.0 / Fase 13) ---
+
+export const ModoMapaPredioSchema = z.enum(["IMAGEN", "LIENZO"], {
+  errorMap: () => ({ message: "Seleccioná un modo de mapa válido (IMAGEN o LIENZO)." })
+});
+export type ModoMapaPredioDto = z.infer<typeof ModoMapaPredioSchema>;
+
+export const ICONOS_PIN_MAPA_PERMITIDOS = [
+  "BedDouble",
+  "Home",
+  "Tent",
+  "Building2",
+  "KeyRound",
+  "Utensils",
+  "Coffee",
+  "Flame",
+  "ChefHat",
+  "Apple",
+  "Trophy",
+  "Waves",
+  "CircleDot",
+  "Dumbbell",
+  "Bike",
+  "AlertTriangle",
+  "ShieldAlert",
+  "HeartPulse",
+  "Flag",
+  "Bell",
+  "Bath",
+  "Droplets",
+  "Zap",
+  "Wifi",
+  "Trash2",
+  "Bus",
+  "Car",
+  "Package",
+  "Music",
+  "Camera",
+  "MapPin",
+  "Compass",
+  "Trees"
+] as const;
+
+export const IconoPinMapaSchema = z.enum(ICONOS_PIN_MAPA_PERMITIDOS, {
+  errorMap: () => ({ message: "El ícono seleccionado no está permitido." })
+});
+export type IconoPinMapaDto = z.infer<typeof IconoPinMapaSchema>;
+
+export const TIPOS_ELEMENTO_MAPA_SVG = [
+  "salon_sum",
+  "pieza",
+  "cabana",
+  "pabellon",
+  "edificio_planta",
+  "banos_pieza",
+  "bano_afuera",
+  "pileta",
+  "cancha_futbol",
+  "cancha_voley",
+  "fogon",
+  "gradas",
+  "pino",
+  "bosque_pinos",
+  "rio",
+  "lago",
+  "escalera",
+  "entrada",
+  "estacionamiento"
+] as const;
+
+export const TipoElementoMapaSvgSchema = z.enum(TIPOS_ELEMENTO_MAPA_SVG, {
+  errorMap: () => ({ message: "El tipo de elemento del plano no es válido." })
+});
+export type TipoElementoMapaSvgDto = z.infer<typeof TipoElementoMapaSvgSchema>;
+
+const ColorHexOpcionalSchema = z
+  .string()
+  .trim()
+  .regex(/^#[0-9A-Fa-f]{6}$/, "El color debe tener formato #RRGGBB.")
+  .optional()
+  .nullable()
+  .or(z.literal("").transform(() => null));
 
 export const TipoPinMapaPredioSchema = z.enum(
   [
     "HABITACION",
     "COMEDOR",
+    "SUM",
+    "PILETA",
+    "CANCHA",
     "BOTIQUIN",
     "BANOS",
     "PUNTO_ENCUENTRO",
     "DEPORTES",
     "ACTIVIDAD",
     "RESTRINGIDA",
+    "PERSONALIZADO",
     "OTRO"
   ],
   {
@@ -1310,6 +1395,8 @@ export const CrearPinMapaSchema = z
       .optional()
       .nullable()
       .or(z.literal("").transform(() => null)),
+    iconoPersonalizado: IconoPinMapaSchema.optional().nullable(),
+    colorHex: ColorHexOpcionalSchema,
     xPct: CoordenadaPorcentajeSchema,
     yPct: CoordenadaPorcentajeSchema
   })
@@ -1340,10 +1427,52 @@ export const ActualizarPinMapaSchema = z.object({
     .optional()
     .nullable()
     .or(z.literal("").transform(() => null)),
+  iconoPersonalizado: IconoPinMapaSchema.optional().nullable(),
+  colorHex: ColorHexOpcionalSchema,
   xPct: CoordenadaPorcentajeSchema.optional(),
   yPct: CoordenadaPorcentajeSchema.optional()
 });
 export type ActualizarPinMapaInputDto = z.infer<typeof ActualizarPinMapaSchema>;
+
+export const MapElementSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  tipo: TipoElementoMapaSvgSchema,
+  xPct: CoordenadaPorcentajeSchema,
+  yPct: CoordenadaPorcentajeSchema,
+  widthPct: z.number().finite().min(2).max(100),
+  heightPct: z.number().finite().min(2).max(100),
+  rotation: z.number().finite().min(0).max(360).default(0),
+  zIndex: z.number().int().min(0).max(500).default(1),
+  etiqueta: z
+    .string()
+    .trim()
+    .max(60, "La etiqueta no puede superar los 60 caracteres.")
+    .optional()
+    .nullable(),
+  colorOverride: ColorHexOpcionalSchema
+});
+export type MapElementDto = z.infer<typeof MapElementSchema>;
+
+export const MapaConfigSchema = z.object({
+  gridSnap: z.boolean().optional(),
+  gridSize: z.number().finite().min(1).max(20).optional(),
+  anchoBase: z.number().int().min(400).max(2400).optional(),
+  altoBase: z.number().int().min(300).max(1800).optional(),
+  colorFondo: ColorHexOpcionalSchema
+});
+export type MapaConfigDto = z.infer<typeof MapaConfigSchema>;
+
+export const ActualizarLienzoMapaSchema = z.object({
+  mapaModo: ModoMapaPredioSchema.optional(),
+  mapaElementos: z
+    .array(MapElementSchema)
+    .max(150, "El plano no puede superar los 150 elementos.")
+    .optional(),
+  mapaConfig: MapaConfigSchema.optional().nullable()
+});
+export type ActualizarLienzoMapaInputDto = z.infer<
+  typeof ActualizarLienzoMapaSchema
+>;
 
 export interface MapaPredioHabitacionIntegranteDto {
   inscripcionId: string;
@@ -1371,6 +1500,8 @@ export interface MapaPredioPinDto {
   grupoId: string | null;
   titulo: string;
   nota: string | null;
+  iconoPersonalizado: IconoPinMapaDto | null;
+  colorHex: string | null;
   xPct: number;
   yPct: number;
   createdAt: string;
@@ -1379,8 +1510,11 @@ export interface MapaPredioPinDto {
 }
 
 export interface MapaPredioResponseDto {
+  mapaModo: ModoMapaPredioDto;
   mapaPredioUrl: string | null;
   mapaPredioActualizadoEn: string | null;
+  mapaElementos: MapElementDto[];
+  mapaConfig: MapaConfigDto | null;
   pines: MapaPredioPinDto[];
 }
 
