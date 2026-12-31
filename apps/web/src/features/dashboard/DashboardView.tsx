@@ -55,6 +55,7 @@ import { useAuth } from "../auth/AuthContext";
 import { UsuariosEnLineaCard } from "../admin/UsuariosEnLineaCard";
 import { MisLecturasFavoritosWidget } from "./MisLecturasFavoritosWidget";
 import { PortadaIglesiaWidget } from "./PortadaIglesiaWidget";
+import { normalizarConfigDashboard } from "./dashboard-config";
 
 interface KpiEstadoConfig {
   estado: EstadoPersonaDto;
@@ -67,56 +68,6 @@ const KPIS_RECORRIDO: Array<KpiEstadoConfig & { corto: string }> = [
   { estado: "EN_DISCIPULADO", titulo: "Discipulado", corto: "Discip." },
   { estado: "MIEMBRO_BAUTIZADO", titulo: "Miembros", corto: "Miemb." }
 ];
-
-const DEFAULT_WIDGETS_DASHBOARD: Array<{
-  id: WidgetDashboardIdDto;
-  visible: boolean;
-  compacto?: boolean;
-}> = [
-  { id: "PORTADA_IGLESIA", visible: true, compacto: false },
-  { id: "EMBUDO", visible: true, compacto: true },
-  { id: "SEGUIMIENTOS", visible: true, compacto: true },
-  { id: "CUMPLEANOS", visible: true, compacto: true },
-  { id: "MINISTERIOS_FIJADOS", visible: true, compacto: true },
-  { id: "MIS_TAREAS", visible: true, compacto: true },
-  { id: "ACCESOS_RAPIDOS", visible: true, compacto: true },
-  { id: "ASISTENCIA_CELULAS", visible: true, compacto: true },
-  { id: "ESCUELA_BIBLICA", visible: true, compacto: true },
-  { id: "MIS_LECTURAS_FAVORITOS", visible: true, compacto: true },
-  { id: "ALERTAS_RECESOS", visible: true, compacto: true },
-  { id: "PROXIMA_AGENDA", visible: true, compacto: true },
-  { id: "SIN_SERVICIO", visible: true, compacto: true },
-  { id: "NUEVOS_VISITANTES_SEMANA", visible: false, compacto: true },
-  { id: "BAUTISMOS_RECIENTES", visible: false, compacto: true },
-  { id: "PROXIMOS_CUMPLEANOS_MINISTERIO", visible: false, compacto: true },
-  { id: "CELULAS_SIN_ENCARGADO", visible: false, compacto: true },
-  { id: "ESPACIOS_RESERVADOS_HOY", visible: false, compacto: true },
-  { id: "DISCIPULADO_EN_CURSO", visible: false, compacto: true },
-  { id: "MIS_CLASES_ESCUELA_BIBLICA", visible: false, compacto: true },
-  { id: "RESUMEN_FAMILIAS", visible: false, compacto: true },
-  { id: "EQUIPOS_CON_VACANTES", visible: false, compacto: true },
-  { id: "RECORDATORIOS_ACTAS_PENDIENTES", visible: false, compacto: true },
-  { id: "MIS_PROXIMOS_TURNOS", visible: true, compacto: true },
-  { id: "ALERTAS_AUSENCIAS", visible: true, compacto: true }
-];
-
-function normalizarConfigDashboard(
-  raw?: ConfiguracionDashboardDto | null
-): ConfiguracionDashboardDto {
-  const base = raw?.widgets ?? [];
-  const widgets = [
-    ...base.filter((w) =>
-      DEFAULT_WIDGETS_DASHBOARD.some((d) => d.id === w.id)
-    ),
-    ...DEFAULT_WIDGETS_DASHBOARD.filter(
-      (d) => !base.some((w) => w.id === d.id)
-    )
-  ];
-  return {
-    widgets,
-    ministeriosFijadosIds: raw?.ministeriosFijadosIds ?? []
-  };
-}
 
 function fechaCordobaIsoOffset(dias = 0): string {
   const d = new Date(Date.now() + dias * 86_400_000);
@@ -225,8 +176,11 @@ export function DashboardView() {
   );
 
   // Personalización del Dashboard
+  const esSuperAdmin = usuario?.esSuperAdmin === true;
   const [configDashboard, setConfigDashboard] =
-    useState<ConfiguracionDashboardDto>(() => normalizarConfigDashboard(null));
+    useState<ConfiguracionDashboardDto>(() =>
+      normalizarConfigDashboard(null, { esSuperAdmin })
+    );
   const [proximosEventos, setProximosEventos] = useState<
     OcurrenciaCalendarioDto[]
   >([]);
@@ -326,7 +280,9 @@ export function DashboardView() {
 
       setResumen(resResumen);
       setConfigDashboard(
-        normalizarConfigDashboard(resResumen.configuracionDashboard)
+        normalizarConfigDashboard(resResumen.configuracionDashboard, {
+          esSuperAdmin: usuario?.esSuperAdmin === true
+        })
       );
       setProximosEventos(
         (resAgenda?.ocurrencias ?? []).filter(
@@ -346,7 +302,15 @@ export function DashboardView() {
     } finally {
       setCargando(false);
     }
-  }, [puedeVerBandeja, queryClient]);
+  }, [puedeVerBandeja, queryClient, usuario?.esSuperAdmin]);
+
+  useEffect(() => {
+    setConfigDashboard(
+      normalizarConfigDashboard(resumen?.configuracionDashboard ?? null, {
+        esSuperAdmin: usuario?.esSuperAdmin === true
+      })
+    );
+  }, [resumen?.configuracionDashboard, usuario?.esSuperAdmin]);
 
   useEffect(() => {
     void cargarTablero(false);
@@ -550,6 +514,7 @@ export function DashboardView() {
     usuario?.rol === RolSistema.PASTOR_ANCIANO;
 
   const widgetAutorizado = (id: WidgetDashboardIdDto): boolean => {
+    if (id === "USUARIOS_EN_LINEA") return usuario?.esSuperAdmin === true;
     if (id === "EMBUDO") return esVistaGlobal;
     if (id === "SEGUIMIENTOS") return mostrarSeguimientos;
     if (id === "SIN_SERVICIO" || id === "CELULAS_SIN_ENCARGADO") {
@@ -649,14 +614,13 @@ export function DashboardView() {
         </div>
       </header>
 
-      {usuario?.esSuperAdmin ? <UsuariosEnLineaCard /> : null}
-
       {/* Bento Grid limpio estilo SAAC (tiras completas arriba + masonry 2 columnas sin huecos) */}
       {(() => {
         const widgetsVisibles = configDashboard.widgets.filter(
           (w) => w.visible && widgetAutorizado(w.id)
         );
         const esAnchoCompleto = (id: string) =>
+          id === "USUARIOS_EN_LINEA" ||
           id === "PORTADA_IGLESIA" ||
           id === "EMBUDO" ||
           id === "ACCESOS_RAPIDOS";
@@ -2341,6 +2305,15 @@ export function DashboardView() {
 
             if (w.id === "MIS_PROXIMOS_TURNOS") {
               return <MisProximosTurnosWidget key="MIS_PROXIMOS_TURNOS" />;
+            }
+
+            if (w.id === "USUARIOS_EN_LINEA") {
+              return (
+                <UsuariosEnLineaCard
+                  key="USUARIOS_EN_LINEA"
+                  variant="dashboard"
+                />
+              );
             }
 
             if (w.id === "PORTADA_IGLESIA") {

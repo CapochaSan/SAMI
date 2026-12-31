@@ -127,7 +127,7 @@ export function BottomSheet({
         </div>
       ) : (
         <div
-          className={`sami-animate-sheet max-h-[90vh] w-full overflow-x-hidden overflow-y-auto rounded-t-3xl border border-[#E6E3DC] bg-white p-6 shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D] lg:rounded-2xl lg:p-7 ${
+          className={`sami-animate-sheet max-h-[90vh] w-full overflow-x-hidden overflow-y-auto rounded-t-3xl border border-[#E6E3DC] bg-white p-6 pb-[max(env(safe-area-inset-bottom),24px)] shadow-xl dark:border-[#2B2E2C] dark:bg-[#1C1E1D] lg:rounded-2xl lg:p-7 lg:pb-7 ${
             maxWidthClass ?? (wide ? "lg:max-w-3xl" : "lg:max-w-xl")
           }`}
         >

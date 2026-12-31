@@ -12,6 +12,7 @@ import {
 } from "../../shared/contracts";
 import { SkeletonCard } from "../../shared/ui/Skeleton";
 import { useAuth } from "../auth/AuthContext";
+import { normalizarConfigDashboard } from "../dashboard/dashboard-config";
 
 interface WidgetCatalogMeta {
   id: WidgetDashboardIdDto;
@@ -22,8 +23,9 @@ interface WidgetCatalogMeta {
 
 const CATEGORIA_WIDGET: Record<
   WidgetDashboardIdDto,
-  "Pastoral" | "Agenda" | "Células" | "Equipo"
+  "Pastoral" | "Agenda" | "Células" | "Equipo" | "Sistema"
 > = {
+  USUARIOS_EN_LINEA: "Sistema",
   EMBUDO: "Pastoral",
   SEGUIMIENTOS: "Pastoral",
   CUMPLEANOS: "Pastoral",
@@ -52,6 +54,12 @@ const CATEGORIA_WIDGET: Record<
 };
 
 const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
+  {
+    id: "USUARIOS_EN_LINEA",
+    titulo: "Usuarios en Línea",
+    descripcion: "Barra compacta de actividad en tiempo real (solo Super-Admin).",
+    defaultVisible: true
+  },
   {
     id: "PORTADA_IGLESIA",
     titulo: "Portadas de la Iglesia",
@@ -205,6 +213,24 @@ const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
 ];
 
 function WidgetWireframe({ id }: { id: WidgetDashboardIdDto }) {
+  if (id === "USUARIOS_EN_LINEA") {
+    return (
+      <div
+        aria-hidden="true"
+        className="flex h-12 items-center justify-between gap-2 rounded-lg border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 dark:border-[#2B2E2C] dark:bg-[#242725]"
+      >
+        <div className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-500" />
+          <span className="h-2 w-16 rounded-full bg-[#005A70]/60" />
+        </div>
+        <div className="flex items-center -space-x-1.5">
+          <span className="h-5 w-5 rounded-full bg-[#005A70] ring-2 ring-[#F7F5F0] dark:ring-[#242725]" />
+          <span className="h-5 w-5 rounded-full bg-[#2D6A4F] ring-2 ring-[#F7F5F0] dark:ring-[#242725]" />
+          <span className="h-5 w-5 rounded-full bg-[#3BA3A8] ring-2 ring-[#F7F5F0] dark:ring-[#242725]" />
+        </div>
+      </div>
+    );
+  }
   if (id === "PORTADA_IGLESIA") {
     return (
       <div
@@ -388,21 +414,12 @@ export function WidgetsInicioGallery() {
       setAlcanceGlobal(resumen.alcance !== "MINISTERIOS_ASIGNADOS");
       setMostrarSeguimientos(Boolean(resumen.mostrarSeguimientos));
 
-      const existentes = resumen.configuracionDashboard?.widgets ?? [];
-      const normalizados = [
-        ...existentes.filter((w) =>
-          CATALOGO_WIDGETS.some((c) => c.id === w.id)
-        ),
-        ...CATALOGO_WIDGETS.filter(
-          (c) => !existentes.some((w) => w.id === c.id)
-        ).map((c) => ({
-          id: c.id,
-          visible: c.defaultVisible,
-          compacto: true
-        }))
-      ];
-      setWidgets(normalizados);
-      setFijadosIds(resumen.configuracionDashboard?.ministeriosFijadosIds ?? []);
+      const configNorm = normalizarConfigDashboard(
+        resumen.configuracionDashboard,
+        { esSuperAdmin: usuario?.esSuperAdmin === true }
+      );
+      setWidgets(configNorm.widgets);
+      setFijadosIds(configNorm.ministeriosFijadosIds);
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -412,7 +429,7 @@ export function WidgetsInicioGallery() {
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [usuario?.esSuperAdmin]);
 
   useEffect(() => {
     void cargar();
@@ -424,6 +441,7 @@ export function WidgetsInicioGallery() {
     usuario?.rol === RolSistema.PASTOR_ANCIANO;
 
   const autorizado = (id: WidgetDashboardIdDto): boolean => {
+    if (id === "USUARIOS_EN_LINEA") return usuario?.esSuperAdmin === true;
     if (id === "EMBUDO") return alcanceGlobal;
     if (id === "SEGUIMIENTOS") return mostrarSeguimientos;
     if (id === "SIN_SERVICIO" || id === "CELULAS_SIN_ENCARGADO") {
@@ -452,7 +470,10 @@ export function WidgetsInicioGallery() {
     setConfirmacion(null);
     try {
       const payload: ConfiguracionDashboardDto = {
-        widgets,
+        widgets:
+          usuario?.esSuperAdmin === true
+            ? widgets
+            : widgets.filter((w) => w.id !== "USUARIOS_EN_LINEA"),
         ministeriosFijadosIds: fijadosIds
       };
       await samiWebApi.guardarConfiguracionDashboard(payload);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Radio } from "lucide-react";
+import { ArrowRight, ChevronRight, Radio } from "lucide-react";
 import Link from "next/link";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { useAuth } from "../auth/AuthContext";
@@ -14,9 +14,11 @@ function iniciales(nombre: string): string {
 }
 
 export function UsuariosEnLineaCard({
-  compact = false
+  compact = false,
+  variant = "auditoria"
 }: {
   compact?: boolean;
+  variant?: "dashboard" | "auditoria";
 }) {
   const { usuario } = useAuth();
   const esSuperAdmin = usuario?.esSuperAdmin === true;
@@ -37,6 +39,85 @@ export function UsuariosEnLineaCard({
   const data = presenciaQuery.data;
   const usuarios = data?.usuariosEnLinea ?? [];
   const cantidad = data?.cantidadEnLinea ?? 0;
+
+  if (variant === "dashboard") {
+    const visiblesMobile = 3;
+    const visiblesDesktop = 4;
+    const extraMobile = Math.max(0, usuarios.length - visiblesMobile);
+    const extraDesktop = Math.max(0, usuarios.length - visiblesDesktop);
+    const etiqueta = presenciaQuery.isLoading
+      ? "Cargando..."
+      : cantidad === 0
+        ? "Sin otros en línea"
+        : `${cantidad} en línea`;
+
+    return (
+      <Link
+        href="/usuarios?tab=usuarios"
+        aria-label={`Usuarios en línea: ${etiqueta}`}
+        className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-2xl border border-[#E6E3DC] bg-white px-3.5 py-2.5 transition hover:border-[#005A70]/40 hover:bg-[#FAF9F6] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:hover:border-[#67C6D4]/40 dark:hover:bg-[#232625]"
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+            <span
+              className={`absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 ${
+                cantidad > 0 ? "motion-safe:animate-ping" : "hidden"
+              }`}
+            />
+            <span
+              className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
+                cantidad > 0
+                  ? "bg-emerald-500"
+                  : "bg-[#B8B4AA] dark:bg-[#525653]"
+              }`}
+            />
+          </span>
+          <span className="truncate text-[14px] font-semibold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+            {etiqueta}
+          </span>
+          <span className="hidden truncate text-xs text-[#6E6B63] md:inline dark:text-[#9E9B93]">
+            · SAMI / SAAC
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {usuarios.length > 0 ? (
+            <div className="flex items-center -space-x-2" aria-hidden="true">
+              {usuarios.slice(0, visiblesDesktop).map((u, idx) => (
+                <span
+                  key={u.usuarioId}
+                  title={`${u.nombreCompleto} (${u.app})`}
+                  className={`${idx >= visiblesMobile ? "hidden sm:inline-flex" : "inline-flex"} h-7 w-7 items-center justify-center rounded-full text-[10px] font-bold text-white ring-2 ring-white dark:ring-[#1C1E1D] ${
+                    u.app === "SAAC" ? "bg-[#2D6A4F]" : "bg-[#005A70]"
+                  }`}
+                >
+                  {iniciales(u.nombreCompleto)}
+                </span>
+              ))}
+              {extraMobile > 0 ? (
+                <span className="inline-flex h-7 min-w-[28px] items-center justify-center rounded-full bg-[#EFECE6] px-1.5 text-[10px] font-bold tabular-nums text-[#4E4B45] ring-2 ring-white sm:hidden dark:bg-[#2B2E2C] dark:text-[#D1CEC7] dark:ring-[#1C1E1D]">
+                  +{extraMobile}
+                </span>
+              ) : null}
+              {extraDesktop > 0 ? (
+                <span className="hidden h-7 min-w-[28px] items-center justify-center rounded-full bg-[#EFECE6] px-1.5 text-[10px] font-bold tabular-nums text-[#4E4B45] ring-2 ring-white sm:inline-flex dark:bg-[#2B2E2C] dark:text-[#D1CEC7] dark:ring-[#1C1E1D]">
+                  +{extraDesktop}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          <span className="hidden text-xs font-semibold text-[#005A70] md:inline dark:text-[#67C6D4]">
+            Ver
+          </span>
+          <ChevronRight
+            className="h-4 w-4 text-[#6E6B63] dark:text-[#9E9B93]"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        </div>
+      </Link>
+    );
+  }
 
   return (
     <section

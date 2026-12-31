@@ -163,7 +163,8 @@ export const WidgetDashboardIdSchema = z.enum([
   "MIS_LECTURAS_FAVORITOS",
   "MIS_PROXIMOS_TURNOS",
   "ALERTAS_AUSENCIAS",
-  "PORTADA_IGLESIA"
+  "PORTADA_IGLESIA",
+  "USUARIOS_EN_LINEA"
 ]);
 export type WidgetDashboardIdDto = z.infer<typeof WidgetDashboardIdSchema>;
 

@@ -1,0 +1,92 @@
+import type {
+  ConfiguracionDashboardDto,
+  WidgetDashboardIdDto
+} from "../../shared/contracts";
+
+export interface DashboardWidgetConfigItem {
+  id: WidgetDashboardIdDto;
+  visible: boolean;
+  compacto?: boolean;
+}
+
+export const DEFAULT_WIDGETS_DASHBOARD: DashboardWidgetConfigItem[] = [
+  { id: "USUARIOS_EN_LINEA", visible: true, compacto: true },
+  { id: "PORTADA_IGLESIA", visible: true, compacto: false },
+  { id: "EMBUDO", visible: true, compacto: true },
+  { id: "SEGUIMIENTOS", visible: true, compacto: true },
+  { id: "CUMPLEANOS", visible: true, compacto: true },
+  { id: "MINISTERIOS_FIJADOS", visible: true, compacto: true },
+  { id: "MIS_TAREAS", visible: true, compacto: true },
+  { id: "ACCESOS_RAPIDOS", visible: true, compacto: true },
+  { id: "ASISTENCIA_CELULAS", visible: true, compacto: true },
+  { id: "ESCUELA_BIBLICA", visible: true, compacto: true },
+  { id: "MIS_LECTURAS_FAVORITOS", visible: true, compacto: true },
+  { id: "ALERTAS_RECESOS", visible: true, compacto: true },
+  { id: "PROXIMA_AGENDA", visible: true, compacto: true },
+  { id: "SIN_SERVICIO", visible: true, compacto: true },
+  { id: "NUEVOS_VISITANTES_SEMANA", visible: false, compacto: true },
+  { id: "BAUTISMOS_RECIENTES", visible: false, compacto: true },
+  { id: "PROXIMOS_CUMPLEANOS_MINISTERIO", visible: false, compacto: true },
+  { id: "CELULAS_SIN_ENCARGADO", visible: false, compacto: true },
+  { id: "ESPACIOS_RESERVADOS_HOY", visible: false, compacto: true },
+  { id: "DISCIPULADO_EN_CURSO", visible: false, compacto: true },
+  { id: "MIS_CLASES_ESCUELA_BIBLICA", visible: false, compacto: true },
+  { id: "RESUMEN_FAMILIAS", visible: false, compacto: true },
+  { id: "EQUIPOS_CON_VACANTES", visible: false, compacto: true },
+  { id: "RECORDATORIOS_ACTAS_PENDIENTES", visible: false, compacto: true },
+  { id: "MIS_PROXIMOS_TURNOS", visible: true, compacto: true },
+  { id: "ALERTAS_AUSENCIAS", visible: true, compacto: true }
+];
+
+const DEFAULT_WIDGET_IDS = new Set<WidgetDashboardIdDto>(
+  DEFAULT_WIDGETS_DASHBOARD.map((w) => w.id)
+);
+
+export interface NormalizarConfigDashboardOptions {
+  esSuperAdmin?: boolean;
+}
+
+export function normalizarConfigDashboard(
+  raw?: ConfiguracionDashboardDto | null,
+  options?: NormalizarConfigDashboardOptions
+): ConfiguracionDashboardDto {
+  const esSuperAdmin = options?.esSuperAdmin === true;
+  const base = raw?.widgets ?? [];
+  const seen = new Set<WidgetDashboardIdDto>();
+
+  const guardados: DashboardWidgetConfigItem[] = [];
+  for (const w of base) {
+    if (!DEFAULT_WIDGET_IDS.has(w.id) || seen.has(w.id)) continue;
+    if (!esSuperAdmin && w.id === "USUARIOS_EN_LINEA") continue;
+    seen.add(w.id);
+    guardados.push({
+      id: w.id,
+      visible: w.visible,
+      ...(w.compacto !== undefined ? { compacto: w.compacto } : {})
+    });
+  }
+
+  const faltantes: DashboardWidgetConfigItem[] = [];
+  for (const d of DEFAULT_WIDGETS_DASHBOARD) {
+    if (seen.has(d.id)) continue;
+    if (!esSuperAdmin && d.id === "USUARIOS_EN_LINEA") continue;
+    faltantes.push({ ...d });
+  }
+
+  // Retrocompatibilidad: si un Super-Admin ya tenía config guardada sin USUARIOS_EN_LINEA,
+  // lo insertamos al inicio sin alterar el orden ni la visibilidad de sus widgets previos.
+  const tieneUsuariosEnLineaGuardado = seen.has("USUARIOS_EN_LINEA");
+  const widgets =
+    esSuperAdmin && !tieneUsuariosEnLineaGuardado
+      ? [
+          ...faltantes.filter((w) => w.id === "USUARIOS_EN_LINEA"),
+          ...guardados,
+          ...faltantes.filter((w) => w.id !== "USUARIOS_EN_LINEA")
+        ]
+      : [...guardados, ...faltantes];
+
+  return {
+    widgets,
+    ministeriosFijadosIds: raw?.ministeriosFijadosIds ?? []
+  };
+}

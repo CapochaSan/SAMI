@@ -7,21 +7,19 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Copy,
   FileText,
   Loader2,
-  MapPin,
+  MoreHorizontal,
   Music2,
   Plus,
   Search,
   Settings2,
-  UserPlus,
   Users,
-  X,
-  XCircle
+  X
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -73,6 +71,12 @@ function estiloChipEstado(estado: TurnoReunionItemDto["estado"]) {
     return "border-[#F4C2C2] bg-[#FDECEC] text-[#A82020] dark:border-[#5E2A2A] dark:bg-[#2E1616] dark:text-[#FCA5A5]";
   }
   return "border-[#F3D9A4] bg-[#FEF6E6] text-[#9A5B06] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD34D]";
+}
+
+function estiloPuntoEstado(estado: TurnoReunionItemDto["estado"]) {
+  if (estado === "CONFIRMADO") return "bg-emerald-500";
+  if (estado === "RECHAZADO") return "bg-[#C23B3B]";
+  return "bg-amber-500";
 }
 
 function recalcularResumen(
@@ -182,6 +186,18 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
   // Sheet sumar grupo puntual (ADMIN_PASTOR)
   const [sheetSumarGrupo, setSheetSumarGrupo] = useState(false);
 
+  // Menús contextuales compactos (header, turnos y por grupo)
+  const [menuHeaderOpen, setMenuHeaderOpen] = useState(false);
+  const [menuTurnosOpen, setMenuTurnosOpen] = useState(false);
+  const [menuGrupoActivo, setMenuGrupoActivo] =
+    useState<GrupoTurnosInstanciaDto | null>(null);
+
+  // Acordeones de grupos ministeriales
+  const [expandedGrupos, setExpandedGrupos] = useState<Record<string, boolean>>(
+    {}
+  );
+  const [initExpandedKey, setInitExpandedKey] = useState<string | null>(null);
+
   // Notas y actas
   const [notaTitulo, setNotaTitulo] = useState("");
   const [notaContenido, setNotaContenido] = useState("");
@@ -212,6 +228,37 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
   });
 
   // Prefetch suave de ocurrencias adyacentes para navegación instantánea
+  useEffect(() => {
+    if (!detalle) return;
+    const meetingKey =
+      detalle.reunionAgendaId ?? `${detalle.cronogramaId ?? "evt"}:${detalle.fecha}`;
+    if (initExpandedKey === meetingKey) return;
+    const isDesktop =
+      typeof window !== "undefined" && window.innerWidth >= 1024;
+    const next: Record<string, boolean> = {};
+    if (isDesktop || detalle.grupos.length <= 1) {
+      for (const g of detalle.grupos) {
+        next[g.grupoTareasId] = true;
+      }
+    } else {
+      let abrioPrimeroPendiente = false;
+      for (const g of detalle.grupos) {
+        const tienePendiente =
+          g.rechazados > 0 ||
+          g.cupoTotal === null ||
+          g.ocupados < g.cupoTotal;
+        if (!abrioPrimeroPendiente && tienePendiente) {
+          next[g.grupoTareasId] = true;
+          abrioPrimeroPendiente = true;
+        } else {
+          next[g.grupoTareasId] = false;
+        }
+      }
+    }
+    setExpandedGrupos(next);
+    setInitExpandedKey(meetingKey);
+  }, [detalle, initExpandedKey]);
+
   useEffect(() => {
     if (!detalle?.esRutinaFija || !detalle.cronogramaId) return;
     const cId = detalle.cronogramaId;
@@ -695,231 +742,273 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
     (g) => !gruposPresentesIds.has(g.id)
   );
 
+  const todosExpandidos =
+    detalle.grupos.length > 0 &&
+    detalle.grupos.every((g) => Boolean(expandedGrupos[g.grupoTareasId]));
+
+  const toggleTodosGrupos = () => {
+    const nextState = !todosExpandidos;
+    const next: Record<string, boolean> = {};
+    for (const g of detalle.grupos) {
+      next[g.grupoTareasId] = nextState;
+    }
+    setExpandedGrupos(next);
+  };
+
   const renderTarjetaGrupo = (g: GrupoTurnosInstanciaDto) => {
     const acento = g.colorHex || g.ministerioColor || "#005A70";
+    const expandido = Boolean(expandedGrupos[g.grupoTareasId]);
+    const completo =
+      g.cupoTotal !== null && g.ocupados >= g.cupoTotal && g.rechazados === 0;
+    const badgeCoberturaClass =
+      g.rechazados > 0
+        ? "bg-[#FDECEC] text-[#A82020] dark:bg-[#2E1616] dark:text-[#FCA5A5]"
+        : completo
+          ? "bg-[#E6F4EC] text-[#156A3B] dark:bg-[#142A1E] dark:text-[#6EE7A0]"
+          : "bg-[#FEF6E6] text-[#9A5B06] dark:bg-[#2B2214] dark:text-[#FCD34D]";
+    const coberturaTexto =
+      g.cupoTotal !== null ? `${g.ocupados}/${g.cupoTotal}` : `${g.ocupados}`;
+
     return (
       <section
         key={g.grupoTareasId}
-        className="flex flex-col rounded-2xl border border-[#E6E3DC] bg-white p-4 sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+        className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
       >
-        <header className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-[#EFECE6] pb-3 dark:border-[#2B2E2C]">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: acento }}
+        <header className="flex min-h-[52px] items-center justify-between gap-2 px-3 py-2 sm:px-3.5">
+          <button
+            type="button"
+            aria-expanded={expandido}
+            onClick={() =>
+              setExpandedGrupos((prev) => ({
+                ...prev,
+                [g.grupoTareasId]: !expandido
+              }))
+            }
+            className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: acento }}
+              aria-hidden="true"
+            />
+            <h3 className="truncate text-[14.5px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+              {g.nombre}
+            </h3>
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${badgeCoberturaClass}`}
+            >
+              {coberturaTexto}
+            </span>
+            {g.rechazados > 0 ? (
+              <span className="hidden shrink-0 text-[11px] font-semibold tabular-nums text-[#A82020] sm:inline dark:text-[#FCA5A5]">
+                · {g.rechazados} rech.
+              </span>
+            ) : null}
+          </button>
+
+          <div className="flex shrink-0 items-center gap-1">
+            {g.puedeEditarEsteGrupo ? (
+              <button
+                type="button"
+                aria-label={`Opciones de ${g.nombre}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMenuGrupoActivo(g);
+                }}
+                className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-xl text-[#6E6B63] transition hover:bg-[#F7F5F0] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#242725] dark:hover:text-[#F3F2EE]"
+              >
+                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              aria-label={expandido ? `Colapsar ${g.nombre}` : `Expandir ${g.nombre}`}
+              onClick={() =>
+                setExpandedGrupos((prev) => ({
+                  ...prev,
+                  [g.grupoTareasId]: !expandido
+                }))
+              }
+              className="inline-flex h-[38px] w-[34px] items-center justify-center rounded-xl text-[#6E6B63] transition hover:bg-[#F7F5F0] dark:text-[#9E9B93] dark:hover:bg-[#242725]"
+            >
+              <ChevronDown
+                className={`h-4 w-4 transition-transform duration-200 ${expandido ? "rotate-180" : ""}`}
                 aria-hidden="true"
               />
-              <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                {g.nombre}
-              </h3>
-              {g.ministerioNombre ? (
-                <span className="rounded-md bg-[#F2EFE9] px-2 py-0.5 text-[11px] font-medium text-[#4E4B45] dark:bg-[#2B2E2C] dark:text-[#D1CEC7]">
-                  {g.ministerioNombre}
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-1 text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-              {g.cupoTotal !== null
-                ? `${g.ocupados} / ${g.cupoTotal} puestos cubiertos`
-                : `${g.ocupados} asignados`}
-              {g.rechazados > 0 ? (
-                <span className="ml-1.5 font-semibold text-[#A82020] dark:text-[#FCA5A5]">
-                  · {g.rechazados} por cubrir
-                </span>
-              ) : null}
-            </p>
+            </button>
           </div>
-
-          {g.puedeEditarEsteGrupo ? (
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void copiarAnterior(g.grupoTareasId)}
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#DCD8CE] bg-white px-2.5 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#7DD3DF]"
-              >
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Copiar anterior</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSoloDelMinisterio(Boolean(g.ministerioId));
-                  setRolPuntualInput("");
-                  setBusquedaPersona("");
-                  setNotaTurnoInput("");
-                  setAsignandoTarget({
-                    grupoTareasId: g.grupoTareasId,
-                    grupoNombre: g.nombre,
-                    ministerioId: g.ministerioId,
-                    tareaPlantillaId: null,
-                    rolTurno: "",
-                    cupoMaximo: null,
-                    esPuntual: true
-                  });
-                }}
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#DCD8CE] bg-[#F7F5F0] px-2.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EFECE6] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#F3F2EE]"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Tarea</span>
-              </button>
-            </div>
-          ) : null}
         </header>
 
-        {g.tareas.length === 0 ? (
-          <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-            Sin puestos activos para esta rutina.
-          </p>
-        ) : (
-          <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-            {g.tareas.map((t) => {
-              const esHistorica = Boolean(t.fueraDeRutinaActual);
-              const hayCupo =
-                !esHistorica &&
-                (t.cupoMaximo === null || t.ocupados < t.cupoMaximo);
-              return (
-                <li
-                  key={t.tareaPlantillaId ?? `puntual-${t.nombre}`}
-                  className="space-y-2 py-2.5 first:pt-0 last:pb-0"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`text-sm font-semibold ${
-                          esHistorica
-                            ? "text-[#6E6B63] dark:text-[#9E9B93]"
-                            : "text-[#1C1B18] dark:text-[#F3F2EE]"
-                        }`}
-                      >
-                        {t.nombre}
-                      </span>
-                      {esHistorica ? (
-                        <span className="rounded bg-[#FEF6E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#9A5B06] dark:bg-[#2B2214] dark:text-[#FCD34D]">
-                          Fuera de rutina actual
-                        </span>
-                      ) : t.cupoMaximo !== null && t.cupoMaximo > 1 ? (
-                        <span className="text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                          {t.ocupados}/{t.cupoMaximo}
-                        </span>
-                      ) : t.cupoMaximo === null ? (
-                        <span className="text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                          {t.ocupados} asign.
-                        </span>
-                      ) : null}
-                      {t.cupoModificado ? (
-                        <span className="rounded bg-[#E6F2F4] px-1.5 py-0.5 text-[10px] font-semibold text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
-                          Cupo ajustado
-                        </span>
-                      ) : null}
-                      {t.esPuntual ? (
-                        <span className="rounded bg-[#F2EFE9] px-1.5 py-0.5 text-[10px] font-semibold text-[#6E6B63] dark:bg-[#2B2E2C] dark:text-[#9E9B93]">
-                          Puntual
-                        </span>
-                      ) : null}
-                    </div>
+        {expandido ? (
+          <div className="border-t border-[#EFECE6] dark:border-[#2B2E2C]">
+            {g.tareas.length === 0 ? (
+              <p className="px-3.5 py-3 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                Sin puestos activos para esta rutina.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                {g.tareas.map((t) => {
+                  const esHistorica = Boolean(t.fueraDeRutinaActual);
+                  const hayCupo =
+                    !esHistorica &&
+                    (t.cupoMaximo === null || t.ocupados < t.cupoMaximo);
+                  const sinAsignaciones = t.asignaciones.length === 0;
 
-                    {g.puedeEditarEsteGrupo && hayCupo ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSoloDelMinisterio(Boolean(g.ministerioId));
-                          setBusquedaPersona("");
-                          setNotaTurnoInput("");
-                          setAsignandoTarget({
-                            grupoTareasId: g.grupoTareasId,
-                            grupoNombre: g.nombre,
-                            ministerioId: g.ministerioId,
-                            tareaPlantillaId: t.tareaPlantillaId,
-                            rolTurno: t.nombre,
-                            cupoMaximo: t.cupoMaximo,
-                            esPuntual: false
-                          });
-                        }}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#E6F2F4] px-2.5 text-xs font-semibold text-[#005A70] transition hover:bg-[#D2E8EC] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-                      >
-                        <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Asignar</span>
-                      </button>
-                    ) : null}
-                  </div>
-
-                  {t.asignaciones.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {t.asignaciones.map((a) => (
-                        <span
-                          key={a.id}
-                          title={
-                            a.estado === "RECHAZADO" && a.motivoRechazo
-                              ? `No puede: ${a.motivoRechazo}`
-                              : a.notas ?? undefined
-                          }
-                          className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium ${estiloChipEstado(a.estado)}`}
-                        >
-                          {a.estado === "CONFIRMADO" ? (
-                            <CheckCircle2
-                              className="h-3 w-3 shrink-0"
-                              aria-hidden="true"
-                            />
-                          ) : a.estado === "RECHAZADO" ? (
-                            <XCircle
-                              className="h-3 w-3 shrink-0"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Clock
-                              className="h-3 w-3 shrink-0"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span>{a.nombreCompleto}</span>
-                          {g.puedeEditarEsteGrupo ? (
-                            <button
-                              type="button"
-                              onClick={() => encolarQuitar(a.id, t.nombre)}
-                              aria-label={`Quitar a ${a.nombreCompleto} de ${t.nombre}`}
-                              className="ml-0.5 rounded-full p-0.5 hover:bg-black/10"
+                  return (
+                    <li
+                      key={t.tareaPlantillaId ?? `puntual-${t.nombre}`}
+                      className="px-3.5 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            <span
+                              className={`text-[13.5px] font-semibold ${
+                                esHistorica
+                                  ? "text-[#6E6B63] dark:text-[#9E9B93]"
+                                  : "text-[#1C1B18] dark:text-[#F3F2EE]"
+                              }`}
                             >
-                              <X className="h-3 w-3" aria-hidden="true" />
-                            </button>
+                              {t.nombre}
+                            </span>
+                            {!esHistorica &&
+                            t.cupoMaximo !== null &&
+                            t.cupoMaximo > 1 ? (
+                              <span className="text-[11px] font-semibold tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                                {t.ocupados}/{t.cupoMaximo}
+                              </span>
+                            ) : !esHistorica && t.cupoMaximo === null ? (
+                              <span className="text-[11px] tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                                ({t.ocupados})
+                              </span>
+                            ) : null}
+                            {esHistorica ? (
+                              <span className="rounded bg-[#FEF6E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#9A5B06] dark:bg-[#2B2214] dark:text-[#FCD34D]">
+                                Fuera de rutina
+                              </span>
+                            ) : null}
+                            {t.esPuntual ? (
+                              <span className="rounded bg-[#F2EFE9] px-1.5 py-0.5 text-[10px] font-semibold text-[#6E6B63] dark:bg-[#2B2E2C] dark:text-[#9E9B93]">
+                                Puntual
+                              </span>
+                            ) : null}
+                            {sinAsignaciones ? (
+                              <span className="text-xs text-[#9A958C] dark:text-[#6E6B63]">
+                                · Sin asignar
+                              </span>
+                            ) : null}
+                          </div>
+
+                          {!sinAsignaciones ? (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {t.asignaciones.map((a) => (
+                                <span
+                                  key={a.id}
+                                  title={
+                                    a.estado === "RECHAZADO" && a.motivoRechazo
+                                      ? `No puede: ${a.motivoRechazo}`
+                                      : a.notas ?? undefined
+                                  }
+                                  className={`inline-flex min-h-[28px] max-w-full items-center gap-1.5 rounded-full border px-2 text-xs font-medium ${estiloChipEstado(a.estado)}`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${estiloPuntoEstado(a.estado)}`}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate">
+                                    {a.nombreCompleto}
+                                  </span>
+                                  {g.puedeEditarEsteGrupo ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => encolarQuitar(a.id, t.nombre)}
+                                      aria-label={`Quitar a ${a.nombreCompleto} de ${t.nombre}`}
+                                      className="rounded-full p-0.5 hover:bg-black/10"
+                                    >
+                                      <X
+                                        className="h-3 w-3"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  ) : null}
+                                </span>
+                              ))}
+                            </div>
                           ) : null}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs italic text-[#9A958C] dark:text-[#6E6B63]">
-                      Sin asignar
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                        </div>
+
+                        {g.puedeEditarEsteGrupo && hayCupo ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSoloDelMinisterio(Boolean(g.ministerioId));
+                              setBusquedaPersona("");
+                              setNotaTurnoInput("");
+                              setAsignandoTarget({
+                                grupoTareasId: g.grupoTareasId,
+                                grupoNombre: g.nombre,
+                                ministerioId: g.ministerioId,
+                                tareaPlantillaId: t.tareaPlantillaId,
+                                rolTurno: t.nombre,
+                                cupoMaximo: t.cupoMaximo,
+                                esPuntual: false
+                              });
+                            }}
+                            aria-label={`Asignar en ${t.nombre}`}
+                            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg bg-[#E6F2F4] px-2.5 text-xs font-semibold text-[#005A70] transition hover:bg-[#D2E8EC] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Asignar</span>
+                          </button>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ) : null}
       </section>
     );
   };
 
   const tabTurnosContent = (
-    <div className="space-y-4">
-      {detalle.puedeAdministrarGrupos ? (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => void copiarAnterior()}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DCD8CE] bg-white px-3.5 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
-          >
-            <Copy className="h-4 w-4" aria-hidden="true" />
-            <span>Copiar toda la reunión anterior</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSheetSumarGrupo(true)}
-            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white hover:bg-[#004657]"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Sumar grupo a esta fecha</span>
-          </button>
+    <div className="space-y-3">
+      {detalle.grupos.length >= 2 || detalle.puedeAdministrarGrupos ? (
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            {detalle.grupos.length >= 2 ? (
+              <button
+                type="button"
+                onClick={toggleTodosGrupos}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4]/60 dark:text-[#7DD3DF] dark:hover:bg-[#0F2A30]"
+              >
+                <span>{todosExpandidos ? "Colapsar todos" : "Expandir todos"}</span>
+              </button>
+            ) : null}
+          </div>
+
+          {detalle.puedeAdministrarGrupos ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSheetSumarGrupo(true)}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657]"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Grupo</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Más acciones de turnos"
+                onClick={() => setMenuTurnosOpen(true)}
+                className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-[#DCD8CE] bg-white text-[#4E4B45] hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#D1CEC7]"
+              >
+                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -941,7 +1030,7 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 lg:gap-4">
           {detalle.grupos.map(renderTarjetaGrupo)}
         </div>
       )}
@@ -1030,52 +1119,95 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
   );
 
   const tabHorarioContent = (
-    <div className="rounded-2xl border border-[#E6E3DC] bg-white p-4 sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+    <div className="min-w-0 overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white p-4 sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
       {detalle.puedeEditarReunion ? (
-        <form onSubmit={(e) => void handleReprogramar(e)} className="space-y-3">
+        <form
+          onSubmit={(e) => void handleReprogramar(e)}
+          className="min-w-0 space-y-3"
+        >
           <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-            Reprogramar o cancelar esta fecha específica
+            Reprogramar o cancelar esta fecha
           </p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+
+          <div className="min-w-0">
+            <label
+              htmlFor="reunion-edit-fecha"
+              className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+            >
+              Fecha
+            </label>
             <input
+              id="reunion-edit-fecha"
               type="date"
               value={editFecha || detalle.fecha}
               onChange={(e) => setEditFecha(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-[#DCD8CE] bg-white px-3 text-[16px] sm:text-sm dark:border-[#3A3E3C] dark:bg-[#242725]"
-            />
-            <input
-              type="time"
-              value={editHoraIni || detalle.horaInicio}
-              onChange={(e) => setEditHoraIni(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-[#DCD8CE] bg-white px-3 text-[16px] sm:text-sm dark:border-[#3A3E3C] dark:bg-[#242725]"
-            />
-            <input
-              type="time"
-              value={editHoraFin || detalle.horaFin || ""}
-              onChange={(e) => setEditHoraFin(e.target.value)}
-              className="min-h-[44px] w-full rounded-xl border border-[#DCD8CE] bg-white px-3 text-[16px] sm:text-sm dark:border-[#3A3E3C] dark:bg-[#242725]"
+              className="block w-full min-w-0 max-w-full appearance-none box-border rounded-xl border border-[#DCD8CE] bg-white px-3 py-2.5 text-[16px] leading-tight tabular-nums text-[#1C1B18] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#F3F2EE] [&::-webkit-date-and-time-value]:text-left"
             />
           </div>
-          <input
-            type="text"
-            value={editMotivo}
-            onChange={(e) => setEditMotivo(e.target.value)}
-            placeholder="Motivo del cambio (opcional)"
-            className="min-h-[44px] w-full rounded-xl border border-[#DCD8CE] bg-white px-3 text-[16px] sm:text-sm dark:border-[#3A3E3C] dark:bg-[#242725]"
-          />
-          <div className="flex flex-wrap justify-between gap-2 pt-1">
+
+          <div className="grid min-w-0 grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <label
+                htmlFor="reunion-edit-hora-ini"
+                className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+              >
+                Inicio
+              </label>
+              <input
+                id="reunion-edit-hora-ini"
+                type="time"
+                value={editHoraIni || detalle.horaInicio}
+                onChange={(e) => setEditHoraIni(e.target.value)}
+                className="block w-full min-w-0 max-w-full appearance-none box-border rounded-xl border border-[#DCD8CE] bg-white px-3 py-2.5 text-[16px] leading-tight tabular-nums text-[#1C1B18] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#F3F2EE] [&::-webkit-date-and-time-value]:text-left"
+              />
+            </div>
+            <div className="min-w-0">
+              <label
+                htmlFor="reunion-edit-hora-fin"
+                className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+              >
+                Fin
+              </label>
+              <input
+                id="reunion-edit-hora-fin"
+                type="time"
+                value={editHoraFin || detalle.horaFin || ""}
+                onChange={(e) => setEditHoraFin(e.target.value)}
+                className="block w-full min-w-0 max-w-full appearance-none box-border rounded-xl border border-[#DCD8CE] bg-white px-3 py-2.5 text-[16px] leading-tight tabular-nums text-[#1C1B18] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#F3F2EE] [&::-webkit-date-and-time-value]:text-left"
+              />
+            </div>
+          </div>
+
+          <div className="min-w-0">
+            <label
+              htmlFor="reunion-edit-motivo"
+              className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+            >
+              Motivo del cambio (opcional)
+            </label>
+            <input
+              id="reunion-edit-motivo"
+              type="text"
+              value={editMotivo}
+              onChange={(e) => setEditMotivo(e.target.value)}
+              placeholder="Ej. Feriado, cambio de salón..."
+              className="block min-h-[44px] w-full min-w-0 max-w-full box-border rounded-xl border border-[#DCD8CE] bg-white px-3 text-[16px] text-[#1C1B18] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            />
+          </div>
+
+          <div className="grid min-w-0 grid-cols-2 gap-2.5 pt-1">
             <button
               type="button"
               disabled={guardandoHorario}
               onClick={() => void handleCancelarFecha()}
-              className="min-h-[44px] rounded-xl border border-[#F4C2C2] bg-[#FDECEC] px-4 text-sm font-semibold text-[#A82020] hover:bg-[#FADADA] disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-xl border border-[#F4C2C2] bg-[#FDECEC] px-3 text-sm font-semibold text-[#A82020] hover:bg-[#FADADA] disabled:opacity-50"
             >
               Cancelar fecha
             </button>
             <button
               type="submit"
               disabled={guardandoHorario}
-              className="min-h-[44px] rounded-xl bg-[#005A70] px-5 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-xl bg-[#005A70] px-3 text-sm font-semibold text-white hover:bg-[#004657] disabled:opacity-50"
             >
               {guardandoHorario ? "Guardando..." : "Guardar cambio"}
             </button>
@@ -1090,57 +1222,66 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
     </div>
   );
 
+  const resumenCoberturaCorto =
+    detalle.cobertura.cupoTotal !== null
+      ? `${detalle.cobertura.ocupados}/${detalle.cobertura.cupoTotal} turnos`
+      : `${detalle.cobertura.ocupados} turnos`;
+
   const headerSlot = (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
+    <div className="space-y-2.5 sm:space-y-3">
+      {/* Barra superior compacta en 1 fila */}
+      <div className="flex items-center justify-between gap-2 py-1">
+        <div className="flex min-w-0 items-center gap-2">
           <Link
             href="/agenda"
-            className="inline-flex min-h-[38px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+            className="inline-flex min-h-[38px] items-center gap-1 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Volver a Agenda</span>
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="sm:hidden">Agenda</span>
+            <span className="hidden sm:inline">Volver a Agenda</span>
           </Link>
           {syncStatus === "saving" ? (
-            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#DCD8CE] bg-[#F7F5F0] px-2.5 text-xs font-medium text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]">
+            <span className="inline-flex h-6 items-center gap-1 rounded-full border border-[#DCD8CE] bg-[#F7F5F0] px-2 text-[11px] font-medium text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]">
               <Loader2 className="h-3 w-3 animate-spin text-[#005A70]" />
-              <span>Guardando...</span>
+              <span className="hidden sm:inline">Guardando...</span>
             </span>
           ) : syncStatus === "saved" ? (
-            <span className="inline-flex h-7 items-center gap-1 rounded-full border border-[#BBE0C9] bg-[#E6F4EC] px-2.5 text-xs font-medium text-[#156A3B] dark:border-[#245238] dark:bg-[#142A1E] dark:text-[#6EE7A0]">
+            <span className="inline-flex h-6 items-center gap-1 rounded-full border border-[#BBE0C9] bg-[#E6F4EC] px-2 text-[11px] font-medium text-[#156A3B] dark:border-[#245238] dark:bg-[#142A1E] dark:text-[#6EE7A0]">
               <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-              <span>Sincronizado</span>
+              <span className="hidden sm:inline">Sincronizado</span>
             </span>
           ) : null}
         </div>
 
         {detalle.esRutinaFija && detalle.cronogramaId ? (
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             {detalle.prevFechaOcurrencia ? (
               <button
                 type="button"
+                aria-label="Fecha anterior"
                 onClick={() =>
                   router.push(
                     `/agenda/ocurrencia/${detalle.cronogramaId}/${detalle.prevFechaOcurrencia}`
                   )
                 }
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#4E4B45] hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#D1CEC7]"
+                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1 rounded-xl border border-[#E6E3DC] bg-white px-2 text-xs font-semibold text-[#4E4B45] hover:bg-[#F7F5F0] sm:px-2.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#D1CEC7]"
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                <span>Anterior</span>
+                <span className="hidden sm:inline">Anterior</span>
               </button>
             ) : null}
             {detalle.nextFechaOcurrencia ? (
               <button
                 type="button"
+                aria-label="Fecha siguiente"
                 onClick={() =>
                   router.push(
                     `/agenda/ocurrencia/${detalle.cronogramaId}/${detalle.nextFechaOcurrencia}`
                   )
                 }
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#4E4B45] hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#D1CEC7]"
+                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center gap-1 rounded-xl border border-[#E6E3DC] bg-white px-2 text-xs font-semibold text-[#4E4B45] hover:bg-[#F7F5F0] sm:px-2.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#D1CEC7]"
               >
-                <span>Siguiente</span>
+                <span className="hidden sm:inline">Siguiente</span>
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
             ) : null}
@@ -1148,81 +1289,59 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
         ) : null}
       </div>
 
-      {/* Cabecera editorial con taco de fecha */}
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#E6E3DC] bg-white p-4 sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-        <div className="flex min-w-0 items-start gap-3.5">
-          <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl border border-[#E6E3DC] bg-[#F7F5F0] text-center dark:border-[#3A3E3C] dark:bg-[#242725]">
-            <span className="text-[10px] font-bold tracking-wider text-[#005A70] dark:text-[#7DD3DF]">
+      {/* Cabecera compacta de 2 líneas */}
+      <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#E6E3DC] bg-white p-3 sm:gap-3.5 sm:p-4 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] text-center sm:h-14 sm:w-14 dark:border-[#3A3E3C] dark:bg-[#242725]">
+            <span className="text-[9px] font-bold leading-none tracking-wider text-[#005A70] dark:text-[#7DD3DF]">
               {taco.diaSemana}
             </span>
-            <span className="text-2xl font-bold leading-none tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+            <span className="mt-0.5 text-lg font-bold leading-none tabular-nums text-[#1C1B18] sm:text-xl dark:text-[#F3F2EE]">
               {taco.diaNum}
             </span>
-            <span className="text-[10px] font-semibold text-[#6E6B63] dark:text-[#9E9B93]">
+            <span className="text-[9px] font-semibold leading-none text-[#6E6B63] dark:text-[#9E9B93]">
               {taco.mes}
             </span>
           </div>
 
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-[#1C1B18] sm:text-2xl dark:text-[#F3F2EE]">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <h1 className="line-clamp-2 min-w-0 text-[16px] font-bold leading-snug tracking-tight text-[#1C1B18] sm:line-clamp-1 sm:text-xl dark:text-[#F3F2EE]">
                 {detalle.titulo}
               </h1>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  detalle.estado === "CANCELADA"
-                    ? "bg-[#FDECEC] text-[#A82020] dark:bg-[#2E1616] dark:text-[#FCA5A5]"
-                    : detalle.estado === "REPROGRAMADA"
-                      ? "bg-[#FEF6E6] text-[#9A5B06] dark:bg-[#2B2214] dark:text-[#FCD34D]"
-                      : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-                }`}
-              >
-                {detalle.estado === "CANCELADA"
-                  ? "Cancelada"
-                  : detalle.estado === "REPROGRAMADA"
-                    ? "Reprogramada"
-                    : detalle.esRutinaFija
-                      ? "Rutina fija"
-                      : "Evento especial"}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-4 w-4" aria-hidden="true" />
-                {detalle.horaInicio}
-                {detalle.horaFin ? ` – ${detalle.horaFin}` : ""} hs
-              </span>
-              {detalle.lugar ? (
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-4 w-4" aria-hidden="true" />
-                  {detalle.lugar}
+              {detalle.estado === "CANCELADA" ? (
+                <span className="shrink-0 rounded-full bg-[#FDECEC] px-2 py-0.5 text-[10px] font-semibold text-[#A82020] dark:bg-[#2E1616] dark:text-[#FCA5A5]">
+                  Cancelada
+                </span>
+              ) : detalle.estado === "REPROGRAMADA" ? (
+                <span className="shrink-0 rounded-full bg-[#FEF6E6] px-2 py-0.5 text-[10px] font-semibold text-[#9A5B06] dark:bg-[#2B2214] dark:text-[#FCD34D]">
+                  Reprogramada
                 </span>
               ) : null}
             </div>
+
+            <p className="mt-0.5 truncate text-[12.5px] tabular-nums text-[#6E6B63] sm:text-xs dark:text-[#9E9B93]">
+              {detalle.horaInicio}
+              {detalle.horaFin ? `–${detalle.horaFin}` : ""}
+              {detalle.lugar ? ` · ${detalle.lugar}` : ""}
+              {` · ${resumenCoberturaCorto}`}
+              {detalle.cobertura.rechazados > 0 ? (
+                <span className="font-semibold text-[#A82020] dark:text-[#FCA5A5]">
+                  {` · ${detalle.cobertura.rechazados} por cubrir`}
+                </span>
+              ) : null}
+            </p>
           </div>
         </div>
 
-        {/* Resumen global de cobertura */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="rounded-xl border border-[#EFECE6] bg-[#F7F5F0] px-3.5 py-2 text-xs font-semibold tabular-nums text-[#1C1B18] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#F3F2EE]">
-            {detalle.cobertura.cupoTotal !== null
-              ? `${detalle.cobertura.ocupados} / ${detalle.cobertura.cupoTotal} puestos cubiertos`
-              : `${detalle.cobertura.ocupados} turnos asignados`}
-            {detalle.cobertura.rechazados > 0 ? (
-              <span className="ml-2 text-[#A82020] dark:text-[#FCA5A5]">
-                · {detalle.cobertura.rechazados} necesita reemplazo
-              </span>
-            ) : null}
-          </div>
-          <Link
-            href="/agenda/plantillas-turnos"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#7DD3DF]"
-          >
-            <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Plantillas de turnos</span>
-          </Link>
-        </div>
+        <button
+          type="button"
+          aria-label="Más opciones de la reunión"
+          onClick={() => setMenuHeaderOpen(true)}
+          className="inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-xl border border-[#E6E3DC] bg-white text-[#4E4B45] hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#D1CEC7]"
+        >
+          <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+        </button>
       </div>
 
       {/* Conflicto horario 409 */}
@@ -1456,6 +1575,134 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
                 </button>
               </div>
             ) : null}
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      {/* Bottom Sheet acciones secundarias de cabecera */}
+      <BottomSheet
+        open={menuHeaderOpen}
+        title={detalle.titulo}
+        subtitle={`${detalle.esRutinaFija ? "Rutina fija" : "Evento especial"} · ${
+          detalle.cobertura.cupoTotal !== null
+            ? `${detalle.cobertura.ocupados}/${detalle.cobertura.cupoTotal} puestos cubiertos`
+            : `${detalle.cobertura.ocupados} turnos asignados`
+        }`}
+        onClose={() => setMenuHeaderOpen(false)}
+      >
+        <div className="divide-y divide-[#EFECE6] overflow-hidden rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+          <Link
+            href="/agenda/plantillas-turnos"
+            onClick={() => setMenuHeaderOpen(false)}
+            className="flex min-h-[48px] w-full items-center gap-3 px-4 text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+          >
+            <Settings2 className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+            <span>Plantillas de turnos</span>
+          </Link>
+          {detalle.puedeAdministrarGrupos ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuHeaderOpen(false);
+                  void copiarAnterior();
+                }}
+                className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+              >
+                <Copy className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+                <span>Copiar toda la reunión anterior</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuHeaderOpen(false);
+                  setSheetSumarGrupo(true);
+                }}
+                className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+              >
+                <Plus className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+                <span>Sumar grupo a esta fecha</span>
+              </button>
+            </>
+          ) : null}
+        </div>
+      </BottomSheet>
+
+      {/* Bottom Sheet acciones globales de Turnos y Equipos */}
+      <BottomSheet
+        open={menuTurnosOpen}
+        title="Acciones de turnos"
+        subtitle="Opciones rápidas para esta fecha"
+        onClose={() => setMenuTurnosOpen(false)}
+      >
+        <div className="divide-y divide-[#EFECE6] overflow-hidden rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+          <button
+            type="button"
+            onClick={() => {
+              setMenuTurnosOpen(false);
+              void copiarAnterior();
+            }}
+            className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+          >
+            <Copy className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+            <span>Copiar reunión anterior</span>
+          </button>
+          <Link
+            href="/agenda/plantillas-turnos"
+            onClick={() => setMenuTurnosOpen(false)}
+            className="flex min-h-[48px] w-full items-center gap-3 px-4 text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+          >
+            <Settings2 className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+            <span>Plantillas de turnos</span>
+          </Link>
+        </div>
+      </BottomSheet>
+
+      {/* Bottom Sheet acciones de un grupo */}
+      <BottomSheet
+        open={Boolean(menuGrupoActivo)}
+        title={menuGrupoActivo?.nombre ?? "Opciones del grupo"}
+        subtitle={menuGrupoActivo?.ministerioNombre ?? undefined}
+        onClose={() => setMenuGrupoActivo(null)}
+      >
+        {menuGrupoActivo ? (
+          <div className="divide-y divide-[#EFECE6] overflow-hidden rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+            <button
+              type="button"
+              onClick={() => {
+                const gid = menuGrupoActivo.grupoTareasId;
+                setMenuGrupoActivo(null);
+                void copiarAnterior(gid);
+              }}
+              className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+            >
+              <Copy className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+              <span>Copiar anterior (solo este grupo)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const g = menuGrupoActivo;
+                setMenuGrupoActivo(null);
+                setSoloDelMinisterio(Boolean(g.ministerioId));
+                setRolPuntualInput("");
+                setBusquedaPersona("");
+                setNotaTurnoInput("");
+                setAsignandoTarget({
+                  grupoTareasId: g.grupoTareasId,
+                  grupoNombre: g.nombre,
+                  ministerioId: g.ministerioId,
+                  tareaPlantillaId: null,
+                  rolTurno: "",
+                  cupoMaximo: null,
+                  esPuntual: true
+                });
+              }}
+              className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+            >
+              <Plus className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+              <span>Tarea puntual</span>
+            </button>
           </div>
         ) : null}
       </BottomSheet>

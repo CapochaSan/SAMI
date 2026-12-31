@@ -4318,23 +4318,27 @@ export function AgendaWorkspace({
               </select>
             ) : null}
 
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="date"
-                required
-                aria-label="Inicio del receso"
-                value={recesoFechaInicio}
-                onChange={(e) => setRecesoFechaInicio(e.target.value)}
-                className="ios-date-input min-h-[42px] w-full rounded-xl bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              />
-              <input
-                type="date"
-                required
-                aria-label="Fin del receso"
-                value={recesoFechaFin}
-                onChange={(e) => setRecesoFechaFin(e.target.value)}
-                className="ios-date-input min-h-[42px] w-full rounded-xl bg-white px-3 text-sm tabular-nums text-[#1C1B18] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              />
+            <div className="grid min-w-0 grid-cols-2 gap-2">
+              <div className="min-w-0">
+                <input
+                  type="date"
+                  required
+                  aria-label="Inicio del receso"
+                  value={recesoFechaInicio}
+                  onChange={(e) => setRecesoFechaInicio(e.target.value)}
+                  className="block min-h-[42px] w-full min-w-0 max-w-full appearance-none box-border rounded-xl border border-[#DCD8CE] bg-white px-3 py-2 text-[16px] leading-tight tabular-nums text-[#1C1B18] sm:text-sm dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] [&::-webkit-date-and-time-value]:text-left"
+                />
+              </div>
+              <div className="min-w-0">
+                <input
+                  type="date"
+                  required
+                  aria-label="Fin del receso"
+                  value={recesoFechaFin}
+                  onChange={(e) => setRecesoFechaFin(e.target.value)}
+                  className="block min-h-[42px] w-full min-w-0 max-w-full appearance-none box-border rounded-xl border border-[#DCD8CE] bg-white px-3 py-2 text-[16px] leading-tight tabular-nums text-[#1C1B18] sm:text-sm dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] [&::-webkit-date-and-time-value]:text-left"
+                />
+              </div>
             </div>
 
             <div className="flex gap-2">

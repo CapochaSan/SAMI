@@ -1,4 +1,4 @@
-export const ECOSISTEMA_VERSION = "2.13.1";
+export const ECOSISTEMA_VERSION = "2.13.2";
 export const ECOSISTEMA_BASE_VERSION = "2.0.0";
 export const ECOSISTEMA_CODENAME = "Ecosistema Unificado";
 

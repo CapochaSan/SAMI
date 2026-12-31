@@ -350,6 +350,17 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Refinamiento `v2.13.2` — Compactación y Pulido UX/UI Mobile (Inicio, Detalle de Reunión, Setlist, Turnos e iOS Date/Time) ✅
+
+- [x] **Inicio (`/dashboard` + `Personalizar Inicio`) — Widget `USUARIOS_EN_LINEA`:** nuevo ID en `WidgetDashboardIdSchema` (`packages/contracts`), módulo puro testeado `dashboard-config.ts` (inserta al inicio para Super-Admin con config legacy sin alterar orden/visibilidad previos y excluye totalmente para no Super-Admin). Eliminado render hardcodeado fuera del grid (si se oculta no ejecuta `GET /api/v1/admin/presencia/activos`). Barra compacta de 1 línea clicable hacia `/usuarios` con punto esmeralda, contador `tabular-nums`, stack solapado de iniciales (`3` mobile / `4` desktop + `+N`) y chevron.
+- [x] **Agenda → Detalle de Reunión (`DetalleReunionTurnosView.tsx`):** barra superior de 1 fila (`← Agenda` + `<` / `>`) y cabecera compacta de 2 líneas (`taco de fecha` reducido, título clamp, línea condensada `hora · lugar · cobertura` y menú `⋯` con `Plantillas de turnos` y acciones secundarias).
+- [x] **Agenda → Canciones (`SetlistReunionTab.tsx`):** cabecera en 1 fila (`Setlist (N)` + `Compartir` con `BottomSheet`: `Exportar PDF`, `Copiar texto`, `Enviar por WhatsApp` + `+ Agregar`). Filas compactas de 1–2 líneas con pastilla de tono en 1 toque (selector optimista `0 ms` en `BottomSheet`) y menú `⋯` (`Ver acordes / letra`, `Descargar PDF individual`, `YouTube`, `Editar nota`, `Subir/Bajar`, `Quitar`).
+- [x] **Agenda → Turnos y Equipos (`DetalleReunionTurnosView.tsx`):** barra superior compacta (`Expandir / Colapsar todos` + `+ Grupo` + `⋯`), acordeones colapsables por grupo ministerial (colapsados en mobile `< 1024px` con `>= 2` grupos dejando abierto el 1º pendiente; expandidos en desktop `>= 1024px`), badge numérico de cobertura, menú `⋯` por grupo (`Copiar anterior`, `Tarea puntual`) y filas compactas de 1 línea preservando `OptimisticMutationQueue` y diálogo `409`.
+- [x] **Agenda → Horario y Excepción + Recesos (`iOS Safari`):** clases defensivas `min-w-0 max-w-full appearance-none box-border text-[16px] leading-tight [&::-webkit-date-and-time-value]:text-left` en `<input type="date">` / `<input type="time">`, safe-area inferior en `BottomSheet` y layout etiquetado en 2 columnas (`Inicio` / `Fin`).
+- [x] **Versión unificada `v2.13.2`:** actualizada en `ECOSISTEMA_VERSION`, `contracts`, `api`, `web` y `saac`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

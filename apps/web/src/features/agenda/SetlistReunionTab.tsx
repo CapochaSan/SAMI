@@ -4,11 +4,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
   Check,
   Copy,
   ExternalLink,
   FileDown,
+  FileEdit,
   Loader2,
+  MoreHorizontal,
   Music2,
   Plus,
   Search,
@@ -78,6 +81,13 @@ export function SetlistReunionTab({
   const [copiadoWa, setCopiadoWa] = useState(false);
   const [editandoNotasId, setEditandoNotasId] = useState<string | null>(null);
   const [notasDraft, setNotasDraft] = useState("");
+  const [sheetCompartirOpen, setSheetCompartirOpen] = useState(false);
+  const [tonoPickerItem, setTonoPickerItem] =
+    useState<ReunionCancionItemDto | null>(null);
+  const [menuCancionState, setMenuCancionState] = useState<{
+    item: ReunionCancionItemDto;
+    idx: number;
+  } | null>(null);
 
   const buscadorQuery = useQuery({
     queryKey: samiQueryKeys.cancioneroLista({
@@ -386,54 +396,23 @@ export function SetlistReunionTab({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Cabecera de acciones */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="space-y-0.5">
-          <h2 className="text-base font-bold text-[#1C1B18] dark:text-[#F3F2EE]">
-            Setlist de esta reunión
-          </h2>
-          <p className="text-xs text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
-            {canciones.length}{" "}
-            {canciones.length === 1 ? "canción" : "canciones"} · Tocá una
-            canción para abrirla transpuesta al tono de la fecha.
-          </p>
-        </div>
+    <div className="space-y-3">
+      {/* Barra superior compacta en 1 fila */}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="min-w-0 truncate text-[15px] font-bold tabular-nums text-[#1C1B18] dark:text-[#F3F2EE]">
+          Setlist ({canciones.length})
+        </h2>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           {canciones.length > 0 ? (
-            <>
-              <button
-                type="button"
-                disabled={!detalle.reunionAgendaId}
-                onClick={() => setExportModalOpen(true)}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#BFE0E5] bg-[#E6F2F4] px-3.5 text-xs font-semibold text-[#005A70] hover:bg-[#D4EBF0] disabled:opacity-50 dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-              >
-                <FileDown className="h-4 w-4" />
-                <span>Exportar PDF</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void copiarSetlist()}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DCD8CE] bg-white px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
-              >
-                {copiadoWa ? (
-                  <Check className="h-4 w-4 text-[#156A3B]" />
-                ) : (
-                  <Copy className="h-4 w-4" />
-                )}
-                <span>{copiadoWa ? "Copiado" : "Copiar texto"}</span>
-              </button>
-              <a
-                href={urlWhatsApp}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#BBE0C9] bg-[#E6F4EC] px-3 text-xs font-semibold text-[#156A3B] hover:bg-[#D4ECDE] dark:border-[#245238] dark:bg-[#142A1E] dark:text-[#6EE7A0]"
-              >
-                <Share2 className="h-4 w-4" />
-                <span>WhatsApp</span>
-              </a>
-            </>
+            <button
+              type="button"
+              onClick={() => setSheetCompartirOpen(true)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCD8CE] bg-white px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+            >
+              <Share2 className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+              <span>Compartir</span>
+            </button>
           ) : null}
 
           {puedeEditar ? (
@@ -443,16 +422,16 @@ export function SetlistReunionTab({
                 setBusqueda("");
                 setSheetAgregar(true);
               }}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white hover:bg-[#004657]"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white hover:bg-[#004657]"
             >
-              <Plus className="h-4 w-4" />
-              <span>Agregar canción</span>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Agregar</span>
             </button>
           ) : null}
         </div>
       </div>
 
-      {/* Lista de canciones */}
+      {/* Lista compacta de canciones (1–2 líneas) */}
       {canciones.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[#DCD8CE] bg-white px-6 py-10 text-center dark:border-[#3A3E3C] dark:bg-[#1C1E1D]">
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F7F5F0] text-[#005A70] dark:bg-[#242725] dark:text-[#7DD3DF]">
@@ -473,159 +452,86 @@ export function SetlistReunionTab({
             const tonoActivo =
               item.tonalidadFecha ?? item.cancion.tonalidadBase ?? "";
             const editandoNotas = editandoNotasId === item.id;
+            const metaPartes: string[] = [];
+            if (item.cancion.artista) metaPartes.push(item.cancion.artista);
+            if (item.cancion.tieneAcordes) metaPartes.push("Acordes");
+            if (item.notasEquipo) metaPartes.push(item.notasEquipo);
+            const lineaSecundaria = metaPartes.join(" · ");
 
             return (
-              <li key={item.id} className="p-3.5 sm:p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  {/* Orden + info + abrir lector */}
+              <li key={item.id} className="px-3 py-2.5 sm:px-4">
+                <div className="flex items-center justify-between gap-2">
+                  {/* Orden + título + meta (abre lector transpuesto) */}
                   <button
                     type="button"
                     onClick={() => setLectorItem(item)}
-                    className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                    className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-left"
                   >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] text-xs font-bold tabular-nums text-[#005A70] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#7DD3DF]">
+                    <span className="w-5 shrink-0 text-center text-xs font-bold tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
                       {idx + 1}
                     </span>
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[15px] font-semibold text-[#1C1B18] hover:text-[#005A70] dark:text-[#F3F2EE] dark:hover:text-[#7DD3DF]">
-                          {item.cancion.titulo}
-                        </span>
-                        {tonoActivo ? (
-                          <span className="rounded-full border border-[#BFE0E5] bg-[#E6F2F4] px-2 py-0.5 text-[11px] font-bold text-[#005A70] dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
-                            {tonoActivo}
-                          </span>
-                        ) : null}
-                        {item.cancion.tieneAcordes ? (
-                          <span className="rounded-full border border-[#BBE0C9] bg-[#E6F4EC] px-2 py-0.5 text-[11px] font-semibold text-[#156A3B] dark:border-[#245238] dark:bg-[#142A1E] dark:text-[#6EE7A0]">
-                            Acordes
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                        {item.cancion.artista || "Repertorio congregacional"}
-                        {item.notasEquipo ? ` · ${item.notasEquipo}` : ""}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14.5px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {item.cancion.titulo}
                       </p>
+                      {lineaSecundaria ? (
+                        <p className="truncate text-[12px] leading-snug text-[#6E6B63] dark:text-[#9E9B93]">
+                          {lineaSecundaria}
+                        </p>
+                      ) : null}
                     </div>
                   </button>
 
-                  {/* Controles */}
-                  <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                  {/* Derecha: pastilla de tono (1 toque) + menú ⋯ */}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {puedeEditar ? (
+                      <button
+                        type="button"
+                        aria-label={`Cambiar tono de ${item.cancion.titulo}`}
+                        onClick={() => setTonoPickerItem(item)}
+                        className={`inline-flex min-h-[36px] min-w-[44px] items-center justify-center rounded-full border px-2.5 text-xs font-bold tabular-nums transition ${
+                          tonoActivo
+                            ? "border-[#BFE0E5] bg-[#E6F2F4] text-[#005A70] hover:bg-[#D4EBF0] dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                            : "border-[#DCD8CE] bg-[#F7F5F0] text-[#6E6B63] hover:bg-[#EFECE6] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#9E9B93]"
+                        }`}
+                      >
+                        {tonoActivo || "Tono"}
+                      </button>
+                    ) : tonoActivo ? (
+                      <span className="inline-flex min-h-[32px] min-w-[40px] items-center justify-center rounded-full border border-[#BFE0E5] bg-[#E6F2F4] px-2.5 text-xs font-bold tabular-nums text-[#005A70] dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
+                        {tonoActivo}
+                      </span>
+                    ) : null}
+
                     <button
                       type="button"
-                      disabled={
-                        !detalle.reunionAgendaId ||
-                        item.id.startsWith("temp-") ||
-                        descargandoItemId === item.id
-                      }
-                      onClick={() => void descargarPdfFila(item)}
-                      title={
-                        tonoActivo
-                          ? `Descargar PDF en tono ${tonoActivo}`
-                          : "Descargar PDF de esta canción"
-                      }
-                      aria-label={`Descargar PDF de ${item.cancion.titulo}${tonoActivo ? ` en tono ${tonoActivo}` : ""}`}
-                      className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[#DCD8CE] bg-white text-[#005A70] hover:bg-[#E6F2F4] disabled:opacity-45 dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#7DD3DF]"
+                      aria-label={`Más acciones para ${item.cancion.titulo}`}
+                      onClick={() => setMenuCancionState({ item, idx })}
+                      className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl text-[#6E6B63] transition hover:bg-[#F7F5F0] hover:text-[#1C1B18] dark:text-[#9E9B93] dark:hover:bg-[#242725] dark:hover:text-[#F3F2EE]"
                     >
                       {descargandoItemId === item.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Loader2 className="h-4 w-4 animate-spin text-[#005A70]" />
                       ) : (
-                        <FileDown className="h-4 w-4" />
+                        <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
                       )}
                     </button>
-                    {item.cancion.urlYoutube ? (
-                      <a
-                        href={item.cancion.urlYoutube}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Abrir en YouTube"
-                        aria-label={`Escuchar ${item.cancion.titulo} en YouTube`}
-                        className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[#DCD8CE] bg-white text-[#A82020] hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#242725]"
-                      >
-                        <ExternalLink className="h-4 w-4" />
-                      </a>
-                    ) : null}
-
-                    {puedeEditar ? (
-                      <>
-                        <select
-                          aria-label={`Tonalidad de ${item.cancion.titulo}`}
-                          value={tonoActivo}
-                          onChange={(e) =>
-                            encolarActualizar(item.id, {
-                              tonalidadFecha: e.target.value || null
-                            })
-                          }
-                          className="min-h-[38px] rounded-xl border border-[#DCD8CE] bg-[#FCFAF6] px-2 text-xs font-semibold tabular-nums dark:border-[#3A3E3C] dark:bg-[#242725]"
-                        >
-                          <option value="">Tono</option>
-                          {TONALIDADES_MUSICALES.map((t) => (
-                            <option key={t} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </select>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (editandoNotas) {
-                              setEditandoNotasId(null);
-                            } else {
-                              setEditandoNotasId(item.id);
-                              setNotasDraft(item.notasEquipo ?? "");
-                            }
-                          }}
-                          className="min-h-[38px] rounded-xl border border-[#DCD8CE] bg-white px-2.5 text-xs font-semibold text-[#4E4B45] hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]"
-                        >
-                          Nota
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label="Subir posición"
-                          disabled={idx === 0}
-                          onClick={() => encolarMover(idx, -1)}
-                          className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[#DCD8CE] bg-white text-[#4E4B45] disabled:opacity-35 dark:border-[#3A3E3C] dark:bg-[#242725]"
-                        >
-                          <ArrowUp className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Bajar posición"
-                          disabled={idx === canciones.length - 1}
-                          onClick={() => encolarMover(idx, 1)}
-                          className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[#DCD8CE] bg-white text-[#4E4B45] disabled:opacity-35 dark:border-[#3A3E3C] dark:bg-[#242725]"
-                        >
-                          <ArrowDown className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Quitar canción del setlist"
-                          onClick={() => encolarQuitar(item.id)}
-                          className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[#F4C2C2] bg-[#FDECEC] text-[#A82020] hover:bg-[#FADADA]"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </>
-                    ) : null}
                   </div>
                 </div>
 
                 {editandoNotas && puedeEditar ? (
-                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="mt-2.5 flex flex-col gap-2 border-t border-[#EFECE6] pt-2.5 sm:flex-row sm:items-center dark:border-[#2B2E2C]">
                     <input
                       type="text"
                       value={notasDraft}
                       onChange={(e) => setNotasDraft(e.target.value)}
-                      placeholder="Nota para el equipo (ej. enganchar con la siguiente, solo piano en verso 1)"
-                      className="min-h-[42px] flex-1 rounded-xl border border-[#DCD8CE] bg-[#FCFAF6] px-3 text-[16px] sm:text-sm dark:border-[#3A3E3C] dark:bg-[#171918]"
+                      placeholder="Nota para el equipo (ej. enganchar con la siguiente)"
+                      className="min-h-[42px] w-full flex-1 rounded-xl border border-[#DCD8CE] bg-[#FCFAF6] px-3 text-[16px] sm:text-sm dark:border-[#3A3E3C] dark:bg-[#171918]"
                     />
-                    <div className="flex items-center gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5 sm:flex sm:items-center">
                       <button
                         type="button"
                         onClick={() => setEditandoNotasId(null)}
-                        className="min-h-[42px] rounded-xl border border-[#DCD8CE] px-3 text-xs font-semibold text-[#4E4B45]"
+                        className="min-h-[42px] rounded-xl border border-[#DCD8CE] px-3 text-xs font-semibold text-[#4E4B45] dark:border-[#3A3E3C] dark:text-[#D1CEC7]"
                       >
                         Cancelar
                       </button>
@@ -649,6 +555,230 @@ export function SetlistReunionTab({
           })}
         </ul>
       )}
+
+      {/* Bottom Sheet Compartir Setlist */}
+      <BottomSheet
+        open={sheetCompartirOpen}
+        title="Compartir setlist"
+        subtitle={`${canciones.length} ${canciones.length === 1 ? "canción" : "canciones"} · ${detalle.titulo}`}
+        onClose={() => setSheetCompartirOpen(false)}
+      >
+        <div className="divide-y divide-[#EFECE6] overflow-hidden rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+          <button
+            type="button"
+            disabled={!detalle.reunionAgendaId}
+            onClick={() => {
+              setSheetCompartirOpen(false);
+              setExportModalOpen(true);
+            }}
+            className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left text-sm font-semibold text-[#1C1B18] hover:bg-[#F7F5F0] disabled:opacity-45 dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+          >
+            <FileDown className="h-5 w-5 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+            <span>Exportar PDF</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSheetCompartirOpen(false);
+              void copiarSetlist();
+            }}
+            className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left text-sm font-semibold text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+          >
+            {copiadoWa ? (
+              <Check className="h-5 w-5 text-[#156A3B]" aria-hidden="true" />
+            ) : (
+              <Copy className="h-5 w-5 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+            )}
+            <span>{copiadoWa ? "Texto copiado" : "Copiar texto"}</span>
+          </button>
+
+          <a
+            href={urlWhatsApp}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setSheetCompartirOpen(false)}
+            className="flex min-h-[52px] w-full items-center gap-3 px-4 text-sm font-semibold text-[#156A3B] hover:bg-[#E6F4EC] dark:text-[#6EE7A0] dark:hover:bg-[#142A1E]"
+          >
+            <Share2 className="h-5 w-5" aria-hidden="true" />
+            <span>Enviar por WhatsApp</span>
+          </a>
+        </div>
+      </BottomSheet>
+
+      {/* Bottom Sheet selector rápido de tonalidad (1 toque, optimista 0 ms) */}
+      <BottomSheet
+        open={Boolean(tonoPickerItem)}
+        title={tonoPickerItem ? `Tono · ${tonoPickerItem.cancion.titulo}` : "Elegir tono"}
+        subtitle={
+          tonoPickerItem?.cancion.tonalidadBase
+            ? `Tono original: ${tonoPickerItem.cancion.tonalidadBase}`
+            : "Elegí la tonalidad para esta fecha"
+        }
+        onClose={() => setTonoPickerItem(null)}
+      >
+        {tonoPickerItem ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-4 gap-2">
+              {TONALIDADES_MUSICALES.map((t) => {
+                const activo =
+                  (tonoPickerItem.tonalidadFecha ??
+                    tonoPickerItem.cancion.tonalidadBase ??
+                    "") === t;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => {
+                      encolarActualizar(tonoPickerItem.id, {
+                        tonalidadFecha: t
+                      });
+                      setTonoPickerItem(null);
+                    }}
+                    className={`min-h-[44px] rounded-xl border text-sm font-bold tabular-nums transition ${
+                      activo
+                        ? "border-[#005A70] bg-[#005A70] text-white"
+                        : "border-[#DCD8CE] bg-white text-[#1C1B18] hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                    }`}
+                  >
+                    {t}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                encolarActualizar(tonoPickerItem.id, {
+                  tonalidadFecha: null
+                });
+                setTonoPickerItem(null);
+              }}
+              className="min-h-[44px] w-full rounded-xl border border-[#DCD8CE] bg-[#F7F5F0] text-xs font-semibold text-[#4E4B45] hover:bg-[#EFECE6] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]"
+            >
+              Sin tono específico
+            </button>
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      {/* Bottom Sheet acciones de canción */}
+      <BottomSheet
+        open={Boolean(menuCancionState)}
+        title={menuCancionState?.item.cancion.titulo ?? "Acciones"}
+        subtitle={menuCancionState?.item.cancion.artista ?? undefined}
+        onClose={() => setMenuCancionState(null)}
+      >
+        {menuCancionState ? (() => {
+          const { item, idx } = menuCancionState;
+          const tonoActivo =
+            item.tonalidadFecha ?? item.cancion.tonalidadBase ?? "";
+          return (
+            <div className="divide-y divide-[#EFECE6] overflow-hidden rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuCancionState(null);
+                  setLectorItem(item);
+                }}
+                className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+              >
+                <BookOpen className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+                <span>
+                  Ver acordes / letra{tonoActivo ? ` (Tono ${tonoActivo})` : ""}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={
+                  !detalle.reunionAgendaId ||
+                  item.id.startsWith("temp-") ||
+                  descargandoItemId === item.id
+                }
+                onClick={() => {
+                  setMenuCancionState(null);
+                  void descargarPdfFila(item);
+                }}
+                className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] disabled:opacity-45 dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+              >
+                <FileDown className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+                <span>
+                  Descargar PDF individual{tonoActivo ? ` (Tono ${tonoActivo})` : ""}
+                </span>
+              </button>
+
+              {item.cancion.urlYoutube ? (
+                <a
+                  href={item.cancion.urlYoutube}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMenuCancionState(null)}
+                  className="flex min-h-[48px] w-full items-center gap-3 px-4 text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                >
+                  <ExternalLink className="h-4 w-4 text-[#A82020]" aria-hidden="true" />
+                  <span>Escuchar en YouTube</span>
+                </a>
+              ) : null}
+
+              {puedeEditar ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuCancionState(null);
+                      setEditandoNotasId(item.id);
+                      setNotasDraft(item.notasEquipo ?? "");
+                    }}
+                    className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                  >
+                    <FileEdit className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+                    <span>Editar nota del equipo</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => {
+                      setMenuCancionState(null);
+                      encolarMover(idx, -1);
+                    }}
+                    className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] disabled:opacity-40 dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                  >
+                    <ArrowUp className="h-4 w-4 text-[#6E6B63]" aria-hidden="true" />
+                    <span>Subir ↑</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={idx === canciones.length - 1}
+                    onClick={() => {
+                      setMenuCancionState(null);
+                      encolarMover(idx, 1);
+                    }}
+                    className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] disabled:opacity-40 dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                  >
+                    <ArrowDown className="h-4 w-4 text-[#6E6B63]" aria-hidden="true" />
+                    <span>Bajar ↓</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuCancionState(null);
+                      encolarQuitar(item.id);
+                    }}
+                    className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-semibold text-[#A82020] hover:bg-[#FDECEC] dark:text-[#FCA5A5] dark:hover:bg-[#2E1616]"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <span>Quitar del setlist</span>
+                  </button>
+                </>
+              ) : null}
+            </div>
+          );
+        })() : null}
+      </BottomSheet>
 
       {/* Bottom Sheet buscador rápido */}
       <BottomSheet
