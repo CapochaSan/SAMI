@@ -54,6 +54,7 @@ import { UndoSnackbar } from "../../shared/ui/UndoSnackbar";
 import { useAuth } from "../auth/AuthContext";
 import { UsuariosEnLineaCard } from "../admin/UsuariosEnLineaCard";
 import { MisLecturasFavoritosWidget } from "./MisLecturasFavoritosWidget";
+import { PortadaIglesiaWidget } from "./PortadaIglesiaWidget";
 
 interface KpiEstadoConfig {
   estado: EstadoPersonaDto;
@@ -72,6 +73,7 @@ const DEFAULT_WIDGETS_DASHBOARD: Array<{
   visible: boolean;
   compacto?: boolean;
 }> = [
+  { id: "PORTADA_IGLESIA", visible: true, compacto: false },
   { id: "EMBUDO", visible: true, compacto: true },
   { id: "SEGUIMIENTOS", visible: true, compacto: true },
   { id: "CUMPLEANOS", visible: true, compacto: true },
@@ -655,7 +657,9 @@ export function DashboardView() {
           (w) => w.visible && widgetAutorizado(w.id)
         );
         const esAnchoCompleto = (id: string) =>
-          id === "EMBUDO" || id === "ACCESOS_RAPIDOS";
+          id === "PORTADA_IGLESIA" ||
+          id === "EMBUDO" ||
+          id === "ACCESOS_RAPIDOS";
         const widgetsAnchoCompleto = widgetsVisibles.filter((w) =>
           esAnchoCompleto(w.id)
         );
@@ -2337,6 +2341,10 @@ export function DashboardView() {
 
             if (w.id === "MIS_PROXIMOS_TURNOS") {
               return <MisProximosTurnosWidget key="MIS_PROXIMOS_TURNOS" />;
+            }
+
+            if (w.id === "PORTADA_IGLESIA") {
+              return <PortadaIglesiaWidget key="PORTADA_IGLESIA" />;
             }
 
             if (w.id === "ALERTAS_AUSENCIAS") {

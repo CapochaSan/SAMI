@@ -98,6 +98,7 @@ import {
 import { PlantillasTurnosController } from "./plantillas-turnos.controller";
 import { TurnosAgendaController } from "./turnos-agenda.controller";
 import { CancionesController } from "./canciones.controller";
+import { CancioneroPdfBuilder } from "../infrastructure/cancionero/cancionero-pdf.builder";
 import { CancioneroService } from "../infrastructure/cancionero/cancionero.service";
 import { AlertasAusenciasController } from "./alertas-ausencias.controller";
 import { BusquedaController } from "./busqueda.controller";
@@ -192,6 +193,7 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     AgendaService,
     PlantillasTurnosService,
     TurnosReunionService,
+    CancioneroPdfBuilder,
     CancioneroService,
     AlertasAusenciasService,
     BibliotecaService,

@@ -3307,5 +3307,85 @@ export const samiWebApi = {
       `/agenda/reuniones/${encodeURIComponent(reunionId)}/canciones/${encodeURIComponent(itemId)}`,
       { method: "DELETE", requireAuth: true }
     );
+  },
+
+  exportarSetlistPdf(
+    reunionId: string,
+    params: {
+      formato: import("../contracts").FormatoExportacionSetlistDto;
+      modo: import("../contracts").ModoExportacionPdfDto;
+      incluirNotas?: boolean;
+      logoId?: string;
+    }
+  ): Promise<{ blob: Blob; filename: string }> {
+    const qs = new URLSearchParams();
+    qs.set("formato", params.formato);
+    qs.set("modo", params.modo);
+    qs.set("incluirNotas", params.incluirNotas === false ? "false" : "true");
+    if (params.logoId) qs.set("logoId", params.logoId);
+    return webApiDownload(
+      `/agenda/reuniones/${encodeURIComponent(reunionId)}/canciones/exportar-pdf?${qs.toString()}`
+    );
+  },
+
+  exportarCancionSetlistPdf(
+    reunionId: string,
+    itemId: string,
+    params: {
+      modo: import("../contracts").ModoExportacionPdfDto;
+      incluirNotas?: boolean;
+      logoId?: string;
+    }
+  ): Promise<{ blob: Blob; filename: string }> {
+    const qs = new URLSearchParams();
+    qs.set("modo", params.modo);
+    qs.set("incluirNotas", params.incluirNotas === false ? "false" : "true");
+    if (params.logoId) qs.set("logoId", params.logoId);
+    return webApiDownload(
+      `/agenda/reuniones/${encodeURIComponent(reunionId)}/canciones/${encodeURIComponent(itemId)}/exportar-pdf?${qs.toString()}`
+    );
+  },
+
+  exportarCancioneroPdf(params: {
+    modo: import("../contracts").ModoExportacionPdfDto;
+    q?: string;
+    etiqueta?: string;
+    tonalidad?: string;
+    conAcordes?: boolean;
+    incluirIndice?: boolean;
+    incluirNotas?: boolean;
+    logoId?: string;
+  }): Promise<{ blob: Blob; filename: string }> {
+    const qs = new URLSearchParams();
+    qs.set("modo", params.modo);
+    if (params.q?.trim()) qs.set("q", params.q.trim());
+    if (params.etiqueta?.trim()) qs.set("etiqueta", params.etiqueta.trim());
+    if (params.tonalidad?.trim()) qs.set("tonalidad", params.tonalidad.trim());
+    if (params.conAcordes) qs.set("conAcordes", "true");
+    qs.set("incluirIndice", params.incluirIndice === false ? "false" : "true");
+    qs.set("incluirNotas", params.incluirNotas === false ? "false" : "true");
+    if (params.logoId) qs.set("logoId", params.logoId);
+    return webApiDownload(`/canciones/exportar-pdf?${qs.toString()}`);
+  },
+
+  exportarCancionIndividualPdf(
+    cancionId: string,
+    params: {
+      modo: import("../contracts").ModoExportacionPdfDto;
+      tonalidadDestino?: string | null;
+      incluirNotas?: boolean;
+      logoId?: string;
+    }
+  ): Promise<{ blob: Blob; filename: string }> {
+    const qs = new URLSearchParams();
+    qs.set("modo", params.modo);
+    if (params.tonalidadDestino?.trim()) {
+      qs.set("tonalidadDestino", params.tonalidadDestino.trim());
+    }
+    qs.set("incluirNotas", params.incluirNotas === false ? "false" : "true");
+    if (params.logoId) qs.set("logoId", params.logoId);
+    return webApiDownload(
+      `/canciones/${encodeURIComponent(cancionId)}/exportar-pdf?${qs.toString()}`
+    );
   }
 };

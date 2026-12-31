@@ -16,9 +16,11 @@ import {
   CancionResumenDto,
   CrearCancionDto,
   FormatoAcordesDto,
+  FormatoExportacionSetlistDto,
   ImportarCancionesLoteDto,
   ImportarCancionesLoteResponseDto,
   ListarCancionesResponseDto,
+  ModoExportacionPdfDto,
   ReunionCancionItemDto,
   RolSistema
 } from "@sami/contracts";
@@ -35,6 +37,7 @@ import { TurnosReunionService } from "../agenda/turnos-reunion.service";
 import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
 import { AuthenticatedUser } from "../auth/jwt.strategy";
 import { PrismaService } from "../prisma/prisma.service";
+import { CancioneroPdfBuilder } from "./cancionero-pdf.builder";
 
 export interface FiltrosListarCanciones {
   q?: string;
@@ -55,6 +58,8 @@ export class CancioneroService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(TurnosReunionService)
     private readonly turnosReunionService: TurnosReunionService,
+    @Inject(CancioneroPdfBuilder)
+    private readonly pdfBuilder: CancioneroPdfBuilder,
     @Optional()
     @Inject(AuditoriaSistemaService)
     private readonly auditoriaService?: AuditoriaSistemaService
@@ -1034,5 +1039,263 @@ export class CancioneroService {
 
     await this.prisma.reunionCancionRecord.delete({ where: { id: itemId } });
     return { ok: true };
+  }
+
+  // =========================================================================
+  // Exportación PDF y ZIP en streaming — Fase 18 (v2.13.0)
+  // =========================================================================
+
+  private async obtenerNombreIglesia(iglesiaId: string): Promise<string> {
+    const ig = await this.prisma.iglesiaRecord?.findUnique?.({
+      where: { id: iglesiaId },
+      select: { nombre: true }
+    });
+    return ig?.nombre?.trim() || "Iglesia Río de Vida";
+  }
+
+  public async exportarCancioneroPdf(
+    usuario: AuthenticatedUser,
+    opts: {
+      modo: ModoExportacionPdfDto;
+      q?: string;
+      etiqueta?: string;
+      tonalidad?: string;
+      conAcordes?: boolean;
+      incluirIndice: boolean;
+      incluirNotas: boolean;
+      logoId?: string;
+    }
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const iglesiaId = usuario.iglesiaId!;
+    let idsFiltro: string[] | null = null;
+    if (opts.q && opts.q.trim().length >= 2) {
+      idsFiltro = await this.buscarIdsDifusos(iglesiaId, opts.q.trim());
+    }
+
+    const where: Prisma.CancionRecordWhereInput = {
+      iglesiaId,
+      activa: true,
+      ...(idsFiltro ? { id: { in: idsFiltro } } : {}),
+      ...(opts.etiqueta?.trim()
+        ? { etiquetas: { has: opts.etiqueta.trim() } }
+        : {}),
+      ...(opts.tonalidad?.trim()
+        ? { tonalidadBase: opts.tonalidad.trim() }
+        : {}),
+      ...(opts.conAcordes
+        ? {
+            letraConAcordes: { not: null },
+            NOT: { letraConAcordes: "" }
+          }
+        : {})
+    };
+
+    const [nombreIglesia, rows] = await Promise.all([
+      this.obtenerNombreIglesia(iglesiaId),
+      this.prisma.cancionRecord.findMany({
+        where,
+        orderBy: { tituloNormalizado: "asc" },
+        select: {
+          id: true,
+          titulo: true,
+          artista: true,
+          tonalidadBase: true,
+          bpm: true,
+          compas: true,
+          letraLimpia: true,
+          letraConAcordes: true,
+          formatoAcordes: true,
+          notas: true
+        }
+      })
+    ]);
+
+    if (rows.length === 0) {
+      throw new BadRequestException(
+        "No hay canciones que coincidan con los filtros seleccionados para exportar."
+      );
+    }
+
+    const subtituloFiltro = [
+      opts.modo === "ACORDES"
+        ? "Edición para músicos (con acordes)"
+        : "Edición de letras",
+      opts.etiqueta?.trim() ? `Etiqueta: ${opts.etiqueta.trim()}` : null,
+      opts.tonalidad?.trim() ? `Tono: ${opts.tonalidad.trim()}` : null
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    return this.pdfBuilder.exportarCancioneroPdf({
+      nombreIglesia,
+      subtitulo: subtituloFiltro,
+      canciones: rows.map((r) => ({
+        ...r,
+        formatoAcordes: normalizarFormatoAcordes(r.formatoAcordes)
+      })),
+      modo: opts.modo,
+      incluirIndice: opts.incluirIndice,
+      incluirNotas: opts.incluirNotas,
+      logoId: opts.logoId
+    });
+  }
+
+  public async exportarCancionIndividualPdf(
+    usuario: AuthenticatedUser,
+    cancionId: string,
+    opts: {
+      modo: ModoExportacionPdfDto;
+      tonalidadDestino?: string;
+      incluirNotas: boolean;
+      logoId?: string;
+    }
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const iglesiaId = usuario.iglesiaId!;
+    const row = await this.prisma.cancionRecord.findFirst({
+      where: { id: cancionId, iglesiaId, activa: true },
+      select: {
+        id: true,
+        titulo: true,
+        artista: true,
+        tonalidadBase: true,
+        bpm: true,
+        compas: true,
+        letraLimpia: true,
+        letraConAcordes: true,
+        formatoAcordes: true,
+        notas: true
+      }
+    });
+
+    if (!row) {
+      throw new NotFoundException("La canción solicitada no existe.");
+    }
+
+    return this.pdfBuilder.generarPdfIndividualCancion({
+      cancion: {
+        ...row,
+        formatoAcordes: normalizarFormatoAcordes(row.formatoAcordes)
+      },
+      modo: opts.modo,
+      tonalidadDestino: opts.tonalidadDestino?.trim() || null,
+      incluirNotas: opts.incluirNotas,
+      logoId: opts.logoId
+    });
+  }
+
+  public async exportarSetlist(
+    usuario: AuthenticatedUser,
+    reunionId: string,
+    opts: {
+      formato: FormatoExportacionSetlistDto;
+      modo: ModoExportacionPdfDto;
+      incluirNotas: boolean;
+      logoId?: string;
+    }
+  ) {
+    const iglesiaId = usuario.iglesiaId!;
+    const [nombreIglesia, reunion] = await Promise.all([
+      this.obtenerNombreIglesia(iglesiaId),
+      this.prisma.reunionAgendaRecord.findFirst({
+        where: { id: reunionId, iglesiaId },
+        include: {
+          canciones: {
+            orderBy: [{ orden: "asc" }, { creadoEn: "asc" }],
+            include: {
+              cancion: {
+                select: {
+                  id: true,
+                  titulo: true,
+                  artista: true,
+                  tonalidadBase: true,
+                  bpm: true,
+                  compas: true,
+                  letraLimpia: true,
+                  letraConAcordes: true,
+                  formatoAcordes: true,
+                  notas: true
+                }
+              }
+            }
+          }
+        }
+      })
+    ]);
+
+    if (!reunion) {
+      throw new NotFoundException("La reunión solicitada no existe.");
+    }
+
+    return this.pdfBuilder.exportarSetlist({
+      formato: opts.formato,
+      nombreIglesia,
+      tituloReunion: reunion.titulo,
+      fechaReunion: reunion.fechaInicio,
+      modo: opts.modo,
+      incluirNotas: opts.incluirNotas,
+      logoId: opts.logoId,
+      items: (reunion.canciones ?? []).map((rc) => ({
+        id: rc.id,
+        orden: rc.orden,
+        tonalidadFecha: rc.tonalidadFecha,
+        notasEquipo: rc.notasEquipo,
+        cancion: {
+          ...rc.cancion,
+          formatoAcordes: normalizarFormatoAcordes(rc.cancion.formatoAcordes)
+        }
+      }))
+    });
+  }
+
+  public async exportarCancionSetlistPdf(
+    usuario: AuthenticatedUser,
+    reunionId: string,
+    itemId: string,
+    opts: {
+      modo: ModoExportacionPdfDto;
+      incluirNotas: boolean;
+      logoId?: string;
+    }
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const iglesiaId = usuario.iglesiaId!;
+    const item = await this.prisma.reunionCancionRecord.findFirst({
+      where: {
+        id: itemId,
+        reunionAgendaId: reunionId,
+        reunionAgenda: { iglesiaId }
+      },
+      include: {
+        cancion: {
+          select: {
+            id: true,
+            titulo: true,
+            artista: true,
+            tonalidadBase: true,
+            bpm: true,
+            compas: true,
+            letraLimpia: true,
+            letraConAcordes: true,
+            formatoAcordes: true,
+            notas: true
+          }
+        }
+      }
+    });
+
+    if (!item) {
+      throw new NotFoundException("La canción del setlist no existe.");
+    }
+
+    return this.pdfBuilder.generarPdfIndividualCancion({
+      cancion: {
+        ...item.cancion,
+        formatoAcordes: normalizarFormatoAcordes(item.cancion.formatoAcordes)
+      },
+      modo: opts.modo,
+      tonalidadDestino: item.tonalidadFecha,
+      notasEquipo: item.notasEquipo,
+      incluirNotas: opts.incluirNotas,
+      logoId: opts.logoId
+    });
   }
 }

@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
@@ -22,7 +23,8 @@ import {
   ImportarCancionesLoteDto,
   ImportarCancionesLoteResponseDto,
   ImportarCancionesLoteSchema,
-  ListarCancionesResponseDto
+  ListarCancionesResponseDto,
+  ModoExportacionPdfSchema
 } from "@sami/contracts";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
@@ -65,7 +67,52 @@ export class CancionesController {
     });
   }
 
-  // Ruta estática antes de :id para evitar colisión
+  // Rutas estáticas antes de :id para evitar colisión
+  @Get("exportar-pdf")
+  @ApiOperation({
+    summary:
+      "Exportar el cancionero completo o filtrado en PDF con portada e índice opcional"
+  })
+  public async exportarCancioneroPdf(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Res() res: {
+      setHeader(name: string, value: string): unknown;
+      send(body: Buffer): unknown;
+    },
+    @Query("modo") modoRaw?: string,
+    @Query("q") q?: string,
+    @Query("etiqueta") etiqueta?: string,
+    @Query("tonalidad") tonalidad?: string,
+    @Query("conAcordes") conAcordes?: string,
+    @Query("incluirIndice") incluirIndice?: string,
+    @Query("incluirNotas") incluirNotas?: string,
+    @Query("logoId") logoId?: string
+  ): Promise<void> {
+    const modoParsed = ModoExportacionPdfSchema.safeParse(
+      (modoRaw ?? "ACORDES").toUpperCase()
+    );
+    const modo = modoParsed.success ? modoParsed.data : "ACORDES";
+
+    const { buffer, filename } =
+      await this.cancioneroService.exportarCancioneroPdf(usuario, {
+        modo,
+        q,
+        etiqueta,
+        tonalidad,
+        conAcordes: conAcordes === "true" || conAcordes === "1",
+        incluirIndice: incluirIndice !== "false" && incluirIndice !== "0",
+        incluirNotas: incluirNotas !== "false" && incluirNotas !== "0",
+        logoId
+      });
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${filename.replace(/"/g, "")}"`
+    );
+    res.send(buffer);
+  }
+
   @Post("importar-lote")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -78,6 +125,44 @@ export class CancionesController {
     body: ImportarCancionesLoteDto
   ): Promise<ImportarCancionesLoteResponseDto> {
     return this.cancioneroService.importarLote(usuario, body);
+  }
+
+  @Get(":id/exportar-pdf")
+  @ApiOperation({
+    summary:
+      "Descargar PDF individual de una canción (con transposición opcional)"
+  })
+  public async exportarCancionPdf(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("id") id: string,
+    @Res() res: {
+      setHeader(name: string, value: string): unknown;
+      send(body: Buffer): unknown;
+    },
+    @Query("modo") modoRaw?: string,
+    @Query("tonalidadDestino") tonalidadDestino?: string,
+    @Query("incluirNotas") incluirNotas?: string,
+    @Query("logoId") logoId?: string
+  ): Promise<void> {
+    const modoParsed = ModoExportacionPdfSchema.safeParse(
+      (modoRaw ?? "ACORDES").toUpperCase()
+    );
+    const modo = modoParsed.success ? modoParsed.data : "ACORDES";
+
+    const { buffer, filename } =
+      await this.cancioneroService.exportarCancionIndividualPdf(usuario, id, {
+        modo,
+        tonalidadDestino,
+        incluirNotas: incluirNotas !== "false" && incluirNotas !== "0",
+        logoId
+      });
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${filename.replace(/"/g, "")}"`
+    );
+    res.send(buffer);
   }
 
   @Get(":id")

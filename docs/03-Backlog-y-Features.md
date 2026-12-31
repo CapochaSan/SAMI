@@ -333,6 +333,15 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 27 (Fase 18 Ecosistema Unificado `v2.13.0`) — Transpositor Fino, Exportación PDF/ZIP, 4 Temas y Portadas Rotativas ✅
+
+- [x] **Bloque 1 — Fix Transpositor + Exportador PDF y ZIP en streaming:** fix en `TranspositorAcordesService` (etiquetas musicales, `%`, `T: 136`, `BPM`, `6/8` y delimitadores pegados `G/B-`, `-C`, `|C/F|`, `(A/C#)`); `CancioneroPdfBuilder` + `ZipStreamWriter` PKZIP UTF-8 secuencial para setlist `UNIDO` (`application/pdf`), setlist `SEPARADOS_ZIP` (`01 - Titulo (Tono).pdf`), PDF individual por fila y desde lector de atril, y cancionero completo/filtrado con portada + índice alfabético. Modal `ExportarCancioneroPdfModal` con tarjetas claras **"Todo junto (1 PDF)"** vs **"Por separado (Varios PDF en .zip)"** y selector visual de logo.
+- [x] **Bloque 2 — 4 Nuevos Temas de Marca + 4 Logos:** `cumbre-alba`, `gloria-nocturna`, `aurora-rio` y `atardecer-rio` (claro y oscuro, WCAG AA/AAA, `View Transitions API`, `theme-color` anti-FOUC y `SamiMobileEdgeGlow` temado) enlazados a `rio-cumbre-alba.jpg`, `rio-gloria-nocturna.jpeg`, `rio-aurora.jpg` y `rio-atardecer.jpg` con toggle **"Aplicar también el logo del tema"** en `/configuracion`.
+- [x] **Bloque 3 — Portadas Horizontales Rotativas (Widget #19 `PORTADA_IGLESIA`):** script `sync-portadas-manifest.mjs` en `predev`/`prebuild` y `PortadaIglesiaWidget` panorámico en `/dashboard` (rotación 30s, pausa, swipe táctil, precarga solo de la siguiente imagen y configurable desde `Personalizar Inicio`).
+- [x] **Versión unificada `v2.13.0`:** actualizada en `ECOSISTEMA_VERSION`, `contracts`, `api`, `web` y `saac`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

@@ -42,6 +42,33 @@ export type ModoDuplicadoImportacionDto = z.infer<
   typeof ModoDuplicadoImportacionSchema
 >;
 
+export const CANCIONERO_PDF_LOGO_IDS = [
+  "circular_petroleo",
+  "circular_turquesa",
+  "circular_byn",
+  "horizontal_color",
+  "horizontal_byn",
+  "blanco_isotipo",
+  "rio_cumbre_alba",
+  "rio_gloria_nocturna",
+  "rio_aurora",
+  "rio_atardecer"
+] as const;
+
+export const CancioneroPdfLogoIdSchema = z.enum(CANCIONERO_PDF_LOGO_IDS);
+export type CancioneroPdfLogoIdDto = z.infer<typeof CancioneroPdfLogoIdSchema>;
+
+export const FormatoExportacionSetlistSchema = z.enum([
+  "UNIDO",
+  "SEPARADOS_ZIP"
+]);
+export type FormatoExportacionSetlistDto = z.infer<
+  typeof FormatoExportacionSetlistSchema
+>;
+
+export const ModoExportacionPdfSchema = z.enum(["ACORDES", "LETRA"]);
+export type ModoExportacionPdfDto = z.infer<typeof ModoExportacionPdfSchema>;
+
 function esUrlHttpSegura(valor: string): boolean {
   return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(valor);
 }

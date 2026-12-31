@@ -142,7 +142,7 @@ describe("CancioneroService — Fase 17 (v2.12.0)", () => {
     ]);
     const turnosMock: any = { materializarOcurrencia: vi.fn() };
     const auditoriaMock: any = { registrar: vi.fn() };
-    const service = new CancioneroService(prisma, turnosMock, auditoriaMock);
+    const service = new CancioneroService(prisma, turnosMock, {} as any, auditoriaMock);
 
     // COMPLETAR_VACIOS completa artista/etiquetas pero NO pisa letraConAcordes, tonalidadBase ni letraLimpia existente
     const res1 = await service.importarLote(makeUser(), {
@@ -216,9 +216,11 @@ describe("CancioneroService — Fase 17 (v2.12.0)", () => {
 
     // SERVIDOR sin delegación recibe 403 al intentar crear canción
     const { prisma } = makePrismaMock();
-    const service = new CancioneroService(prisma, {
-      materializarOcurrencia: vi.fn()
-    } as any);
+    const service = new CancioneroService(
+      prisma,
+      { materializarOcurrencia: vi.fn() } as any,
+      {} as any
+    );
 
     const servidor = makeUser({
       rol: RolSistema.SERVIDOR,
@@ -284,9 +286,11 @@ describe("CancioneroService — Fase 17 (v2.12.0)", () => {
       id: "reu-mat-1",
       creada: true
     }));
-    const service = new CancioneroService(prisma, {
-      materializarOcurrencia
-    } as any);
+    const service = new CancioneroService(
+      prisma,
+      { materializarOcurrencia } as any,
+      {} as any
+    );
 
     const added1 = await service.agregarCancionAOcurrencia(makeUser(), {
       cancionId: "song-1",

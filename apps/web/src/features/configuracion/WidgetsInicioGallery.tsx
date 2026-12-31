@@ -47,10 +47,17 @@ const CATEGORIA_WIDGET: Record<
   RECORDATORIOS_ACTAS_PENDIENTES: "Agenda",
   MIS_LECTURAS_FAVORITOS: "Equipo",
   MIS_PROXIMOS_TURNOS: "Agenda",
-  ALERTAS_AUSENCIAS: "Pastoral"
+  ALERTAS_AUSENCIAS: "Pastoral",
+  PORTADA_IGLESIA: "Pastoral"
 };
 
 const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
+  {
+    id: "PORTADA_IGLESIA",
+    titulo: "Portadas de la Iglesia",
+    descripcion: "Banner panorámico rotativo con versículos y portadas de Río de Vida.",
+    defaultVisible: true
+  },
   {
     id: "EMBUDO",
     titulo: "Recorrido Congregacional",
@@ -198,6 +205,19 @@ const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
 ];
 
 function WidgetWireframe({ id }: { id: WidgetDashboardIdDto }) {
+  if (id === "PORTADA_IGLESIA") {
+    return (
+      <div
+        aria-hidden="true"
+        className="flex h-12 items-center justify-center rounded-lg border border-[#E6E3DC] bg-gradient-to-r from-[#005A70]/25 via-[#3BA3A8]/20 to-[#005A70]/25 px-3 dark:border-[#2B2E2C]"
+      >
+        <div className="space-y-1 text-center">
+          <div className="mx-auto h-1.5 w-20 rounded-full bg-[#005A70]/70" />
+          <div className="mx-auto h-1 w-12 rounded-full bg-[#005A70]/40" />
+        </div>
+      </div>
+    );
+  }
   if (id === "EMBUDO") {
     return (
       <div aria-hidden="true" className="space-y-1.5 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">

@@ -1,10 +1,12 @@
 {
   "name": "@sami/web",
-  "version": "2.12.0",
+  "version": "2.13.0",
   "private": true,
   "description": "Aplicación web Next.js (App Router + Tailwind CSS) para SAMI",
   "scripts": {
+    "predev": "node scripts/sync-portadas-manifest.mjs",
     "dev": "next dev -p 3000",
+    "prebuild": "node scripts/sync-portadas-manifest.mjs",
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit -p tsconfig.json",

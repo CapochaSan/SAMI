@@ -12,6 +12,7 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
@@ -29,9 +30,11 @@ import {
   CrearTurnoOcurrenciaSchema,
   DetalleTurnosReunionDto,
   FechaYmdSchema,
+  FormatoExportacionSetlistSchema,
   MaterializarOcurrenciaDto,
   MaterializarOcurrenciaSchema,
   MiProximoTurnoItemDto,
+  ModoExportacionPdfSchema,
   ReordenarSetlistDto,
   ReordenarSetlistSchema,
   ResponderTurnoDto,
@@ -312,6 +315,105 @@ export class TurnosAgendaController {
       itemId,
       body
     );
+  }
+
+  @Get("reuniones/:reunionId/canciones/exportar-pdf")
+  @ApiOperation({
+    summary:
+      "Exportar setlist de reunión en 1 PDF unido o en múltiples PDFs separados (.zip en streaming)"
+  })
+  public async exportarSetlist(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("reunionId") reunionId: string,
+    @Res() res: {
+      setHeader(name: string, value: string): unknown;
+      send(body: Buffer): unknown;
+    } & NodeJS.WritableStream,
+    @Query("formato") formatoRaw?: string,
+    @Query("modo") modoRaw?: string,
+    @Query("incluirNotas") incluirNotas?: string,
+    @Query("logoId") logoId?: string
+  ): Promise<void> {
+    const formatoParsed = FormatoExportacionSetlistSchema.safeParse(
+      (formatoRaw ?? "UNIDO").toUpperCase()
+    );
+    const formato = formatoParsed.success ? formatoParsed.data : "UNIDO";
+
+    const modoParsed = ModoExportacionPdfSchema.safeParse(
+      (modoRaw ?? "ACORDES").toUpperCase()
+    );
+    const modo = modoParsed.success ? modoParsed.data : "ACORDES";
+
+    const resultado = await this.cancioneroService.exportarSetlist(
+      usuario,
+      reunionId,
+      {
+        formato,
+        modo,
+        incluirNotas: incluirNotas !== "false" && incluirNotas !== "0",
+        logoId
+      }
+    );
+
+    res.setHeader("Content-Type", resultado.contentType);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${resultado.filename.replace(/"/g, "")}"`
+    );
+
+    if ("buffer" in resultado) {
+      res.send(resultado.buffer);
+      return;
+    }
+
+    await new Promise<void>((resolvePromise, rejectPromise) => {
+      resultado.stream.on("error", rejectPromise);
+      res.on("error", rejectPromise);
+      res.on("finish", () => resolvePromise());
+      resultado.stream.pipe(res);
+    });
+  }
+
+  @Get("reuniones/:reunionId/canciones/:itemId/exportar-pdf")
+  @ApiOperation({
+    summary:
+      "Descargar PDF individual de una canción puntual del setlist en su tonalidad de la fecha"
+  })
+  public async exportarCancionSetlistPdf(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("reunionId") reunionId: string,
+    @Param("itemId") itemId: string,
+    @Res() res: {
+      setHeader(name: string, value: string): unknown;
+      send(body: Buffer): unknown;
+    },
+    @Query("modo") modoRaw?: string,
+    @Query("incluirNotas") incluirNotas?: string,
+    @Query("logoId") logoId?: string
+  ): Promise<void> {
+    const modoParsed = ModoExportacionPdfSchema.safeParse(
+      (modoRaw ?? "ACORDES").toUpperCase()
+    );
+    const modo = modoParsed.success ? modoParsed.data : "ACORDES";
+
+    const { buffer, filename } =
+      await this.cancioneroService.exportarCancionSetlistPdf(
+        usuario,
+        reunionId,
+        itemId,
+        {
+          modo,
+          incluirNotas: incluirNotas !== "false" && incluirNotas !== "0",
+          logoId
+        }
+      );
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${filename.replace(/"/g, "")}"`
+    );
+    res.send(buffer);
   }
 
   @Delete("reuniones/:reunionId/canciones/:itemId")

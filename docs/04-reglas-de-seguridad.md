@@ -184,3 +184,7 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
 - **SQL seguro y sin `$queryRawUnsafe`:** la búsqueda difusa con `public.immutable_unaccent` y `similarity(...)` (`pg_trgm`) utiliza exclusivamente `Prisma.sql` parametrizado.
 - **Sanitización de URLs y preservación de datos:** `urlYoutube` y `urlSpotify` aceptan únicamente `http://` o `https://` válidos (rechazando `javascript:` / `data:`) y los enlaces externos en el lector usan `rel="noopener noreferrer"`. La importación masiva (`POST /api/v1/canciones/importar-lote`, máx. `100` ítems por lote) **jamás sobrescribe `letraConAcordes` ni `tonalidadBase`** existentes.
 - **Aislamiento RN-06 y auditoría:** las tablas `canciones` y `reunion_canciones` no referencian ni indexan notas confidenciales ni disciplina. Creación, edición, baja lógica e importaciones masivas se auditan en `AuditoriaSistema` (`modulo: "CANCIONERO"`).
+- **Exportación PDF/ZIP segura (`v2.13.0` — Fase 18):**
+  - Todos los endpoints `/exportar-pdf` exigen `JwtAuthGuard + IglesiaActivaGuard` (`403 Forbidden` para `SOLO_CAMPAMENTO` y `SIN_IGLESIA`).
+  - **Anti-Path Traversal en `logoId`:** validación contra la whitelist cerrada `CANCIONERO_PDF_LOGO_IDS`; cualquier valor externo o con `/`, `\` o `..` se rechaza con `400 Bad Request`.
+  - **Sanitización de nombres en ZIP y `Content-Disposition`:** se eliminan `/`, `\`, `..`, caracteres de control y reservaciones Windows (`:*?"<>|`) antes de escribir encabezados HTTP o entradas PKZIP.

@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileDown,
   FileText,
   Loader2,
   Minus,
@@ -16,7 +17,10 @@ import {
   X
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { samiWebApi } from "../../shared/api/sami-api";
+import { useTheme } from "../../shared/theme/ThemeProvider";
+import { resolverLogoIdPdfValido } from "./ExportarCancioneroPdfModal";
 import {
   calcularDeltaSemitonos,
   esLineaDeAcordes,
@@ -54,10 +58,12 @@ export function CancionLectorModal({
   onClose,
   onEditar
 }: CancionLectorModalProps) {
+  const { sidebarLogoId } = useTheme();
   const [modo, setModo] = useState<"LETRA" | "ACORDES">(modoInicial);
   const [deltaSemitonos, setDeltaSemitonos] = useState(0);
   const [fontSize, setFontSize] = useState(FONT_SIZE_DEFAULT);
   const [copiado, setCopiado] = useState(false);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
 
   useEffect(() => {
     try {
@@ -164,6 +170,27 @@ export function CancionLectorModal({
       setTimeout(() => setCopiado(false), 2000);
     } catch {
       // fallback silencioso
+    }
+  };
+
+  const descargarPdf = async () => {
+    if (!cancion) return;
+    setDescargandoPdf(true);
+    try {
+      const { blob, filename } = await samiWebApi.exportarCancionIndividualPdf(
+        cancion.id,
+        {
+          modo: modo === "ACORDES" && tieneAcordes ? "ACORDES" : "LETRA",
+          tonalidadDestino: tonalidadActual ?? cancion.tonalidadBase,
+          incluirNotas: true,
+          logoId: resolverLogoIdPdfValido(sidebarLogoId)
+        }
+      );
+      descargarBlobArchivo(blob, filename);
+    } catch {
+      // silencioso o handled en consola
+    } finally {
+      setDescargandoPdf(false);
     }
   };
 
@@ -333,6 +360,20 @@ export function CancionLectorModal({
                   A+
                 </button>
               </div>
+
+              <button
+                type="button"
+                disabled={descargandoPdf}
+                onClick={() => void descargarPdf()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#BFE0E5] bg-[#E6F2F4] px-3 text-xs font-semibold text-[#005A70] transition hover:bg-[#D4EBF0] disabled:opacity-50 dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+              >
+                {descargandoPdf ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FileDown className="h-3.5 w-3.5" />
+                )}
+                <span>PDF</span>
+              </button>
 
               <button
                 type="button"

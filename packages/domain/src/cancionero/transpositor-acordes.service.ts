@@ -104,13 +104,41 @@ const REGEX_CHORDPRO_CORCHETE = /\[([^\]\r\n]{1,24})\]/g;
 
 // Prefijos comunes de sección en cancioneros Word/LaCuerda/PDF
 const REGEX_PREFIJO_SECCION =
-  /^(\s*(?:(?:pre[\s-]*)?coro(?:\s+[IVX\d]+)?|verso(?:\s+[IVX\d]+)?|estrofa(?:\s+[IVX\d]+)?|puente(?:\s+[IVX\d]+)?|intro(?:ducci[oó]n)?|interludio|final|outro|solo|tag|coda|instrumental|repite|subida|puente\s+instrumental)(?:\s*\([^)]{1,32}\))?\s*:?\s*(?:\d+\/\d+|[¼½¾])?\s*)/i;
+  /^(\s*(?:(?:pre[\s-]*)?coro(?:\s+[IVX\d]+)?|verso(?:\s+[IVX\d]+)?|estrofa(?:\s+[IVX\d]+)?|puente(?:\s+[IVX\d]+)?|intro(?:ducci[oó]n)?|interludio|final|fin|outro|solo|salida|tag|coda|instrumental|vuelta|corte|repite|subida|puente\s+instrumental)(?:\s*\([^)]{1,32}\))?\s*:?\s*(?:\d+\/\d+|[¼½¾])?\s*)/i;
 
 const REGEX_SOLO_SEPARADOR =
-  /^(?:[|│┃¦\-–—/.,:()[\]{}]+|\d+\/\d+|[¼½¾]|[x×]\d+|\d+[x×]|bis|intro|fin|final|piano|guitarra|bajo|bater[ií]a|todos|suave|fuerte|ac[uú]stico|rp\.?|rep\.?)+$/i;
+  /^(?:[|│┃¦%=\-–—/.,:()[\]{}]+|\d+\/\d+|[¼½¾]|[x×]\d+|\d+[x×]|t:?=?\d*|bpm:?=?\d*|\d+|bis|intro|fin|final|salida|solo|interludio|instrumental|vuelta|corte|tag|coda|coro|verso|estrofa|pre-?coro|puente|piano|guitarra|bajo|bater[ií]a|todos|suave|fuerte|ac[uú]stico|rp\.?|rep\.?)+$/i;
 
 const REGEX_PALABRA_SECCION_INLINE =
-  /^(?:intro|fin|final|coro|verso|puente|solo|bis|x\d+|\d+x|\(x\d+\)|\(\d+x\))$/i;
+  /^(?:intro|fin|final|salida|solo|interludio|instrumental|vuelta|corte|tag|coda|coro|verso|estrofa|pre-?coro|puente|bis|t|bpm|x\d+|\d+x|\(x\d+\)|\(\d+x\))$/i;
+
+const REGEX_METADATA_TECNICA =
+  /\b(?:T|BPM)\s*:?\s*=?\s*\d+\b/gi;
+
+const REGEX_DELIM_IZQ = /^([|│┃¦([{\-–—/]+)/;
+const REGEX_DELIM_DER = /([|│┃¦)\]}\-–—.,;:]+)$/;
+
+function separarDelimitadoresToken(token: string): {
+  izq: string;
+  nucleo: string;
+  der: string;
+} {
+  let resto = token;
+  let izq = "";
+  let der = "";
+
+  const mIzq = REGEX_DELIM_IZQ.exec(resto);
+  if (mIzq) {
+    izq = mIzq[1]!;
+    resto = resto.slice(izq.length);
+  }
+  const mDer = REGEX_DELIM_DER.exec(resto);
+  if (mDer) {
+    der = mDer[1]!;
+    resto = resto.slice(0, resto.length - der.length);
+  }
+  return { izq, nucleo: resto, der };
+}
 
 // Palabras ambiguas en español que NO deben activar detección de línea de acordes por sí solas
 const PALABRAS_ESPANOL_AMBIGUAS = new Set(["A", "E", "a", "e"]);
@@ -289,20 +317,27 @@ export function esLineaDeAcordes(linea: string): boolean {
     prefijo.trim().length > 0 &&
     /[:|│┃¦]/.test(prefijo + (tieneBarras ? "|" : ""));
 
-  const tokens = tokenizarParaEvaluacion(resto);
+  // Descontar anotaciones técnicas tipo "T: 136", "BPM: 84", "T=120"
+  const restoSinMeta = resto.replace(REGEX_METADATA_TECNICA, " ");
+  const tokens = tokenizarParaEvaluacion(restoSinMeta);
   if (tokens.length === 0) return false;
 
   let acordesCount = 0;
   let acordesNoAmbiguos = 0;
   let palabrasNoAcorde = 0;
 
-  for (const token of tokens) {
-    if (REGEX_SOLO_SEPARADOR.test(token)) continue;
-    if (REGEX_PALABRA_SECCION_INLINE.test(token)) continue;
-    // Manejar tokens pegados por barra o guión largo como "Dm–C–G/B" o "ED/F#"
-    if (esAcordeValido(token)) {
+  for (const rawToken of tokens) {
+    if (REGEX_SOLO_SEPARADOR.test(rawToken)) continue;
+    if (REGEX_PALABRA_SECCION_INLINE.test(rawToken)) continue;
+
+    // Aceptar delimitadores pegados a izquierda o derecha: G/B-, -C, |C/F|, (A/C#)
+    const { nucleo } = separarDelimitadoresToken(rawToken);
+    if (!nucleo || REGEX_SOLO_SEPARADOR.test(nucleo)) continue;
+    if (REGEX_PALABRA_SECCION_INLINE.test(nucleo)) continue;
+
+    if (esAcordeValido(nucleo)) {
       acordesCount += 1;
-      if (!PALABRAS_ESPANOL_AMBIGUAS.has(token)) {
+      if (!PALABRAS_ESPANOL_AMBIGUAS.has(nucleo)) {
         acordesNoAmbiguos += 1;
       }
     } else {
@@ -312,30 +347,33 @@ export function esLineaDeAcordes(linea: string): boolean {
 
   if (acordesCount === 0) return false;
 
-  // Si la línea tiene palabras de letra normales junto a "A" o "E", nunca es línea de acordes
   const totalEvaluados = acordesCount + palabrasNoAcorde;
   const proporcionAcordes = acordesCount / totalEvaluados;
 
   if (tieneBarras) {
-    return proporcionAcordes >= 0.6 && (acordesNoAmbiguos >= 1 || acordesCount >= 2);
+    return (
+      proporcionAcordes >= 0.6 && (acordesNoAmbiguos >= 1 || acordesCount >= 2)
+    );
   }
 
-  // Para evitar confundir "A Dios sea la gloria", "E hizo", "A quien iré":
   if (palabrasNoAcorde === 0) {
-    // Una sola "A" o "E" suelta sobre una sílaba en verso (ej. "        A") SÍ puede ser acorde si no hay más palabras,
-    // pero solo si es mayúscula exacta y no termina en puntuación de oración.
     if (acordesCount === 1 && PALABRAS_ESPANOL_AMBIGUAS.has(tokens[0]!)) {
-      return linea.trim() === tokens[0] && (linea.startsWith(" ") || tienePrefijoExplicito);
+      return (
+        linea.trim() === tokens[0] &&
+        (linea.startsWith(" ") || tienePrefijoExplicito)
+      );
     }
     return true;
   }
 
-  // Con prefijo explícito tipo "Intro:", "Coro:", "FINAL (Piano)" permitimos algún token descriptivo suelto
-  if (tienePrefijoExplicito && proporcionAcordes >= 0.7 && acordesNoAmbiguos >= 1) {
+  if (
+    tienePrefijoExplicito &&
+    proporcionAcordes >= 0.7 &&
+    acordesNoAmbiguos >= 1
+  ) {
     return true;
   }
 
-  // Líneas de acordes puras ocasionalmente tienen una indicación final como "Intro", "Final", "Para rep."
   if (acordesNoAmbiguos >= 2 && proporcionAcordes >= 0.75) {
     return true;
   }
@@ -380,9 +418,8 @@ export function transponerLineaSobreTexto(
     const fin = inicio + match[0].length;
     const separador = resto.slice(i, inicio);
 
-    // Aplicar compensación horizontal únicamente sobre espacios contiguos
-    // (nunca eliminar el único espacio antes de una barra de compás `|`)
     if (ajusteEspaciosPendiente !== 0 && /^[ ]+$/.test(separador)) {
+      // No colapsar el espacio único antes de separadores rítmicos / metadata ("   T: 136")
       const nuevoLargo = Math.max(1, separador.length + ajusteEspaciosPendiente);
       resultado += " ".repeat(nuevoLargo);
       ajusteEspaciosPendiente = 0;
@@ -390,7 +427,6 @@ export function transponerLineaSobreTexto(
       if (ajusteEspaciosPendiente > 0) {
         resultado += separador + " ".repeat(ajusteEspaciosPendiente);
       } else {
-        // Solo consumir espacios cuando hay 2+ espacios consecutivos (preserva " | ")
         let pendiente = ajusteEspaciosPendiente;
         let sepAjustado = "";
         for (let s = 0; s < separador.length; s += 1) {
@@ -409,14 +445,17 @@ export function transponerLineaSobreTexto(
       resultado += separador;
     }
 
-    const token = match[0];
-    if (esAcordeValido(token)) {
-      const transpuesto = transponerAcorde(token, delta, usarBemoles);
-      resultado += transpuesto;
-      // Si creció en 1 caracter (G -> G#), restamos 1 espacio a la derecha; si se achicó (F# -> G), sumamos 1 espacio
-      ajusteEspaciosPendiente = token.length - transpuesto.length;
+    const rawToken = match[0];
+    const { izq, nucleo, der } = separarDelimitadoresToken(rawToken);
+    if (nucleo && esAcordeValido(nucleo)) {
+      const transpuesto = transponerAcorde(nucleo, delta, usarBemoles);
+      const tokenFinal = `${izq}${transpuesto}${der}`;
+      resultado += tokenFinal;
+      // Si creció en 1 caracter (G -> G#), restamos 1 espacio a la derecha (solo si hay 2+);
+      // si se achicó (F# -> G), sumamos 1 espacio para mantener alineación horizontal.
+      ajusteEspaciosPendiente = nucleo.length - transpuesto.length;
     } else {
-      resultado += token;
+      resultado += rawToken;
       ajusteEspaciosPendiente = 0;
     }
 
@@ -488,11 +527,12 @@ export function transponerTexto(
   }
 
   return lineas
-    .map((linea) =>
-      esLineaDeAcordes(linea)
-        ? transponerLineaSobreTexto(linea, delta, usarBemoles)
-        : linea
-    )
+    .map((linea) => {
+      if (esLineaDeAcordes(linea)) {
+        return transponerLineaSobreTexto(linea, delta, usarBemoles);
+      }
+      return linea;
+    })
     .join("\n");
 }
 

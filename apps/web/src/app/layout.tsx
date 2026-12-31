@@ -85,7 +85,7 @@ const ANTI_FOUC_THEME_SCRIPT = `
   try {
     var stored = window.localStorage.getItem('sami_theme_v1');
     var map = { light: 'clasico', dark: 'oscuro', atardecer: 'personalizado' };
-    var valid = ['clasico', 'turquesa', 'monocromo', 'oscuro', 'petroleo_noche', 'personalizado', 'navidad'];
+    var valid = ['clasico', 'turquesa', 'monocromo', 'oscuro', 'petroleo_noche', 'personalizado', 'navidad', 'cumbre-alba', 'cumbre-alba-oscuro', 'gloria-nocturna', 'gloria-nocturna-oscuro', 'aurora-rio', 'aurora-rio-oscuro', 'atardecer-rio', 'atardecer-rio-oscuro'];
     var theme = map[stored] || (valid.indexOf(stored) >= 0 ? stored : 'clasico');
     var bgMap = {
       clasico: '#F7F5F0',
@@ -93,7 +93,15 @@ const ANTI_FOUC_THEME_SCRIPT = `
       monocromo: '#F5F5F4',
       navidad: '#FAF7F2',
       oscuro: '#141514',
-      petroleo_noche: '#0B1A1F'
+      petroleo_noche: '#0B1A1F',
+      'cumbre-alba': '#FAF7F9',
+      'cumbre-alba-oscuro': '#13111C',
+      'gloria-nocturna': '#F6F8F8',
+      'gloria-nocturna-oscuro': '#0E1216',
+      'aurora-rio': '#F7F8FB',
+      'aurora-rio-oscuro': '#101522',
+      'atardecer-rio': '#FBF8F3',
+      'atardecer-rio-oscuro': '#161210'
     };
     var baseBgMap = {
       marfil: '#F7F5F0',
@@ -102,7 +110,7 @@ const ANTI_FOUC_THEME_SCRIPT = `
       menta: '#F1F7F5',
       oscuro: '#141514'
     };
-    var isDark = (theme === 'oscuro' || theme === 'petroleo_noche');
+    var isDark = (theme === 'oscuro' || theme === 'petroleo_noche' || theme === 'cumbre-alba-oscuro' || theme === 'gloria-nocturna-oscuro' || theme === 'aurora-rio-oscuro' || theme === 'atardecer-rio-oscuro');
     var bgHex = bgMap[theme] || '#F7F5F0';
     if (theme === 'personalizado') {
       var rawC = window.localStorage.getItem('sami_custom_theme_v1');

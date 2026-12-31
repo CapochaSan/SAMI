@@ -7,6 +7,8 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileDown,
+  Loader2,
   Music2,
   Plus,
   Search,
@@ -14,8 +16,10 @@ import {
   Trash2
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
+import { useTheme } from "../../shared/theme/ThemeProvider";
 import {
   CancionResumenDto,
   DetalleTurnosReunionDto,
@@ -27,6 +31,10 @@ import { samiOptimisticQueue } from "../../shared/query/optimistic-serial-queue"
 import { samiQueryKeys } from "../../shared/query/sami-query-client";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { CancionLectorModal } from "../cancionero/CancionLectorModal";
+import {
+  ExportarCancioneroPdfModal,
+  resolverLogoIdPdfValido
+} from "../cancionero/ExportarCancioneroPdfModal";
 
 export interface SetlistReunionTabProps {
   detalle: DetalleTurnosReunionDto;
@@ -52,6 +60,7 @@ export function SetlistReunionTab({
   onToast
 }: SetlistReunionTabProps) {
   const queryClient = useQueryClient();
+  const { sidebarLogoId } = useTheme();
   const canciones = detalle.canciones ?? [];
   const puedeEditar = detalle.puedeEditarCancionero ?? false;
 
@@ -60,6 +69,10 @@ export function SetlistReunionTab({
   const q = useDebounce(busqueda, 220);
 
   const [lectorItem, setLectorItem] = useState<ReunionCancionItemDto | null>(
+    null
+  );
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [descargandoItemId, setDescargandoItemId] = useState<string | null>(
     null
   );
   const [copiadoWa, setCopiadoWa] = useState(false);
@@ -110,6 +123,37 @@ export function SetlistReunionTab({
       setTimeout(() => setCopiadoWa(false), 2000);
     } catch {
       onToast("error", "No se pudo copiar al portapapeles.");
+    }
+  };
+
+  const descargarPdfFila = async (item: ReunionCancionItemDto) => {
+    const rid = detalle.reunionAgendaId;
+    if (!rid || item.id.startsWith("temp-")) {
+      onToast("error", "Esperá un segundo a que se guarde la canción.");
+      return;
+    }
+    setDescargandoItemId(item.id);
+    try {
+      const { blob, filename } = await samiWebApi.exportarCancionSetlistPdf(
+        rid,
+        item.id,
+        {
+          modo: item.cancion.tieneAcordes ? "ACORDES" : "LETRA",
+          incluirNotas: true,
+          logoId: resolverLogoIdPdfValido(sidebarLogoId)
+        }
+      );
+      descargarBlobArchivo(blob, filename);
+      onToast("ok", `PDF descargado: ${filename}`);
+    } catch (err) {
+      onToast(
+        "error",
+        err instanceof ApiClientError
+          ? err.message
+          : "No se pudo generar el PDF de la canción."
+      );
+    } finally {
+      setDescargandoItemId(null);
     }
   };
 
@@ -357,6 +401,15 @@ export function SetlistReunionTab({
             <>
               <button
                 type="button"
+                disabled={!detalle.reunionAgendaId}
+                onClick={() => setExportModalOpen(true)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#BFE0E5] bg-[#E6F2F4] px-3.5 text-xs font-semibold text-[#005A70] hover:bg-[#D4EBF0] disabled:opacity-50 dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+              >
+                <FileDown className="h-4 w-4" />
+                <span>Exportar PDF</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => void copiarSetlist()}
                 className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DCD8CE] bg-white px-3 text-xs font-semibold text-[#1C1B18] hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
               >
@@ -454,6 +507,28 @@ export function SetlistReunionTab({
 
                   {/* Controles */}
                   <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                    <button
+                      type="button"
+                      disabled={
+                        !detalle.reunionAgendaId ||
+                        item.id.startsWith("temp-") ||
+                        descargandoItemId === item.id
+                      }
+                      onClick={() => void descargarPdfFila(item)}
+                      title={
+                        tonoActivo
+                          ? `Descargar PDF en tono ${tonoActivo}`
+                          : "Descargar PDF de esta canción"
+                      }
+                      aria-label={`Descargar PDF de ${item.cancion.titulo}${tonoActivo ? ` en tono ${tonoActivo}` : ""}`}
+                      className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-[#DCD8CE] bg-white text-[#005A70] hover:bg-[#E6F2F4] disabled:opacity-45 dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#7DD3DF]"
+                    >
+                      {descargandoItemId === item.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <FileDown className="h-4 w-4" />
+                      )}
+                    </button>
                     {item.cancion.urlYoutube ? (
                       <a
                         href={item.cancion.urlYoutube}
@@ -649,6 +724,15 @@ export function SetlistReunionTab({
         modoInicial={lectorItem?.cancion.tieneAcordes ? "ACORDES" : "LETRA"}
         puedeEditar={puedeEditar}
         onClose={() => setLectorItem(null)}
+      />
+
+      <ExportarCancioneroPdfModal
+        open={exportModalOpen}
+        scope="SETLIST"
+        reunionId={detalle.reunionAgendaId}
+        totalCanciones={canciones.length}
+        onClose={() => setExportModalOpen(false)}
+        onExported={(msg) => onToast("ok", msg)}
       />
     </div>
   );

@@ -160,6 +160,7 @@ export function ConfiguracionView() {
   const { isInstalled } = usePwa();
 
   const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
+  const [sincronizarLogoConTema, setSincronizarLogoConTema] = useState(true);
 
   // Patrón Ajustes de iOS: lista agrupada en mobile con subvista dedicada y maestro-detalle en desktop
   const [seccionMobile, setSeccionMobile] = useState<SeccionConfigId | null>(null);
@@ -486,10 +487,27 @@ export function ConfiguracionView() {
         open={isSectionOpen("apariencia")}
         onToggle={() => toggleSeccion("apariencia")}
       >
-          <p className="mb-3.5 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+          <p className="mb-3 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
             Esta configuración se aplica únicamente a tu sesión y no altera el
             aspecto de otros usuarios.
           </p>
+
+          <label className="mb-4 flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 py-2 text-sm dark:border-[#2B2E2C] dark:bg-[#242725]">
+            <span>
+              <strong className="font-semibold">
+                Aplicar también el logo del tema
+              </strong>
+              <span className="block text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                Podés cambiar el logo independientemente en cualquier momento.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={sincronizarLogoConTema}
+              onChange={(e) => setSincronizarLogoConTema(e.target.checked)}
+              className="h-5 w-5 shrink-0 accent-[#005A70]"
+            />
+          </label>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {SAMI_THEMES.map((item) => {
@@ -522,11 +540,23 @@ export function ConfiguracionView() {
                   ? (presetCustom?.border ?? item.preview.border)
                   : item.preview.border;
 
+              const logoAsociado = item.logoAsociadoId
+                ? BRAND_LOGO_OPTIONS.find((l) => l.id === item.logoAsociadoId)
+                : null;
+
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={(e) => setTheme(item.id, e)}
+                  onClick={(e) => {
+                    setTheme(item.id, e);
+                    if (sincronizarLogoConTema && item.logoAsociadoId) {
+                      setSidebarLogoId(item.logoAsociadoId);
+                      if (esAdmin && mismoLogoGlobal) {
+                        setLoginLogoId(item.logoAsociadoId);
+                      }
+                    }
+                  }}
                   aria-pressed={activo}
                   className={`flex min-w-0 flex-col rounded-2xl border p-3.5 text-left transition ${
                     activo
@@ -559,10 +589,20 @@ export function ConfiguracionView() {
                           />
                         ) : null}
                       </div>
-                      <span
-                        className="h-2 w-10 rounded-full opacity-40"
-                        style={{ backgroundColor: item.preview.text }}
-                      />
+                      {logoAsociado ? (
+                        <span className="h-6 w-6 overflow-hidden rounded-full border border-black/10 bg-white">
+                          <img
+                            src={logoAsociado.src}
+                            alt=""
+                            className="h-full w-full object-cover"
+                          />
+                        </span>
+                      ) : (
+                        <span
+                          className="h-2 w-10 rounded-full opacity-40"
+                          style={{ backgroundColor: item.preview.text }}
+                        />
+                      )}
                     </div>
                     <div
                       className="rounded-lg border p-2"

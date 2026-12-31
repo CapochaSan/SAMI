@@ -505,13 +505,38 @@ const REGEX_ACORDE_COMPLETO =
 const REGEX_CHORDPRO_CORCHETE = /\[([^\]\r\n]{1,24})\]/g;
 
 const REGEX_PREFIJO_SECCION =
-  /^(\s*(?:(?:pre[\s-]*)?coro(?:\s+[IVX\d]+)?|verso(?:\s+[IVX\d]+)?|estrofa(?:\s+[IVX\d]+)?|puente(?:\s+[IVX\d]+)?|intro(?:ducci[oó]n)?|interludio|final|outro|solo|tag|coda|instrumental|repite|subida|puente\s+instrumental)(?:\s*\([^)]{1,32}\))?\s*:?\s*(?:\d+\/\d+|[¼½¾])?\s*)/i;
+  /^(\s*(?:(?:pre[\s-]*)?coro(?:\s+[IVX\d]+)?|verso(?:\s+[IVX\d]+)?|estrofa(?:\s+[IVX\d]+)?|puente(?:\s+[IVX\d]+)?|intro(?:ducci[oó]n)?|interludio|final|fin|outro|solo|salida|tag|coda|instrumental|vuelta|corte|repite|subida|puente\s+instrumental)(?:\s*\([^)]{1,32}\))?\s*:?\s*(?:\d+\/\d+|[¼½¾])?\s*)/i;
 
 const REGEX_SOLO_SEPARADOR =
-  /^(?:[|│┃¦\-–—/.,:()[\]{}]+|\d+\/\d+|[¼½¾]|[x×]\d+|\d+[x×]|bis|intro|fin|final|piano|guitarra|bajo|bater[ií]a|todos|suave|fuerte|ac[uú]stico|rp\.?|rep\.?)+$/i;
+  /^(?:[|│┃¦%=\-–—/.,:()[\]{}]+|\d+\/\d+|[¼½¾]|[x×]\d+|\d+[x×]|t:?=?\d*|bpm:?=?\d*|\d+|bis|intro|fin|final|salida|solo|interludio|instrumental|vuelta|corte|tag|coda|coro|verso|estrofa|pre-?coro|puente|piano|guitarra|bajo|bater[ií]a|todos|suave|fuerte|ac[uú]stico|rp\.?|rep\.?)+$/i;
 
 const REGEX_PALABRA_SECCION_INLINE =
-  /^(?:intro|fin|final|coro|verso|puente|solo|bis|x\d+|\d+x|\(x\d+\)|\(\d+x\))$/i;
+  /^(?:intro|fin|final|salida|solo|interludio|instrumental|vuelta|corte|tag|coda|coro|verso|estrofa|pre-?coro|puente|bis|t|bpm|x\d+|\d+x|\(x\d+\)|\(\d+x\))$/i;
+
+const REGEX_METADATA_TECNICA = /\b(?:T|BPM)\s*:?\s*=?\s*\d+\b/gi;
+const REGEX_DELIM_IZQ = /^([|│┃¦([{\-–—/]+)/;
+const REGEX_DELIM_DER = /([|│┃¦)\]}\-–—.,;:]+)$/;
+
+function separarDelimitadoresToken(token: string): {
+  izq: string;
+  nucleo: string;
+  der: string;
+} {
+  let resto = token;
+  let izq = "";
+  let der = "";
+  const mIzq = REGEX_DELIM_IZQ.exec(resto);
+  if (mIzq) {
+    izq = mIzq[1]!;
+    resto = resto.slice(izq.length);
+  }
+  const mDer = REGEX_DELIM_DER.exec(resto);
+  if (mDer) {
+    der = mDer[1]!;
+    resto = resto.slice(0, resto.length - der.length);
+  }
+  return { izq, nucleo: resto, der };
+}
 
 const PALABRAS_ESPANOL_AMBIGUAS = new Set(["A", "E", "a", "e"]);
 
@@ -654,7 +679,8 @@ export function esLineaDeAcordes(linea: string): boolean {
     prefijo.trim().length > 0 &&
     /[:|│┃¦]/.test(prefijo + (tieneBarras ? "|" : ""));
 
-  const tokens = resto
+  const restoSinMeta = resto.replace(REGEX_METADATA_TECNICA, " ");
+  const tokens = restoSinMeta
     .replace(/[│┃¦|]/g, " | ")
     .split(/\s+/)
     .map((t) => t.trim())
@@ -665,12 +691,15 @@ export function esLineaDeAcordes(linea: string): boolean {
   let acordesNoAmbiguos = 0;
   let palabrasNoAcorde = 0;
 
-  for (const token of tokens) {
-    if (REGEX_SOLO_SEPARADOR.test(token)) continue;
-    if (REGEX_PALABRA_SECCION_INLINE.test(token)) continue;
-    if (esAcordeValido(token)) {
+  for (const rawToken of tokens) {
+    if (REGEX_SOLO_SEPARADOR.test(rawToken)) continue;
+    if (REGEX_PALABRA_SECCION_INLINE.test(rawToken)) continue;
+    const { nucleo } = separarDelimitadoresToken(rawToken);
+    if (!nucleo || REGEX_SOLO_SEPARADOR.test(nucleo)) continue;
+    if (REGEX_PALABRA_SECCION_INLINE.test(nucleo)) continue;
+    if (esAcordeValido(nucleo)) {
       acordesCount += 1;
-      if (!PALABRAS_ESPANOL_AMBIGUAS.has(token)) acordesNoAmbiguos += 1;
+      if (!PALABRAS_ESPANOL_AMBIGUAS.has(nucleo)) acordesNoAmbiguos += 1;
     } else {
       palabrasNoAcorde += 1;
     }
@@ -752,13 +781,14 @@ function transponerLineaSobreTexto(
       resultado += separador;
     }
 
-    const token = match[0];
-    if (esAcordeValido(token)) {
-      const transpuesto = transponerAcorde(token, delta, usarBemoles);
-      resultado += transpuesto;
-      ajusteEspaciosPendiente = token.length - transpuesto.length;
+    const rawToken = match[0];
+    const { izq, nucleo, der } = separarDelimitadoresToken(rawToken);
+    if (nucleo && esAcordeValido(nucleo)) {
+      const transpuesto = transponerAcorde(nucleo, delta, usarBemoles);
+      resultado += `${izq}${transpuesto}${der}`;
+      ajusteEspaciosPendiente = nucleo.length - transpuesto.length;
     } else {
-      resultado += token;
+      resultado += rawToken;
       ajusteEspaciosPendiente = 0;
     }
     i = fin;

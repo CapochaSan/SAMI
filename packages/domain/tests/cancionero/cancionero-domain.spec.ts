@@ -224,4 +224,52 @@ describe("Cancionero — TranspositorAcordesService", () => {
     });
     expect(res).toBe("[F]Hoy [Bb]te [C]alabo");
   });
+
+  it("regresión Fase 18: transpone líneas con %, metadata técnica y delimitadores pegados", () => {
+    const lineaIntro = "Intro | C | % | C/F | % | C | % | C/F | % |   T: 136";
+    expect(esLineaDeAcordes(lineaIntro)).toBe(true);
+    expect(
+      TranspositorAcordesService.transponerTexto(lineaIntro, 0, {
+        formato: "LINEAS",
+        tonalidadBase: "C",
+        tonalidadDestino: "A"
+      })
+    ).toBe("Intro | A | % | A/D | % | A | % | A/D | % |   T: 136");
+
+    const lineaDelimitadores = "| C - G/B- | Am";
+    expect(esLineaDeAcordes(lineaDelimitadores)).toBe(true);
+    expect(
+      TranspositorAcordesService.transponerTexto(lineaDelimitadores, 0, {
+        formato: "LINEAS",
+        tonalidadBase: "C",
+        tonalidadDestino: "A"
+      })
+    ).toBe("| A - E/G#- | F#m");
+
+    const lineaConParentesis = "Puente: (A/C#) | D - G/B | x2  BPM: 84  6/8";
+    expect(esLineaDeAcordes(lineaConParentesis)).toBe(true);
+    expect(
+      TranspositorAcordesService.transponerTexto(lineaConParentesis, 2, {
+        formato: "LINEAS",
+        tonalidadBase: "D"
+      })
+    ).toBe("Puente: (B/D#) | E - A/C# | x2  BPM: 84  6/8");
+
+    const versoEspanol = "La vida en Mi Señor Si siempre De corazón A Él";
+    expect(esLineaDeAcordes(versoEspanol)).toBe(false);
+    expect(
+      TranspositorAcordesService.transponerTexto(versoEspanol, 3, {
+        formato: "LINEAS",
+        tonalidadBase: "C"
+      })
+    ).toBe(versoEspanol);
+  });
+
+  it("calcularDeltaSemitonos maneja enarmónicos y tonalidades menores", () => {
+    expect(TranspositorAcordesService.calcularDeltaSemitonos("Bb", "A#")).toBe(0);
+    expect(TranspositorAcordesService.calcularDeltaSemitonos("Eb", "D#")).toBe(0);
+    expect(TranspositorAcordesService.calcularDeltaSemitonos("F#", "Gb")).toBe(0);
+    expect(TranspositorAcordesService.calcularDeltaSemitonos("Am", "F#m")).toBe(9);
+    expect(TranspositorAcordesService.calcularDeltaSemitonos("Em", "Dm")).toBe(10);
+  });
 });

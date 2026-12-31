@@ -19,7 +19,15 @@ export type AppTheme =
   | "oscuro"
   | "petroleo_noche"
   | "personalizado"
-  | "navidad";
+  | "navidad"
+  | "cumbre-alba"
+  | "cumbre-alba-oscuro"
+  | "gloria-nocturna"
+  | "gloria-nocturna-oscuro"
+  | "aurora-rio"
+  | "aurora-rio-oscuro"
+  | "atardecer-rio"
+  | "atardecer-rio-oscuro";
 
 export type CustomBasePreset =
   | "marfil"
@@ -41,7 +49,11 @@ export type BrandLogoOptionId =
   | "circular_turquesa"
   | "circular_byn"
   | "horizontal_color"
-  | "horizontal_byn";
+  | "horizontal_byn"
+  | "rio_cumbre_alba"
+  | "rio_gloria_nocturna"
+  | "rio_aurora"
+  | "rio_atardecer";
 
 export interface BrandLogoOption {
   id: BrandLogoOptionId;
@@ -102,6 +114,34 @@ export const BRAND_LOGO_OPTIONS: BrandLogoOption[] = [
     descripcion: "Versión editorial minimalista en tinta negra.",
     src: "/images/logo-riodevida-byn.jpg",
     estilo: "horizontal_claro"
+  },
+  {
+    id: "rio_cumbre_alba",
+    nombre: "Cumbre Alba",
+    descripcion: "Sello oficial de Río de Vida en tonos índigo y malva al amanecer.",
+    src: "/images/logos/rio-cumbre-alba.jpg",
+    estilo: "circular"
+  },
+  {
+    id: "rio_gloria_nocturna",
+    nombre: "Gloria & Adoración",
+    descripcion: "Emblema de Río de Vida en verde esmeralda y ciruela nocturno.",
+    src: "/images/logos/rio-gloria-nocturna.jpeg",
+    estilo: "circular"
+  },
+  {
+    id: "rio_aurora",
+    nombre: "Aurora Río",
+    descripcion: "Emblema de Río de Vida en azul profundo y rosa aurora.",
+    src: "/images/logos/rio-aurora.jpg",
+    estilo: "circular"
+  },
+  {
+    id: "rio_atardecer",
+    nombre: "Atardecer Río",
+    descripcion: "Emblema cálido de Río de Vida en terracota y pizarra.",
+    src: "/images/logos/rio-atardecer.jpg",
+    estilo: "circular"
   }
 ];
 
@@ -169,6 +209,7 @@ export interface ThemeMeta {
   inspiracion: string;
   descripcion: string;
   esOscuro: boolean;
+  logoAsociadoId?: BrandLogoOptionId;
   preview: {
     bg: string;
     card: string;
@@ -277,6 +318,134 @@ export const SAMI_THEMES: ThemeMeta[] = [
     }
   },
   {
+    id: "cumbre-alba",
+    nombre: "Cumbre Alba",
+    inspiracion: "Logo Cumbre Alba",
+    descripcion: "Índigo sereno y malva suave sobre fondo marfil rosado.",
+    esOscuro: false,
+    logoAsociadoId: "rio_cumbre_alba",
+    preview: {
+      bg: "#FAF7F9",
+      card: "#FFFFFF",
+      border: "#EAE2E7",
+      accent: "#3B3561",
+      secondary: "#9D4E6E",
+      text: "#1E1A2B"
+    }
+  },
+  {
+    id: "cumbre-alba-oscuro",
+    nombre: "Cumbre Alba · Oscuro",
+    inspiracion: "Logo Cumbre Alba (noche)",
+    descripcion: "Índigo profundo con acentos lavanda y rosa antiguo.",
+    esOscuro: true,
+    logoAsociadoId: "rio_cumbre_alba",
+    preview: {
+      bg: "#13111C",
+      card: "#1C1929",
+      border: "#2E2942",
+      accent: "#A59CD8",
+      secondary: "#E089A8",
+      text: "#F3F1F8"
+    }
+  },
+  {
+    id: "gloria-nocturna",
+    nombre: "Gloria & Adoración",
+    inspiracion: "Logo Gloria & Adoración",
+    descripcion: "Esmeralda profundo y ciruela sobre blanco bruma.",
+    esOscuro: false,
+    logoAsociadoId: "rio_gloria_nocturna",
+    preview: {
+      bg: "#F6F8F8",
+      card: "#FFFFFF",
+      border: "#DCE4E4",
+      accent: "#0F766E",
+      secondary: "#6D4C7D",
+      text: "#142224"
+    }
+  },
+  {
+    id: "gloria-nocturna-oscuro",
+    nombre: "Gloria & Adoración · Oscuro",
+    inspiracion: "Logo Gloria & Adoración (noche)",
+    descripcion: "Pizarra nocturna con turquesa vivo y amatista suave.",
+    esOscuro: true,
+    logoAsociadoId: "rio_gloria_nocturna",
+    preview: {
+      bg: "#0E1216",
+      card: "#171E24",
+      border: "#26323C",
+      accent: "#2DD4BF",
+      secondary: "#B695D8",
+      text: "#EEF4F5"
+    }
+  },
+  {
+    id: "aurora-rio",
+    nombre: "Aurora Río",
+    inspiracion: "Logo Aurora Río",
+    descripcion: "Azul río y rosa aurora sobre papel celeste suave.",
+    esOscuro: false,
+    logoAsociadoId: "rio_aurora",
+    preview: {
+      bg: "#F7F8FB",
+      card: "#FFFFFF",
+      border: "#DFE4EE",
+      accent: "#1D5B79",
+      secondary: "#B8536B",
+      text: "#152130"
+    }
+  },
+  {
+    id: "aurora-rio-oscuro",
+    nombre: "Aurora Río · Oscuro",
+    inspiracion: "Logo Aurora Río (noche)",
+    descripcion: "Azul noche editorial con celeste agua y coral pálido.",
+    esOscuro: true,
+    logoAsociadoId: "rio_aurora",
+    preview: {
+      bg: "#101522",
+      card: "#182033",
+      border: "#27334E",
+      accent: "#5EB1D6",
+      secondary: "#E48B9F",
+      text: "#EEF3FA"
+    }
+  },
+  {
+    id: "atardecer-rio",
+    nombre: "Atardecer Río",
+    inspiracion: "Logo Atardecer Río",
+    descripcion: "Terracota cálido y pizarra sobre lino arena.",
+    esOscuro: false,
+    logoAsociadoId: "rio_atardecer",
+    preview: {
+      bg: "#FBF8F3",
+      card: "#FFFFFF",
+      border: "#EBE1D5",
+      accent: "#A6441E",
+      secondary: "#283342",
+      text: "#221A14"
+    }
+  },
+  {
+    id: "atardecer-rio-oscuro",
+    nombre: "Atardecer Río · Oscuro",
+    inspiracion: "Logo Atardecer Río (noche)",
+    descripcion: "Café carbón cálido con ámbar dorado y terracota.",
+    esOscuro: true,
+    logoAsociadoId: "rio_atardecer",
+    preview: {
+      bg: "#161210",
+      card: "#221C19",
+      border: "#362C27",
+      accent: "#E89B48",
+      secondary: "#E07356",
+      text: "#F7F1EB"
+    }
+  },
+  {
     id: "personalizado",
     nombre: "Personalizado",
     inspiracion: "Elegí tu color y fondo",
@@ -324,7 +493,15 @@ function normalizarTema(raw: string | null): AppTheme {
     raw === "oscuro" ||
     raw === "petroleo_noche" ||
     raw === "personalizado" ||
-    raw === "navidad"
+    raw === "navidad" ||
+    raw === "cumbre-alba" ||
+    raw === "cumbre-alba-oscuro" ||
+    raw === "gloria-nocturna" ||
+    raw === "gloria-nocturna-oscuro" ||
+    raw === "aurora-rio" ||
+    raw === "aurora-rio-oscuro" ||
+    raw === "atardecer-rio" ||
+    raw === "atardecer-rio-oscuro"
   ) {
     return raw;
   }
@@ -390,7 +567,16 @@ export function esTemaOscuro(
   theme: AppTheme,
   custom?: CustomThemeConfig
 ): boolean {
-  if (theme === "oscuro" || theme === "petroleo_noche") return true;
+  if (
+    theme === "oscuro" ||
+    theme === "petroleo_noche" ||
+    theme === "cumbre-alba-oscuro" ||
+    theme === "gloria-nocturna-oscuro" ||
+    theme === "aurora-rio-oscuro" ||
+    theme === "atardecer-rio-oscuro"
+  ) {
+    return true;
+  }
   if (theme === "personalizado") {
     if (custom?.customBg && /^#[0-9A-Fa-f]{6}$/.test(custom.customBg)) {
       return calcularLuminanciaRelativa(custom.customBg) < 0.179;
@@ -771,7 +957,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const toggleTheme = useCallback(
     (origin?: unknown) => {
+      const paresOscuros: Partial<Record<AppTheme, AppTheme>> = {
+        "cumbre-alba": "cumbre-alba-oscuro",
+        "gloria-nocturna": "gloria-nocturna-oscuro",
+        "aurora-rio": "aurora-rio-oscuro",
+        "atardecer-rio": "atardecer-rio-oscuro"
+      };
+      const paresClaros: Partial<Record<AppTheme, AppTheme>> = {
+        "cumbre-alba-oscuro": "cumbre-alba",
+        "gloria-nocturna-oscuro": "gloria-nocturna",
+        "aurora-rio-oscuro": "aurora-rio",
+        "atardecer-rio-oscuro": "atardecer-rio"
+      };
       if (esTemaOscuro(theme, customTheme)) {
+        if (paresClaros[theme]) {
+          setTheme(paresClaros[theme]!, origin);
+          return;
+        }
         let ultimoClaro: AppTheme = "clasico";
         if (typeof window !== "undefined" && userId) {
           try {
@@ -793,7 +995,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         }
         setTheme(ultimoClaro, origin);
       } else {
-        setTheme("oscuro", origin);
+        setTheme(paresOscuros[theme] ?? "oscuro", origin);
       }
     },
     [theme, customTheme, userId, setTheme]

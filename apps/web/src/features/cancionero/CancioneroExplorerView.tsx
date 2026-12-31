@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ChevronLeft,
   ChevronRight,
+  FileDown,
   FileJson,
   Music2,
   Plus,
@@ -18,6 +19,7 @@ import { samiQueryKeys } from "../../shared/query/sami-query-client";
 import { SkeletonCard } from "../../shared/ui/Skeleton";
 import { CancionFormModal } from "./CancionFormModal";
 import { CancionLectorModal } from "./CancionLectorModal";
+import { ExportarCancioneroPdfModal } from "./ExportarCancioneroPdfModal";
 import { ImportarCancioneroModal } from "./ImportarCancioneroModal";
 
 function formatearFechaCorta(iso: string | null): string | null {
@@ -43,6 +45,7 @@ export function CancioneroExplorerView() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorId, setEditorId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const queryParams = {
     q: q.trim() || undefined,
@@ -86,29 +89,42 @@ export function CancioneroExplorerView() {
           </p>
         </div>
 
-        {puedeEditar ? (
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {data && data.total > 0 ? (
             <button
               type="button"
-              onClick={() => setImportOpen(true)}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DCD8CE] bg-white px-3.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              onClick={() => setExportOpen(true)}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#BFE0E5] bg-[#E6F2F4] px-3.5 text-xs font-semibold text-[#005A70] transition hover:bg-[#D4EBF0] dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
             >
-              <Upload className="h-4 w-4 text-[#005A70]" aria-hidden="true" />
-              <span>Importar (.json)</span>
+              <FileDown className="h-4 w-4" aria-hidden="true" />
+              <span>Exportar PDF</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEditorId(null);
-                setEditorOpen(true);
-              }}
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657]"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Nueva canción</span>
-            </button>
-          </div>
-        ) : null}
+          ) : null}
+
+          {puedeEditar ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DCD8CE] bg-white px-3.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                <Upload className="h-4 w-4 text-[#005A70]" aria-hidden="true" />
+                <span>Importar (.json)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditorId(null);
+                  setEditorOpen(true);
+                }}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657]"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Nueva canción</span>
+              </button>
+            </>
+          ) : null}
+        </div>
       </div>
 
       {/* Buscador y filtros */}
@@ -391,6 +407,19 @@ export function CancioneroExplorerView() {
       <ImportarCancioneroModal
         open={importOpen}
         onClose={() => setImportOpen(false)}
+      />
+
+      <ExportarCancioneroPdfModal
+        open={exportOpen}
+        scope="CANCIONERO"
+        totalCanciones={data?.total ?? 0}
+        filtrosCancionero={{
+          q: q.trim() || undefined,
+          etiqueta: etiqueta || undefined,
+          tonalidad: tonalidad || undefined,
+          conAcordes: soloConAcordes || undefined
+        }}
+        onClose={() => setExportOpen(false)}
       />
     </div>
   );

@@ -704,14 +704,13 @@ html.dark .sidebar-scroll:focus-within::-webkit-scrollbar-thumb {
   position: absolute;
   inset: 0 -15% -12% -15%;
   background:
-    radial-gradient(62% 78% at 22% 100%, #0a4f5c 0%, transparent 72%),
-    radial-gradient(56% 74% at 54% 100%, #14b8a6 0%, transparent 70%),
-    radial-gradient(60% 76% at 84% 100%, #0e4d92 0%, transparent 72%),
+    radial-gradient(62% 78% at 22% 100%, var(--sami-glow-1, #0a4f5c) 0%, transparent 72%),
+    radial-gradient(56% 74% at 54% 100%, var(--sami-glow-2, #14b8a6) 0%, transparent 70%),
+    radial-gradient(60% 76% at 84% 100%, var(--sami-glow-3, #0e4d92) 0%, transparent 72%),
     linear-gradient(
       to top,
-      rgba(10, 79, 92, 0.52) 0%,
-      rgba(20, 184, 166, 0.22) 38%,
-      rgba(14, 77, 146, 0.08) 68%,
+      rgba(10, 79, 92, 0.42) 0%,
+      rgba(20, 184, 166, 0.16) 38%,
       transparent 100%
     );
   filter: blur(40px);
@@ -724,4 +723,309 @@ html.dark .sidebar-scroll:focus-within::-webkit-scrollbar-thumb {
     animation: none !important;
     opacity: 0.32;
   }
+}
+
+/* ============================================================================
+   Fase 18 (v2.13.0): 4 Nuevos Temas de Marca (Claro + Oscuro, WCAG AA/AAA)
+   ============================================================================ */
+
+html[data-theme="cumbre-alba"] {
+  --sami-bg: #faf7f9;
+  --sami-bg-glass: rgba(250, 247, 249, 0.88);
+  --sami-surface-soft: #f2ecf0;
+  --sami-border: #eae2e7;
+  --sami-accent: #3b3561;
+  --sami-accent-hover: #2d284c;
+  --sami-accent-soft: #ede9f5;
+  --sami-accent-text: #3b3561;
+  --sami-glow-1: #3b3561;
+  --sami-glow-2: #9d4e6e;
+  --sami-glow-3: #6c63a6;
+  --background: #faf7f9;
+  --surface: #ffffff;
+  --surface-soft: #f2ecf0;
+  --border: #eae2e7;
+  --text: #1e1a2b;
+  --text-muted: #61586c;
+  --accent: #3b3561;
+}
+
+html[data-theme="cumbre-alba-oscuro"] {
+  --sami-bg: #13111c;
+  --sami-bg-glass: rgba(19, 17, 28, 0.88);
+  --sami-surface-soft: #242034;
+  --sami-border: #2e2942;
+  --sami-accent: #a59cd8;
+  --sami-accent-hover: #9084cb;
+  --sami-accent-soft: rgba(165, 156, 216, 0.16);
+  --sami-accent-text: #a59cd8;
+  --sami-glow-1: #3b3561;
+  --sami-glow-2: #e089a8;
+  --sami-glow-3: #6c63a6;
+  --background: #13111c;
+  --surface: #1c1929;
+  --surface-soft: #242034;
+  --border: #2e2942;
+  --text: #f3f1f8;
+  --text-muted: #a69fb5;
+  --accent: #a59cd8;
+  color-scheme: dark;
+}
+
+html[data-theme="gloria-nocturna"] {
+  --sami-bg: #f6f8f8;
+  --sami-bg-glass: rgba(246, 248, 248, 0.88);
+  --sami-surface-soft: #eaf0f0;
+  --sami-border: #dce4e4;
+  --sami-accent: #0f766e;
+  --sami-accent-hover: #0b5d57;
+  --sami-accent-soft: #e0f2f0;
+  --sami-accent-text: #0f766e;
+  --sami-glow-1: #0f766e;
+  --sami-glow-2: #6d4c7d;
+  --sami-glow-3: #14b8a6;
+  --background: #f6f8f8;
+  --surface: #ffffff;
+  --surface-soft: #eaf0f0;
+  --border: #dce4e4;
+  --text: #142224;
+  --text-muted: #526466;
+  --accent: #0f766e;
+}
+
+html[data-theme="gloria-nocturna-oscuro"] {
+  --sami-bg: #0e1216;
+  --sami-bg-glass: rgba(14, 18, 22, 0.88);
+  --sami-surface-soft: #1f2830;
+  --sami-border: #26323c;
+  --sami-accent: #2dd4bf;
+  --sami-accent-hover: #14b8a6;
+  --sami-accent-soft: rgba(45, 212, 191, 0.14);
+  --sami-accent-text: #2dd4bf;
+  --sami-glow-1: #0f766e;
+  --sami-glow-2: #b695d8;
+  --sami-glow-3: #2dd4bf;
+  --background: #0e1216;
+  --surface: #171e24;
+  --surface-soft: #1f2830;
+  --border: #26323c;
+  --text: #eef4f5;
+  --text-muted: #92a6aa;
+  --accent: #2dd4bf;
+  color-scheme: dark;
+}
+
+html[data-theme="aurora-rio"] {
+  --sami-bg: #f7f8fb;
+  --sami-bg-glass: rgba(247, 248, 251, 0.88);
+  --sami-surface-soft: #ebeff6;
+  --sami-border: #dfe4ee;
+  --sami-accent: #1d5b79;
+  --sami-accent-hover: #15455d;
+  --sami-accent-soft: #e3eff5;
+  --sami-accent-text: #1d5b79;
+  --sami-glow-1: #1d5b79;
+  --sami-glow-2: #b8536b;
+  --sami-glow-3: #3b82a6;
+  --background: #f7f8fb;
+  --surface: #ffffff;
+  --surface-soft: #ebeff6;
+  --border: #dfe4ee;
+  --text: #152130;
+  --text-muted: #556477;
+  --accent: #1d5b79;
+}
+
+html[data-theme="aurora-rio-oscuro"] {
+  --sami-bg: #101522;
+  --sami-bg-glass: rgba(16, 21, 34, 0.88);
+  --sami-surface-soft: #202a42;
+  --sami-border: #27334e;
+  --sami-accent: #5eb1d6;
+  --sami-accent-hover: #469cc4;
+  --sami-accent-soft: rgba(94, 177, 214, 0.16);
+  --sami-accent-text: #5eb1d6;
+  --sami-glow-1: #1d5b79;
+  --sami-glow-2: #e48b9f;
+  --sami-glow-3: #5eb1d6;
+  --background: #101522;
+  --surface: #182033;
+  --surface-soft: #202a42;
+  --border: #27334e;
+  --text: #eef3fa;
+  --text-muted: #96a5be;
+  --accent: #5eb1d6;
+  color-scheme: dark;
+}
+
+html[data-theme="atardecer-rio"] {
+  --sami-bg: #fbf8f3;
+  --sami-bg-glass: rgba(251, 248, 243, 0.88);
+  --sami-surface-soft: #f3ece1;
+  --sami-border: #ebe1d5;
+  --sami-accent: #a6441e;
+  --sami-accent-hover: #873616;
+  --sami-accent-soft: #f9ebe4;
+  --sami-accent-text: #a6441e;
+  --sami-glow-1: #a6441e;
+  --sami-glow-2: #e89b48;
+  --sami-glow-3: #283342;
+  --background: #fbf8f3;
+  --surface: #ffffff;
+  --surface-soft: #f3ece1;
+  --border: #ebe1d5;
+  --text: #221a14;
+  --text-muted: #695b50;
+  --accent: #a6441e;
+}
+
+html[data-theme="atardecer-rio-oscuro"] {
+  --sami-bg: #161210;
+  --sami-bg-glass: rgba(22, 18, 16, 0.88);
+  --sami-surface-soft: #2c2420;
+  --sami-border: #362c27;
+  --sami-accent: #e89b48;
+  --sami-accent-hover: #d88732;
+  --sami-accent-soft: rgba(232, 155, 72, 0.16);
+  --sami-accent-text: #e89b48;
+  --sami-glow-1: #a6441e;
+  --sami-glow-2: #e89b48;
+  --sami-glow-3: #e07356;
+  --background: #161210;
+  --surface: #221c19;
+  --surface-soft: #2c2420;
+  --border: #362c27;
+  --text: #f7f1eb;
+  --text-muted: #b0a094;
+  --accent: #e89b48;
+  color-scheme: dark;
+}
+
+/* Mapeo de utilidades para los 4 nuevos temas claros */
+html[data-theme="cumbre-alba"] body,
+html[data-theme="gloria-nocturna"] body,
+html[data-theme="aurora-rio"] body,
+html[data-theme="atardecer-rio"] body {
+  background-color: var(--sami-bg);
+  color: var(--text);
+}
+
+html[data-theme="cumbre-alba"] .bg-\[\#F7F5F0\],
+html[data-theme="gloria-nocturna"] .bg-\[\#F7F5F0\],
+html[data-theme="aurora-rio"] .bg-\[\#F7F5F0\],
+html[data-theme="atardecer-rio"] .bg-\[\#F7F5F0\],
+html[data-theme="cumbre-alba"] .bg-\[\#FCFAF6\],
+html[data-theme="gloria-nocturna"] .bg-\[\#FCFAF6\],
+html[data-theme="aurora-rio"] .bg-\[\#FCFAF6\],
+html[data-theme="atardecer-rio"] .bg-\[\#FCFAF6\] {
+  background-color: var(--sami-bg);
+}
+
+html[data-theme="cumbre-alba"] .bg-\[\#F7F5F0\]\/85,
+html[data-theme="gloria-nocturna"] .bg-\[\#F7F5F0\]\/85,
+html[data-theme="aurora-rio"] .bg-\[\#F7F5F0\]\/85,
+html[data-theme="atardecer-rio"] .bg-\[\#F7F5F0\]\/85 {
+  background-color: var(--sami-bg-glass);
+}
+
+html[data-theme="cumbre-alba"] .bg-\[\#F2EFE9\],
+html[data-theme="gloria-nocturna"] .bg-\[\#F2EFE9\],
+html[data-theme="aurora-rio"] .bg-\[\#F2EFE9\],
+html[data-theme="atardecer-rio"] .bg-\[\#F2EFE9\] {
+  background-color: var(--sami-surface-soft);
+}
+
+html[data-theme="cumbre-alba"] .border-\[\#E6E3DC\],
+html[data-theme="gloria-nocturna"] .border-\[\#E6E3DC\],
+html[data-theme="aurora-rio"] .border-\[\#E6E3DC\],
+html[data-theme="atardecer-rio"] .border-\[\#E6E3DC\] {
+  border-color: var(--sami-border);
+}
+
+html[data-theme="cumbre-alba"] .bg-\[\#005A70\],
+html[data-theme="gloria-nocturna"] .bg-\[\#005A70\],
+html[data-theme="aurora-rio"] .bg-\[\#005A70\],
+html[data-theme="atardecer-rio"] .bg-\[\#005A70\] {
+  background-color: var(--sami-accent);
+}
+
+html[data-theme="cumbre-alba"] .hover\:bg-\[\#004657\]:hover,
+html[data-theme="gloria-nocturna"] .hover\:bg-\[\#004657\]:hover,
+html[data-theme="aurora-rio"] .hover\:bg-\[\#004657\]:hover,
+html[data-theme="atardecer-rio"] .hover\:bg-\[\#004657\]:hover {
+  background-color: var(--sami-accent-hover);
+}
+
+html[data-theme="cumbre-alba"] .text-\[\#005A70\],
+html[data-theme="gloria-nocturna"] .text-\[\#005A70\],
+html[data-theme="aurora-rio"] .text-\[\#005A70\],
+html[data-theme="atardecer-rio"] .text-\[\#005A70\] {
+  color: var(--sami-accent-text);
+}
+
+html[data-theme="cumbre-alba"] .bg-\[\#E6F2F4\],
+html[data-theme="gloria-nocturna"] .bg-\[\#E6F2F4\],
+html[data-theme="aurora-rio"] .bg-\[\#E6F2F4\],
+html[data-theme="atardecer-rio"] .bg-\[\#E6F2F4\] {
+  background-color: var(--sami-accent-soft);
+}
+
+/* Mapeo de utilidades para los 4 nuevos temas oscuros */
+html[data-theme="cumbre-alba-oscuro"] body,
+html[data-theme="gloria-nocturna-oscuro"] body,
+html[data-theme="aurora-rio-oscuro"] body,
+html[data-theme="atardecer-rio-oscuro"] body {
+  background-color: var(--sami-bg);
+  color: var(--text);
+}
+
+html[data-theme="cumbre-alba-oscuro"] .dark\:bg-\[\#141514\],
+html[data-theme="gloria-nocturna-oscuro"] .dark\:bg-\[\#141514\],
+html[data-theme="aurora-rio-oscuro"] .dark\:bg-\[\#141514\],
+html[data-theme="atardecer-rio-oscuro"] .dark\:bg-\[\#141514\],
+html[data-theme="cumbre-alba-oscuro"] .dark\:bg-\[\#171918\],
+html[data-theme="gloria-nocturna-oscuro"] .dark\:bg-\[\#171918\],
+html[data-theme="aurora-rio-oscuro"] .dark\:bg-\[\#171918\],
+html[data-theme="atardecer-rio-oscuro"] .dark\:bg-\[\#171918\] {
+  background-color: var(--sami-bg);
+}
+
+html[data-theme="cumbre-alba-oscuro"] .dark\:bg-\[\#1C1E1D\],
+html[data-theme="gloria-nocturna-oscuro"] .dark\:bg-\[\#1C1E1D\],
+html[data-theme="aurora-rio-oscuro"] .dark\:bg-\[\#1C1E1D\],
+html[data-theme="atardecer-rio-oscuro"] .dark\:bg-\[\#1C1E1D\] {
+  background-color: var(--surface);
+}
+
+html[data-theme="cumbre-alba-oscuro"] .dark\:bg-\[\#242725\],
+html[data-theme="gloria-nocturna-oscuro"] .dark\:bg-\[\#242725\],
+html[data-theme="aurora-rio-oscuro"] .dark\:bg-\[\#242725\],
+html[data-theme="atardecer-rio-oscuro"] .dark\:bg-\[\#242725\] {
+  background-color: var(--sami-surface-soft);
+}
+
+html[data-theme="cumbre-alba-oscuro"] .dark\:border-\[\#2B2E2C\],
+html[data-theme="gloria-nocturna-oscuro"] .dark\:border-\[\#2B2E2C\],
+html[data-theme="aurora-rio-oscuro"] .dark\:border-\[\#2B2E2C\],
+html[data-theme="atardecer-rio-oscuro"] .dark\:border-\[\#2B2E2C\] {
+  border-color: var(--sami-border);
+}
+
+html[data-theme="cumbre-alba-oscuro"] .bg-\[\#005A70\],
+html[data-theme="gloria-nocturna-oscuro"] .bg-\[\#005A70\],
+html[data-theme="aurora-rio-oscuro"] .bg-\[\#005A70\],
+html[data-theme="atardecer-rio-oscuro"] .bg-\[\#005A70\] {
+  background-color: var(--sami-accent);
+  color: #101214;
+}
+
+html[data-theme="cumbre-alba-oscuro"] .dark\:text-\[\#67C6D4\],
+html[data-theme="gloria-nocturna-oscuro"] .dark\:text-\[\#67C6D4\],
+html[data-theme="aurora-rio-oscuro"] .dark\:text-\[\#67C6D4\],
+html[data-theme="atardecer-rio-oscuro"] .dark\:text-\[\#67C6D4\],
+html[data-theme="cumbre-alba-oscuro"] .dark\:text-\[\#7DD3DF\],
+html[data-theme="gloria-nocturna-oscuro"] .dark\:text-\[\#7DD3DF\],
+html[data-theme="aurora-rio-oscuro"] .dark\:text-\[\#7DD3DF\],
+html[data-theme="atardecer-rio-oscuro"] .dark\:text-\[\#7DD3DF\] {
+  color: var(--sami-accent-text);
 }
