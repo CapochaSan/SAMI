@@ -207,6 +207,17 @@ export type {
   ReunionTurnoIntervaloInput
 } from "./agenda/detector-conflicto-turno.strategy";
 export {
+  PermisoGestionTurnoPolicy,
+  validarCupoTareaTurno
+} from "./agenda/permiso-gestion-turno.policy";
+export type {
+  ContextoDelegacionTurnos,
+  ContextoEdicionPlantillaTareas,
+  ContextoGestionTurnosGrupo,
+  ResultadoValidacionCupoTarea,
+  ValidacionCupoTareaInput
+} from "./agenda/permiso-gestion-turno.policy";
+export {
   DetectorAusenciasConsecutivasStrategy,
   ESTADOS_EXCLUIDOS_ALERTA_AUSENCIA,
   UMBRAL_AUSENCIAS_DEFAULT,

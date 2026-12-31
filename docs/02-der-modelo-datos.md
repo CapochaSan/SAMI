@@ -1,4 +1,4 @@
-# 02 - Diagrama Entidad-Relación (DER) — SAMI `v2.9.0` ("Ecosistema Unificado")
+# 02 - Diagrama Entidad-Relación (DER) — SAMI `v2.10.0` ("Ecosistema Unificado")
 
 Refleja el modelo real persistido en `SAMI/apps/api/prisma/schema.prisma` (Variante C.1: Core Congregacional + Biblioteca + Bounded Context `campamentos` `camp_*`). Las tablas confidenciales (**RN-06**) están estrictamente aisladas de `SeguimientoOperativo`, `AuditoriaSistemaRecord` y del Bounded Context `campamentos` (`camp_*` y usuarios `SOLO_CAMPAMENTO`).
 
@@ -316,4 +316,14 @@ erDiagram
 > - Nueva tabla `asignaciones_turno_reunion`: `id`, `iglesia_id`, `reunion_agenda_id`, `persona_id`, `rol_turno`, `estado`, `notas`, `motivo_rechazo`, `confirmado_en`, `asignado_por_usuario_id`, `created_at`, `updated_at` (restricción `UNIQUE(reunion_agenda_id, persona_id, rol_turno)` e índices por `(iglesia_id, persona_id, estado)` y `(reunion_agenda_id)`).
 > - Nueva tabla `alertas_ausencia_gestion`: `id`, `iglesia_id`, `ambito`, `ambito_id`, `persona_id`, `ultimo_encuentro_evaluado_id`, `accion`, `nota_breve`, `gestionada_por_usuario_id`, `gestionada_en` (restricción `UNIQUE(ambito, ambito_id, persona_id)`).
 >
-> **Nota post-cutover (`v2.9.0` — Fase 15):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. El esquema no sufrió cambios destructivos; todas las migraciones de Fases 13–15 son 100% aditivas.
+> **Ampliación Plantillas de Turnos, Lazy Materialization y Delegación (Fase 16 — migración `20261231200000_fase16_plantillas_turnos_y_delegacion`):**
+> - `asignaciones_ministerio` incorpora `puede_gestionar_turnos` (`BOOLEAN NOT NULL DEFAULT false`) para delegación puntual desde un Líder hacia un siervo.
+> - `reuniones_agenda` incorpora `solo_turnos` (`BOOLEAN NOT NULL DEFAULT false`) y restricción `UNIQUE(cronograma_origen_id, fecha_ocurrencia_original)` para *Lazy Materialization* idempotente.
+> - Nuevas tablas:
+>   - `grupos_tareas_turno`: `id`, `iglesia_id`, `ministerio_id?`, `nombre`, `descripcion?`, `color_hex?`, `orden`, `activo`.
+>   - `tareas_turno_plantilla`: `id`, `grupo_tareas_id`, `nombre`, `cupo_maximo?` (`null` = ilimitado), `orden`, `activa`.
+>   - `cronograma_grupos_tareas`: suscripciones por defecto `cronograma_actividad_id ↔ grupo_tareas_id`.
+>   - `reunion_grupos_tareas`: grupos asociados a una reunión materializada o especial `reunion_agenda_id ↔ grupo_tareas_id`.
+> - `asignaciones_turno_reunion` incorpora FKs opcionales `grupo_tareas_id` y `tarea_plantilla_id` (`ON DELETE SET NULL`, preservando intactas las filas históricas previas).
+>
+> **Nota post-cutover (`v2.10.0` — Fase 16):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–16 son 100% aditivas.

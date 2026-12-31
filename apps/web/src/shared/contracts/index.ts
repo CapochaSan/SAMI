@@ -759,7 +759,19 @@ export {
   ConfigurarUmbralAusenciasSchema,
   GestionarAlertaAusenciaSchema,
   AlertaAusenciaItemSchema,
-  AlertasAusenciasResponseSchema
+  AlertasAusenciasResponseSchema,
+  FechaYmdSchema,
+  TareaTurnoPlantillaSchema,
+  CrearTareaTurnoPlantillaSchema,
+  ActualizarTareaTurnoPlantillaSchema,
+  GrupoTareasTurnoSchema,
+  CrearGrupoTareasTurnoSchema,
+  ActualizarGrupoTareasTurnoSchema,
+  SuscribirGruposCronogramaSchema,
+  DelegarGestionTurnosSchema,
+  MaterializarOcurrenciaSchema,
+  CrearTurnoOcurrenciaSchema,
+  CopiarTurnosInputSchema
 } from "@sami/contracts";
 
 export type {
@@ -775,5 +787,20 @@ export type {
   ConfigurarUmbralAusenciasDto,
   GestionarAlertaAusenciaDto,
   AlertaAusenciaItemDto,
-  AlertasAusenciasResponseDto
+  AlertasAusenciasResponseDto,
+  TareaTurnoPlantillaDto,
+  CrearTareaTurnoPlantillaDto,
+  ActualizarTareaTurnoPlantillaDto,
+  GrupoTareasTurnoDto,
+  CrearGrupoTareasTurnoDto,
+  ActualizarGrupoTareasTurnoDto,
+  SuscribirGruposCronogramaDto,
+  DelegarGestionTurnosDto,
+  MaterializarOcurrenciaDto,
+  CrearTurnoOcurrenciaDto,
+  CopiarTurnosInputDto,
+  TareaTurnosInstanciaDto,
+  GrupoTurnosInstanciaDto,
+  NotaDetalleReunionTurnoDto,
+  DetalleTurnosReunionDto
 } from "@sami/contracts";

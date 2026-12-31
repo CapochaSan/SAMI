@@ -7,6 +7,7 @@ import {
 import { RolSistema } from "@sami/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { AlertasAusenciasService } from "../src/infrastructure/acompanamiento/alertas-ausencias.service";
+import { PlantillasTurnosService } from "../src/infrastructure/agenda/plantillas-turnos.service";
 import { TurnosReunionService } from "../src/infrastructure/agenda/turnos-reunion.service";
 import { IglesiaActivaGuard } from "../src/infrastructure/auth/iglesia-activa.guard";
 import type { AuthenticatedUser } from "../src/infrastructure/auth/jwt.strategy";
@@ -43,6 +44,27 @@ const SERVIDOR_B: AuthenticatedUser = {
   estadoVinculacion: "ACTIVO_EN_IGLESIA",
   esSuperAdmin: false
 };
+
+function makePlantillasStub(overrides?: {
+  esAdminPastor?: boolean;
+  esAdminPastoral?: boolean;
+  actorEliminado?: boolean;
+  actorEnDisciplina?: boolean;
+  ministeriosGestionIds?: string[];
+  ministeriosDelegadosTurnosIds?: string[];
+}): PlantillasTurnosService {
+  return {
+    obtenerContextoPermisosTurnos: vi.fn().mockResolvedValue({
+      esAdminPastor: overrides?.esAdminPastor ?? true,
+      esAdminPastoral: overrides?.esAdminPastoral ?? true,
+      actorEliminado: overrides?.actorEliminado ?? false,
+      actorEnDisciplina: overrides?.actorEnDisciplina ?? false,
+      ministeriosGestionIds: overrides?.ministeriosGestionIds ?? [],
+      ministeriosDelegadosTurnosIds:
+        overrides?.ministeriosDelegadosTurnosIds ?? []
+    })
+  } as unknown as PlantillasTurnosService;
+}
 
 function makePermisosStub(ids: string[] = []): PermisosMinisterioService {
   return {
@@ -134,7 +156,7 @@ describe("Fase 15 — Turnos de Servidores, Alertas por Ausencias e IglesiaActiv
       enviarAUsuario: vi.fn().mockResolvedValue(undefined)
     } as unknown as PushNotificationService;
 
-    const service = new TurnosReunionService(prisma, makePermisosStub(), push);
+    const service = new TurnosReunionService(prisma, makePlantillasStub(), push);
 
     let captured: unknown = null;
     try {
@@ -232,7 +254,7 @@ describe("Fase 15 — Turnos de Servidores, Alertas por Ausencias e IglesiaActiv
       }
     } as unknown as PrismaService;
 
-    const turnosSvc = new TurnosReunionService(prismaTurnos, makePermisosStub());
+    const turnosSvc = new TurnosReunionService(prismaTurnos, makePlantillasStub());
 
     let manualErr: unknown = null;
     try {
@@ -368,7 +390,7 @@ describe("Fase 15 — Turnos de Servidores, Alertas por Ausencias e IglesiaActiv
       enviarAUsuario: vi.fn().mockResolvedValue(undefined)
     } as unknown as PushNotificationService;
 
-    const service = new TurnosReunionService(prisma, makePermisosStub(), push);
+    const service = new TurnosReunionService(prisma, makePlantillasStub(), push);
 
     await expect(
       service.responderMiTurno(SERVIDOR_B, "tur-1", { estado: "CONFIRMADO" })

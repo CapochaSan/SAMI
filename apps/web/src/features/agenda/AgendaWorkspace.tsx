@@ -29,6 +29,8 @@ import {
   XCircle
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   FormEvent,
   useCallback,
@@ -102,6 +104,7 @@ export function AgendaWorkspace({
 }: AgendaWorkspaceProps) {
   const { usuario } = useAuth();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const esAdmin = usuario?.rol === RolSistema.ADMIN_PASTOR;
   const esVistaGlobal = !ministerioId;
   const [tieneGestionGlobal, setTieneGestionGlobal] = useState(esAdmin);
@@ -892,20 +895,16 @@ export function AgendaWorkspace({
   }
 
   function manejarClickOcurrencia(oc: OcurrenciaCalendarioDto) {
-    if (oc.reunionId) {
-      setNotaEditId(null);
-      setNotaTitulo("");
-      setNotaContenido("");
-      setErrorNota(null);
-      setReunionActivaId(oc.reunionId);
+    if (oc.cronogramaId && oc.origen === "CRONOGRAMA") {
+      router.push(`/agenda/ocurrencia/${oc.cronogramaId}/${oc.fecha}`);
       return;
     }
-    if (
-      oc.origen === "CRONOGRAMA" &&
-      oc.cronogramaId &&
-      puedeGestionarMinisterio(oc.ministerioId)
-    ) {
-      setOcurrenciaRegularActiva(oc);
+    if (oc.reunionId) {
+      router.push(`/agenda/reuniones/${oc.reunionId}`);
+      return;
+    }
+    if (oc.cronogramaId) {
+      router.push(`/agenda/ocurrencia/${oc.cronogramaId}/${oc.fecha}`);
     }
   }
 
@@ -1160,7 +1159,14 @@ export function AgendaWorkspace({
           </p>
         </div>
 
-        <div className={puedeGestionar ? "grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end" : "flex items-center justify-end gap-2"}>
+        <div className={puedeGestionar ? "grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end" : "flex flex-wrap items-center justify-end gap-2"}>
+          <Link
+            href="/agenda/plantillas-turnos"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-white px-3.5 text-sm font-semibold text-[#005A70] transition hover:bg-[#E6F2F4] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#7DD3DF] sm:w-auto"
+          >
+            <Users className="h-4 w-4" aria-hidden="true" />
+            <span>Plantillas de turnos</span>
+          </Link>
           {puedeGestionar ? (
             <button
               type="button"
@@ -2068,11 +2074,7 @@ export function AgendaWorkspace({
           <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
             {reunionesLista.map((r) => {
               const abrirReunion = () => {
-                setNotaEditId(null);
-                setNotaTitulo("");
-                setNotaContenido("");
-                setErrorNota(null);
-                setReunionActivaId(r.id);
+                router.push(`/agenda/reuniones/${r.id}`);
               };
               const estadoLabel =
                 r.tipo === "SUSPENSION_GLOBAL"

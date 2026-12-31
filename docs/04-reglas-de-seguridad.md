@@ -1,6 +1,6 @@
 # Reglas de Seguridad de SAMI
 
-> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI `v2.9.0 · "Ecosistema Unificado"`, Variante C.1) — Iglesia Río de Vida (Río II)  
+> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI `v2.10.0 · "Ecosistema Unificado"`, Variante C.1) — Iglesia Río de Vida (Río II)  
 > **Última actualización:** Diciembre 2026
 
 Este documento resume las políticas, controles técnicos y defensas implementadas en `packages/domain`, `packages/application`, `apps/api` y `apps/web` para proteger la confidencialidad, integridad y disponibilidad de la información congregacional.
@@ -160,3 +160,15 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
   - Gestión de turnos en reuniones ministeriales requiere `ADMIN_PASTOR` / `ADMIN_SISTEMA` / `PASTOR_ANCIANO` / `Super-Admin`, o `LIDER_MINISTERIO` con permiso `GESTION` sobre el ministerio de la reunión.
   - Consulta y gestión de alertas de ausencias valida estrictamente pertenencia del `ambitoId` al alcance del usuario (sin enumeración cross-tenant).
 - **Aislamiento RN-06:** ni los turnos ni las alertas por ausencias consultan, almacenan en caché SWR ni registran datos de `NotaPastoralConfidencial`, `AccesoCompartidoNota` ni `AuditoriaAccesoConfidencial`. El registro de contacto opcional crea únicamente una entrada operativa **RN-04** (`SeguimientoOperativo`, tipo `CONTACTO_PASTORAL`) dentro de la misma transacción atómica.
+
+### 12.1 Matriz de Edición por Ministerio y Delegación Puntual (`v2.10.0` — Fase 16)
+
+| Acción | `ADMIN_PASTOR` / `Super-Admin` | Líder/Encargado del ministerio dueño | Siervo con `puedeGestionarTurnos = true` | Siervo sin delegación |
+| :--- | :---: | :---: | :---: | :---: |
+| Crear / eliminar grupos de tareas y suscribir a rutinas fijas | Sí | No (`403`) | No (`403`) | No (`403`) |
+| Editar nombre, cupo y orden de tareas de la plantilla | Sí | Solo de su ministerio | No (`403`) | No (`403`) |
+| Asignar / quitar / copiar turnos de un grupo | Todos | Solo su ministerio (`403` en otros) | Solo su ministerio (`403` en otros) | No (`403`) |
+| Delegar / quitar `puedeGestionarTurnos` a otro siervo | Sí | Solo su ministerio | No (`403`) | No (`403`) |
+| Ver cobertura de la reunión completa | Sí | Sí | Sí | Sí |
+
+> **Regla de integridad:** si el actor está marcado `enDisciplina` o `eliminado` (y no es admin pastoral), `PermisoGestionTurnoPolicy` deniega automáticamente la edición de turnos y plantillas.

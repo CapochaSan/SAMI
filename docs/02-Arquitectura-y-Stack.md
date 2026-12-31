@@ -1,6 +1,6 @@
 # 02 - Arquitectura y Stack Tecnológico de SAMI
 
-> **Versión:** `v2.9.0` · **"Ecosistema Unificado"** (Variante C.1 — Fase 15)
+> **Versión:** `v2.10.0` · **"Ecosistema Unificado"** (Variante C.1 — Fase 16)
 
 ## 1. Estilo Arquitectónico
 SAMI adopta **Clean Architecture / Arquitectura Hexagonal** dentro de un **monorepo Turborepo + pnpm workspaces**, con `strict: true` heredado desde `tsconfig.base.json`.
@@ -111,3 +111,8 @@ Siguiendo la **Variante C.1** (1 PostgreSQL + 1 NestJS/Prisma + 2 PWAs futuras: 
   - Dominio puro `DetectorAusenciasConsecutivasStrategy` (`packages/domain/src/acompanamiento/`): herencia `umbralEntidad ?? umbralIglesia` (`2..10`, default `3`), evaluación estricta solo en `Células` y `Subgrupos/Clases` (nunca en cultos generales), omisión de encuentros sin asistencia tomada y prevención de fatiga por `ultimoEncuentroEvaluadoId`.
   - Servicio `AlertasAusenciasService` y controlador `AlertasAusenciasController` (`/api/v1/alertas-ausencias`, `POST /api/v1/alertas-ausencias/gestionar` con transacción atómica que opcionalmente crea `SeguimientoOperativo` RN-04). Configuración global en `GET/PATCH /api/v1/iglesias/configuracion/ausencias`.
   - UI: widget #18 `ALERTAS_AUSENCIAS` (`AlertasAusenciasWidget.tsx`), banners contextuales (`AlertasAusenciasBanner.tsx`) en Células y Subgrupos, y control `- N +` (`ConfiguracionAusenciasCard.tsx`) en `/configuracion` exclusivo para `ADMIN_PASTOR`.
+- **Plantillas de Turnos, Lazy Materialization y Pantalla Dedicada (Fase 16 · `v2.10.0`):**
+  - Dominio puro `PermisoGestionTurnoPolicy` y `validarCupoTareaTurno` (`packages/domain/src/agenda/permiso-gestion-turno.policy.ts`).
+  - `PlantillasTurnosService` + `PlantillasTurnosController` para CRUD de grupos/tareas por ministerio y suscripción a `cronogramas_actividad` (sin seed precargado).
+  - *Lazy Materialization* en `TurnosReunionService`: leer `/agenda/ocurrencia` no escribe en BD; asignar el primer turno (o nota/excepción) materializa idempotente por `(cronograma_origen_id, fecha_ocurrencia_original)` con `soloTurnos: true`.
+  - Pantalla dedicada completa `/agenda/reuniones/[id]` y `/agenda/ocurrencia/[cronogramaId]/[fecha]` (`DetalleReunionTurnosView.tsx`), configurador `/agenda/plantillas-turnos` (`PlantillasTurnosView.tsx`), mutaciones optimistas `0 ms` con `@tanstack/react-query` y delegación puntual `puedeGestionarTurnos` en `/ministerios/[id]`.

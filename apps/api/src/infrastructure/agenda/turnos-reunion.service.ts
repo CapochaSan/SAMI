@@ -10,20 +10,28 @@ import {
 import {
   CopiarTurnosResultadoDto,
   CrearAsignacionTurnoDto,
+  CrearTurnoOcurrenciaDto,
+  DetalleTurnosReunionDto,
+  GrupoTurnosInstanciaDto,
   MiProximoTurnoItemDto,
   ResponderTurnoDto,
-  RolSistema,
+  TareaTurnosInstanciaDto,
   TurnoReunionItemDto
 } from "@sami/contracts";
 import {
   DetectorConflictoTurnoStrategy,
-  MENSAJE_PERSONA_NO_HABILITADA_TURNO
+  MENSAJE_PERSONA_NO_HABILITADA_TURNO,
+  PermisoGestionTurnoPolicy,
+  validarCupoTareaTurno
 } from "@sami/domain";
 import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
 import { AuthenticatedUser } from "../auth/jwt.strategy";
-import { PermisosMinisterioService } from "../auth/permisos-ministerio.service";
 import { PushNotificationService } from "../notifications/push-notification.service";
 import { PrismaService } from "../prisma/prisma.service";
+import {
+  ContextoPermisosTurnos,
+  PlantillasTurnosService
+} from "./plantillas-turnos.service";
 
 function inicioDelDiaCordoba(): Date {
   const hoy = new Intl.DateTimeFormat("en-CA", {
@@ -48,12 +56,97 @@ function formatearFechaHoraCorta(iso: Date | string): string {
   }).format(dt);
 }
 
+function formatearFechaYmdCordoba(dt: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Cordoba",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(dt);
+}
+
+function formatearHoraCordoba(dt: Date): string {
+  const raw = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "America/Argentina/Cordoba",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  }).format(dt);
+  return raw.startsWith("24:") ? `00:${raw.slice(3)}` : raw;
+}
+
+function fechaUtcDateDesdeYmd(ymd: string): Date {
+  return new Date(`${ymd}T00:00:00.000Z`);
+}
+
+function parsearYmdLocal(ymd: string): Date {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(y ?? 2026, (m ?? 1) - 1, d ?? 1);
+}
+
+function formatearYmdLocal(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function coincideFechaConCronograma(
+  fecha: Date,
+  cron: {
+    diaSemana: number;
+    frecuencia: string;
+    semanaDelMes: number | null;
+    semanasExcluidas: string;
+  }
+): boolean {
+  if (fecha.getDay() !== cron.diaSemana) return false;
+  const diaMes = fecha.getDate();
+  const ordinal = Math.floor((diaMes - 1) / 7) + 1;
+  const diasEnMes = new Date(
+    fecha.getFullYear(),
+    fecha.getMonth() + 1,
+    0
+  ).getDate();
+  const esUltima = diaMes + 7 > diasEnMes;
+  const excluidas = (cron.semanasExcluidas || "")
+    .split(",")
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 5);
+  if (excluidas.includes(ordinal) || (esUltima && excluidas.includes(5))) {
+    return false;
+  }
+  if (cron.frecuencia === "SEMANAL") return true;
+  if (cron.semanaDelMes === 5) return esUltima;
+  return cron.semanaDelMes === ordinal;
+}
+
+function buscarOcurrenciaAdyacente(
+  fechaActualYmd: string,
+  direccion: -1 | 1,
+  cron: {
+    diaSemana: number;
+    frecuencia: string;
+    semanaDelMes: number | null;
+    semanasExcluidas: string;
+  }
+): string | null {
+  const cursor = parsearYmdLocal(fechaActualYmd);
+  for (let i = 0; i < 62; i++) {
+    cursor.setDate(cursor.getDate() + direccion);
+    if (coincideFechaConCronograma(cursor, cron)) {
+      return formatearYmdLocal(cursor);
+    }
+  }
+  return null;
+}
+
 @Injectable()
 export class TurnosReunionService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(PermisosMinisterioService)
-    private readonly permisosMinisterioService: PermisosMinisterioService,
+    @Inject(PlantillasTurnosService)
+    private readonly plantillasService: PlantillasTurnosService,
     @Optional()
     @Inject(PushNotificationService)
     private readonly pushService?: PushNotificationService,
@@ -63,44 +156,32 @@ export class TurnosReunionService {
   ) {}
 
   private async verificarPermisoGestionReunion(
-    usuario: AuthenticatedUser,
+    ctx: ContextoPermisosTurnos,
     reunion: { id: string; iglesiaId: string; ministerioId: string | null }
   ): Promise<void> {
-    if (!usuario.iglesiaId || reunion.iglesiaId !== usuario.iglesiaId) {
-      throw new NotFoundException("La reunión solicitada no existe.");
-    }
-    if (
-      usuario.rol === RolSistema.ADMIN_PASTOR ||
-      usuario.rol === RolSistema.ADMIN_SISTEMA ||
-      usuario.rol === RolSistema.PASTOR_ANCIANO ||
-      usuario.esSuperAdmin === true
-    ) {
-      return;
-    }
-    if (usuario.rol !== RolSistema.LIDER_MINISTERIO) {
+    if (ctx.esAdminPastoral) return;
+    if (ctx.actorEliminado || ctx.actorEnDisciplina) {
       throw new ForbiddenException(
         "No tenés permisos para gestionar los turnos de esta reunión."
       );
     }
-    if (!reunion.ministerioId) {
-      throw new ForbiddenException(
-        "Solo un Pastor/Administrador puede gestionar turnos de reuniones generales."
-      );
+    if (
+      reunion.ministerioId &&
+      ctx.ministeriosGestionIds.includes(reunion.ministerioId)
+    ) {
+      return;
     }
-    const alcance =
-      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
-    if (alcance.esAdminGlobal) return;
-    if (!alcance.puedeGestionar(reunion.ministerioId)) {
-      throw new ForbiddenException(
-        "No tenés permisos de gestión sobre este ministerio."
-      );
-    }
+    throw new ForbiddenException(
+      "No tenés permisos para gestionar los turnos de esta reunión."
+    );
   }
 
   private async mapTurnoDto(row: {
     id: string;
     reunionAgendaId: string;
     personaId: string;
+    grupoTareasId?: string | null;
+    tareaPlantillaId?: string | null;
     rolTurno: string;
     estado: string;
     notas: string | null;
@@ -125,6 +206,8 @@ export class TurnosReunionService {
       id: row.id,
       reunionAgendaId: row.reunionAgendaId,
       personaId: row.personaId,
+      grupoTareasId: row.grupoTareasId ?? null,
+      tareaPlantillaId: row.tareaPlantillaId ?? null,
       nombre: row.persona.nombre,
       apellido: row.persona.apellido,
       nombreCompleto: `${row.persona.nombre} ${row.persona.apellido}`.trim(),
@@ -137,6 +220,541 @@ export class TurnosReunionService {
       confirmadoEn: row.confirmadoEn ? row.confirmadoEn.toISOString() : null,
       asignadoPorNombre
     };
+  }
+
+  private ensamblarGruposYResumen(params: {
+    gruposDefs: Array<{
+      id: string;
+      nombre: string;
+      descripcion: string | null;
+      colorHex: string | null;
+      orden: number;
+      ministerioId: string | null;
+      ministerio?: {
+        id: string;
+        nombre: string;
+        colorAcento: string;
+      } | null;
+      tareas: Array<{
+        id: string;
+        nombre: string;
+        cupoMaximo: number | null;
+        orden: number;
+        activa: boolean;
+      }>;
+    }>;
+    turnosVisibles: TurnoReunionItemDto[];
+    ctx: ContextoPermisosTurnos;
+  }): {
+    grupos: GrupoTurnosInstanciaDto[];
+    turnosSinGrupo: TurnoReunionItemDto[];
+    cobertura: DetalleTurnosReunionDto["cobertura"];
+  } {
+    const grupoIdsSet = new Set(params.gruposDefs.map((g) => g.id));
+    const grupos: GrupoTurnosInstanciaDto[] = [];
+    let totalOcupados = 0;
+    let totalCupo: number | null = 0;
+    let totalConfirmados = 0;
+    let totalPendientes = 0;
+    let totalRechazados = 0;
+
+    for (const g of params.gruposDefs) {
+      const turnosDelGrupo = params.turnosVisibles.filter(
+        (t) => t.grupoTareasId === g.id
+      );
+      const tareas: TareaTurnosInstanciaDto[] = [];
+      const tareaIdsPlantilla = new Set<string>();
+
+      let grpOcupados = 0;
+      let grpCupo: number | null = 0;
+      let grpConfirmados = 0;
+      let grpPendientes = 0;
+      let grpRechazados = 0;
+
+      for (const tp of g.tareas.filter((x) => x.activa)) {
+        tareaIdsPlantilla.add(tp.id);
+        const asigs = turnosDelGrupo.filter(
+          (t) => t.tareaPlantillaId === tp.id
+        );
+        const ocupados = asigs.filter((a) => a.estado !== "RECHAZADO").length;
+        grpOcupados += ocupados;
+        grpConfirmados += asigs.filter((a) => a.estado === "CONFIRMADO").length;
+        grpPendientes += asigs.filter((a) => a.estado === "PENDIENTE").length;
+        grpRechazados += asigs.filter((a) => a.estado === "RECHAZADO").length;
+        if (tp.cupoMaximo === null) {
+          grpCupo = null;
+        } else if (grpCupo !== null) {
+          grpCupo += tp.cupoMaximo;
+        }
+        tareas.push({
+          tareaPlantillaId: tp.id,
+          nombre: tp.nombre,
+          cupoMaximo: tp.cupoMaximo,
+          orden: tp.orden,
+          esPuntual: false,
+          ocupados,
+          asignaciones: asigs
+        });
+      }
+
+      // Tareas puntuales asignadas a este grupo fuera de la plantilla
+      const puntualesPorRol = new Map<string, TurnoReunionItemDto[]>();
+      for (const t of turnosDelGrupo) {
+        if (t.tareaPlantillaId && tareaIdsPlantilla.has(t.tareaPlantillaId)) {
+          continue;
+        }
+        const lista = puntualesPorRol.get(t.rolTurno) ?? [];
+        lista.push(t);
+        puntualesPorRol.set(t.rolTurno, lista);
+      }
+
+      let ordenExtra = tareas.length + 100;
+      for (const [rolNombre, asigs] of puntualesPorRol.entries()) {
+        const ocupados = asigs.filter((a) => a.estado !== "RECHAZADO").length;
+        grpOcupados += ocupados;
+        grpConfirmados += asigs.filter((a) => a.estado === "CONFIRMADO").length;
+        grpPendientes += asigs.filter((a) => a.estado === "PENDIENTE").length;
+        grpRechazados += asigs.filter((a) => a.estado === "RECHAZADO").length;
+        tareas.push({
+          tareaPlantillaId: null,
+          nombre: rolNombre,
+          cupoMaximo: null,
+          orden: ordenExtra++,
+          esPuntual: true,
+          ocupados,
+          asignaciones: asigs
+        });
+      }
+
+      totalOcupados += grpOcupados;
+      totalConfirmados += grpConfirmados;
+      totalPendientes += grpPendientes;
+      totalRechazados += grpRechazados;
+      if (grpCupo === null) {
+        totalCupo = null;
+      } else if (totalCupo !== null) {
+        totalCupo += grpCupo;
+      }
+
+      grupos.push({
+        grupoTareasId: g.id,
+        nombre: g.nombre,
+        descripcion: g.descripcion,
+        colorHex: g.colorHex ?? g.ministerio?.colorAcento ?? null,
+        orden: g.orden,
+        ministerioId: g.ministerioId,
+        ministerioNombre: g.ministerio?.nombre ?? null,
+        ministerioColor: g.ministerio?.colorAcento ?? null,
+        puedeEditarEsteGrupo:
+          PermisoGestionTurnoPolicy.puedeGestionarTurnosGrupo({
+            esAdminPastoral: params.ctx.esAdminPastoral,
+            actorEliminado: params.ctx.actorEliminado,
+            actorEnDisciplina: params.ctx.actorEnDisciplina,
+            grupoMinisterioId: g.ministerioId,
+            ministeriosGestionIds: params.ctx.ministeriosGestionIds,
+            ministeriosDelegadosTurnosIds:
+              params.ctx.ministeriosDelegadosTurnosIds
+          }),
+        puedeEditarPlantilla:
+          PermisoGestionTurnoPolicy.puedeEditarPlantillaTareas({
+            esAdminPastoral: params.ctx.esAdminPastoral,
+            actorEliminado: params.ctx.actorEliminado,
+            actorEnDisciplina: params.ctx.actorEnDisciplina,
+            grupoMinisterioId: g.ministerioId,
+            ministeriosGestionIds: params.ctx.ministeriosGestionIds
+          }),
+        ocupados: grpOcupados,
+        cupoTotal: grpCupo,
+        confirmados: grpConfirmados,
+        pendientes: grpPendientes,
+        rechazados: grpRechazados,
+        tareas
+      });
+    }
+
+    const turnosSinGrupo = params.turnosVisibles.filter(
+      (t) => !t.grupoTareasId || !grupoIdsSet.has(t.grupoTareasId)
+    );
+    if (turnosSinGrupo.length > 0) {
+      totalOcupados += turnosSinGrupo.filter(
+        (t) => t.estado !== "RECHAZADO"
+      ).length;
+      totalConfirmados += turnosSinGrupo.filter(
+        (t) => t.estado === "CONFIRMADO"
+      ).length;
+      totalPendientes += turnosSinGrupo.filter(
+        (t) => t.estado === "PENDIENTE"
+      ).length;
+      totalRechazados += turnosSinGrupo.filter(
+        (t) => t.estado === "RECHAZADO"
+      ).length;
+    }
+
+    return {
+      grupos,
+      turnosSinGrupo,
+      cobertura: {
+        ocupados: totalOcupados,
+        cupoTotal: totalCupo,
+        confirmados: totalConfirmados,
+        pendientes: totalPendientes,
+        rechazados: totalRechazados
+      }
+    };
+  }
+
+  public async obtenerDetalleOcurrencia(
+    usuario: AuthenticatedUser,
+    cronogramaId: string,
+    fechaYmd: string
+  ): Promise<DetalleTurnosReunionDto> {
+    const iglesiaId = usuario.iglesiaId!;
+    const cronograma = await this.prisma.cronogramaActividadRecord.findUnique({
+      where: { id: cronogramaId },
+      include: {
+        ministerio: { select: { id: true, nombre: true, colorAcento: true } },
+        espacioComun: { select: { id: true, nombre: true } },
+        gruposTareas: {
+          orderBy: { orden: "asc" },
+          include: {
+            grupoTareas: {
+              include: {
+                ministerio: {
+                  select: { id: true, nombre: true, colorAcento: true }
+                },
+                tareas: {
+                  where: { activa: true },
+                  orderBy: [{ orden: "asc" }, { createdAt: "asc" }]
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (!cronograma || cronograma.iglesiaId !== iglesiaId) {
+      throw new NotFoundException("La rutina fija solicitada no existe.");
+    }
+
+    // Lectura pura: NO escribe nada en BD si todavía no existe la reunión
+    const existente = await this.prisma.reunionAgendaRecord.findFirst({
+      where: {
+        iglesiaId,
+        cronogramaOrigenId: cronogramaId,
+        fechaOcurrenciaOriginal: fechaUtcDateDesdeYmd(fechaYmd)
+      },
+      select: { id: true }
+    });
+
+    if (existente) {
+      return this.obtenerDetalleReunion(usuario, existente.id);
+    }
+
+    const ctx =
+      await this.plantillasService.obtenerContextoPermisosTurnos(usuario);
+    const gruposDefs = cronograma.gruposTareas
+      .map((cg) => cg.grupoTareas)
+      .filter((g) => g.activo);
+
+    const { grupos, turnosSinGrupo, cobertura } =
+      this.ensamblarGruposYResumen({
+        gruposDefs,
+        turnosVisibles: [],
+        ctx
+      });
+
+    const horaFinDefault =
+      cronograma.horaFin ??
+      (() => {
+        const [h, m] = cronograma.horaInicio.split(":").map(Number);
+        const total = (h ?? 0) * 60 + (m ?? 0) + (cronograma.duracionMinutos || 90);
+        return `${String(Math.floor((total % 1440) / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+      })();
+
+    return {
+      reunionAgendaId: null,
+      cronogramaId: cronograma.id,
+      fecha: fechaYmd,
+      titulo: cronograma.titulo,
+      descripcion: cronograma.descripcion,
+      horaInicio: cronograma.horaInicio,
+      horaFin: horaFinDefault,
+      lugar:
+        cronograma.espacioComun?.nombre ||
+        cronograma.lugarLibre ||
+        cronograma.lugar ||
+        "",
+      espacioComunId: cronograma.espacioComunId,
+      tipo: cronograma.ministerioId ? "ACTIVIDAD_REGULAR" : "REUNION_GENERAL",
+      estado: "PROGRAMADA",
+      soloTurnos: true,
+      motivoCambio: null,
+      esRutinaFija: true,
+      ministerioId: cronograma.ministerioId,
+      ministerioNombre: cronograma.ministerio?.nombre ?? null,
+      puedeEditarReunion:
+        ctx.esAdminPastoral ||
+        Boolean(
+          cronograma.ministerioId &&
+            ctx.ministeriosGestionIds.includes(cronograma.ministerioId)
+        ),
+      puedeAdministrarGrupos: ctx.esAdminPastor,
+      prevFechaOcurrencia: buscarOcurrenciaAdyacente(fechaYmd, -1, cronograma),
+      nextFechaOcurrencia: buscarOcurrenciaAdyacente(fechaYmd, 1, cronograma),
+      cobertura,
+      grupos,
+      turnosSinGrupo,
+      notas: []
+    };
+  }
+
+  public async obtenerDetalleReunion(
+    usuario: AuthenticatedUser,
+    reunionId: string
+  ): Promise<DetalleTurnosReunionDto> {
+    const iglesiaId = usuario.iglesiaId!;
+    const [ctx, reunion] = await Promise.all([
+      this.plantillasService.obtenerContextoPermisosTurnos(usuario),
+      this.prisma.reunionAgendaRecord.findUnique({
+        where: { id: reunionId },
+        include: {
+          ministerio: { select: { id: true, nombre: true, colorAcento: true } },
+          espacioComun: { select: { id: true, nombre: true } },
+          notas: { orderBy: { creadoEn: "desc" } },
+          cronogramaOrigen: {
+            include: {
+              gruposTareas: {
+                orderBy: { orden: "asc" },
+                include: {
+                  grupoTareas: {
+                    include: {
+                      ministerio: {
+                        select: { id: true, nombre: true, colorAcento: true }
+                      },
+                      tareas: {
+                        where: { activa: true },
+                        orderBy: [{ orden: "asc" }, { createdAt: "asc" }]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          gruposTareas: {
+            orderBy: { orden: "asc" },
+            include: {
+              grupoTareas: {
+                include: {
+                  ministerio: {
+                    select: { id: true, nombre: true, colorAcento: true }
+                  },
+                  tareas: {
+                    where: { activa: true },
+                    orderBy: [{ orden: "asc" }, { createdAt: "asc" }]
+                  }
+                }
+              }
+            }
+          }
+        }
+      })
+    ]);
+
+    if (!reunion || reunion.iglesiaId !== iglesiaId) {
+      throw new NotFoundException("La reunión solicitada no existe.");
+    }
+
+    const turnosVisibles = await this.listarTurnosReunion(usuario, reunionId);
+
+    // Unión ordenada de reunion_grupos_tareas + cronograma_grupos_tareas
+    const gruposMap = new Map<
+      string,
+      (typeof reunion.gruposTareas)[number]["grupoTareas"]
+    >();
+    for (const rg of reunion.gruposTareas) {
+      if (rg.grupoTareas.activo) gruposMap.set(rg.grupoTareas.id, rg.grupoTareas);
+    }
+    if (reunion.cronogramaOrigen) {
+      for (const cg of reunion.cronogramaOrigen.gruposTareas) {
+        if (cg.grupoTareas.activo && !gruposMap.has(cg.grupoTareas.id)) {
+          gruposMap.set(cg.grupoTareas.id, cg.grupoTareas);
+        }
+      }
+    }
+    const gruposDefs = Array.from(gruposMap.values()).sort(
+      (a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, "es")
+    );
+
+    const { grupos, turnosSinGrupo, cobertura } =
+      this.ensamblarGruposYResumen({
+        gruposDefs,
+        turnosVisibles,
+        ctx
+      });
+
+    const fechaYmd = reunion.fechaOcurrenciaOriginal
+      ? reunion.fechaOcurrenciaOriginal.toISOString().slice(0, 10)
+      : formatearFechaYmdCordoba(reunion.fechaInicio);
+
+    return {
+      reunionAgendaId: reunion.id,
+      cronogramaId: reunion.cronogramaOrigenId,
+      fecha: fechaYmd,
+      titulo: reunion.titulo,
+      descripcion: reunion.descripcion,
+      horaInicio: formatearHoraCordoba(reunion.fechaInicio),
+      horaFin: reunion.fechaFin ? formatearHoraCordoba(reunion.fechaFin) : null,
+      lugar:
+        reunion.espacioComun?.nombre ||
+        reunion.lugarLibre ||
+        reunion.lugar ||
+        "",
+      espacioComunId: reunion.espacioComunId,
+      tipo: reunion.tipo,
+      estado: reunion.estado,
+      soloTurnos: reunion.soloTurnos,
+      motivoCambio: reunion.motivoCambio,
+      esRutinaFija: Boolean(reunion.cronogramaOrigenId),
+      ministerioId: reunion.ministerioId,
+      ministerioNombre: reunion.ministerio?.nombre ?? null,
+      puedeEditarReunion:
+        ctx.esAdminPastoral ||
+        Boolean(
+          reunion.ministerioId &&
+            ctx.ministeriosGestionIds.includes(reunion.ministerioId)
+        ),
+      puedeAdministrarGrupos: ctx.esAdminPastor,
+      prevFechaOcurrencia: reunion.cronogramaOrigen
+        ? buscarOcurrenciaAdyacente(fechaYmd, -1, reunion.cronogramaOrigen)
+        : null,
+      nextFechaOcurrencia: reunion.cronogramaOrigen
+        ? buscarOcurrenciaAdyacente(fechaYmd, 1, reunion.cronogramaOrigen)
+        : null,
+      cobertura,
+      grupos,
+      turnosSinGrupo,
+      notas: reunion.notas.map((n) => ({
+        id: n.id,
+        reunionId: n.reunionId,
+        autorUsuarioId: n.autorUsuarioId,
+        autorEmail: n.autorEmail,
+        titulo: n.titulo,
+        contenido: n.contenido,
+        creadoEn: n.creadoEn.toISOString(),
+        actualizadoEn: n.actualizadoEn.toISOString()
+      }))
+    };
+  }
+
+  public async materializarOcurrencia(
+    usuario: AuthenticatedUser,
+    cronogramaId: string,
+    fechaYmd: string
+  ): Promise<{ id: string; creada: boolean }> {
+    const iglesiaId = usuario.iglesiaId!;
+    const fechaUtc = fechaUtcDateDesdeYmd(fechaYmd);
+
+    const existente = await this.prisma.reunionAgendaRecord.findFirst({
+      where: {
+        iglesiaId,
+        cronogramaOrigenId: cronogramaId,
+        fechaOcurrenciaOriginal: fechaUtc
+      },
+      select: { id: true }
+    });
+    if (existente) return { id: existente.id, creada: false };
+
+    const cronograma = await this.prisma.cronogramaActividadRecord.findUnique({
+      where: { id: cronogramaId },
+      include: {
+        gruposTareas: { orderBy: { orden: "asc" } }
+      }
+    });
+    if (!cronograma || cronograma.iglesiaId !== iglesiaId) {
+      throw new NotFoundException("La rutina fija solicitada no existe.");
+    }
+
+    const fechaInicio = new Date(`${fechaYmd}T${cronograma.horaInicio}:00-03:00`);
+    const fechaFin = cronograma.horaFin
+      ? new Date(`${fechaYmd}T${cronograma.horaFin}:00-03:00`)
+      : new Date(
+          fechaInicio.getTime() + (cronograma.duracionMinutos || 90) * 60_000
+        );
+
+    try {
+      const creada = await this.prisma.$transaction(async (tx) => {
+        const reu = await tx.reunionAgendaRecord.create({
+          data: {
+            iglesiaId,
+            ministerioId: cronograma.ministerioId,
+            cronogramaOrigenId: cronograma.id,
+            fechaOcurrenciaOriginal: fechaUtc,
+            tipo: cronograma.ministerioId
+              ? "REUNION_EQUIPO"
+              : "ACTIVIDAD_ESPECIAL",
+            estado: "PROGRAMADA",
+            titulo: cronograma.titulo,
+            descripcion: cronograma.descripcion,
+            fechaInicio,
+            fechaFin,
+            lugar: cronograma.lugar,
+            espacioComunId: cronograma.espacioComunId,
+            lugarLibre: cronograma.lugarLibre,
+            visibilidad: cronograma.visibilidad,
+            soloTurnos: true,
+            creadoPorId: usuario.userId
+          },
+          select: { id: true }
+        });
+
+        if (cronograma.gruposTareas.length > 0) {
+          await tx.reunionGrupoTareasRecord.createMany({
+            data: cronograma.gruposTareas.map((gt) => ({
+              reunionAgendaId: reu.id,
+              grupoTareasId: gt.grupoTareasId,
+              orden: gt.orden
+            })),
+            skipDuplicates: true
+          });
+        }
+        return reu;
+      });
+      return { id: creada.id, creada: true };
+    } catch (err: unknown) {
+      if ((err as { code?: string })?.code === "P2002") {
+        const retry = await this.prisma.reunionAgendaRecord.findFirst({
+          where: {
+            iglesiaId,
+            cronogramaOrigenId: cronogramaId,
+            fechaOcurrenciaOriginal: fechaUtc
+          },
+          select: { id: true }
+        });
+        if (retry) return { id: retry.id, creada: false };
+      }
+      throw err;
+    }
+  }
+
+  public async crearTurnoEnOcurrencia(
+    usuario: AuthenticatedUser,
+    dto: CrearTurnoOcurrenciaDto
+  ): Promise<TurnoReunionItemDto> {
+    const { id: reunionId } = await this.materializarOcurrencia(
+      usuario,
+      dto.cronogramaId,
+      dto.fecha
+    );
+    return this.crearTurno(usuario, reunionId, {
+      personaId: dto.personaId,
+      rolTurno: dto.rolTurno,
+      notas: dto.notas,
+      grupoTareasId: dto.grupoTareasId,
+      tareaPlantillaId: dto.tareaPlantillaId,
+      ignorarConflictoHorario: dto.ignorarConflictoHorario
+    });
   }
 
   public async listarTurnosReunion(
@@ -177,7 +795,6 @@ export class TurnosReunionService {
       orderBy: [{ rolTurno: "asc" }, { createdAt: "asc" }]
     });
 
-    // Ocultamiento silencioso de personas eliminadas o en disciplina
     const visibles = rows.filter(
       (r) => !r.persona.eliminado && !r.persona.enDisciplina
     );
@@ -189,21 +806,105 @@ export class TurnosReunionService {
     reunionId: string,
     dto: CrearAsignacionTurnoDto
   ): Promise<TurnoReunionItemDto> {
-    const reunion = await this.prisma.reunionAgendaRecord.findUnique({
-      where: { id: reunionId },
-      select: {
-        id: true,
-        iglesiaId: true,
-        ministerioId: true,
-        titulo: true,
-        fechaInicio: true,
-        fechaFin: true
-      }
-    });
-    if (!reunion) {
+    const [ctx, reunion] = await Promise.all([
+      this.plantillasService.obtenerContextoPermisosTurnos(usuario),
+      this.prisma.reunionAgendaRecord.findUnique({
+        where: { id: reunionId },
+        select: {
+          id: true,
+          iglesiaId: true,
+          ministerioId: true,
+          titulo: true,
+          fechaInicio: true,
+          fechaFin: true
+        }
+      })
+    ]);
+    if (!reunion || reunion.iglesiaId !== usuario.iglesiaId) {
       throw new NotFoundException("La reunión solicitada no existe.");
     }
-    await this.verificarPermisoGestionReunion(usuario, reunion);
+
+    // Validación de permisos: por grupoTareas.ministerioId si se envía grupoTareasId
+    let grupoTareasId = dto.grupoTareasId ?? null;
+    if (dto.tareaPlantillaId) {
+      const tarea = await this.prisma.tareaTurnoPlantillaRecord.findUnique({
+        where: { id: dto.tareaPlantillaId },
+        select: {
+          id: true,
+          grupoTareasId: true,
+          nombre: true,
+          cupoMaximo: true,
+          activa: true,
+          grupoTareas: {
+            select: { iglesiaId: true, ministerioId: true }
+          }
+        }
+      });
+      if (
+        !tarea ||
+        !tarea.activa ||
+        tarea.grupoTareas.iglesiaId !== usuario.iglesiaId
+      ) {
+        throw new BadRequestException("La tarea indicada no existe o está inactiva.");
+      }
+      grupoTareasId = tarea.grupoTareasId;
+
+      if (
+        !PermisoGestionTurnoPolicy.puedeGestionarTurnosGrupo({
+          esAdminPastoral: ctx.esAdminPastoral,
+          actorEliminado: ctx.actorEliminado,
+          actorEnDisciplina: ctx.actorEnDisciplina,
+          grupoMinisterioId: tarea.grupoTareas.ministerioId,
+          ministeriosGestionIds: ctx.ministeriosGestionIds,
+          ministeriosDelegadosTurnosIds: ctx.ministeriosDelegadosTurnosIds
+        })
+      ) {
+        throw new ForbiddenException(
+          "No tenés permisos para asignar turnos en este ministerio."
+        );
+      }
+
+      // Validar cupo máximo (ignorando turnos RECHAZADO)
+      const existentesEnTarea =
+        await this.prisma.asignacionTurnoReunionRecord.findMany({
+          where: {
+            reunionAgendaId: reunionId,
+            tareaPlantillaId: tarea.id
+          },
+          select: { estado: true }
+        });
+      const resCupo = validarCupoTareaTurno({
+        cupoMaximo: tarea.cupoMaximo,
+        asignacionesEnTarea: existentesEnTarea
+      });
+      if (!resCupo.permitido) {
+        throw new BadRequestException(resCupo.motivo);
+      }
+    } else if (grupoTareasId) {
+      const grupo = await this.prisma.grupoTareasTurnoRecord.findUnique({
+        where: { id: grupoTareasId },
+        select: { id: true, iglesiaId: true, ministerioId: true, activo: true }
+      });
+      if (!grupo || !grupo.activo || grupo.iglesiaId !== usuario.iglesiaId) {
+        throw new BadRequestException("El grupo de tareas indicado no existe.");
+      }
+      if (
+        !PermisoGestionTurnoPolicy.puedeGestionarTurnosGrupo({
+          esAdminPastoral: ctx.esAdminPastoral,
+          actorEliminado: ctx.actorEliminado,
+          actorEnDisciplina: ctx.actorEnDisciplina,
+          grupoMinisterioId: grupo.ministerioId,
+          ministeriosGestionIds: ctx.ministeriosGestionIds,
+          ministeriosDelegadosTurnosIds: ctx.ministeriosDelegadosTurnosIds
+        })
+      ) {
+        throw new ForbiddenException(
+          "No tenés permisos para asignar turnos en este ministerio."
+        );
+      }
+    } else {
+      await this.verificarPermisoGestionReunion(ctx, reunion);
+    }
 
     const persona = await this.prisma.personaRecord.findUnique({
       where: { id: dto.personaId },
@@ -230,7 +931,6 @@ export class TurnosReunionService {
       throw new BadRequestException(elegibilidad.motivoNeutro);
     }
 
-    // Buscar otros turnos activos de la persona para detectar solapamientos
     const ventanaMin = new Date(
       reunion.fechaInicio.getTime() - 24 * 60 * 60 * 1000
     );
@@ -291,6 +991,8 @@ export class TurnosReunionService {
           iglesiaId: usuario.iglesiaId!,
           reunionAgendaId: reunion.id,
           personaId: persona.id,
+          grupoTareasId,
+          tareaPlantillaId: dto.tareaPlantillaId ?? null,
           rolTurno: dto.rolTurno,
           estado: "PENDIENTE",
           notas: dto.notas ?? null,
@@ -327,7 +1029,7 @@ export class TurnosReunionService {
         .enviarAUsuario(persona.usuario.id, {
           title: `Nuevo turno: ${dto.rolTurno}`,
           body: `Te asignaron ${dto.rolTurno} en "${reunion.titulo}" (${formatearFechaHoraCorta(reunion.fechaInicio)}).`,
-          url: "/dashboard",
+          url: `/agenda/reuniones/${reunion.id}`,
           categoria: "tareasAsignadas"
         })
         .catch(() => undefined);
@@ -347,37 +1049,72 @@ export class TurnosReunionService {
 
   public async copiarTurnosDeAnterior(
     usuario: AuthenticatedUser,
-    reunionId: string
+    reunionId: string,
+    grupoTareasId?: string | null
   ): Promise<CopiarTurnosResultadoDto> {
-    const reunion = await this.prisma.reunionAgendaRecord.findUnique({
-      where: { id: reunionId },
-      select: {
-        id: true,
-        iglesiaId: true,
-        ministerioId: true,
-        titulo: true,
-        fechaInicio: true,
-        fechaFin: true
-      }
-    });
-    if (!reunion) {
+    const [ctx, reunion] = await Promise.all([
+      this.plantillasService.obtenerContextoPermisosTurnos(usuario),
+      this.prisma.reunionAgendaRecord.findUnique({
+        where: { id: reunionId },
+        select: {
+          id: true,
+          iglesiaId: true,
+          ministerioId: true,
+          cronogramaOrigenId: true,
+          titulo: true,
+          fechaInicio: true,
+          fechaFin: true
+        }
+      })
+    ]);
+    if (!reunion || reunion.iglesiaId !== usuario.iglesiaId) {
       throw new NotFoundException("La reunión solicitada no existe.");
     }
-    await this.verificarPermisoGestionReunion(usuario, reunion);
+
+    if (grupoTareasId) {
+      const grupo = await this.prisma.grupoTareasTurnoRecord.findUnique({
+        where: { id: grupoTareasId },
+        select: { id: true, iglesiaId: true, ministerioId: true }
+      });
+      if (!grupo || grupo.iglesiaId !== usuario.iglesiaId) {
+        throw new NotFoundException("El grupo de tareas indicado no existe.");
+      }
+      if (
+        !PermisoGestionTurnoPolicy.puedeGestionarTurnosGrupo({
+          esAdminPastoral: ctx.esAdminPastoral,
+          actorEliminado: ctx.actorEliminado,
+          actorEnDisciplina: ctx.actorEnDisciplina,
+          grupoMinisterioId: grupo.ministerioId,
+          ministeriosGestionIds: ctx.ministeriosGestionIds,
+          ministeriosDelegadosTurnosIds: ctx.ministeriosDelegadosTurnosIds
+        })
+      ) {
+        throw new ForbiddenException(
+          "No tenés permisos para copiar los turnos de este grupo."
+        );
+      }
+    } else {
+      await this.verificarPermisoGestionReunion(ctx, reunion);
+    }
 
     const origen = await this.prisma.reunionAgendaRecord.findFirst({
       where: {
         iglesiaId: usuario.iglesiaId!,
-        ministerioId: reunion.ministerioId,
+        ...(reunion.cronogramaOrigenId
+          ? { cronogramaOrigenId: reunion.cronogramaOrigenId }
+          : { ministerioId: reunion.ministerioId }),
         id: { not: reunion.id },
         fechaInicio: { lt: reunion.fechaInicio },
-        asignacionesTurno: { some: {} }
+        asignacionesTurno: {
+          some: grupoTareasId ? { grupoTareasId } : {}
+        }
       },
       orderBy: { fechaInicio: "desc" },
       select: {
         id: true,
         titulo: true,
         asignacionesTurno: {
+          where: grupoTareasId ? { grupoTareasId } : undefined,
           include: {
             persona: {
               select: {
@@ -418,6 +1155,8 @@ export class TurnosReunionService {
 
     const aCrear: Array<{
       personaId: string;
+      grupoTareasId: string | null;
+      tareaPlantillaId: string | null;
       rolTurno: string;
       notas: string | null;
     }> = [];
@@ -435,66 +1174,14 @@ export class TurnosReunionService {
       keysExistentes.add(key);
       aCrear.push({
         personaId: asig.personaId,
+        grupoTareasId: asig.grupoTareasId ?? null,
+        tareaPlantillaId: asig.tareaPlantillaId ?? null,
         rolTurno: asig.rolTurno,
         notas: asig.notas
       });
     }
 
     if (aCrear.length > 0) {
-      const personaIds = Array.from(new Set(aCrear.map((a) => a.personaId)));
-      const ventanaMin = new Date(
-        reunion.fechaInicio.getTime() - 24 * 60 * 60 * 1000
-      );
-      const ventanaMax = new Date(
-        (reunion.fechaFin?.getTime() ?? reunion.fechaInicio.getTime()) +
-          24 * 60 * 60 * 1000
-      );
-      const otrosTurnos =
-        await this.prisma.asignacionTurnoReunionRecord.findMany({
-          where: {
-            iglesiaId: usuario.iglesiaId!,
-            personaId: { in: personaIds },
-            reunionAgenda: {
-              fechaInicio: { gte: ventanaMin, lte: ventanaMax },
-              estado: { not: "CANCELADA" }
-            }
-          },
-          include: {
-            reunionAgenda: {
-              select: {
-                id: true,
-                titulo: true,
-                fechaInicio: true,
-                fechaFin: true
-              }
-            }
-          }
-        });
-
-      for (const item of aCrear) {
-        const dePersona = otrosTurnos.filter(
-          (t) => t.personaId === item.personaId
-        );
-        const conflicts = DetectorConflictoTurnoStrategy.detectarConflictos({
-          reunionObjetivo: {
-            id: reunion.id,
-            titulo: reunion.titulo,
-            fechaInicio: reunion.fechaInicio,
-            fechaFin: reunion.fechaFin
-          },
-          asignacionesExistentes: dePersona.map((e) => ({
-            id: e.id,
-            reunionAgendaId: e.reunionAgendaId,
-            reunionTitulo: e.reunionAgenda.titulo,
-            rolTurno: e.rolTurno,
-            estado: e.estado,
-            fechaInicio: e.reunionAgenda.fechaInicio,
-            fechaFin: e.reunionAgenda.fechaFin
-          }))
-        });
-        if (conflicts.length > 0) conflictosDetectados += 1;
-      }
-
       await this.prisma.$transaction(async (tx) => {
         for (const item of aCrear) {
           await tx.asignacionTurnoReunionRecord.create({
@@ -502,6 +1189,8 @@ export class TurnosReunionService {
               iglesiaId: usuario.iglesiaId!,
               reunionAgendaId: reunion.id,
               personaId: item.personaId,
+              grupoTareasId: item.grupoTareasId,
+              tareaPlantillaId: item.tareaPlantillaId,
               rolTurno: item.rolTurno,
               estado: "PENDIENTE",
               notas: item.notas,
@@ -538,25 +1227,52 @@ export class TurnosReunionService {
     reunionId: string,
     turnoId: string
   ): Promise<{ ok: true }> {
-    const reunion = await this.prisma.reunionAgendaRecord.findUnique({
-      where: { id: reunionId },
-      select: { id: true, iglesiaId: true, ministerioId: true, titulo: true }
-    });
-    if (!reunion) {
+    const [ctx, reunion, turno] = await Promise.all([
+      this.plantillasService.obtenerContextoPermisosTurnos(usuario),
+      this.prisma.reunionAgendaRecord.findUnique({
+        where: { id: reunionId },
+        select: { id: true, iglesiaId: true, ministerioId: true, titulo: true }
+      }),
+      this.prisma.asignacionTurnoReunionRecord.findUnique({
+        where: { id: turnoId },
+        select: {
+          id: true,
+          reunionAgendaId: true,
+          iglesiaId: true,
+          rolTurno: true,
+          grupoTareas: { select: { ministerioId: true } }
+        }
+      })
+    ]);
+
+    if (!reunion || reunion.iglesiaId !== usuario.iglesiaId) {
       throw new NotFoundException("La reunión solicitada no existe.");
     }
-    await this.verificarPermisoGestionReunion(usuario, reunion);
-
-    const turno = await this.prisma.asignacionTurnoReunionRecord.findUnique({
-      where: { id: turnoId },
-      select: { id: true, reunionAgendaId: true, iglesiaId: true, rolTurno: true }
-    });
     if (
       !turno ||
       turno.reunionAgendaId !== reunionId ||
       turno.iglesiaId !== usuario.iglesiaId
     ) {
       throw new NotFoundException("El turno no existe en esta reunión.");
+    }
+
+    if (turno.grupoTareas) {
+      if (
+        !PermisoGestionTurnoPolicy.puedeGestionarTurnosGrupo({
+          esAdminPastoral: ctx.esAdminPastoral,
+          actorEliminado: ctx.actorEliminado,
+          actorEnDisciplina: ctx.actorEnDisciplina,
+          grupoMinisterioId: turno.grupoTareas.ministerioId,
+          ministeriosGestionIds: ctx.ministeriosGestionIds,
+          ministeriosDelegadosTurnosIds: ctx.ministeriosDelegadosTurnosIds
+        })
+      ) {
+        throw new ForbiddenException(
+          "No tenés permisos para quitar turnos de este ministerio."
+        );
+      }
+    } else {
+      await this.verificarPermisoGestionReunion(ctx, reunion);
     }
 
     await this.prisma.asignacionTurnoReunionRecord.delete({
@@ -572,6 +1288,49 @@ export class TurnosReunionService {
       resumen: `Se eliminó el turno ${turno.rolTurno} en "${reunion.titulo}".`
     });
 
+    return { ok: true };
+  }
+
+  public async agregarGrupoAReunion(
+    usuario: AuthenticatedUser,
+    reunionId: string,
+    grupoId: string
+  ): Promise<{ ok: true }> {
+    const ctx =
+      await this.plantillasService.obtenerContextoPermisosTurnos(usuario);
+    if (!ctx.esAdminPastor) {
+      throw new ForbiddenException(
+        "Solo un Pastor/Administrador puede sumar grupos de tareas a una fecha."
+      );
+    }
+    await this.prisma.reunionGrupoTareasRecord.upsert({
+      where: {
+        reunionAgendaId_grupoTareasId: {
+          reunionAgendaId: reunionId,
+          grupoTareasId: grupoId
+        }
+      },
+      create: { reunionAgendaId: reunionId, grupoTareasId: grupoId, orden: 99 },
+      update: {}
+    });
+    return { ok: true };
+  }
+
+  public async quitarGrupoDeReunion(
+    usuario: AuthenticatedUser,
+    reunionId: string,
+    grupoId: string
+  ): Promise<{ ok: true }> {
+    const ctx =
+      await this.plantillasService.obtenerContextoPermisosTurnos(usuario);
+    if (!ctx.esAdminPastor) {
+      throw new ForbiddenException(
+        "Solo un Pastor/Administrador puede quitar grupos de tareas de una fecha."
+      );
+    }
+    await this.prisma.reunionGrupoTareasRecord.deleteMany({
+      where: { reunionAgendaId: reunionId, grupoTareasId: grupoId }
+    });
     return { ok: true };
   }
 
@@ -658,7 +1417,6 @@ export class TurnosReunionService {
       throw new NotFoundException("El turno solicitado no existe.");
     }
 
-    // Anti-IDOR estricto: solo la persona asignada puede confirmar/rechazar
     if (!usuario.personaId || turno.personaId !== usuario.personaId) {
       throw new ForbiddenException(
         "Solo la persona asignada puede responder este turno."
@@ -682,7 +1440,7 @@ export class TurnosReunionService {
         .enviarAUsuario(turno.asignadoPorUsuarioId, {
           title: "Turno necesita reemplazo",
           body: `${nombre} no podrá cubrir ${turno.rolTurno} en ${turno.reunionAgenda.titulo} (${fecha}). Necesita reemplazo.`,
-          url: "/agenda",
+          url: `/agenda/reuniones/${turno.reunionAgendaId}`,
           categoria: "reunionesMinisterio"
         })
         .catch(() => undefined);

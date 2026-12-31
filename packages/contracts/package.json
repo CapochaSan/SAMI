@@ -1,6 +1,6 @@
 {
   "name": "@sami/contracts",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "private": true,
   "description": "Esquemas de validación Zod y DTOs de frontera compartidos en SAMI",
   "main": "./dist/index.js",

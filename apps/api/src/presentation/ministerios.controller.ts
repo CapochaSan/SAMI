@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -34,6 +35,8 @@ import {
   AsignarAMinisterioOutput,
   AsignarAMinisterioSchema,
   CrearMinisterioSchema,
+  DelegarGestionTurnosDto,
+  DelegarGestionTurnosSchema,
   DetalleMinisterioOutput,
   RolSistema
 } from "@sami/contracts";
@@ -57,6 +60,7 @@ import {
   CrearMinisterioSwaggerDto
 } from "./swagger.dtos";
 import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
+import { PrismaService } from "../infrastructure/prisma/prisma.service";
 
 function serializarMinisterio(
   ministerio: Ministerio,
@@ -114,7 +118,10 @@ export class MinisteriosController {
     private readonly permisosMinisterioService: PermisosMinisterioService,
     @Optional()
     @Inject(AuditoriaSistemaService)
-    private readonly auditoriaService?: AuditoriaSistemaService
+    private readonly auditoriaService?: AuditoriaSistemaService,
+    @Optional()
+    @Inject(PrismaService)
+    private readonly prisma?: PrismaService
   ) {}
 
   @Get()
@@ -182,8 +189,28 @@ export class MinisteriosController {
     const detalle = await this.obtenerDetalleMinisterioUseCase.ejecutar({
       ministerioId
     });
+    const delegacionMap = new Map<string, boolean>();
+    if (this.prisma?.asignacionMinisterioRecord?.findMany) {
+      const asigs = await this.prisma.asignacionMinisterioRecord
+        .findMany({
+          where: { ministerioId, activa: true },
+          select: { personaId: true, puedeGestionarTurnos: true }
+        })
+        .catch(() => []);
+      for (const a of asigs) {
+        delegacionMap.set(a.personaId, Boolean(a.puedeGestionarTurnos));
+      }
+    }
     return {
       ...detalle,
+      titulares: detalle.titulares.map((i) => ({
+        ...i,
+        puedeGestionarTurnos: delegacionMap.get(i.personaId) ?? false
+      })),
+      servidores: detalle.servidores.map((i) => ({
+        ...i,
+        puedeGestionarTurnos: delegacionMap.get(i.personaId) ?? false
+      })),
       requiereSeguimiento: mapaSeg.get(ministerioId) ?? true,
       nivelAccesoUsuario: alcance.puedeGestionar(ministerioId)
         ? "GESTION"
@@ -526,6 +553,94 @@ export class MinisteriosController {
       mensaje: esEncargado
         ? "Siervo designado como Encargado del ministerio."
         : "Se quitó la marca de Encargado; continúa como Siervo del ministerio."
+    };
+  }
+
+  @Patch(":id/integrantes/:personaId/permiso-turnos")
+  @HttpCode(HttpStatus.OK)
+  @Roles(RolSistema.ADMIN_PASTOR, RolSistema.LIDER_MINISTERIO)
+  @ApiOperation({
+    summary:
+      "Delegar o quitar permiso puntual de gestión de turnos a un siervo del ministerio"
+  })
+  public async actualizarPermisoTurnos(
+    @Param("id") ministerioId: string,
+    @Param("personaId") personaId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body() body: unknown
+  ) {
+    const alcance =
+      await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+    if (!alcance.puedeGestionar(ministerioId)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          "No tenés permisos para delegar la gestión de turnos en este ministerio."
+      });
+    }
+    const parsed = DelegarGestionTurnosSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message:
+          parsed.error.issues[0]?.message ?? "Revisá los datos enviados."
+      });
+    }
+    const dto: DelegarGestionTurnosDto = parsed.data;
+
+    if (!this.prisma) {
+      throw new BadRequestException("Servicio de base de datos no disponible.");
+    }
+
+    const asig = await this.prisma.asignacionMinisterioRecord.findFirst({
+      where: { ministerioId, personaId, activa: true },
+      include: {
+        persona: {
+          select: {
+            nombre: true,
+            apellido: true,
+            eliminado: true,
+            enDisciplina: true
+          }
+        },
+        ministerio: { select: { nombre: true } }
+      }
+    });
+
+    if (!asig || asig.persona.eliminado || asig.persona.enDisciplina) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message:
+          "Esta persona no se encuentra disponible para gestionar turnos en este ministerio."
+      });
+    }
+
+    await this.prisma.asignacionMinisterioRecord.update({
+      where: { id: asig.id },
+      data: { puedeGestionarTurnos: dto.puedeGestionarTurnos }
+    });
+
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Ministerios",
+      accion: "MINISTERIO_PERMISO_TURNOS_ACTUALIZADO",
+      entidad: "Ministerio",
+      entidadId: ministerioId,
+      resumen: `${usuario.email} ${dto.puedeGestionarTurnos ? "delegó" : "quitó"} la gestión de turnos a ${asig.persona.nombre} ${asig.persona.apellido} en "${asig.ministerio.nombre}".`,
+      reversible: false,
+      metadata: {
+        personaId,
+        puedeGestionarTurnos: dto.puedeGestionarTurnos
+      }
+    });
+
+    return {
+      ministerioId,
+      personaId,
+      puedeGestionarTurnos: dto.puedeGestionarTurnos,
+      mensaje: dto.puedeGestionarTurnos
+        ? "Se habilitó la gestión de turnos de este ministerio para el siervo."
+        : "Se quitó el permiso de gestión de turnos de este ministerio."
     };
   }
 

@@ -338,6 +338,7 @@ export interface IntegranteDetalleMinisterioDto {
   fechaNacimiento: string | null;
   rolEnMinisterio: RolEnMinisterioDto;
   esEncargado: boolean;
+  puedeGestionarTurnos?: boolean;
   esExcepcionAutorizada: boolean;
   justificacionExcepcion: string | null;
   fechaAsignacion: string;

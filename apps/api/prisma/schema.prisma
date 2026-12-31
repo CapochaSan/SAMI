@@ -176,6 +176,7 @@ model IglesiaRecord {
   campamentos     Campamento[]
   asignacionesTurno   AsignacionTurnoReunionRecord[]
   alertasAusencia     AlertaAusenciaGestionRecord[]
+  gruposTareasTurno   GrupoTareasTurnoRecord[]
 
   @@index([activo])
   @@map("iglesias")
@@ -440,6 +441,7 @@ model MinisterioRecord {
   seriesMaterial              SerieMaterial[]
   campamentos                 Campamento[]
   materialesEstadoUsuario     MaterialUsuarioEstadoRecord[]
+  gruposTareasTurno           GrupoTareasTurnoRecord[]
 
   @@index([activo])
   @@index([titularId])
@@ -459,6 +461,7 @@ model AsignacionMinisterioRecord {
   justificacionExcepcion String?           @map("justificacion_excepcion") @db.Text
   fechaBaja              DateTime?         @map("fecha_baja")
   suspendidaPorDisciplina Boolean          @default(false) @map("suspendida_por_disciplina")
+  puedeGestionarTurnos   Boolean           @default(false) @map("puede_gestionar_turnos")
 
   persona                PersonaRecord     @relation(fields: [personaId], references: [id], onDelete: Restrict)
   ministerio             MinisterioRecord  @relation(fields: [ministerioId], references: [id], onDelete: Restrict)
@@ -652,6 +655,7 @@ model CronogramaActividadRecord {
   espacioComun    EspacioComunRecord?                     @relation(fields: [espacioComunId], references: [id], onDelete: SetNull)
   suscripciones   SuscripcionMinisterioCronogramaRecord[]
   excepciones     ReunionAgendaRecord[]
+  gruposTareas    CronogramaGrupoTareasRecord[]
 
   @@index([iglesiaId, activo])
   @@index([ministerioId, activo])
@@ -694,6 +698,7 @@ model ReunionAgendaRecord {
   visibilidad             VisibilidadAgendaDb  @default(PUBLICO_CONGREGACION)
   motivoCambio            String?              @map("motivo_cambio") @db.Text
   saacEventId             String?              @unique @map("saac_event_id") @db.VarChar(80)
+  soloTurnos              Boolean              @default(false) @map("solo_turnos")
   creadoPorId             String               @map("creado_por_id") @db.VarChar(64)
   creadoEn                DateTime             @default(now()) @map("creado_en")
   actualizadoEn           DateTime             @updatedAt @map("actualizado_en")
@@ -706,7 +711,9 @@ model ReunionAgendaRecord {
   materiales       Material[]
   campamento       Campamento?
   asignacionesTurno AsignacionTurnoReunionRecord[]
+  gruposTareas     ReunionGrupoTareasRecord[]
 
+  @@unique([cronogramaOrigenId, fechaOcurrenciaOriginal])
   @@index([iglesiaId, fechaInicio])
   @@index([ministerioId, fechaInicio])
   @@index([cronogramaOrigenId, fechaOcurrenciaOriginal])
@@ -1718,6 +1725,8 @@ model AsignacionTurnoReunionRecord {
   iglesiaId            String                  @map("iglesia_id")
   reunionAgendaId      String                  @map("reunion_agenda_id")
   personaId            String                  @map("persona_id")
+  grupoTareasId        String?                 @map("grupo_tareas_id")
+  tareaPlantillaId     String?                 @map("tarea_plantilla_id")
   rolTurno             String                  @map("rol_turno") @db.VarChar(80)
   estado               EstadoAsignacionTurnoDb @default(PENDIENTE)
   notas                String?                 @db.VarChar(255)
@@ -1727,15 +1736,88 @@ model AsignacionTurnoReunionRecord {
   createdAt            DateTime                @default(now()) @map("created_at")
   updatedAt            DateTime                @updatedAt @map("updated_at")
 
-  iglesia            IglesiaRecord       @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
-  reunionAgenda      ReunionAgendaRecord @relation(fields: [reunionAgendaId], references: [id], onDelete: Cascade)
-  persona            PersonaRecord       @relation(fields: [personaId], references: [id], onDelete: Cascade)
-  asignadoPorUsuario UsuarioRecord       @relation("TurnoAsignadoPor", fields: [asignadoPorUsuarioId], references: [id], onDelete: Restrict)
+  iglesia            IglesiaRecord                @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  reunionAgenda      ReunionAgendaRecord          @relation(fields: [reunionAgendaId], references: [id], onDelete: Cascade)
+  persona            PersonaRecord                @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  grupoTareas        GrupoTareasTurnoRecord?      @relation(fields: [grupoTareasId], references: [id], onDelete: SetNull)
+  tareaPlantilla     TareaTurnoPlantillaRecord?   @relation(fields: [tareaPlantillaId], references: [id], onDelete: SetNull)
+  asignadoPorUsuario UsuarioRecord                @relation("TurnoAsignadoPor", fields: [asignadoPorUsuarioId], references: [id], onDelete: Restrict)
 
   @@unique([reunionAgendaId, personaId, rolTurno])
   @@index([iglesiaId, personaId])
   @@index([reunionAgendaId])
+  @@index([reunionAgendaId, grupoTareasId])
+  @@index([tareaPlantillaId])
   @@map("asignaciones_turno_reunion")
+}
+
+model GrupoTareasTurnoRecord {
+  id           String   @id @default(uuid())
+  iglesiaId    String   @map("iglesia_id")
+  ministerioId String?  @map("ministerio_id")
+  nombre       String   @db.VarChar(100)
+  descripcion  String?  @db.VarChar(200)
+  colorHex     String?  @map("color_hex") @db.VarChar(16)
+  orden        Int      @default(0)
+  activo       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  iglesia      IglesiaRecord                    @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  ministerio   MinisterioRecord?                @relation(fields: [ministerioId], references: [id], onDelete: SetNull)
+  tareas       TareaTurnoPlantillaRecord[]
+  cronogramas  CronogramaGrupoTareasRecord[]
+  reuniones    ReunionGrupoTareasRecord[]
+  asignaciones AsignacionTurnoReunionRecord[]
+
+  @@index([iglesiaId, orden])
+  @@index([ministerioId])
+  @@map("grupos_tareas_turno")
+}
+
+model TareaTurnoPlantillaRecord {
+  id            String   @id @default(uuid())
+  grupoTareasId String   @map("grupo_tareas_id")
+  nombre        String   @db.VarChar(100)
+  cupoMaximo    Int?     @default(1) @map("cupo_maximo")
+  orden         Int      @default(0)
+  activa        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  grupoTareas  GrupoTareasTurnoRecord         @relation(fields: [grupoTareasId], references: [id], onDelete: Cascade)
+  asignaciones AsignacionTurnoReunionRecord[]
+
+  @@index([grupoTareasId, orden])
+  @@map("tareas_turno_plantilla")
+}
+
+model CronogramaGrupoTareasRecord {
+  id                    String @id @default(uuid())
+  cronogramaActividadId String @map("cronograma_actividad_id")
+  grupoTareasId         String @map("grupo_tareas_id")
+  orden                 Int    @default(0)
+
+  cronogramaActividad CronogramaActividadRecord @relation(fields: [cronogramaActividadId], references: [id], onDelete: Cascade)
+  grupoTareas         GrupoTareasTurnoRecord    @relation(fields: [grupoTareasId], references: [id], onDelete: Cascade)
+
+  @@unique([cronogramaActividadId, grupoTareasId])
+  @@index([grupoTareasId])
+  @@map("cronograma_grupos_tareas")
+}
+
+model ReunionGrupoTareasRecord {
+  id              String @id @default(uuid())
+  reunionAgendaId String @map("reunion_agenda_id")
+  grupoTareasId   String @map("grupo_tareas_id")
+  orden           Int    @default(0)
+
+  reunionAgenda ReunionAgendaRecord    @relation(fields: [reunionAgendaId], references: [id], onDelete: Cascade)
+  grupoTareas   GrupoTareasTurnoRecord @relation(fields: [grupoTareasId], references: [id], onDelete: Cascade)
+
+  @@unique([reunionAgendaId, grupoTareasId])
+  @@index([grupoTareasId])
+  @@map("reunion_grupos_tareas")
 }
 
 enum AmbitoAlertaAusenciaDb {

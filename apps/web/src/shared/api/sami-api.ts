@@ -2910,11 +2910,16 @@ export const samiWebApi = {
   },
 
   copiarTurnosReunionAnterior(
-    reunionId: string
+    reunionId: string,
+    grupoTareasId?: string | null
   ): Promise<import("../contracts").CopiarTurnosResultadoDto> {
     return webApiRequest(
       `/agenda/${encodeURIComponent(reunionId)}/turnos/copiar-anterior`,
-      { method: "POST", requireAuth: true }
+      {
+        method: "POST",
+        body: grupoTareasId ? { grupoTareasId } : {},
+        requireAuth: true
+      }
     );
   },
 
@@ -2992,5 +2997,162 @@ export const samiWebApi = {
       body: { umbralAusenciasConsecutivas },
       requireAuth: true
     });
+  },
+
+  // --- Fase 16 (v2.10.0): Plantillas de Turnos, Ocurrencia Virtual y Delegación ---
+  listarPlantillasTurnos(): Promise<
+    import("../contracts").GrupoTareasTurnoDto[]
+  > {
+    return webApiRequest("/agenda/plantillas-turnos", {
+      method: "GET",
+      requireAuth: true,
+      bypassCache: true
+    });
+  },
+
+  crearGrupoTareasTurno(
+    payload: import("../contracts").CrearGrupoTareasTurnoDto
+  ): Promise<import("../contracts").GrupoTareasTurnoDto> {
+    return webApiRequest("/agenda/plantillas-turnos/grupos", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarGrupoTareasTurno(
+    grupoId: string,
+    payload: import("../contracts").ActualizarGrupoTareasTurnoDto
+  ): Promise<import("../contracts").GrupoTareasTurnoDto> {
+    return webApiRequest(
+      `/agenda/plantillas-turnos/grupos/${encodeURIComponent(grupoId)}`,
+      { method: "PATCH", body: payload, requireAuth: true }
+    );
+  },
+
+  eliminarGrupoTareasTurno(grupoId: string): Promise<{ ok: true }> {
+    return webApiRequest(
+      `/agenda/plantillas-turnos/grupos/${encodeURIComponent(grupoId)}`,
+      { method: "DELETE", requireAuth: true }
+    );
+  },
+
+  crearTareaTurnoPlantilla(
+    grupoId: string,
+    payload: import("../contracts").CrearTareaTurnoPlantillaDto
+  ): Promise<import("../contracts").TareaTurnoPlantillaDto> {
+    return webApiRequest(
+      `/agenda/plantillas-turnos/grupos/${encodeURIComponent(grupoId)}/tareas`,
+      { method: "POST", body: payload, requireAuth: true }
+    );
+  },
+
+  actualizarTareaTurnoPlantilla(
+    grupoId: string,
+    tareaId: string,
+    payload: import("../contracts").ActualizarTareaTurnoPlantillaDto
+  ): Promise<import("../contracts").TareaTurnoPlantillaDto> {
+    return webApiRequest(
+      `/agenda/plantillas-turnos/grupos/${encodeURIComponent(grupoId)}/tareas/${encodeURIComponent(tareaId)}`,
+      { method: "PATCH", body: payload, requireAuth: true }
+    );
+  },
+
+  eliminarTareaTurnoPlantilla(
+    grupoId: string,
+    tareaId: string
+  ): Promise<{ ok: true }> {
+    return webApiRequest(
+      `/agenda/plantillas-turnos/grupos/${encodeURIComponent(grupoId)}/tareas/${encodeURIComponent(tareaId)}`,
+      { method: "DELETE", requireAuth: true }
+    );
+  },
+
+  suscribirGruposCronograma(
+    cronogramaId: string,
+    grupoTareasIds: string[]
+  ): Promise<{ cronogramaId: string; grupoTareasIds: string[] }> {
+    return webApiRequest(
+      `/agenda/cronogramas/${encodeURIComponent(cronogramaId)}/grupos-turnos`,
+      { method: "PUT", body: { grupoTareasIds }, requireAuth: true }
+    );
+  },
+
+  obtenerDetalleOcurrenciaTurnos(
+    cronogramaId: string,
+    fecha: string
+  ): Promise<import("../contracts").DetalleTurnosReunionDto> {
+    const qs = new URLSearchParams({ cronogramaId, fecha }).toString();
+    return webApiRequest(`/agenda/ocurrencia?${qs}`, {
+      method: "GET",
+      requireAuth: true,
+      bypassCache: true
+    });
+  },
+
+  obtenerDetalleReunionTurnos(
+    reunionId: string
+  ): Promise<import("../contracts").DetalleTurnosReunionDto> {
+    return webApiRequest(
+      `/agenda/reuniones/${encodeURIComponent(reunionId)}/detalle-turnos`,
+      { method: "GET", requireAuth: true, bypassCache: true }
+    );
+  },
+
+  materializarOcurrenciaAgenda(
+    cronogramaId: string,
+    fecha: string
+  ): Promise<{ id: string; creada: boolean }> {
+    return webApiRequest("/agenda/ocurrencia/materializar", {
+      method: "POST",
+      body: { cronogramaId, fecha },
+      requireAuth: true
+    });
+  },
+
+  crearTurnoEnOcurrencia(
+    payload: import("../contracts").CrearTurnoOcurrenciaDto
+  ): Promise<import("../contracts").TurnoReunionItemDto> {
+    return webApiRequest("/agenda/ocurrencia/turnos", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  agregarGrupoAReunion(
+    reunionId: string,
+    grupoId: string
+  ): Promise<{ ok: true }> {
+    return webApiRequest(
+      `/agenda/${encodeURIComponent(reunionId)}/grupos-turnos/${encodeURIComponent(grupoId)}`,
+      { method: "POST", requireAuth: true }
+    );
+  },
+
+  quitarGrupoDeReunion(
+    reunionId: string,
+    grupoId: string
+  ): Promise<{ ok: true }> {
+    return webApiRequest(
+      `/agenda/${encodeURIComponent(reunionId)}/grupos-turnos/${encodeURIComponent(grupoId)}`,
+      { method: "DELETE", requireAuth: true }
+    );
+  },
+
+  actualizarPermisoTurnosIntegrante(
+    ministerioId: string,
+    personaId: string,
+    puedeGestionarTurnos: boolean
+  ): Promise<{
+    ministerioId: string;
+    personaId: string;
+    puedeGestionarTurnos: boolean;
+    mensaje: string;
+  }> {
+    return webApiRequest(
+      `/ministerios/${encodeURIComponent(ministerioId)}/integrantes/${encodeURIComponent(personaId)}/permiso-turnos`,
+      { method: "PATCH", body: { puedeGestionarTurnos }, requireAuth: true }
+    );
   }
 };

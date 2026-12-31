@@ -93,6 +93,7 @@ interface ReunionRow {
   visibilidad: VisibilidadAgendaDto;
   motivo_cambio: string | null;
   saac_event_id: string | null;
+  solo_turnos?: boolean;
 }
 
 interface NotaRow {
@@ -399,7 +400,8 @@ export class AgendaService {
         r.lugar_libre,
         r.visibilidad,
         r.motivo_cambio,
-        r.saac_event_id
+        r.saac_event_id,
+        r.solo_turnos
       FROM reuniones_agenda r
       LEFT JOIN ministerios m ON m.id = r.ministerio_id
       LEFT JOIN espacios_comunes ec ON ec.id = r.espacio_comun_id
@@ -446,7 +448,8 @@ export class AgendaService {
     }
 
     const ahora = new Date();
-    const todasReuniones: ReunionAgendaDto[] = reunionRows
+    const todasReuniones: Array<ReunionAgendaDto & { soloTurnos?: boolean }> =
+      reunionRows
       .filter((r) => esVisiblePorPrivacidad(r.visibilidad, r.ministerio_id))
       .map((r) => {
         const eff = resolverEstadoEfectivoReunion({
@@ -481,25 +484,25 @@ export class AgendaService {
           visibilidad: r.visibilidad ?? "PUBLICO_CONGREGACION",
           motivoCambio: r.motivo_cambio,
           saacEventId: r.saac_event_id ?? null,
+          soloTurnos: Boolean(r.solo_turnos),
           notas: notasPorReunion.get(r.id) ?? []
         };
       });
 
-    // Índices de excepciones y suspensiones globales
+    // Índices de excepciones, suspensiones globales y ocurrencias materializadas solo para turnos
     const suspensionesGlobales = todasReuniones.filter(
       (r) => r.tipo === "SUSPENSION_GLOBAL" && r.estado !== "CANCELADA"
     );
     const excepcionesPorClave = new Map<string, ReunionAgendaDto>();
+    const materializadasSoloTurnosPorClave = new Map<string, ReunionAgendaDto>();
     for (const r of todasReuniones) {
-      if (
-        r.cronogramaOrigenId &&
-        r.fechaOcurrenciaOriginal &&
-        r.estado !== "CANCELADA"
-      ) {
-        excepcionesPorClave.set(
-          `${r.cronogramaOrigenId}:${r.fechaOcurrenciaOriginal}`,
-          r
-        );
+      if (r.cronogramaOrigenId && r.fechaOcurrenciaOriginal) {
+        const clave = `${r.cronogramaOrigenId}:${r.fechaOcurrenciaOriginal}`;
+        if (r.soloTurnos) {
+          materializadasSoloTurnosPorClave.set(clave, r);
+        } else if (r.estado !== "CANCELADA") {
+          excepcionesPorClave.set(clave, r);
+        }
       }
     }
 
@@ -528,9 +531,10 @@ export class AgendaService {
     const reunionesDelAlcance = minFiltro
       ? todasReuniones.filter(
           (r) =>
-            r.ministerioId === minFiltro || r.tipo === "SUSPENSION_GLOBAL"
+            !r.soloTurnos &&
+            (r.ministerioId === minFiltro || r.tipo === "SUSPENSION_GLOBAL")
         )
-      : todasReuniones;
+      : todasReuniones.filter((r) => !r.soloTurnos);
 
     const [espaciosComunes, periodosReceso] = await Promise.all([
       this.listarEspaciosComunes(params.iglesiaId),
@@ -625,7 +629,10 @@ export class AgendaService {
           lugarLibre: cron.lugarLibre,
           visibilidad: cron.visibilidad,
           cronogramaId: cron.id,
-          reunionId: suspIndividual?.id ?? null,
+          reunionId:
+            suspIndividual?.id ??
+            materializadasSoloTurnosPorClave.get(`${cron.id}:${fechaStr}`)?.id ??
+            null,
           rolServicio: null,
           cantidadNotas: suspIndividual?.notas.length ?? 0,
           ministeriosSuscriptos: cron.suscripciones.map((s) => ({
@@ -1322,6 +1329,7 @@ export class AgendaService {
             ? params.datos.motivoCambio
             : actual.motivo_cambio
         },
+        solo_turnos = false,
         actualizado_en = NOW()
       WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
     `;
@@ -1409,6 +1417,13 @@ export class AgendaService {
         ${ahora},
         ${ahora}
       )
+    `;
+
+    // Al guardar una nota/acta, la reunión deja de ser soloTurnos y aparece en el listado inferior
+    await this.prisma.$executeRaw`
+      UPDATE reuniones_agenda
+      SET solo_turnos = false, actualizado_en = ${ahora}
+      WHERE id = ${params.reunionId} AND solo_turnos = true
     `;
 
     return {

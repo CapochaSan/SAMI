@@ -22,7 +22,8 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 | **`v2.6.0`** | **Operación de Campo (Pasada A)** | **Mapa Interactivo del Predio** (`Grupos → Mapa del Predio` con pines porcentuales, ocupación en vivo, mini cuadrícula de camitas, modo edición táctil y caché offline `sw.js` + IndexedDB) y **Clonar Estructura de Campamento Anterior** (transacción atómica con copia independiente de mapa, remapeo de `grupoId`, tarifas, cronograma con desplazamiento de fechas y staff opcional; **0 inscriptos, 0 pagos y 0 movimientos clonados**). | **Liberada** |
 | **`v2.7.0`** | **Ecosistema Unificado (Fase 13)** | SAAC `/mapa` independiente con **Constructor Visual 2D SVG puro** (19 elementos, 33 íconos Lucide, cola optimista) y SAMI Web con **caché SWR (`@tanstack/react-query`)** excluida de RN-06 y toggle optimista de Favorito / En lectura. | **Liberada** |
 | **`v2.8.0`** | **Ecosistema Unificado (Fase 14)** | Mobile escalable en `Células → Biblioteca` (40+ células) y `Agenda → Reuniones de Equipo`, **Presencia en Tiempo Real Super-Admin** (`lastSeenAt` + heartbeat 45s) y **Modo Pantalla Completa** en `/mapa` con selección persistente. | **Liberada** |
-| **`v2.9.0`** | **Ecosistema Unificado (Fase 15)** | **Turnos Livianos de Servidores sobre Agenda** (detector de solapamientos, copia de reunión anterior, Widget #17 optimista, push y `.ics`), **Alertas por Ausencias Consecutivas Configurables** (Células y Clases, Widget #18, WhatsApp/RN-04/Atendido) y versión unificada `v2.9.0` con docs sincronizados. | **Actual** |
+| **`v2.9.0`** | **Ecosistema Unificado (Fase 15)** | **Turnos Livianos de Servidores sobre Agenda** (detector de solapamientos, copia de reunión anterior, Widget #17 optimista, push y `.ics`), **Alertas por Ausencias Consecutivas Configurables** (Células y Clases, Widget #18, WhatsApp/RN-04/Atendido) y versión unificada `v2.9.0` con docs sincronizados. | **Liberada** |
+| **`v2.10.0`** | **Ecosistema Unificado (Fase 16)** | **Plantillas de Grupos de Tareas de Turnos** con cupo configurable, *Lazy Materialization* en `ReunionAgenda`, **delegación puntual** `puedeGestionarTurnos`, **pantalla dedicada de reunión/ocurrencia** (`/agenda/reuniones/[id]`, `/agenda/ocurrencia/[cronogramaId]/[fecha]`) con mutaciones optimistas `0 ms`, `/agenda/plantillas-turnos` y rediseño editorial de tarjetas en `/ministerios`. | **Actual** |
 
 ---
 
@@ -295,6 +296,14 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
   - `ECOSISTEMA_VERSION = "2.9.0"` en `@sami/contracts` y `package.json` de `contracts`, `api`, `web` y `saac`.
   - Eliminación del texto hardcodeado `SAMI v2.0.0` en `CamperProfilePage.tsx` reemplazándolo por `APP_VERSION`.
   - Sincronización integral de los 5 documentos maestros (`01-Vision-y-Roles.md`, `02-Arquitectura-y-Stack.md`, `02-der-modelo-datos.md`, `03-Backlog-y-Features.md`, `04-reglas-de-seguridad.md`).
+
+---
+
+## Fase 23 (Fase 16 Ecosistema Unificado `v2.10.0`) — Plantillas de Turnos, Lazy Materialization, Delegación y Tarjetas Editoriales ✅
+
+- [x] **Bloque 1 — Schema, Dominio y API:** `PermisoGestionTurnoPolicy` + `validarCupoTareaTurno`, migración aditiva `20261231200000_fase16_plantillas_turnos_y_delegacion`, `PlantillasTurnosService`/`PlantillasTurnosController`, *Lazy Materialization* (`soloTurnos: true`) con unicidad `(cronograma_origen_id, fecha_ocurrencia_original)`, copia filtrada por `grupoTareasId` y delegación puntual `PATCH /ministerios/:id/integrantes/:personaId/permiso-turnos`. Sin seed precargado.
+- [x] **Bloque 2 — Web (Pantalla Dedicada, Plantillas y UI Optimista):** `/agenda/reuniones/[id]`, `/agenda/ocurrencia/[cronogramaId]/[fecha]`, `/agenda/plantillas-turnos`, mutaciones optimistas `0 ms` con `@tanstack/react-query` y toggle `puedeGestionarTurnos` en `/ministerios/[id]`.
+- [x] **Bloque 3 — Rediseño Editorial de Tarjetas de Ministerios:** eliminada la barra superior de color en `/ministerios`, grilla `md:grid-cols-2 xl:grid-cols-3`, monogramas suaves tintados o logo enmarcado, y pie simétrico sin repetir ceros.
 
 ---
 

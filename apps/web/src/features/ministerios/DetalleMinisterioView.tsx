@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Cake,
+  CalendarCheck2,
   CalendarDays,
   CheckCircle2,
   CheckSquare,
@@ -560,6 +561,51 @@ export function DetalleMinisterioView({
       }
     });
   }, [listaActualBase, sort, tabActiva]);
+
+  async function manejarTogglePermisoTurnos(
+    personaId: string,
+    puedeGestionarTurnos: boolean
+  ) {
+    setError(null);
+    // Actualización optimista (0 ms)
+    setDetalle((prev) => {
+      if (!prev) return prev;
+      const patch = (i: IntegranteDetalleMinisterioDto) =>
+        i.personaId === personaId ? { ...i, puedeGestionarTurnos } : i;
+      return {
+        ...prev,
+        titulares: prev.titulares.map(patch),
+        servidores: prev.servidores.map(patch)
+      };
+    });
+    try {
+      const res = await samiWebApi.actualizarPermisoTurnosIntegrante(
+        ministerioId,
+        personaId,
+        puedeGestionarTurnos
+      );
+      setConfirmacion(res.mensaje);
+    } catch (err) {
+      // Rollback ante error
+      setDetalle((prev) => {
+        if (!prev) return prev;
+        const patch = (i: IntegranteDetalleMinisterioDto) =>
+          i.personaId === personaId
+            ? { ...i, puedeGestionarTurnos: !puedeGestionarTurnos }
+            : i;
+        return {
+          ...prev,
+          titulares: prev.titulares.map(patch),
+          servidores: prev.servidores.map(patch)
+        };
+      });
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar el permiso de turnos."
+      );
+    }
+  }
 
   async function manejarToggleEncargado(
     personaId: string,
@@ -1592,6 +1638,38 @@ export function DetalleMinisterioView({
                             </button>
                           ) : null}
 
+                          {item.esSiervo ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void manejarTogglePermisoTurnos(
+                                  item.personaId,
+                                  !item.puedeGestionarTurnos
+                                )
+                              }
+                              title={
+                                item.puedeGestionarTurnos
+                                  ? "Quitar permiso de gestión de turnos"
+                                  : "Permitir gestionar turnos"
+                              }
+                              aria-label={
+                                item.puedeGestionarTurnos
+                                  ? `Quitar gestión de turnos a ${item.nombreCompleto}`
+                                  : `Permitir gestionar turnos a ${item.nombreCompleto}`
+                              }
+                              className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                                item.puedeGestionarTurnos
+                                  ? "bg-[#E6F4EC] text-[#156A3B] dark:bg-[#142A1E] dark:text-[#6EE7A0]"
+                                  : "bg-[#F5F3EE] text-[#78746C] dark:bg-[#242725] dark:text-[#9E9B93]"
+                              }`}
+                            >
+                              <CalendarCheck2
+                                className="h-4 w-4"
+                                aria-hidden="true"
+                              />
+                            </button>
+                          ) : null}
+
                           <button
                             type="button"
                             disabled={quitandoId === item.personaId}
@@ -1689,6 +1767,12 @@ export function DetalleMinisterioView({
                                 {item.rolLabel}
                               </span>
                             )}
+                            {item.puedeGestionarTurnos ? (
+                              <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-[#E6F4EC] px-2 py-0.5 text-[11px] font-semibold text-[#156A3B] dark:bg-[#142A1E] dark:text-[#6EE7A0]">
+                                <CalendarCheck2 className="h-3 w-3" aria-hidden="true" />
+                                <span>Gestiona turnos</span>
+                              </span>
+                            ) : null}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3 text-sm tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
                             {item.edad !== null ? `${item.edad} años` : "—"}
@@ -1735,6 +1819,33 @@ export function DetalleMinisterioView({
                                     {item.esEncargado
                                       ? "Encargado"
                                       : "Hacer encargado"}
+                                  </span>
+                                </button>
+                              ) : null}
+
+                              {puedeGestionarEfectivo && item.esSiervo ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void manejarTogglePermisoTurnos(
+                                      item.personaId,
+                                      !item.puedeGestionarTurnos
+                                    )
+                                  }
+                                  className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 text-xs font-semibold transition ${
+                                    item.puedeGestionarTurnos
+                                      ? "bg-[#E6F4EC] text-[#156A3B] hover:bg-[#D5ECDF] dark:bg-[#142A1E] dark:text-[#6EE7A0]"
+                                      : "bg-[#F5F3EE] text-[#57534E] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                                  }`}
+                                >
+                                  <CalendarCheck2
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {item.puedeGestionarTurnos
+                                      ? "Gestiona turnos"
+                                      : "Delegar turnos"}
                                   </span>
                                 </button>
                               ) : null}

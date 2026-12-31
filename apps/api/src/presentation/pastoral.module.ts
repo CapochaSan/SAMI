@@ -65,6 +65,7 @@ import {
 import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { SuscripcionesSeguimientoService } from "../infrastructure/auth/suscripciones-seguimiento.service";
 import { AgendaService } from "../infrastructure/agenda/agenda.service";
+import { PlantillasTurnosService } from "../infrastructure/agenda/plantillas-turnos.service";
 import { TurnosReunionService } from "../infrastructure/agenda/turnos-reunion.service";
 import { AlertasAusenciasService } from "../infrastructure/acompanamiento/alertas-ausencias.service";
 import { ProcesosPastoralesService } from "../infrastructure/consejeria/procesos-pastorales.service";
@@ -94,6 +95,7 @@ import {
   AgendaController,
   AgendaPublicaIcsController
 } from "./agenda.controller";
+import { PlantillasTurnosController } from "./plantillas-turnos.controller";
 import { TurnosAgendaController } from "./turnos-agenda.controller";
 import { AlertasAusenciasController } from "./alertas-ausencias.controller";
 import { BusquedaController } from "./busqueda.controller";
@@ -138,6 +140,7 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
   controllers: [
     AgendaController,
     AgendaPublicaIcsController,
+    PlantillasTurnosController,
     TurnosAgendaController,
     AlertasAusenciasController,
     BusquedaController,
@@ -184,6 +187,7 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     RevertirAuditoriaService,
     DigestSemanalService,
     AgendaService,
+    PlantillasTurnosService,
     TurnosReunionService,
     AlertasAusenciasService,
     BibliotecaService,

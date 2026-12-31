@@ -88,7 +88,15 @@ export const samiQueryKeys = {
       params?.ambito ?? "TODAS",
       params?.ambitoId ?? "ALL"
     ] as const,
-  configAusenciasIglesia: () => ["iglesias", "configuracion", "ausencias"] as const
+  configAusenciasIglesia: () => ["iglesias", "configuracion", "ausencias"] as const,
+  plantillasTurnos: () => ["agenda", "plantillas-turnos"] as const,
+  detalleTurnosRoot: () => ["agenda", "detalle-turnos"] as const,
+  detalleOcurrenciaTurnos: (cronogramaId: string, fecha: string) =>
+    ["agenda", "detalle-turnos", "ocurrencia", cronogramaId, fecha] as const,
+  detalleReunionTurnos: (reunionId: string) =>
+    ["agenda", "detalle-turnos", "reunion", reunionId] as const,
+  ministerioDetalle: (ministerioId: string) =>
+    ["ministerios", "detalle", ministerioId] as const
 };
 
 export function createSamiQueryClient(): QueryClient {

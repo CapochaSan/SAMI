@@ -79,6 +79,9 @@ export function MisProximosTurnosWidget() {
       queryClient.setQueryData<MiProximoTurnoItemDto[]>(key, (old = []) =>
         old.map((t) => (t.id === turnoId ? actualizado : t))
       );
+      void queryClient.invalidateQueries({
+        queryKey: samiQueryKeys.detalleTurnosRoot()
+      });
     } catch (err) {
       // Rollback ante error
       queryClient.setQueryData<MiProximoTurnoItemDto[]>(key, prev);
