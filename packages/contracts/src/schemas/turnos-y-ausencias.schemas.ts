@@ -468,3 +468,81 @@ export interface DetalleTurnosReunionDto {
   turnosSinGrupo: TurnoReunionItemDto[];
   notas: NotaDetalleReunionTurnoDto[];
 }
+
+// ============================================================================
+// FASE 17 (v2.11.0) — Proyección unificada Turnos y Tareas por Ministerio
+// ============================================================================
+
+export interface TareaEfectivaResumenMinisterioDto {
+  tareaPlantillaId: string | null;
+  nombre: string;
+  cupoEfectivo: number | null;
+  cupoModificado?: boolean;
+  esPuntual?: boolean;
+  fueraDeRutinaActual?: boolean;
+  asignaciones: TurnoReunionItemDto[];
+}
+
+export interface GrupoResumenMinisterioEventoDto {
+  grupoTareasId: string;
+  nombre: string;
+  colorHex: string | null;
+  tareasEfectivas: TareaEfectivaResumenMinisterioDto[];
+}
+
+export interface EventoTurnosMinisterioResumenDto {
+  key: string;
+  reunionAgendaId: string | null;
+  cronogramaActividadId: string | null;
+  fecha: string;
+  horaInicio: string;
+  horaFin: string | null;
+  titulo: string;
+  lugar: string;
+  esRutinaFija: boolean;
+  puestosCubiertos: number;
+  puestosTotales: number | null;
+  confirmados: number;
+  pendientes: number;
+  rechazados: number;
+  grupos: GrupoResumenMinisterioEventoDto[];
+}
+
+export interface DetalleTurnoPersonaResumenDto {
+  turnoId: string;
+  fecha: string;
+  horaInicio: string;
+  eventoTitulo: string;
+  grupoNombre: string;
+  rolTurno: string;
+  estado: EstadoAsignacionTurnoDto;
+  reunionAgendaId: string | null;
+  cronogramaActividadId: string | null;
+}
+
+export interface CargaPersonaMinisterioResumenDto {
+  personaId: string;
+  nombreCompleto: string;
+  esIntegranteMinisterio: boolean;
+  totalTurnos: number;
+  confirmados: number;
+  pendientes: number;
+  rechazados: number;
+  detalle: DetalleTurnoPersonaResumenDto[];
+}
+
+export interface MinisterioTurnosResumenResponseDto {
+  ministerioId: string;
+  desde: string;
+  hasta: string;
+  puedeGestionarTurnos: boolean;
+  tieneGruposConfigurados: boolean;
+  gruposDisponibles: Array<{
+    id: string;
+    nombre: string;
+    colorHex: string | null;
+    cantidadTareas: number;
+  }>;
+  eventos: EventoTurnosMinisterioResumenDto[];
+  cargaPorPersona: CargaPersonaMinisterioResumenDto[];
+}

@@ -96,7 +96,14 @@ export const samiQueryKeys = {
   detalleReunionTurnos: (reunionId: string) =>
     ["agenda", "detalle-turnos", "reunion", reunionId] as const,
   ministerioDetalle: (ministerioId: string) =>
-    ["ministerios", "detalle", ministerioId] as const
+    ["ministerios", "detalle", ministerioId] as const,
+  ministerioTurnosResumenRoot: (ministerioId: string) =>
+    ["ministerios", "turnos-resumen", ministerioId] as const,
+  ministerioTurnosResumen: (
+    ministerioId: string,
+    desde: string,
+    hasta: string
+  ) => ["ministerios", "turnos-resumen", ministerioId, desde, hasta] as const
 };
 
 export function createSamiQueryClient(): QueryClient {

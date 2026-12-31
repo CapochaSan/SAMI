@@ -12,6 +12,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards
 } from "@nestjs/common";
 import {
@@ -60,6 +61,7 @@ import {
   CrearMinisterioSwaggerDto
 } from "./swagger.dtos";
 import { AuditoriaSistemaService } from "../infrastructure/audit/auditoria-sistema.service";
+import { TurnosReunionService } from "../infrastructure/agenda/turnos-reunion.service";
 import { PrismaService } from "../infrastructure/prisma/prisma.service";
 
 function serializarMinisterio(
@@ -121,7 +123,10 @@ export class MinisteriosController {
     private readonly auditoriaService?: AuditoriaSistemaService,
     @Optional()
     @Inject(PrismaService)
-    private readonly prisma?: PrismaService
+    private readonly prisma?: PrismaService,
+    @Optional()
+    @Inject(TurnosReunionService)
+    private readonly turnosReunionService?: TurnosReunionService
   ) {}
 
   @Get()
@@ -154,6 +159,32 @@ export class MinisteriosController {
         })
       )
     };
+  }
+
+  @Get(":id/turnos-resumen")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
+  @ApiOperation({
+    summary:
+      "Obtener proyección unificada de Turnos y Tareas y carga por persona del ministerio"
+  })
+  public async obtenerTurnosResumen(
+    @Param("id") ministerioId: string,
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("desde") desde?: string,
+    @Query("hasta") hasta?: string
+  ) {
+    if (!this.turnosReunionService) {
+      throw new BadRequestException("Servicio de turnos no disponible.");
+    }
+    return this.turnosReunionService.obtenerTurnosResumenMinisterio(
+      usuario,
+      ministerioId,
+      { desde, hasta }
+    );
   }
 
   @Get(":id")

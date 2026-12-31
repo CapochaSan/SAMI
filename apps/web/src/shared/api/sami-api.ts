@@ -3169,5 +3169,19 @@ export const samiWebApi = {
       `/ministerios/${encodeURIComponent(ministerioId)}/integrantes/${encodeURIComponent(personaId)}/permiso-turnos`,
       { method: "PATCH", body: { puedeGestionarTurnos }, requireAuth: true }
     );
+  },
+
+  obtenerTurnosResumenMinisterio(
+    ministerioId: string,
+    params?: { desde?: string; hasta?: string }
+  ): Promise<import("../contracts").MinisterioTurnosResumenResponseDto> {
+    const qs = new URLSearchParams();
+    if (params?.desde) qs.set("desde", params.desde);
+    if (params?.hasta) qs.set("hasta", params.hasta);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return webApiRequest(
+      `/ministerios/${encodeURIComponent(ministerioId)}/turnos-resumen${suffix}`,
+      { method: "GET", requireAuth: true, bypassCache: true }
+    );
   }
 };

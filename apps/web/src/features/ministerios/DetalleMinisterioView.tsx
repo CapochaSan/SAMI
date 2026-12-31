@@ -9,7 +9,6 @@ import {
   CalendarCheck2,
   CalendarDays,
   CheckCircle2,
-  CheckSquare,
   ClipboardCheck,
   FileSpreadsheet,
   GraduationCap,
@@ -76,14 +75,12 @@ import { useAuth } from "../auth/AuthContext";
 import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
 import { ImportarLoteModal } from "../personas/ImportarLoteModal";
 import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
-import { TareasMinisterioTab } from "./TareasMinisterioTab";
 import { BibliotecaExplorerView } from "../biblioteca/BibliotecaExplorerView";
 
 type SubSeccionMinisterio =
   | "inicio"
   | "cumpleanos"
   | "integrantes"
-  | "tareas"
   | "celulas"
   | "clases"
   | "materiales"
@@ -113,7 +110,6 @@ const ORDEN_PESTANAS_MINISTERIO_DEFAULT: PestanaMinisterioIdDto[] = [
   "INICIO",
   "CUMPLEANOS",
   "INTEGRANTES",
-  "TAREAS",
   "CELULAS",
   "CLASES",
   "AGENDA"
@@ -208,6 +204,9 @@ export function DetalleMinisterioView({
     esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
 
   const [subSeccion, setSubSeccion] = useState<SubSeccionMinisterio>("inicio");
+  const [agendaInitialSubTab, setAgendaInitialSubTab] = useState<
+    "calendario" | "horarios" | "turnos" | undefined
+  >(undefined);
   const [detalle, setDetalle] = useState<DetalleMinisterioWebDto | null>(null);
   const [celulasMinisterio, setCelulasMinisterio] = useState<
     CelulaResumenDto[]
@@ -356,7 +355,9 @@ export function DetalleMinisterioView({
         setEditRequiereSeguimiento(det.requiereSeguimiento ?? true);
         setEditSoloSiervos(Boolean(det.soloSiervos));
         setEditAdmiteSubgrupos(Boolean(det.admiteSubgrupos));
-        const ordenBase = det.configuracionPestanas?.orden ?? [];
+        const ordenBase: PestanaMinisterioIdDto[] = (
+          det.configuracionPestanas?.orden ?? []
+        ).filter((id) => id !== "TAREAS");
         const ordenNormalizado: PestanaMinisterioIdDto[] = [
           ...ordenBase,
           ...ORDEN_PESTANAS_MINISTERIO_DEFAULT.filter(
@@ -364,7 +365,11 @@ export function DetalleMinisterioView({
           )
         ];
         setEditOrdenPestanas(ordenNormalizado);
-        setEditOcultasPestanas(det.configuracionPestanas?.ocultas ?? []);
+        setEditOcultasPestanas(
+          (det.configuracionPestanas?.ocultas ?? []).filter(
+            (id) => id !== "TAREAS"
+          )
+        );
         setEditColorAcento(det.colorAcento || "#005A70");
         setEditLogoUrl(det.logoUrl ?? "");
       } catch (err) {
@@ -386,6 +391,41 @@ export function DetalleMinisterioView({
     void cargar();
   }, [cargar]);
 
+  // Redirección retrocompatible (?tab=tareas -> ?tab=agenda&subtab=turnos) y lectura de ?tab/?subtab
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const tabParam = sp.get("tab")?.toLowerCase();
+    const subParam = sp.get("subtab")?.toLowerCase();
+    if (tabParam === "tareas") {
+      setAgendaInitialSubTab("turnos");
+      setSubSeccion("agenda");
+      router.replace(`/ministerios/${ministerioId}?tab=agenda&subtab=turnos`);
+      return;
+    }
+    if (tabParam === "agenda") {
+      setSubSeccion("agenda");
+      if (
+        subParam === "turnos" ||
+        subParam === "horarios" ||
+        subParam === "calendario"
+      ) {
+        setAgendaInitialSubTab(subParam);
+      }
+      return;
+    }
+    if (
+      tabParam === "inicio" ||
+      tabParam === "cumpleanos" ||
+      tabParam === "integrantes" ||
+      tabParam === "celulas" ||
+      tabParam === "clases" ||
+      tabParam === "materiales"
+    ) {
+      setSubSeccion(tabParam);
+    }
+  }, [ministerioId, router]);
+
   useEffect(() => {
     if (!detalle) return;
     if (subSeccion === "clases" && !detalle.admiteSubgrupos) {
@@ -396,7 +436,6 @@ export function DetalleMinisterioView({
     const mapBack: Partial<Record<SubSeccionMinisterio, PestanaMinisterioIdDto>> = {
       cumpleanos: "CUMPLEANOS",
       integrantes: "INTEGRANTES",
-      tareas: "TAREAS",
       celulas: "CELULAS",
       clases: "CLASES",
       agenda: "AGENDA"
@@ -895,7 +934,7 @@ export function DetalleMinisterioView({
       count: totalIntegrantes,
       Icon: Users
     },
-    TAREAS: { id: "tareas", label: "Tareas", Icon: CheckSquare },
+    TAREAS: { id: "agenda", label: "Agenda", Icon: CalendarDays },
     CELULAS: {
       id: "celulas",
       label: "Células",
@@ -926,6 +965,7 @@ export function DetalleMinisterioView({
     ...ordenFinalMinisterio
       .filter((id) => {
         if (id === "INICIO") return true;
+        if (id === "TAREAS") return false;
         if (id === "CLASES" && !detalle.admiteSubgrupos) return false;
         return !ocultasSetMinisterio.has(id);
       })
@@ -1899,19 +1939,6 @@ export function DetalleMinisterioView({
       ) : null}
 
       {/* ================================================================ */}
-      {/* SUBSECCIÓN 3B: TAREAS DEL EQUIPO                                 */}
-      {/* ================================================================ */}
-      {item.id === "tareas" ? (
-        <TareasMinisterioTab
-          ministerioId={detalle.id}
-          ministerioNombre={detalle.nombre}
-          colorAcento={acento}
-          integrantes={todosIntegrantesMinisterio}
-          puedeGestionar={puedeGestionarEfectivo}
-        />
-      ) : null}
-
-      {/* ================================================================ */}
       {/* SUBSECCIÓN 4: CÉLULAS PROPIAS DEL MINISTERIO                     */}
       {/* ================================================================ */}
       {item.id === "celulas" ? (
@@ -2151,6 +2178,7 @@ export function DetalleMinisterioView({
           ministerioNombre={detalle.nombre}
           colorAcento={acento}
           soloLectura={!puedeGestionarEfectivo}
+          initialSubTab={agendaInitialSubTab}
         />
       ) : null}
               </>
@@ -2649,7 +2677,7 @@ export function DetalleMinisterioView({
             </p>
             <ul className="divide-y divide-[#E6E3DC] rounded-xl border border-[#E6E3DC] bg-white dark:divide-[#2B2E2C] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
               {editOrdenPestanas
-                .filter((id) => id !== "CLASES" || editAdmiteSubgrupos)
+                .filter((id) => id !== "TAREAS" && (id !== "CLASES" || editAdmiteSubgrupos))
                 .map((id, idx, arr) => {
                   const esInicio = id === "INICIO";
                   const visible =

@@ -1,6 +1,6 @@
 # 02 - Arquitectura y Stack Tecnológico de SAMI
 
-> **Versión:** `v2.10.1` · **"Ecosistema Unificado"** (Variante C.1 — Fase 16B)
+> **Versión:** `v2.11.0` · **"Ecosistema Unificado"** (Variante C.1 — Fase 17)
 
 ## 1. Estilo Arquitectónico
 SAMI adopta **Clean Architecture / Arquitectura Hexagonal** dentro de un **monorepo Turborepo + pnpm workspaces**, con `strict: true` heredado desde `tsconfig.base.json`.
@@ -120,3 +120,7 @@ Siguiendo la **Variante C.1** (1 PostgreSQL + 1 NestJS/Prisma + 2 PWAs futuras: 
   - Dominio puro `resolverTareasEfectivasParaRutina` (`packages/domain/src/agenda/permiso-gestion-turno.policy.ts`): combina tareas activas de la plantilla con las excepciones esparcidas (`cronograma_grupo_tareas_config`) para habilitar/deshabilitar tareas o aplicar `cupoMaximoOverride` por rutina fija.
   - API: `PUT /api/v1/agenda/cronogramas/:cronogramaId/grupos-turnos/:grupoId/tareas-config`, preservación de asignaciones históricas deshabilitadas (`fueraDeRutinaActual: true`, `cupoMaximo: 0`), validación de `habilitada` y `cupoEfectivo` en `crearTurno`, y filtrado/tope de cupo en `copiarTurnosDeAnterior`.
   - Cliente (`apps/web/src/shared/query/optimistic-serial-queue.ts`): `OptimisticMutationQueue` (`samiOptimisticQueue`, `useOptimisticQueueStatus`) ejecuta mutaciones en orden FIFO por `scope`, reconcilia identificadores temporales (`tmpId -> realId`), serializa la *Lazy Materialization* de `reunionAgendaId` entre clics consecutivos y dispara un único `onSettledAll` al vaciarse la cola sin bloquear inputs ni provocar saltos de layout.
+- **Unificación Modular, Acordeones y Blindaje Mapa 2D (Fase 17 · `v2.11.0`):**
+  - **SAAC (`/mapa`):** blindaje definitivo del ciclo de puntero (`pointerStartRef`, `didDragRef`, `didPanRef`, `suppressCanvasClickUntilRef` de `250ms`, `data-map-interactive="true"` y reconciliación `reconcileSelectedElementId` de `tmpId`) + nueva **`MapaElementFloatingToolbar`** compacta estilo Figma/Excalidraw en desktop/fullscreen (Bottom Sheet colapsable preservado en mobile `< md`).
+  - **SAMI (`/ministerios/[id]`):** pestaña redundante `Tareas` retirada en web (tablas legacy `tareas_ministerio` preservadas para historial y `apps/mobile`; redirección `?tab=tareas` → `?tab=agenda&subtab=turnos`). Nueva subpestaña **`Agenda → Turnos y Tareas`** alimentada por `GET /api/v1/ministerios/:ministerioId/turnos-resumen` (proyección en una respuesta sin N+1 aplicando `resolverTareasEfectivasParaRutina`), con vistas **`Por Fecha / Evento`** (acordeón + asignación optimista `0 ms`) y **`Carga por Persona`** (incluye integrantes con `0` turnos).
+  - **SAMI (`/agenda/plantillas-turnos`):** acordeones colapsables tanto en grupos de tareas (`items-start`, estado inicial inteligente según cantidad, buscador si `> 4`) como en bloques de *Grupos suscriptos a rutinas fijas*, más formulario `+ Nuevo grupo` plegable y controles globales `Expandir todos / Colapsar todos`.

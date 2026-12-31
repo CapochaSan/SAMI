@@ -5,6 +5,7 @@ import {
   BellPlus,
   BookOpen,
   CalendarClock,
+  CalendarCheck2,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -46,6 +47,7 @@ import {
   samiQueryKeys
 } from "../../shared/query/sami-query-client";
 import { MaterialesClasePanel } from "../celulas/MaterialesClasePanel";
+import { MinisterioTurnosTab } from "../ministerios/MinisterioTurnosTab";
 import { TurnosReunionPanel } from "./TurnosReunionPanel";
 import { DeskCalendarTaco } from "../../shared/ui/EditorialIllustrations";
 import { CleanDatePicker } from "../../components/ui/CleanDatePicker";
@@ -94,13 +96,16 @@ export interface AgendaWorkspaceProps {
   colorAcento?: string;
   /** Cuando es true, oculta todos los controles de creación, edición, cancelación y escritura de notas. */
   soloLectura?: boolean;
+  /** Subpestaña inicial opcional (ej. al redirigir desde ?tab=tareas hacia Turnos y Tareas). */
+  initialSubTab?: "calendario" | "horarios" | "turnos";
 }
 
 export function AgendaWorkspace({
   ministerioId,
   ministerioNombre,
   colorAcento = "#005A70",
-  soloLectura = false
+  soloLectura = false,
+  initialSubTab
 }: AgendaWorkspaceProps) {
   const { usuario } = useAuth();
   const queryClient = useQueryClient();
@@ -171,7 +176,9 @@ export function AgendaWorkspace({
   const [fechaSeleccionadaMobile, setFechaSeleccionadaMobile] =
     useState(hoyStr);
   const [modoMobile, setModoMobile] = useState<"mes" | "lista">("mes");
-  const [subTab, setSubTab] = useState<"calendario" | "horarios">("calendario");
+  const [subTab, setSubTab] = useState<"calendario" | "horarios" | "turnos">(
+    initialSubTab ?? "calendario"
+  );
   const [ocultarRutinaFija, setOcultarRutinaFija] = useState(false);
   const [incluirIglesiaFiltro, setIncluirIglesiaFiltro] = useState(true);
   const [todosMinisteriosFiltro, setTodosMinisteriosFiltro] = useState(true);
@@ -930,22 +937,44 @@ export function AgendaWorkspace({
   const totalHorariosFijos =
     cronogramasGenerales.length + cronogramasPropios.length;
 
-  const cambiarSubTab = useCallback((nextTab: "calendario" | "horarios") => {
-    setSubTab(nextTab);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      url.searchParams.set("tab", nextTab);
-      window.history.replaceState(null, "", url.toString());
+  const cambiarSubTab = useCallback(
+    (nextTab: "calendario" | "horarios" | "turnos") => {
+      setSubTab(nextTab);
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        if (esVistaGlobal) {
+          url.searchParams.set("tab", nextTab);
+        } else {
+          url.searchParams.set("tab", "agenda");
+          url.searchParams.set("subtab", nextTab);
+        }
+        window.history.replaceState(null, "", url.toString());
+      }
+    },
+    [esVistaGlobal]
+  );
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
     }
-  }, []);
+  }, [initialSubTab]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const param = new URLSearchParams(window.location.search).get("tab");
-    if (param === "calendario" || param === "horarios") {
-      setSubTab(param);
+    const sp = new URLSearchParams(window.location.search);
+    if (esVistaGlobal) {
+      const param = sp.get("tab");
+      if (param === "calendario" || param === "horarios") {
+        setSubTab(param);
+      }
+    } else {
+      const sub = sp.get("subtab");
+      if (sub === "calendario" || sub === "horarios" || sub === "turnos") {
+        setSubTab(sub);
+      }
     }
-  }, []);
+  }, [esVistaGlobal]);
 
   useEffect(() => {
     if (!menuConfigurarAbierto) return;
@@ -1130,7 +1159,9 @@ export function AgendaWorkspace({
     <div className="space-y-3 md:space-y-5">
       <SwipeableTabPager
         activeTabId={subTab}
-        onTabChange={(id) => cambiarSubTab(id as "calendario" | "horarios")}
+        onTabChange={(id) =>
+          cambiarSubTab(id as "calendario" | "horarios" | "turnos")
+        }
         ariaLabel="Secciones de agenda"
         accentColor={colorAcento}
         disableViewportLock={!esVistaGlobal}
@@ -2963,7 +2994,29 @@ export function AgendaWorkspace({
       </div>
 
             )
-          }
+          },
+          ...(!esVistaGlobal && ministerioId
+            ? [
+                {
+                  id: "turnos",
+                  label: "Turnos y Tareas",
+                  icon: (
+                    <CalendarCheck2
+                      className="h-4 w-4"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  ),
+                  render: () => (
+                    <MinisterioTurnosTab
+                      ministerioId={ministerioId}
+                      ministerioNombre={ministerioNombre ?? "Ministerio"}
+                      colorAcento={colorAcento}
+                    />
+                  )
+                }
+              ]
+            : [])
         ]}
       />
 

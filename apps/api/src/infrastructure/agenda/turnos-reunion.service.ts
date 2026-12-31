@@ -8,13 +8,19 @@ import {
   Optional
 } from "@nestjs/common";
 import {
+  CargaPersonaMinisterioResumenDto,
   CopiarTurnosResultadoDto,
   CrearAsignacionTurnoDto,
   CrearTurnoOcurrenciaDto,
   DetalleTurnosReunionDto,
+  EventoTurnosMinisterioResumenDto,
+  FechaYmdSchema,
+  GrupoResumenMinisterioEventoDto,
   GrupoTurnosInstanciaDto,
+  MinisterioTurnosResumenResponseDto,
   MiProximoTurnoItemDto,
   ResponderTurnoDto,
+  TareaEfectivaResumenMinisterioDto,
   TareaTurnosInstanciaDto,
   TurnoReunionItemDto
 } from "@sami/contracts";
@@ -27,6 +33,7 @@ import {
 } from "@sami/domain";
 import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
 import { AuthenticatedUser } from "../auth/jwt.strategy";
+import { PermisosMinisterioService } from "../auth/permisos-ministerio.service";
 import { PushNotificationService } from "../notifications/push-notification.service";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -153,7 +160,10 @@ export class TurnosReunionService {
     private readonly pushService?: PushNotificationService,
     @Optional()
     @Inject(AuditoriaSistemaService)
-    private readonly auditoriaService?: AuditoriaSistemaService
+    private readonly auditoriaService?: AuditoriaSistemaService,
+    @Optional()
+    @Inject(PermisosMinisterioService)
+    private readonly permisosMinisterioService?: PermisosMinisterioService
   ) {}
 
   private async verificarPermisoGestionReunion(
@@ -1668,6 +1678,638 @@ export class TurnosReunionService {
       confirmadoEn: updated.confirmadoEn
         ? updated.confirmadoEn.toISOString()
         : null
+    };
+  }
+
+  public async obtenerTurnosResumenMinisterio(
+    usuario: AuthenticatedUser,
+    ministerioId: string,
+    params?: { desde?: string; hasta?: string }
+  ): Promise<MinisterioTurnosResumenResponseDto> {
+    const iglesiaId = usuario.iglesiaId!;
+    const hoyYmd = formatearFechaYmdCordoba(new Date());
+    const desdeYmd = params?.desde?.trim() || hoyYmd;
+    const desdeParsed = FechaYmdSchema.safeParse(desdeYmd);
+    if (!desdeParsed.success) {
+      throw new BadRequestException("El parámetro 'desde' debe tener formato AAAA-MM-DD.");
+    }
+
+    let hastaYmd = params?.hasta?.trim() || "";
+    if (!hastaYmd) {
+      const base = parsearYmdLocal(desdeParsed.data);
+      base.setDate(base.getDate() + 42);
+      hastaYmd = formatearYmdLocal(base);
+    }
+    const hastaParsed = FechaYmdSchema.safeParse(hastaYmd);
+    if (!hastaParsed.success) {
+      throw new BadRequestException("El parámetro 'hasta' debe tener formato AAAA-MM-DD.");
+    }
+
+    const desdeDate = parsearYmdLocal(desdeParsed.data);
+    const hastaDate = parsearYmdLocal(hastaParsed.data);
+    const diffDias = Math.round(
+      (hastaDate.getTime() - desdeDate.getTime()) / (24 * 60 * 60 * 1000)
+    );
+    if (diffDias < 0) {
+      throw new BadRequestException(
+        "La fecha 'hasta' no puede ser anterior a 'desde'."
+      );
+    }
+    if (diffDias > 120) {
+      throw new BadRequestException(
+        "El rango máximo permitido para el resumen de turnos es de 120 días."
+      );
+    }
+
+    const ctx =
+      await this.plantillasService.obtenerContextoPermisosTurnos(usuario);
+
+    if (this.permisosMinisterioService) {
+      const alcance =
+        await this.permisosMinisterioService.resolverAlcanceUsuario(usuario);
+      if (!alcance.puedeVer(ministerioId)) {
+        throw new ForbiddenException(
+          "No tenés acceso al portal de este ministerio."
+        );
+      }
+    } else if (
+      !ctx.esAdminPastoral &&
+      !ctx.ministeriosGestionIds.includes(ministerioId) &&
+      !ctx.ministeriosDelegadosTurnosIds.includes(ministerioId)
+    ) {
+      throw new ForbiddenException(
+        "No tenés acceso al portal de este ministerio."
+      );
+    }
+
+    const puedeGestionarTurnos =
+      PermisoGestionTurnoPolicy.puedeGestionarTurnosGrupo({
+        esAdminPastoral: ctx.esAdminPastoral,
+        actorEliminado: ctx.actorEliminado,
+        actorEnDisciplina: ctx.actorEnDisciplina,
+        grupoMinisterioId: ministerioId,
+        ministeriosGestionIds: ctx.ministeriosGestionIds,
+        ministeriosDelegadosTurnosIds: ctx.ministeriosDelegadosTurnosIds
+      });
+
+    const rangoSqlIni = new Date(
+      desdeDate.getFullYear(),
+      desdeDate.getMonth(),
+      desdeDate.getDate() - 1,
+      0,
+      0,
+      0
+    );
+    const rangoSqlFin = new Date(
+      hastaDate.getFullYear(),
+      hastaDate.getMonth(),
+      hastaDate.getDate() + 1,
+      23,
+      59,
+      59
+    );
+
+    const [gruposMinisterio, integrantesRows, recesosRows, reunionesRows] =
+      await Promise.all([
+        this.prisma.grupoTareasTurnoRecord.findMany({
+          where: { iglesiaId, ministerioId, activo: true },
+          include: {
+            ministerio: {
+              select: { id: true, nombre: true, colorAcento: true }
+            },
+            tareas: {
+              where: { activa: true },
+              orderBy: [{ orden: "asc" }, { createdAt: "asc" }]
+            },
+            cronogramas: {
+              include: {
+                tareasConfig: {
+                  select: {
+                    tareaPlantillaId: true,
+                    habilitada: true,
+                    cupoMaximoOverride: true
+                  }
+                },
+                cronogramaActividad: {
+                  include: {
+                    espacioComun: { select: { nombre: true } }
+                  }
+                }
+              }
+            }
+          },
+          orderBy: [{ orden: "asc" }, { nombre: "asc" }]
+        }),
+        this.prisma.asignacionMinisterioRecord?.findMany
+          ? this.prisma.asignacionMinisterioRecord
+              .findMany({
+                where: {
+                  ministerioId,
+                  activa: true,
+                  suspendidaPorDisciplina: false,
+                  persona: { eliminado: false, enDisciplina: false }
+                },
+                include: {
+                  persona: {
+                    select: {
+                      id: true,
+                      nombre: true,
+                      apellido: true,
+                      eliminado: true,
+                      enDisciplina: true
+                    }
+                  }
+                }
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
+        this.prisma.periodoRecesoRecord?.findMany
+          ? this.prisma.periodoRecesoRecord
+              .findMany({
+                where: {
+                  iglesiaId,
+                  fechaInicio: { lte: fechaUtcDateDesdeYmd(hastaParsed.data) },
+                  fechaFin: { gte: fechaUtcDateDesdeYmd(desdeParsed.data) }
+                },
+                select: {
+                  ministerioId: true,
+                  celulaId: true,
+                  fechaInicio: true,
+                  fechaFin: true
+                }
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
+        this.prisma.reunionAgendaRecord.findMany({
+          where: {
+            iglesiaId,
+            estado: { not: "CANCELADA" },
+            fechaInicio: { gte: rangoSqlIni, lte: rangoSqlFin }
+          },
+          include: {
+            espacioComun: { select: { nombre: true } },
+            gruposTareas: {
+              select: { grupoTareasId: true }
+            },
+            asignacionesTurno: {
+              include: {
+                persona: {
+                  select: {
+                    id: true,
+                    nombre: true,
+                    apellido: true,
+                    telefonoNormalizado: true,
+                    eliminado: true,
+                    enDisciplina: true,
+                    usuario: { select: { avatarUrl: true } }
+                  }
+                },
+                asignadoPorUsuario: {
+                  select: {
+                    email: true,
+                    persona: { select: { nombre: true, apellido: true } }
+                  }
+                }
+              },
+              orderBy: [{ rolTurno: "asc" }, { createdAt: "asc" }]
+            }
+          },
+          orderBy: { fechaInicio: "asc" }
+        })
+      ]);
+
+    const grupoIdsSet = new Set(gruposMinisterio.map((g) => g.id));
+    const gruposMap = new Map(gruposMinisterio.map((g) => [g.id, g]));
+
+    // Índice de suspensiones globales, excepciones y reuniones materializadas
+    const suspensionesGlobales = reunionesRows.filter(
+      (r) => r.tipo === "SUSPENSION_GLOBAL"
+    );
+    const excepcionPorClave = new Map<string, (typeof reunionesRows)[number]>();
+    const materializadaPorClave = new Map<
+      string,
+      (typeof reunionesRows)[number]
+    >();
+    for (const r of reunionesRows) {
+      if (r.cronogramaOrigenId && r.fechaOcurrenciaOriginal) {
+        const key = `${r.cronogramaOrigenId}:${r.fechaOcurrenciaOriginal.toISOString().slice(0, 10)}`;
+        if (r.soloTurnos) {
+          materializadaPorClave.set(key, r);
+        } else {
+          excepcionPorClave.set(key, r);
+        }
+      }
+    }
+
+    const estaEnReceso = (fechaStr: string, cronMinId: string | null) =>
+      recesosRows.some((pr) => {
+        const ini = pr.fechaInicio.toISOString().slice(0, 10);
+        const fin = pr.fechaFin.toISOString().slice(0, 10);
+        if (fechaStr < ini || fechaStr > fin) return false;
+        if (pr.ministerioId === null && pr.celulaId === null) return true;
+        return Boolean(cronMinId && pr.ministerioId === cronMinId);
+      });
+
+    const estaSuspendidaGlobal = (fechaStr: string) =>
+      suspensionesGlobales.some((sg) => {
+        const ini = formatearFechaYmdCordoba(sg.fechaInicio);
+        const fin = sg.fechaFin ? formatearFechaYmdCordoba(sg.fechaFin) : ini;
+        return fechaStr >= ini && fechaStr <= fin;
+      });
+
+    // Agrupar cronogramas únicos suscriptos por grupos de este ministerio
+    interface CronSubMeta {
+      cronograma: (typeof gruposMinisterio)[number]["cronogramas"][number]["cronogramaActividad"];
+      subs: Array<{
+        grupoId: string;
+        tareasConfig: Array<{
+          tareaPlantillaId: string;
+          habilitada: boolean;
+          cupoMaximoOverride: number | null;
+        }>;
+      }>;
+    }
+    const cronogramasMap = new Map<string, CronSubMeta>();
+    for (const g of gruposMinisterio) {
+      for (const cg of g.cronogramas ?? []) {
+        const cron = cg.cronogramaActividad;
+        if (!cron || !cron.activo || cron.iglesiaId !== iglesiaId) continue;
+        const entry = cronogramasMap.get(cron.id) ?? {
+          cronograma: cron,
+          subs: []
+        };
+        entry.subs.push({
+          grupoId: g.id,
+          tareasConfig: cg.tareasConfig ?? []
+        });
+        cronogramasMap.set(cron.id, entry);
+      }
+    }
+
+    const mapTurnoVisible = async (
+      row: (typeof reunionesRows)[number]["asignacionesTurno"][number]
+    ): Promise<TurnoReunionItemDto> => this.mapTurnoDto(row);
+
+    const eventos: EventoTurnosMinisterioResumenDto[] = [];
+    const reunionesIncluidasIds = new Set<string>();
+
+    // Helper para armar grupos efectivos de un evento
+    const buildGruposEvento = async (paramsEv: {
+      subs: Array<{
+        grupoId: string;
+        tareasConfig: Array<{
+          tareaPlantillaId: string;
+          habilitada: boolean;
+          cupoMaximoOverride: number | null;
+        }>;
+      }>;
+      reunion?: (typeof reunionesRows)[number] | null;
+    }) => {
+      const turnosVisiblesRaw = (paramsEv.reunion?.asignacionesTurno ?? []).filter(
+        (a) => !a.persona.eliminado && !a.persona.enDisciplina
+      );
+      const turnosVisibles = await Promise.all(
+        turnosVisiblesRaw.map((a) => mapTurnoVisible(a))
+      );
+
+      const gruposEv: GrupoResumenMinisterioEventoDto[] = [];
+      let puestosCubiertos = 0;
+      let puestosTotales: number | null = 0;
+      let confirmados = 0;
+      let pendientes = 0;
+      let rechazados = 0;
+
+      const handledTurnoIds = new Set<string>();
+
+      for (const sub of paramsEv.subs) {
+        const g = gruposMap.get(sub.grupoId);
+        if (!g) continue;
+        const tareasBaseMap = new Map(g.tareas.map((t) => [t.id, t]));
+        const efectivas = resolverTareasEfectivasParaRutina(
+          g.tareas,
+          sub.tareasConfig
+        );
+        const efectivasIds = new Set(efectivas.map((t) => t.id));
+        const turnosGrupo = turnosVisibles.filter(
+          (t) => t.grupoTareasId === g.id
+        );
+
+        const tareasOut: TareaEfectivaResumenMinisterioDto[] = [];
+        for (const tp of efectivas) {
+          const asigs = turnosGrupo.filter((t) => t.tareaPlantillaId === tp.id);
+          for (const a of asigs) handledTurnoIds.add(a.id);
+          const oc = asigs.filter((a) => a.estado !== "RECHAZADO").length;
+          puestosCubiertos += oc;
+          confirmados += asigs.filter((a) => a.estado === "CONFIRMADO").length;
+          pendientes += asigs.filter((a) => a.estado === "PENDIENTE").length;
+          rechazados += asigs.filter((a) => a.estado === "RECHAZADO").length;
+          if (tp.cupoMaximo === null) {
+            puestosTotales = null;
+          } else if (puestosTotales !== null) {
+            puestosTotales += tp.cupoMaximo;
+          }
+          tareasOut.push({
+            tareaPlantillaId: tp.id,
+            nombre: tp.nombre,
+            cupoEfectivo: tp.cupoMaximo,
+            cupoModificado: tp.cupoModificado,
+            esPuntual: false,
+            fueraDeRutinaActual: false,
+            asignaciones: asigs
+          });
+        }
+
+        // Turnos históricos en tareas luego deshabilitadas para esta rutina
+        const histMap = new Map<string, TurnoReunionItemDto[]>();
+        const puntMap = new Map<string, TurnoReunionItemDto[]>();
+        for (const t of turnosGrupo) {
+          if (t.tareaPlantillaId && efectivasIds.has(t.tareaPlantillaId)) {
+            continue;
+          }
+          handledTurnoIds.add(t.id);
+          if (t.tareaPlantillaId && tareasBaseMap.has(t.tareaPlantillaId)) {
+            const arr = histMap.get(t.tareaPlantillaId) ?? [];
+            arr.push(t);
+            histMap.set(t.tareaPlantillaId, arr);
+          } else {
+            const arr = puntMap.get(t.rolTurno) ?? [];
+            arr.push(t);
+            puntMap.set(t.rolTurno, arr);
+          }
+        }
+        for (const [tareaId, asigs] of histMap.entries()) {
+          puestosCubiertos += asigs.filter((a) => a.estado !== "RECHAZADO").length;
+          confirmados += asigs.filter((a) => a.estado === "CONFIRMADO").length;
+          pendientes += asigs.filter((a) => a.estado === "PENDIENTE").length;
+          rechazados += asigs.filter((a) => a.estado === "RECHAZADO").length;
+          tareasOut.push({
+            tareaPlantillaId: tareaId,
+            nombre: tareasBaseMap.get(tareaId)?.nombre ?? asigs[0]?.rolTurno ?? "Tarea histórica",
+            cupoEfectivo: 0,
+            esPuntual: false,
+            fueraDeRutinaActual: true,
+            asignaciones: asigs
+          });
+        }
+        for (const [rolNombre, asigs] of puntMap.entries()) {
+          puestosCubiertos += asigs.filter((a) => a.estado !== "RECHAZADO").length;
+          confirmados += asigs.filter((a) => a.estado === "CONFIRMADO").length;
+          pendientes += asigs.filter((a) => a.estado === "PENDIENTE").length;
+          rechazados += asigs.filter((a) => a.estado === "RECHAZADO").length;
+          tareasOut.push({
+            tareaPlantillaId: null,
+            nombre: rolNombre,
+            cupoEfectivo: null,
+            esPuntual: true,
+            asignaciones: asigs
+          });
+        }
+
+        gruposEv.push({
+          grupoTareasId: g.id,
+          nombre: g.nombre,
+          colorHex: g.colorHex ?? g.ministerio?.colorAcento ?? null,
+          tareasEfectivas: tareasOut
+        });
+      }
+
+      // Si es una reunión propia del ministerio y tiene turnos sueltos sin grupo
+      if (paramsEv.reunion?.ministerioId === ministerioId) {
+        const sueltos = turnosVisibles.filter(
+          (t) =>
+            !handledTurnoIds.has(t.id) &&
+            (!t.grupoTareasId || grupoIdsSet.has(t.grupoTareasId))
+        );
+        if (sueltos.length > 0) {
+          const porRol = new Map<string, TurnoReunionItemDto[]>();
+          for (const t of sueltos) {
+            const arr = porRol.get(t.rolTurno) ?? [];
+            arr.push(t);
+            porRol.set(t.rolTurno, arr);
+            if (t.estado !== "RECHAZADO") puestosCubiertos += 1;
+            if (t.estado === "CONFIRMADO") confirmados += 1;
+            if (t.estado === "PENDIENTE") pendientes += 1;
+            if (t.estado === "RECHAZADO") rechazados += 1;
+          }
+          gruposEv.push({
+            grupoTareasId: "sin-grupo",
+            nombre: "Turnos del evento",
+            colorHex: null,
+            tareasEfectivas: Array.from(porRol.entries()).map(
+              ([rolNombre, asigs]) => ({
+                tareaPlantillaId: null,
+                nombre: rolNombre,
+                cupoEfectivo: null,
+                esPuntual: true,
+                asignaciones: asigs
+              })
+            )
+          });
+        }
+      }
+
+      return {
+        grupos: gruposEv,
+        puestosCubiertos,
+        puestosTotales,
+        confirmados,
+        pendientes,
+        rechazados
+      };
+    };
+
+    // 1. Expandir rutinas fijas día a día dentro de [desdeDate..hastaDate]
+    const cursor = new Date(
+      desdeDate.getFullYear(),
+      desdeDate.getMonth(),
+      desdeDate.getDate()
+    );
+    while (cursor <= hastaDate) {
+      const fechaYmd = formatearYmdLocal(cursor);
+      const suspGlobal = estaSuspendidaGlobal(fechaYmd);
+
+      for (const entry of cronogramasMap.values()) {
+        const cron = entry.cronograma;
+        if (!coincideFechaConCronograma(cursor, cron)) continue;
+        if (estaEnReceso(fechaYmd, cron.ministerioId)) continue;
+        if (cron.ministerioId !== null && suspGlobal) continue;
+
+        const keyCron = `${cron.id}:${fechaYmd}`;
+        const exc = excepcionPorClave.get(keyCron);
+        if (exc && (exc.tipo === "SUSPENSION" || exc.tipo === "REPROGRAMACION")) {
+          continue;
+        }
+
+        const mat = materializadaPorClave.get(keyCron) ?? exc ?? null;
+        if (mat) reunionesIncluidasIds.add(mat.id);
+
+        const horaFinDefault =
+          cron.horaFin ??
+          (() => {
+            const [h, m] = cron.horaInicio.split(":").map(Number);
+            const total = (h ?? 0) * 60 + (m ?? 0) + (cron.duracionMinutos || 90);
+            return `${String(Math.floor((total % 1440) / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+          })();
+
+        const agg = await buildGruposEvento({
+          subs: entry.subs,
+          reunion: mat
+        });
+
+        eventos.push({
+          key: `cron:${cron.id}:${fechaYmd}`,
+          reunionAgendaId: mat?.id ?? null,
+          cronogramaActividadId: cron.id,
+          fecha: fechaYmd,
+          horaInicio: mat ? formatearHoraCordoba(mat.fechaInicio) : cron.horaInicio,
+          horaFin: mat
+            ? mat.fechaFin
+              ? formatearHoraCordoba(mat.fechaFin)
+              : null
+            : horaFinDefault,
+          titulo: mat?.titulo ?? cron.titulo,
+          lugar:
+            mat?.espacioComun?.nombre ||
+            mat?.lugarLibre ||
+            mat?.lugar ||
+            cron.espacioComun?.nombre ||
+            cron.lugarLibre ||
+            cron.lugar ||
+            "",
+          esRutinaFija: true,
+          ...agg
+        });
+      }
+
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    // 2. Reuniones especiales / de equipo propias del ministerio o con grupos del ministerio
+    for (const reu of reunionesRows) {
+      if (reunionesIncluidasIds.has(reu.id)) continue;
+      if (reu.tipo === "SUSPENSION_GLOBAL" || reu.tipo === "SUSPENSION") continue;
+
+      const fechaYmd = reu.fechaOcurrenciaOriginal
+        ? reu.fechaOcurrenciaOriginal.toISOString().slice(0, 10)
+        : formatearFechaYmdCordoba(reu.fechaInicio);
+      if (fechaYmd < desdeParsed.data || fechaYmd > hastaParsed.data) continue;
+
+      const gruposDelMinEnReu = new Set<string>();
+      for (const rg of reu.gruposTareas ?? []) {
+        if (grupoIdsSet.has(rg.grupoTareasId)) {
+          gruposDelMinEnReu.add(rg.grupoTareasId);
+        }
+      }
+      for (const a of reu.asignacionesTurno) {
+        if (a.grupoTareasId && grupoIdsSet.has(a.grupoTareasId)) {
+          gruposDelMinEnReu.add(a.grupoTareasId);
+        }
+      }
+
+      const esPropiaMinisterio = reu.ministerioId === ministerioId;
+      if (!esPropiaMinisterio && gruposDelMinEnReu.size === 0) continue;
+
+      const subs = Array.from(gruposDelMinEnReu).map((grupoId) => ({
+        grupoId,
+        tareasConfig: reu.cronogramaOrigenId
+          ? (cronogramasMap
+              .get(reu.cronogramaOrigenId)
+              ?.subs.find((s) => s.grupoId === grupoId)?.tareasConfig ?? [])
+          : []
+      }));
+
+      const agg = await buildGruposEvento({ subs, reunion: reu });
+      eventos.push({
+        key: `reu:${reu.id}`,
+        reunionAgendaId: reu.id,
+        cronogramaActividadId: reu.cronogramaOrigenId,
+        fecha: fechaYmd,
+        horaInicio: formatearHoraCordoba(reu.fechaInicio),
+        horaFin: reu.fechaFin ? formatearHoraCordoba(reu.fechaFin) : null,
+        titulo: reu.titulo,
+        lugar: reu.espacioComun?.nombre || reu.lugarLibre || reu.lugar || "",
+        esRutinaFija: Boolean(reu.cronogramaOrigenId),
+        ...agg
+      });
+    }
+
+    eventos.sort((a, b) => {
+      if (a.fecha !== b.fecha) return a.fecha.localeCompare(b.fecha);
+      return a.horaInicio.localeCompare(b.horaInicio);
+    });
+
+    // 3. Agregación Carga por Persona (incluyendo integrantes con 0 turnos, excluyendo enDisciplina/eliminado)
+    const cargaMap = new Map<string, CargaPersonaMinisterioResumenDto>();
+    for (const asig of integrantesRows) {
+      if (asig.persona.eliminado || asig.persona.enDisciplina) continue;
+      const nombreCompleto =
+        `${asig.persona.nombre} ${asig.persona.apellido}`.trim();
+      cargaMap.set(asig.persona.id, {
+        personaId: asig.persona.id,
+        nombreCompleto,
+        esIntegranteMinisterio: true,
+        totalTurnos: 0,
+        confirmados: 0,
+        pendientes: 0,
+        rechazados: 0,
+        detalle: []
+      });
+    }
+
+    for (const ev of eventos) {
+      for (const grp of ev.grupos) {
+        for (const t of grp.tareasEfectivas) {
+          for (const a of t.asignaciones) {
+            const existing = cargaMap.get(a.personaId) ?? {
+              personaId: a.personaId,
+              nombreCompleto: a.nombreCompleto,
+              esIntegranteMinisterio: false,
+              totalTurnos: 0,
+              confirmados: 0,
+              pendientes: 0,
+              rechazados: 0,
+              detalle: []
+            };
+            existing.totalTurnos += 1;
+            if (a.estado === "CONFIRMADO") existing.confirmados += 1;
+            if (a.estado === "PENDIENTE") existing.pendientes += 1;
+            if (a.estado === "RECHAZADO") existing.rechazados += 1;
+            existing.detalle.push({
+              turnoId: a.id,
+              fecha: ev.fecha,
+              horaInicio: ev.horaInicio,
+              eventoTitulo: ev.titulo,
+              grupoNombre: grp.nombre,
+              rolTurno: a.rolTurno,
+              estado: a.estado,
+              reunionAgendaId: ev.reunionAgendaId,
+              cronogramaActividadId: ev.cronogramaActividadId
+            });
+            cargaMap.set(a.personaId, existing);
+          }
+        }
+      }
+    }
+
+    const cargaPorPersona = Array.from(cargaMap.values()).sort((a, b) => {
+      if (b.totalTurnos !== a.totalTurnos) return b.totalTurnos - a.totalTurnos;
+      return a.nombreCompleto.localeCompare(b.nombreCompleto, "es");
+    });
+
+    return {
+      ministerioId,
+      desde: desdeParsed.data,
+      hasta: hastaParsed.data,
+      puedeGestionarTurnos,
+      tieneGruposConfigurados: gruposMinisterio.length > 0,
+      gruposDisponibles: gruposMinisterio.map((g) => ({
+        id: g.id,
+        nombre: g.nombre,
+        colorHex: g.colorHex ?? g.ministerio?.colorAcento ?? null,
+        cantidadTareas: g.tareas.length
+      })),
+      eventos,
+      cargaPorPersona
     };
   }
 }

@@ -8,14 +8,17 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
   Loader2,
   Plus,
+  Search,
   SlidersHorizontal,
   Trash2,
-  Users
+  Users,
+  X
 } from "lucide-react";
 import Link from "next/link";
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -31,6 +34,7 @@ import {
 } from "../../shared/query/optimistic-serial-queue";
 import { samiQueryKeys } from "../../shared/query/sami-query-client";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
+import { coincideTextoNormalizado } from "../../shared/ui/HighlightedText";
 import { SkeletonCard } from "../../shared/ui/Skeleton";
 import { useAuth } from "../auth/AuthContext";
 
@@ -76,10 +80,18 @@ export function PlantillasTurnosView() {
   const { status: syncStatus } = useOptimisticQueueStatus(QUEUE_SCOPE);
   const [toastError, setToastError] = useState<string | null>(null);
 
-  // Form crear grupo
+  // Form crear grupo (compacto / plegable)
+  const [formNuevoAbierto, setFormNuevoAbierto] = useState(false);
   const [nuevoGrupoNombre, setNuevoGrupoNombre] = useState("");
   const [nuevoGrupoMinId, setNuevoGrupoMinId] = useState("");
   const [nuevoGrupoDesc, setNuevoGrupoDesc] = useState("");
+
+  // Búsqueda y acordeones escalables (grupos y rutinas fijas)
+  const [busquedaGrupos, setBusquedaGrupos] = useState("");
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [groupsInitDone, setGroupsInitDone] = useState(false);
+  const [expandedRutinas, setExpandedRutinas] = useState<Record<string, boolean>>({});
+  const [rutinasInitDone, setRutinasInitDone] = useState(false);
 
   // Form nueva tarea por grupo (mantiene foco y cupo elegido)
   const [nuevaTareaNombre, setNuevaTareaNombre] = useState<
@@ -123,6 +135,68 @@ export function PlantillasTurnosView() {
 
   const ministerios: MinisterioWebItemDto[] = ministeriosData?.items ?? [];
   const rutinasFijas: CronogramaActividadDto[] = agendaData?.cronogramas ?? [];
+
+  // Estado inicial inteligente: <= 2 grupos abiertos, >= 3 colapsados por defecto
+  useEffect(() => {
+    if (cargandoGrupos || groupsInitDone) return;
+    if (grupos.length === 0) {
+      setFormNuevoAbierto(true);
+      setExpandedGroups({});
+    } else if (grupos.length <= 2) {
+      const next: Record<string, boolean> = {};
+      for (const g of grupos) next[g.id] = true;
+      setExpandedGroups(next);
+    } else {
+      setExpandedGroups({});
+    }
+    setGroupsInitDone(true);
+  }, [cargandoGrupos, grupos, groupsInitDone]);
+
+  const rutinasVisibles = useMemo(() => {
+    return rutinasFijas
+      .map((c) => ({
+        cronograma: c,
+        gruposEnRutina: esAdminPastor
+          ? grupos
+          : grupos.filter(
+              (g) =>
+                g.puedeEditarPlantilla &&
+                g.cronogramasSuscriptosIds.includes(c.id)
+            )
+      }))
+      .filter((r) => r.gruposEnRutina.length > 0);
+  }, [rutinasFijas, grupos, esAdminPastor]);
+
+  useEffect(() => {
+    if (rutinasInitDone || rutinasVisibles.length === 0) return;
+    if (rutinasVisibles.length <= 2) {
+      const next: Record<string, boolean> = {};
+      for (const r of rutinasVisibles) next[r.cronograma.id] = true;
+      setExpandedRutinas(next);
+    } else {
+      setExpandedRutinas({});
+    }
+    setRutinasInitDone(true);
+  }, [rutinasVisibles, rutinasInitDone]);
+
+  const gruposFiltrados = useMemo(() => {
+    const q = busquedaGrupos.trim();
+    if (!q) return grupos;
+    return grupos.filter(
+      (g) =>
+        coincideTextoNormalizado(g.nombre, q) ||
+        coincideTextoNormalizado(g.ministerio?.nombre ?? "", q) ||
+        g.tareas.some((t) => coincideTextoNormalizado(t.nombre, q))
+    );
+  }, [grupos, busquedaGrupos]);
+
+  const todosGruposExpandidos =
+    gruposFiltrados.length > 0 &&
+    gruposFiltrados.every((g) => Boolean(expandedGroups[g.id]));
+
+  const todasRutinasExpandidas =
+    rutinasVisibles.length > 0 &&
+    rutinasVisibles.every((r) => Boolean(expandedRutinas[r.cronograma.id]));
 
   const mostrarError = (err: unknown, fallback: string) => {
     const msg = err instanceof ApiClientError ? err.message : fallback;
@@ -190,6 +264,8 @@ export function PlantillasTurnosView() {
     setNuevoGrupoNombre("");
     setNuevoGrupoMinId("");
     setNuevoGrupoDesc("");
+    setFormNuevoAbierto(false);
+    setExpandedGroups((curr) => ({ ...curr, [tempId]: true }));
 
     samiOptimisticQueue.enqueue(QUEUE_SCOPE, {
       task: async (ctx) => {
@@ -206,6 +282,11 @@ export function PlantillasTurnosView() {
           samiQueryKeys.plantillasTurnos(),
           (old = []) => old.map((g) => (g.id === tempId ? real : g))
         );
+        setExpandedGroups((curr) => {
+          const next = { ...curr, [real.id]: true };
+          delete next[tempId];
+          return next;
+        });
       },
       onError: (err) => {
         if (prevSnapshot) {
@@ -536,19 +617,40 @@ export function PlantillasTurnosView() {
           </Link>
           <SyncStatusPill status={syncStatus} />
         </div>
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#1C1B18] sm:text-2xl dark:text-[#F3F2EE]">
-            Plantillas de Turnos
-          </h1>
-          <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-            Configurá los grupos de tareas repetitivas por ministerio y
-            personalizá qué puestos se usan en cada rutina del calendario.
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-[#1C1B18] sm:text-2xl dark:text-[#F3F2EE]">
+              Plantillas de Turnos
+            </h1>
+            <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+              Configurá los grupos de tareas repetitivas por ministerio y
+              personalizá qué puestos se usan en cada rutina del calendario.
+            </p>
+          </div>
+          {esAdminPastor ? (
+            <button
+              type="button"
+              onClick={() => setFormNuevoAbierto((v) => !v)}
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
+            >
+              {formNuevoAbierto ? (
+                <>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  <span>Cerrar</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Nuevo grupo</span>
+                </>
+              )}
+            </button>
+          ) : null}
         </div>
       </header>
 
-      {/* Crear grupo (solo ADMIN_PASTOR) */}
-      {esAdminPastor ? (
+      {/* Crear grupo (plegable, solo ADMIN_PASTOR) */}
+      {esAdminPastor && formNuevoAbierto ? (
         <form
           onSubmit={handleCrearGrupo}
           className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
@@ -621,51 +723,144 @@ export function PlantillasTurnosView() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {grupos.map((g) => {
+        <div className="space-y-3">
+          {/* Barra superior de control: contador, buscador (si > 4) y Expandir/Colapsar todos */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Grupos de tareas ({grupos.length})
+              </h2>
+              {grupos.length > 4 ? (
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78746C]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    value={busquedaGrupos}
+                    onChange={(e) => setBusquedaGrupos(e.target.value)}
+                    placeholder="Filtrar grupo o puesto..."
+                    className="min-h-[38px] w-52 rounded-xl border border-[#DCD8CE] bg-white pl-8 pr-7 text-[16px] text-[#1C1B18] focus:border-[#005A70] focus:outline-none sm:text-xs dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                  />
+                  {busquedaGrupos ? (
+                    <button
+                      type="button"
+                      onClick={() => setBusquedaGrupos("")}
+                      aria-label="Limpiar filtro de grupos"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#78746C]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (todosGruposExpandidos) {
+                  setExpandedGroups({});
+                } else {
+                  const next: Record<string, boolean> = {};
+                  for (const g of gruposFiltrados) next[g.id] = true;
+                  setExpandedGroups(next);
+                }
+              }}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#005A70] transition hover:bg-[#E6F2F4] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#67C6D4]"
+            >
+              <span>
+                {todosGruposExpandidos ? "Colapsar todos" : "Expandir todos"}
+              </span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+          {gruposFiltrados.map((g) => {
             const acento = g.colorHex || g.ministerio?.colorHex || "#005A70";
             const modoCupo = nuevaTareaModoCupo[g.id] ?? "1";
+            const abierto = Boolean(expandedGroups[g.id]);
             return (
               <section
                 key={g.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E6E3DC] bg-white p-4 sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
               >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-1">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={abierto}
+                  onClick={() =>
+                    setExpandedGroups((prev) => ({
+                      ...prev,
+                      [g.id]: !abierto
+                    }))
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setExpandedGroups((prev) => ({
+                        ...prev,
+                        [g.id]: !abierto
+                      }));
+                    }
+                  }}
+                  className="flex min-h-[58px] cursor-pointer items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: acento }}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: acento }}
-                          aria-hidden="true"
-                        />
-                        <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        <h3 className="truncate text-[15px] font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
                           {g.nombre}
                         </h3>
                         {g.ministerio ? (
-                          <span className="rounded-md bg-[#F2EFE9] px-2 py-0.5 text-[11px] font-medium text-[#4E4B45] dark:bg-[#2B2E2C] dark:text-[#D1CEC7]">
+                          <span className="truncate rounded-md bg-[#F2EFE9] px-2 py-0.5 text-[11px] font-medium text-[#4E4B45] dark:bg-[#2B2E2C] dark:text-[#D1CEC7]">
                             {g.ministerio.nombre}
                           </span>
                         ) : null}
                       </div>
-                      {g.descripcion ? (
-                        <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                      {abierto && g.descripcion ? (
+                        <p className="mt-0.5 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                           {g.descripcion}
                         </p>
                       ) : null}
                     </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="rounded-full border border-[#E6E3DC] bg-[#F7F5F0] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]">
+                      {g.tareas.length}{" "}
+                      {g.tareas.length === 1 ? "puesto" : "puestos"}
+                    </span>
                     {esAdminPastor ? (
                       <button
                         type="button"
-                        onClick={() => handleEliminarGrupo(g.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleEliminarGrupo(g.id);
+                        }}
                         aria-label={`Eliminar grupo ${g.nombre}`}
-                        className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-[#E6E3DC] text-[#6E6B63] hover:border-[#F4C2C2] hover:bg-[#FDECEC] hover:text-[#A82020] dark:border-[#3A3E3C] dark:hover:bg-[#2E1616] dark:hover:text-[#FCA5A5]"
+                        className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#E6E3DC] text-[#6E6B63] hover:border-[#F4C2C2] hover:bg-[#FDECEC] hover:text-[#A82020] dark:border-[#3A3E3C] dark:hover:bg-[#2E1616] dark:hover:text-[#FCA5A5]"
                       >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     ) : null}
+                    <ChevronDown
+                      className={`h-4 w-4 text-[#6E6B63] transition-transform ${
+                        abierto ? "rotate-180" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
                   </div>
+                </div>
 
+                {abierto ? (
+                  <div className="space-y-3 border-t border-[#EFECE6] px-4 pb-4 pt-3 dark:border-[#2B2E2C]">
                   {/* Tareas del grupo */}
                   {g.tareas.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-[#E6E3DC] px-3 py-3 text-xs text-[#6E6B63] dark:border-[#2B2E2C] dark:text-[#9E9B93]">
@@ -733,7 +928,6 @@ export function PlantillasTurnosView() {
                       ))}
                     </ul>
                   )}
-                </div>
 
                 {/* Alta ultrarrápida 0 ms (Enter agrega y mantiene foco) */}
                 {g.puedeEditarPlantilla ? (
@@ -799,23 +993,43 @@ export function PlantillasTurnosView() {
                     </div>
                   </form>
                 ) : null}
+                  </div>
+                ) : null}
               </section>
             );
           })}
+          </div>
         </div>
       )}
 
-      {/* Suscripción y personalización de tareas por rutina fija */}
+      {/* Suscripción y personalización de tareas por rutina fija (Acordeones escalables) */}
       {mostrarBloqueRutinas ? (
         <section className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
-          <div className="flex items-center gap-2">
-            <CalendarClock
-              className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
-              aria-hidden="true"
-            />
-            <h2 className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-              Grupos suscriptos a rutinas fijas
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarClock
+                className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                aria-hidden="true"
+              />
+              <h2 className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                Grupos suscriptos a rutinas fijas
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (todasRutinasExpandidas) {
+                  setExpandedRutinas({});
+                } else {
+                  const next: Record<string, boolean> = {};
+                  for (const r of rutinasVisibles) next[r.cronograma.id] = true;
+                  setExpandedRutinas(next);
+                }
+              }}
+              className="inline-flex min-h-[34px] items-center rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#005A70] transition hover:bg-[#E6F2F4] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#67C6D4]"
+            >
+              {todasRutinasExpandidas ? "Colapsar rutinas" : "Expandir rutinas"}
+            </button>
           </div>
           <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
             {esAdminPastor
@@ -823,97 +1037,141 @@ export function PlantillasTurnosView() {
               : "Podés personalizar qué tareas de tu ministerio aplican en cada rutina fija donde ya participa."}
           </p>
 
-          <div className="divide-y divide-[#EFECE6] rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
-            {rutinasFijas.map((c) => {
-              const gruposVisiblesEnRutina = esAdminPastor
-                ? grupos
-                : grupos.filter(
-                    (g) =>
-                      g.puedeEditarPlantilla &&
-                      g.cronogramasSuscriptosIds.includes(c.id)
-                  );
-              if (gruposVisiblesEnRutina.length === 0) return null;
+          <div className="divide-y divide-[#EFECE6] overflow-hidden rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+            {rutinasVisibles.map(({ cronograma: c, gruposEnRutina }) => {
+              const abierta = Boolean(expandedRutinas[c.id]);
+              const suscriptosEnRutina = gruposEnRutina.filter((g) =>
+                g.cronogramasSuscriptosIds.includes(c.id)
+              );
+              const totalPuestosActivos = suscriptosEnRutina.reduce(
+                (acc, g) => acc + calcularResumenRutina(g, c.id).activas,
+                0
+              );
 
               return (
-                <div key={c.id} className="space-y-2.5 p-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                      {c.titulo}
-                    </p>
-                    <span className="text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                      {DIAS_CORTO[c.diaSemana] ?? ""} {c.horaInicio} hs
-                    </span>
-                  </div>
+                <div key={c.id}>
+                  <button
+                    type="button"
+                    aria-expanded={abierta}
+                    onClick={() =>
+                      setExpandedRutinas((prev) => ({
+                        ...prev,
+                        [c.id]: !abierta
+                      }))
+                    }
+                    className="flex min-h-[56px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                        {c.titulo}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                        {DIAS_CORTO[c.diaSemana] ?? ""} {c.horaInicio} hs ·{" "}
+                        {suscriptosEnRutina.length}{" "}
+                        {suscriptosEnRutina.length === 1
+                          ? "grupo suscripto"
+                          : "grupos suscriptos"}{" "}
+                        · {totalPuestosActivos}{" "}
+                        {totalPuestosActivos === 1
+                          ? "puesto activo"
+                          : "puestos activos"}
+                      </p>
+                    </div>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-[#6E6B63] transition-transform ${
+                        abierta ? "rotate-180" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
 
-                  <div className="flex flex-wrap gap-2">
-                    {gruposVisiblesEnRutina.map((g) => {
-                      const marcado = g.cronogramasSuscriptosIds.includes(c.id);
-                      const res = calcularResumenRutina(g, c.id);
-                      return (
-                        <div
-                          key={g.id}
-                          className={`inline-flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-medium transition ${
-                            marcado
-                              ? "border-[#005A70]/50 bg-[#E6F2F4]/60 text-[#004657] dark:border-[#67C6D4]/50 dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-                              : "border-[#E6E3DC] bg-[#F7F5F0] text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]"
-                          }`}
-                        >
-                          {esAdminPastor ? (
-                            <label className="inline-flex cursor-pointer items-center gap-2">
-                              <input
-                                type="checkbox"
-                                checked={marcado}
-                                onChange={() => toggleSuscripcion(c.id, g.id)}
-                                className="h-4 w-4 accent-[#005A70]"
-                              />
-                              <span className="font-semibold">{g.nombre}</span>
-                            </label>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 font-semibold">
-                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                              {g.nombre}
-                            </span>
-                          )}
-
-                          {marcado && g.tareas.length > 0 ? (
-                            <>
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                                  res.personalizada
-                                    ? "bg-[#005A70] text-white dark:bg-[#67C6D4] dark:text-[#0F2A30]"
-                                    : "bg-white/80 text-[#4E4B45] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
-                                }`}
-                              >
-                                {res.personalizada
-                                  ? `${res.activas} de ${res.total} tareas`
-                                  : `Todas (${res.total}/${res.total})`}
-                              </span>
-                              {g.puedeEditarPlantilla ? (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setCupoExpandidoId(null);
-                                    setPersonalizando({
-                                      cronogramaId: c.id,
-                                      cronogramaTitulo: c.titulo,
-                                      grupoId: g.id
-                                    });
-                                  }}
-                                  className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#005A70]/30 bg-white px-2 text-[11px] font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:border-[#67C6D4]/30 dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
-                                >
-                                  <SlidersHorizontal
-                                    className="h-3 w-3"
+                  {abierta ? (
+                    <div className="grid grid-cols-1 gap-2 border-t border-[#EFECE6] bg-[#FAF8F4]/50 p-3 sm:grid-cols-2 dark:border-[#2B2E2C] dark:bg-[#141514]/40">
+                      {gruposEnRutina.map((g) => {
+                        const marcado = g.cronogramasSuscriptosIds.includes(c.id);
+                        const res = calcularResumenRutina(g, c.id);
+                        const acento =
+                          g.colorHex || g.ministerio?.colorHex || "#005A70";
+                        return (
+                          <div
+                            key={g.id}
+                            className={`flex min-h-[46px] flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                              marcado
+                                ? "border-[#005A70]/45 bg-[#E6F2F4]/60 text-[#004657] dark:border-[#67C6D4]/45 dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                                : "border-[#E6E3DC] bg-white text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              {esAdminPastor ? (
+                                <label className="inline-flex min-w-0 cursor-pointer items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={marcado}
+                                    onChange={() => toggleSuscripcion(c.id, g.id)}
+                                    className="h-4 w-4 shrink-0 accent-[#005A70]"
+                                  />
+                                  <span
+                                    className="h-2 w-2 shrink-0 rounded-full"
+                                    style={{ backgroundColor: acento }}
                                     aria-hidden="true"
                                   />
-                                  <span>Personalizar</span>
-                                </button>
-                              ) : null}
-                            </>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                  </div>
+                                  <span className="truncate font-semibold">
+                                    {g.nombre}
+                                  </span>
+                                </label>
+                              ) : (
+                                <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold">
+                                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <span
+                                    className="h-2 w-2 shrink-0 rounded-full"
+                                    style={{ backgroundColor: acento }}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate">{g.nombre}</span>
+                                </span>
+                              )}
+                            </div>
+
+                            {marcado && g.tareas.length > 0 ? (
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                    res.personalizada
+                                      ? "bg-[#005A70] text-white dark:bg-[#67C6D4] dark:text-[#0F2A30]"
+                                      : "bg-white/85 text-[#4E4B45] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
+                                  }`}
+                                >
+                                  {res.personalizada
+                                    ? `${res.activas} de ${res.total} puestos`
+                                    : `Todas (${res.total}/${res.total})`}
+                                </span>
+                                {g.puedeEditarPlantilla ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCupoExpandidoId(null);
+                                      setPersonalizando({
+                                        cronogramaId: c.id,
+                                        cronogramaTitulo: c.titulo,
+                                        grupoId: g.id
+                                      });
+                                    }}
+                                    className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#005A70]/30 bg-white px-2 text-[11px] font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:border-[#67C6D4]/30 dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
+                                  >
+                                    <SlidersHorizontal
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
+                                    <span>Personalizar</span>
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                 </div>
               );
             })}

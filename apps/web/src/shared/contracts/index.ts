@@ -806,5 +806,11 @@ export type {
   NotaDetalleReunionTurnoDto,
   DetalleTurnosReunionDto,
   TareaRutinaConfigItemDto,
-  ConfigurarTareasRutinaDto
+  ConfigurarTareasRutinaDto,
+  TareaEfectivaResumenMinisterioDto,
+  GrupoResumenMinisterioEventoDto,
+  EventoTurnosMinisterioResumenDto,
+  DetalleTurnoPersonaResumenDto,
+  CargaPersonaMinisterioResumenDto,
+  MinisterioTurnosResumenResponseDto
 } from "@sami/contracts";

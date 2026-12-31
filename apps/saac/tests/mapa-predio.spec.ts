@@ -7,8 +7,12 @@ import {
   movePinDebouncedOptimistic
 } from "../src/features/mapa/mapa-optimistic";
 import {
+  CANVAS_CLICK_SUPPRESS_MS,
   computeElementLabelPlacement,
+  DRAG_THRESHOLD_PX,
   hasExceededDragThreshold,
+  isWithinCanvasClickSuppression,
+  reconcileSelectedElementId,
   shouldClearSelectionOnCanvasClick
 } from "../src/features/mapa/mapa-selection.utils";
 import { ELEMENTOS_SVG_CATALOG } from "../src/features/mapa/svg-elements/types";
@@ -203,5 +207,102 @@ describe("mapa-predio.utils y constructor SVG (SAAC Fase 13)", () => {
     expect(computeElementLabelPlacement(30, 12)).toBe("bottom");
     expect(computeElementLabelPlacement(80, 12)).toBe("bottom");
     expect(computeElementLabelPlacement(84, 12)).toBe("top");
+  });
+});
+
+describe("mapa-selection.utils v2.11.0 — Blindaje de selección persistente y Floating Toolbar", () => {
+  it("(a) clic simple selecciona y el click sintético posterior dentro de la ventana de supresión mantiene selectedElementId", () => {
+    expect(DRAG_THRESHOLD_PX).toBe(4);
+    expect(hasExceededDragThreshold(2, 2)).toBe(false);
+    expect(hasExceededDragThreshold(4, 3)).toBe(true);
+
+    const pointerDownMs = 1000;
+    const suppressUntilMs = pointerDownMs + CANVAS_CLICK_SUPPRESS_MS;
+    expect(isWithinCanvasClickSuppression(1120, suppressUntilMs)).toBe(true);
+
+    // El click sintético del navegador puede apuntar a stageRef (isDirectBackgroundClick: true)
+    expect(
+      shouldClearSelectionOnCanvasClick({
+        nowMs: 1120,
+        suppressUntilMs,
+        didPan: false,
+        isDirectBackgroundClick: true,
+        isInteractiveTarget: false
+      })
+    ).toBe(false);
+  });
+
+  it("(b) drag > 4px + pointerup + click sintético en fondo dentro de 250ms mantiene selectedElementId y reconcilia tmpId", () => {
+    const pointerUpMs = 2000;
+    const suppressUntilMs = pointerUpMs + CANVAS_CLICK_SUPPRESS_MS;
+
+    // 1. Click sintético a los 80ms sobre el pasto tras soltar drag -> NO limpia
+    expect(
+      shouldClearSelectionOnCanvasClick({
+        nowMs: 2080,
+        suppressUntilMs,
+        didPan: false,
+        isDirectBackgroundClick: true,
+        isInteractiveTarget: false
+      })
+    ).toBe(false);
+
+    // 2. Reconciliación optimista de ID temporal tmp-... -> ID real del backend
+    const prev = [
+      {
+        id: "tmp-el-123",
+        tipo: "CABANA" as const,
+        xPct: 20,
+        yPct: 30,
+        widthPct: 12,
+        heightPct: 10,
+        rotation: 0,
+        zIndex: 1,
+        etiqueta: "Cabaña Norte"
+      }
+    ];
+    const next = [{ ...prev[0]!, id: "el-real-999" }];
+    expect(reconcileSelectedElementId("tmp-el-123", prev, next)).toBe(
+      "el-real-999"
+    );
+    expect(reconcileSelectedElementId("el-real-999", next, next)).toBe(
+      "el-real-999"
+    );
+    expect(reconcileSelectedElementId("el-borrado", next, [])).toBeNull();
+  });
+
+  it("(c) clic limpio en pasto vacío tras expirar la ventana deselecciona, pero no si hubo pan", () => {
+    const suppressUntilMs = 1250;
+    expect(
+      shouldClearSelectionOnCanvasClick({
+        nowMs: 1300,
+        suppressUntilMs,
+        didPan: false,
+        isDirectBackgroundClick: true,
+        isInteractiveTarget: false
+      })
+    ).toBe(true);
+
+    expect(
+      shouldClearSelectionOnCanvasClick({
+        nowMs: 1300,
+        suppressUntilMs,
+        didPan: true,
+        isDirectBackgroundClick: true,
+        isInteractiveTarget: false
+      })
+    ).toBe(false);
+  });
+
+  it("(d) acciones dentro de la Floating Toolbar (data-map-interactive) jamás propagan deselección", () => {
+    expect(
+      shouldClearSelectionOnCanvasClick({
+        nowMs: 5000,
+        suppressUntilMs: 1000,
+        didPan: false,
+        isDirectBackgroundClick: true,
+        isInteractiveTarget: true
+      })
+    ).toBe(false);
   });
 });

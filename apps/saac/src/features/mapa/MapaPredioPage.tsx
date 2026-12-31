@@ -83,10 +83,13 @@ import {
   saveLienzoDebouncedOptimistic,
   updatePinOptimistic
 } from "./mapa-optimistic";
+import { MapaElementFloatingToolbar } from "./MapaElementFloatingToolbar";
 import {
+  CANVAS_CLICK_SUPPRESS_MS,
   computeElementLabelPlacement,
   hasExceededDragThreshold,
   pointerPairDistance,
+  reconcileSelectedElementId,
   shouldClearSelectionOnCanvasClick
 } from "./mapa-selection.utils";
 import { SvgMapElement } from "./svg-elements/SvgMapElements";
@@ -173,19 +176,31 @@ export function MapaPredioPage({
   const [localElementos, setLocalElementos] = useState<MapElementDto[]>(
     mapa.mapaElementos ?? []
   );
+  const localElementosRef = useRef<MapElementDto[]>(localElementos);
+  localElementosRef.current = localElementos;
+  const prevElementosRef = useRef<MapElementDto[]>(mapa.mapaElementos ?? []);
   const [localPinPositions, setLocalPinPositions] = useState<
     Record<string, { xPct: number; yPct: number }>
   >({});
 
   useEffect(() => {
-    setLocalElementos(mapa.mapaElementos ?? []);
+    const incoming = mapa.mapaElementos ?? [];
+    const prev = prevElementosRef.current;
+    prevElementosRef.current = incoming;
+    setLocalElementos(incoming);
+    setSelectedElementId((curr) =>
+      reconcileSelectedElementId(curr, prev, incoming)
+    );
   }, [mapa.mapaElementos]);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasBgRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragRef = useRef<ActiveDragState | null>(null);
-  const didInteractRef = useRef<boolean>(false);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const didDragRef = useRef<boolean>(false);
+  const didPanRef = useRef<boolean>(false);
+  const suppressCanvasClickUntilRef = useRef<number>(0);
   const lastTapRef = useRef<number>(0);
   const activePointersRef = useRef<
     Map<number, { clientX: number; clientY: number }>
@@ -200,6 +215,10 @@ export function MapaPredioPage({
     originY: number;
     moved: boolean;
   } | null>(null);
+
+  const suppressCanvasClick = useCallback((ms = CANVAS_CLICK_SUPPRESS_MS) => {
+    suppressCanvasClickUntilRef.current = performance.now() + ms;
+  }, []);
 
   const [toolMode, setToolMode] = useState<EditToolMode>("view");
   const [filtro, setFiltro] = useState<FiltroMapaPredio>("ALL");
@@ -464,11 +483,17 @@ export function MapaPredioPage({
     const dyPct = (rawDy / rect.height) * 100;
 
     if (drag.kind === "element-move") {
-      if (hasExceededDragThreshold(rawDx, rawDy)) {
-        didInteractRef.current = true;
+      const start = pointerStartRef.current;
+      const effDx = start ? e.clientX - start.x : rawDx;
+      const effDy = start ? e.clientY - start.y : rawDy;
+      if (!didDragRef.current) {
+        if (!hasExceededDragThreshold(effDx, effDy)) {
+          return;
+        }
+        didDragRef.current = true;
       }
-      setLocalElementos((curr) =>
-        curr.map((el) => {
+      setLocalElementos((curr) => {
+        const next = curr.map((el) => {
           if (el.id !== drag.id) return el;
           const x = clamp(drag.originX + dxPct, 0, 100 - el.widthPct);
           const y = clamp(drag.originY + dyPct, 0, 100 - el.heightPct);
@@ -477,12 +502,14 @@ export function MapaPredioPage({
             xPct: snapValue(x, gridSnap, gridSize),
             yPct: snapValue(y, gridSnap, gridSize)
           };
-        })
-      );
+        });
+        localElementosRef.current = next;
+        return next;
+      });
     } else if (drag.kind === "element-resize") {
-      didInteractRef.current = true;
-      setLocalElementos((curr) =>
-        curr.map((el) => {
+      didDragRef.current = true;
+      setLocalElementos((curr) => {
+        const next = curr.map((el) => {
           if (el.id !== drag.id) return el;
           const w = clamp(drag.originW + dxPct, 4, 100 - el.xPct);
           const h = clamp(drag.originH + dyPct, 4, 100 - el.yPct);
@@ -491,12 +518,14 @@ export function MapaPredioPage({
             widthPct: snapValue(w, gridSnap, gridSize),
             heightPct: snapValue(h, gridSnap, gridSize)
           };
-        })
-      );
+        });
+        localElementosRef.current = next;
+        return next;
+      });
     } else if (drag.kind === "pin-move") {
       if (hasExceededDragThreshold(rawDx, rawDy, 4)) {
         drag.moved = true;
-        didInteractRef.current = true;
+        didDragRef.current = true;
       }
       const x = clamp(drag.originX + dxPct, 0, 100);
       const y = clamp(drag.originY + dyPct, 0, 100);
@@ -510,22 +539,13 @@ export function MapaPredioPage({
     }
   };
 
-  const resetDidInteractNextFrame = () => {
-    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
-      window.requestAnimationFrame(() => {
-        didInteractRef.current = false;
-      });
-    } else {
-      setTimeout(() => {
-        didInteractRef.current = false;
-      }, 0);
-    }
-  };
-
   const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag) return;
+    const huboDrag = didDragRef.current;
     dragRef.current = null;
+    pointerStartRef.current = null;
+    didDragRef.current = false;
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -533,9 +553,10 @@ export function MapaPredioPage({
     }
 
     if (drag.kind === "element-move" || drag.kind === "element-resize") {
-      if (didInteractRef.current) {
-        persistElementos(localElementos, 350);
-        resetDidInteractNextFrame();
+      // Siempre suprimir el click sintético posterior (incluso si el puntero soltó sobre el pasto)
+      suppressCanvasClick(CANVAS_CLICK_SUPPRESS_MS);
+      if (huboDrag) {
+        persistElementos(localElementosRef.current, 350);
       }
       setSelectedElementId(drag.id);
     } else if (drag.kind === "pin-move") {
@@ -545,8 +566,8 @@ export function MapaPredioPage({
         delete next[drag.id];
         return next;
       });
+      suppressCanvasClick(CANVAS_CLICK_SUPPRESS_MS);
       if (drag.moved && movedPos) {
-        resetDidInteractNextFrame();
         movePinDebouncedOptimistic({
           queryClient,
           campamentoId: activeCampamento.id,
@@ -581,7 +602,8 @@ export function MapaPredioPage({
         startZoom: zoom
       };
       panStateRef.current = null;
-      didInteractRef.current = true;
+      didPanRef.current = true;
+      suppressCanvasClick(CANVAS_CLICK_SUPPRESS_MS);
     } else if (
       activePointersRef.current.size === 1 &&
       !dragRef.current &&
@@ -589,6 +611,7 @@ export function MapaPredioPage({
         e.target === stageRef.current ||
         e.target === canvasBgRef.current)
     ) {
+      didPanRef.current = false;
       panStateRef.current = {
         startClientX: e.clientX,
         startClientY: e.clientY,
@@ -616,7 +639,7 @@ export function MapaPredioPage({
         3
       );
       setZoom(nextZoom);
-      didInteractRef.current = true;
+      didPanRef.current = true;
       return;
     }
     if (panStateRef.current && !dragRef.current) {
@@ -624,7 +647,7 @@ export function MapaPredioPage({
       const dy = e.clientY - panStateRef.current.startClientY;
       if (hasExceededDragThreshold(dx, dy, 4)) {
         panStateRef.current.moved = true;
-        didInteractRef.current = true;
+        didPanRef.current = true;
       }
       setPan({
         x: Math.round(panStateRef.current.originX + dx),
@@ -639,10 +662,13 @@ export function MapaPredioPage({
       pinchStateRef.current = null;
     }
     if (activePointersRef.current.size === 0) {
-      if (panStateRef.current?.moved || didInteractRef.current) {
-        resetDidInteractNextFrame();
+      if (panStateRef.current?.moved || didPanRef.current) {
+        suppressCanvasClick(CANVAS_CLICK_SUPPRESS_MS);
       }
       panStateRef.current = null;
+      setTimeout(() => {
+        didPanRef.current = false;
+      }, 0);
     }
   };
 
@@ -690,16 +716,27 @@ export function MapaPredioPage({
   };
 
   const handleStageClick = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if (didInteractRef.current) return;
-
+    const targetEl = e.target as HTMLElement | null;
+    const isInteractiveTarget = Boolean(
+      targetEl?.closest?.('[data-map-interactive="true"]')
+    );
     const isDirectBg =
-      e.target === stageRef.current || e.target === canvasBgRef.current;
+      !isInteractiveTarget &&
+      (e.target === stageRef.current || e.target === canvasBgRef.current);
+
+    const canClear = shouldClearSelectionOnCanvasClick({
+      nowMs: performance.now(),
+      suppressUntilMs: suppressCanvasClickUntilRef.current,
+      didPan: didPanRef.current,
+      isDirectBackgroundClick: isDirectBg,
+      isInteractiveTarget
+    });
 
     // Doble toque rápido en lectura -> toggle zoom 100% / 150%
     if (toolMode === "view") {
-      if (isDirectBg) setSelectedPinId(null);
+      if (canClear) setSelectedPinId(null);
       const now = Date.now();
-      if (now - lastTapRef.current < 280) {
+      if (now - lastTapRef.current < 280 && isDirectBg) {
         setZoom((z) => (z > 1.1 ? 1 : 1.5));
       }
       lastTapRef.current = now;
@@ -708,17 +745,12 @@ export function MapaPredioPage({
 
     if (!canEdit || !stageRef.current) return;
     if (toolMode === "elements") {
-      if (
-        shouldClearSelectionOnCanvasClick({
-          didInteract: didInteractRef.current,
-          isDirectBackgroundClick: isDirectBg
-        })
-      ) {
+      if (canClear) {
         setSelectedElementId(null);
       }
       return;
     }
-    if (toolMode === "pins" && isDirectBg) {
+    if (toolMode === "pins" && canClear) {
       const rect = stageRef.current.getBoundingClientRect();
       const coords = calcularPorcentajeDesdeRect(e.clientX, e.clientY, rect);
       openCreatePinAt(coords);
@@ -1091,6 +1123,7 @@ export function MapaPredioPage({
             return (
               <div
                 key={el.id}
+                data-map-interactive="true"
                 style={{
                   left: `${el.xPct}%`,
                   top: `${el.yPct}%`,
@@ -1099,9 +1132,11 @@ export function MapaPredioPage({
                   zIndex: isSel ? 490 : el.zIndex,
                   transform: `rotate(${el.rotation}deg)`
                 }}
+                onMouseDown={(ev) => ev.stopPropagation()}
                 onClick={(ev) => {
                   ev.stopPropagation();
                   if (toolMode === "elements" && canEdit) {
+                    suppressCanvasClick(CANVAS_CLICK_SUPPRESS_MS);
                     setSelectedElementId(el.id);
                     setSelectedPinId(null);
                   }
@@ -1109,7 +1144,9 @@ export function MapaPredioPage({
                 onPointerDown={(ev) => {
                   if (toolMode !== "elements" || !canEdit) return;
                   ev.stopPropagation();
-                  didInteractRef.current = false;
+                  pointerStartRef.current = { x: ev.clientX, y: ev.clientY };
+                  didDragRef.current = false;
+                  suppressCanvasClick(CANVAS_CLICK_SUPPRESS_MS);
                   setSelectedElementId(el.id);
                   setSelectedPinId(null);
                   stageRef.current?.setPointerCapture(ev.pointerId);
@@ -1152,11 +1189,15 @@ export function MapaPredioPage({
                 {isSel && (
                   <button
                     type="button"
+                    data-map-interactive="true"
                     aria-label="Redimensionar elemento"
+                    onMouseDown={(ev) => ev.stopPropagation()}
                     onClick={(ev) => ev.stopPropagation()}
                     onPointerDown={(ev) => {
                       ev.stopPropagation();
-                      didInteractRef.current = true;
+                      pointerStartRef.current = { x: ev.clientX, y: ev.clientY };
+                      didDragRef.current = true;
+                      suppressCanvasClick(CANVAS_CLICK_SUPPRESS_MS);
                       stageRef.current?.setPointerCapture(ev.pointerId);
                       dragRef.current = {
                         kind: "element-resize",
@@ -1191,6 +1232,7 @@ export function MapaPredioPage({
           <button
             key={pin.id}
             type="button"
+            data-map-interactive="true"
             style={{
               left: `${pos.xPct}%`,
               top: `${pos.yPct}%`,
@@ -1198,6 +1240,7 @@ export function MapaPredioPage({
               zIndex: isSel ? 600 : 520
             }}
             title={pin.titulo}
+            onMouseDown={(ev) => ev.stopPropagation()}
             onClick={(ev) => {
               ev.stopPropagation();
               if (toolMode === "pins" && canEdit) return; // handled on pointerUp
@@ -1207,7 +1250,8 @@ export function MapaPredioPage({
             onPointerDown={(ev) => {
               if (toolMode !== "pins" || !canEdit) return;
               ev.stopPropagation();
-              didInteractRef.current = false;
+              didDragRef.current = false;
+              suppressCanvasClick(CANVAS_CLICK_SUPPRESS_MS);
               stageRef.current?.setPointerCapture(ev.pointerId);
               dragRef.current = {
                 kind: "pin-move",
@@ -1436,15 +1480,63 @@ export function MapaPredioPage({
           </div>
         </div>
 
-        {/* Bottom Sheet colapsable integrado para Inspector de Elemento seleccionado */}
+        {/* Desktop (>= md): Floating Toolbar compacta estilo Figma/Excalidraw */}
+        {canEdit && hayFondoLienzo && toolMode === "elements" && selectedElement && (
+          <div className="pointer-events-none fixed bottom-4 left-1/2 z-[85] hidden -translate-x-1/2 md:block">
+            <div className="pointer-events-auto">
+              <MapaElementFloatingToolbar
+                element={selectedElement}
+                onChangeLabel={(etiqueta) =>
+                  persistElementos(
+                    localElementosRef.current.map((el) =>
+                      el.id === selectedElement.id ? { ...el, etiqueta } : el
+                    ),
+                    350
+                  )
+                }
+                onRotate={(rotation) =>
+                  persistElementos(
+                    localElementosRef.current.map((el) =>
+                      el.id === selectedElement.id ? { ...el, rotation } : el
+                    ),
+                    250
+                  )
+                }
+                onScale={(dir) =>
+                  persistElementos(
+                    localElementosRef.current.map((el) =>
+                      el.id === selectedElement.id
+                        ? {
+                            ...el,
+                            widthPct: clamp(el.widthPct + dir * 2, 4, 100 - el.xPct),
+                            heightPct: clamp(el.heightPct + dir * 1.5, 4, 100 - el.yPct)
+                          }
+                        : el
+                    ),
+                    250
+                  )
+                }
+                onBringFront={() => handleReorderSelected("front")}
+                onSendBack={() => handleReorderSelected("back")}
+                onDuplicate={handleDuplicateSelected}
+                onDelete={handleDeleteSelectedElement}
+                onDone={() => setSelectedElementId(null)}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Mobile (< md): Bottom Sheet colapsable integrado para Inspector de Elemento seleccionado */}
         {canEdit && hayFondoLienzo && toolMode === "elements" && selectedElement && (
           <div
+            data-map-interactive="true"
             onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
             style={{
               paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))"
             }}
-            className="relative z-[85] rounded-t-2xl border-t border-[var(--border)] bg-[var(--surface)] px-3.5 pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.12)]"
+            className="relative z-[85] rounded-t-2xl border-t border-[var(--border)] bg-[var(--surface)] px-3.5 pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.12)] md:hidden"
           >
             <button
               type="button"
@@ -1902,104 +1994,113 @@ export function MapaPredioPage({
         </div>
       )}
 
-      {/* Barra flotante del elemento SVG seleccionado */}
-      {canEdit && hayFondoLienzo && toolMode === "elements" && selectedElement && (
+      {/* Mobile (< md) fuera de fullscreen: barra compacta de edición */}
+      {canEdit && hayFondoLienzo && toolMode === "elements" && selectedElement && !isFullscreen && (
         <div
+          data-map-interactive="true"
           onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
-          className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--primary)]/40 bg-[var(--surface)] p-2.5"
+          className="space-y-2 rounded-2xl border border-[var(--primary)]/35 bg-[var(--surface)] p-2.5 md:hidden"
         >
-          <input
-            type="text"
-            maxLength={60}
-            value={selectedElement.etiqueta ?? ""}
-            onChange={(e) => {
-              const etiqueta = e.target.value;
-              persistElementos(
-                localElementos.map((el) =>
-                  el.id === selectedElement.id ? { ...el, etiqueta } : el
-                ),
-                350
-              );
-            }}
-            placeholder="Etiqueta (ej. Cancha 1)"
-            className="min-h-[40px] min-w-[160px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px] md:text-[13px]"
-          />
-          <button
-            type="button"
-            onClick={() =>
-              persistElementos(
-                localElementos.map((el) =>
-                  el.id === selectedElement.id
-                    ? { ...el, rotation: (el.rotation + 90) % 360 }
-                    : el
-                ),
-                250
-              )
-            }
-            className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[12px] font-semibold"
-          >
-            <RotateCw className="h-3.5 w-3.5" />
-            <span>+90°</span>
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={360}
-            value={selectedElement.rotation}
-            aria-label="Rotación"
-            onChange={(e) => {
-              const rotation = Number(e.target.value);
-              persistElementos(
-                localElementos.map((el) =>
-                  el.id === selectedElement.id ? { ...el, rotation } : el
-                ),
-                350
-              );
-            }}
-            className="w-24 accent-[var(--primary)]"
-          />
-          <button
-            type="button"
-            onClick={handleDuplicateSelected}
-            title="Duplicar"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
-          >
-            <Copy className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleReorderSelected("front")}
-            title="Traer al frente"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
-          >
-            <ArrowUp className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleReorderSelected("back")}
-            title="Enviar atrás"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
-          >
-            <ArrowDown className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={handleDeleteSelectedElement}
-            title="Eliminar elemento"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-600 dark:border-red-900/60 dark:bg-red-950/30"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setSelectedElementId(null)}
-            title="Deseleccionar"
-            className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[12px] font-semibold"
-          >
-            <X className="h-3.5 w-3.5" />
-            <span>Deseleccionar</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              maxLength={60}
+              value={selectedElement.etiqueta ?? ""}
+              onChange={(e) => {
+                const etiqueta = e.target.value;
+                persistElementos(
+                  localElementosRef.current.map((el) =>
+                    el.id === selectedElement.id ? { ...el, etiqueta } : el
+                  ),
+                  350
+                );
+              }}
+              placeholder="Etiqueta (ej. Cancha 1)"
+              className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px]"
+            />
+            <button
+              type="button"
+              onClick={() => setSelectedElementId(null)}
+              className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl bg-[var(--primary)] px-3 text-[12.5px] font-semibold text-white"
+            >
+              <Check className="h-4 w-4" />
+              <span>Listo</span>
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Rotar -90 grados"
+                onClick={() =>
+                  persistElementos(
+                    localElementosRef.current.map((el) =>
+                      el.id === selectedElement.id
+                        ? { ...el, rotation: (el.rotation + 270) % 360 }
+                        : el
+                    ),
+                    250
+                  )
+                }
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Rotar +90 grados"
+                onClick={() =>
+                  persistElementos(
+                    localElementosRef.current.map((el) =>
+                      el.id === selectedElement.id
+                        ? { ...el, rotation: (el.rotation + 90) % 360 }
+                        : el
+                    ),
+                    250
+                  )
+                }
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+              >
+                <RotateCw className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleDuplicateSelected}
+                aria-label="Duplicar"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+              >
+                <Copy className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleReorderSelected("front")}
+                aria-label="Traer al frente"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+              >
+                <ArrowUp className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleReorderSelected("back")}
+                aria-label="Enviar atrás"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+              >
+                <ArrowDown className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteSelectedElement}
+                aria-label="Eliminar elemento"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-600 dark:border-red-900/60 dark:bg-red-950/30"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -2059,17 +2160,68 @@ export function MapaPredioPage({
           )}
 
           {/* Lienzo / Imagen interactiva */}
-          <div
-            className="relative overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-2"
-            style={{ maxHeight: "75vh" }}
-          >
-            {isFullscreen ? (
-              <div className="flex min-h-[260px] items-center justify-center rounded-xl text-[13px] text-[var(--text-muted)]">
-                Mapa abierto en pantalla completa...
-              </div>
-            ) : (
-              renderInteractiveStage(false)
-            )}
+          <div className="relative min-w-0">
+            <div
+              className="relative overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-2"
+              style={{ maxHeight: "75vh" }}
+            >
+              {isFullscreen ? (
+                <div className="flex min-h-[260px] items-center justify-center rounded-xl text-[13px] text-[var(--text-muted)]">
+                  Mapa abierto en pantalla completa...
+                </div>
+              ) : (
+                renderInteractiveStage(false)
+              )}
+            </div>
+
+            {canEdit &&
+              hayFondoLienzo &&
+              toolMode === "elements" &&
+              selectedElement &&
+              !isFullscreen && (
+                <div className="pointer-events-none absolute bottom-3 left-1/2 z-30 hidden -translate-x-1/2 md:block">
+                  <div className="pointer-events-auto">
+                    <MapaElementFloatingToolbar
+                      element={selectedElement}
+                      onChangeLabel={(etiqueta) =>
+                        persistElementos(
+                          localElementosRef.current.map((el) =>
+                            el.id === selectedElement.id ? { ...el, etiqueta } : el
+                          ),
+                          350
+                        )
+                      }
+                      onRotate={(rotation) =>
+                        persistElementos(
+                          localElementosRef.current.map((el) =>
+                            el.id === selectedElement.id ? { ...el, rotation } : el
+                          ),
+                          250
+                        )
+                      }
+                      onScale={(dir) =>
+                        persistElementos(
+                          localElementosRef.current.map((el) =>
+                            el.id === selectedElement.id
+                              ? {
+                                  ...el,
+                                  widthPct: clamp(el.widthPct + dir * 2, 4, 100 - el.xPct),
+                                  heightPct: clamp(el.heightPct + dir * 1.5, 4, 100 - el.yPct)
+                                }
+                              : el
+                          ),
+                          250
+                        )
+                      }
+                      onBringFront={() => handleReorderSelected("front")}
+                      onSendBack={() => handleReorderSelected("back")}
+                      onDuplicate={handleDuplicateSelected}
+                      onDelete={handleDeleteSelectedElement}
+                      onDone={() => setSelectedElementId(null)}
+                    />
+                  </div>
+                </div>
+              )}
           </div>
 
           {/* Panel lateral inspector desktop */}

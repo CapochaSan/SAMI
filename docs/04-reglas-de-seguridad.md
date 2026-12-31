@@ -1,6 +1,6 @@
 # Reglas de Seguridad de SAMI
 
-> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI `v2.10.1 · "Ecosistema Unificado"`, Variante C.1) — Iglesia Río de Vida (Río II)  
+> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI `v2.11.0 · "Ecosistema Unificado"`, Variante C.1) — Iglesia Río de Vida (Río II)  
 > **Última actualización:** Diciembre 2026
 
 Este documento resume las políticas, controles técnicos y defensas implementadas en `packages/domain`, `packages/application`, `apps/api` y `apps/web` para proteger la confidencialidad, integridad y disponibilidad de la información congregacional.
@@ -175,3 +175,4 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
 > **Reglas de integridad:**
 > - Si el actor está marcado `enDisciplina` o `eliminado` (y no es admin pastoral), `PermisoGestionTurnoPolicy` deniega automáticamente la edición de turnos, plantillas y configuraciones por rutina.
 > - **Anti-IDOR en personalización por rutina (`PUT /api/v1/agenda/cronogramas/:cronogramaId/grupos-turnos/:grupoId/tareas-config`):** el servidor verifica pertenencia a la iglesia activa y valida que cada `tareaPlantillaId` pertenezca estrictamente al `grupoId` indicado (`400 Bad Request` si no coincide).
+> - **Proyección unificada de ministerio (`GET /api/v1/ministerios/:id/turnos-resumen`, `v2.11.0`):** protegida por `JwtAuthGuard + IglesiaActivaGuard` y verificación explícita de acceso al portal vía `PermisosMinisterioService.resolverAlcanceUsuario` (`403 Forbidden` si no puede ver el ministerio). Las personas marcadas `enDisciplina` o `eliminado` se omiten silenciosamente tanto de los puestos en `eventos[]` como de `cargaPorPersona[]`. El flag `puedeGestionarTurnos` devuelto al cliente se calcula exclusivamente con `PermisoGestionTurnoPolicy`, y las mutaciones siguen validándose en servidor. Aislamiento total respecto a **RN-06**.

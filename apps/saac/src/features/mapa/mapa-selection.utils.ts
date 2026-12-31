@@ -1,4 +1,7 @@
-export const DRAG_THRESHOLD_PX = 3;
+import type { MapElementDto } from "@/types/campamentos";
+
+export const DRAG_THRESHOLD_PX = 4;
+export const CANVAS_CLICK_SUPPRESS_MS = 250;
 export const LABEL_FLIP_BOTTOM_THRESHOLD_PCT = 88;
 
 /**
@@ -14,16 +17,68 @@ export function hasExceededDragThreshold(
 }
 
 /**
+ * Indica si aún estamos dentro de la ventana de supresión de `click` sintético
+ * tras un `pointerdown` / drag / resize / rotate sobre el lienzo.
+ */
+export function isWithinCanvasClickSuppression(
+  nowMs: number,
+  suppressUntilMs: number
+): boolean {
+  return nowMs <= suppressUntilMs;
+}
+
+/**
  * Determina si un evento `click` sobre el contenedor del lienzo debe limpiar la selección.
- * Nunca limpia si acaba de ocurrir una interacción (drag/resize/rotate) o si el click
- * no impactó directamente sobre el fondo vacío.
+ * Nunca limpia si estamos dentro de la ventana de supresión post-interacción, si hubo
+ * drag/pan o si el click impactó sobre un elemento interactivo (`data-map-interactive`).
  */
 export function shouldClearSelectionOnCanvasClick(params: {
-  didInteract: boolean;
+  nowMs?: number;
+  suppressUntilMs?: number;
+  didInteract?: boolean;
+  didPan?: boolean;
   isDirectBackgroundClick: boolean;
+  isInteractiveTarget?: boolean;
 }): boolean {
   if (params.didInteract) return false;
+  if (params.didPan) return false;
+  if (params.isInteractiveTarget) return false;
+  if (
+    params.nowMs !== undefined &&
+    params.suppressUntilMs !== undefined &&
+    isWithinCanvasClickSuppression(params.nowMs, params.suppressUntilMs)
+  ) {
+    return false;
+  }
   return params.isDirectBackgroundClick;
+}
+
+/**
+ * Protege la selección cuando un elemento temporal (`tmp-...`) se reconcilia con su
+ * ID real devuelto por el backend.
+ */
+export function reconcileSelectedElementId(
+  currentSelectedId: string | null,
+  prevElements: MapElementDto[],
+  nextElements: MapElementDto[]
+): string | null {
+  if (!currentSelectedId) return null;
+  if (nextElements.some((el) => el.id === currentSelectedId)) {
+    return currentSelectedId;
+  }
+  if (currentSelectedId.startsWith("tmp-")) {
+    const prevEl = prevElements.find((el) => el.id === currentSelectedId);
+    if (prevEl) {
+      const matched = nextElements.find(
+        (el) =>
+          el.tipo === prevEl.tipo &&
+          Math.abs(el.xPct - prevEl.xPct) < 0.05 &&
+          Math.abs(el.yPct - prevEl.yPct) < 0.05
+      );
+      if (matched) return matched.id;
+    }
+  }
+  return null;
 }
 
 /**
