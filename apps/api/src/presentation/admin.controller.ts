@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Optional,
   Param,
   Patch,
   Post,
@@ -19,6 +20,7 @@ import {
   EliminarArchivoHuerfanoInputDto,
   EliminarArchivoHuerfanoSchema,
   PreferenciasAlertasAuditoriaDto,
+  PresenciaActivaResponseDto,
   RevertirAuditoriaDto,
   RevertirAuditoriaSchema,
   RolSistema,
@@ -28,6 +30,7 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { PresenciaRegistryService } from "../infrastructure/auth/presencia-registry.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
 import { SoloSuperAdmin, SuperAdminGuard } from "../infrastructure/auth/super-admin.guard";
@@ -58,8 +61,32 @@ export class AdminController {
     @Inject(AuditoriaAlertasService)
     private readonly auditoriaAlertasService: AuditoriaAlertasService,
     @Inject(StorageMonitorService)
-    private readonly storageMonitorService: StorageMonitorService
+    private readonly storageMonitorService: StorageMonitorService,
+    @Optional()
+    @Inject(PresenciaRegistryService)
+    private readonly presenciaService?: PresenciaRegistryService
   ) {}
+
+  @Get("presencia/activos")
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, SuperAdminGuard)
+  @SoloSuperAdmin()
+  @ApiOperation({
+    summary:
+      "Listar usuarios conectados en tiempo real en la iglesia activa (exclusivo Super Admin, sin rutas RN-06)"
+  })
+  public async obtenerPresenciaActivos(
+    @CurrentUser() usuario: AuthenticatedUser
+  ): Promise<PresenciaActivaResponseDto> {
+    if (!this.presenciaService || !usuario.iglesiaId) {
+      return {
+        cantidadEnLinea: 0,
+        umbralSegundos: 90,
+        medidoEn: new Date().toISOString(),
+        usuariosEnLinea: []
+      };
+    }
+    return this.presenciaService.listarActivosPorIglesia(usuario.iglesiaId);
+  }
 
   @Get("auditoria")
   @ApiOperation({

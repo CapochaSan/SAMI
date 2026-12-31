@@ -10,6 +10,7 @@ export interface BottomSheetProps {
   subtitle?: string;
   children: ReactNode;
   maxWidthClass?: string;
+  zIndexClass?: string;
 }
 
 /**
@@ -23,6 +24,7 @@ export function BottomSheet({
   subtitle,
   children,
   maxWidthClass = "md:max-w-xl",
+  zIndexClass = "z-50",
 }: BottomSheetProps) {
   useEffect(() => {
     if (!open) return;
@@ -37,7 +39,10 @@ export function BottomSheet({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4"
+          className={cn(
+            "fixed inset-0 flex items-end justify-center md:items-center md:p-4",
+            zIndexClass
+          )}
           role="dialog"
           aria-modal="true"
           aria-label={title}

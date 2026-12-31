@@ -138,9 +138,39 @@ export function App() {
     authService
       .me()
       .then((fresh) => useAuthStore.getState().updateUser(fresh))
-      .catch(() => {
-        // handled by api-client if 401
-      });
+      .catch(() => undefined);
+  }, [accessToken]);
+
+  // Silent presence heartbeat (every 45s while visible & online)
+  useEffect(() => {
+    if (!accessToken || accessToken === OFFLINE_SESSION_TOKEN) return;
+    let lastSent = 0;
+
+    const send = (force = false) => {
+      if (document.visibilityState !== "visible") return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      const now = Date.now();
+      if (!force && now - lastSent < 20_000) return;
+      lastSent = now;
+      void authService.sendHeartbeat().catch(() => undefined);
+    };
+
+    send(true);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") send(true);
+    }, 45_000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") send(false);
+    };
+    const onOnline = () => send(false);
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("online", onOnline);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("online", onOnline);
+    };
   }, [accessToken]);
 
   // Sincronización limpia con la ruta /mapa (sin interferir con /auth/sso ni /invitacion/:token)

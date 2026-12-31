@@ -50,6 +50,7 @@ import { IglesiaActivaGuard } from "./iglesia-activa.guard";
 import { JwtAuthGuard } from "./jwt-auth.guard";
 import { JwtStrategy } from "./jwt.strategy";
 import { NestJwtTokenService } from "./nest-jwt-token.service";
+import { PresenciaRegistryService } from "./presencia-registry.service";
 import { RolesGuard } from "./roles.guard";
 import { SuperAdminBootstrapService } from "./super-admin-bootstrap.service";
 import { SuperAdminGuard } from "./super-admin.guard";
@@ -70,6 +71,7 @@ import { SsoTicketService } from "./sso-ticket.service";
     IglesiaActivaGuard,
     CampamentoAccesoGuard,
     SsoTicketService,
+    PresenciaRegistryService,
     AuditoriaAlertasService,
     AuditoriaSistemaService,
     SmtpEmailNotificationStrategy,
@@ -210,6 +212,7 @@ import { SsoTicketService } from "./sso-ticket.service";
     IglesiaActivaGuard,
     CampamentoAccesoGuard,
     SsoTicketService,
+    PresenciaRegistryService,
     USUARIO_REPOSITORY,
     PERSONA_REPOSITORY,
     IGLESIA_REPOSITORY,

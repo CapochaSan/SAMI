@@ -6,6 +6,11 @@ import {
   mapaQueryKey,
   movePinDebouncedOptimistic
 } from "../src/features/mapa/mapa-optimistic";
+import {
+  computeElementLabelPlacement,
+  hasExceededDragThreshold,
+  shouldClearSelectionOnCanvasClick
+} from "../src/features/mapa/mapa-selection.utils";
 import { ELEMENTOS_SVG_CATALOG } from "../src/features/mapa/svg-elements/types";
 import {
   calcularPorcentajeDesdeRect,
@@ -163,5 +168,40 @@ describe("mapa-predio.utils y constructor SVG (SAAC Fase 13)", () => {
     await vi.advanceTimersByTimeAsync(360);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith("c1", "p1", { xPct: 60, yPct: 70 });
+  });
+
+  it("mantiene selectedElementId tras drag/resize (didInteract=true) y solo deselecciona en click limpio de fondo", () => {
+    expect(hasExceededDragThreshold(1, 2)).toBe(false);
+    expect(hasExceededDragThreshold(3, 4)).toBe(true);
+
+    // Finalizar un drag/resize dispara un click sintético => NO debe deseleccionar
+    expect(
+      shouldClearSelectionOnCanvasClick({
+        didInteract: true,
+        isDirectBackgroundClick: true
+      })
+    ).toBe(false);
+
+    // Click en un hijo del lienzo (no el fondo directo) => NO debe deseleccionar
+    expect(
+      shouldClearSelectionOnCanvasClick({
+        didInteract: false,
+        isDirectBackgroundClick: false
+      })
+    ).toBe(false);
+
+    // Click limpio sobre el pasto vacío => SÍ deselecciona
+    expect(
+      shouldClearSelectionOnCanvasClick({
+        didInteract: false,
+        isDirectBackgroundClick: true
+      })
+    ).toBe(true);
+  });
+
+  it("posiciona automáticamente la etiqueta arriba cuando el elemento está cerca del borde inferior", () => {
+    expect(computeElementLabelPlacement(30, 12)).toBe("bottom");
+    expect(computeElementLabelPlacement(80, 12)).toBe("bottom");
+    expect(computeElementLabelPlacement(84, 12)).toBe("top");
   });
 });

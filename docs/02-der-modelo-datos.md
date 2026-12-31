@@ -306,4 +306,7 @@ erDiagram
 > - `camp_campamentos` incorpora `mapa_modo` (`"IMAGEN" | "LIENZO"`, default `"IMAGEN"`), `mapa_elementos_json` (`Json?` con los elementos del constructor SVG 2D) y `mapa_config_json` (`Json?` con `gridSize`, `mostrarGrilla`, `colorFondo`).
 > - `camp_mapa_pines` incorpora `icono_personalizado` (`varchar?`, whitelist explícita de 33 íconos Lucide) y `color_hex` (`varchar?`, formato `#RRGGBB`).
 >
+> **Ampliación Presencia en Tiempo Real (Fase 14 — migración `20261231120000_fase14_usuario_last_seen_at`):**
+> - `usuarios` incorpora `last_seen_at` (`TIMESTAMP(3)`, nullable) e índice compuesto `usuarios_iglesia_id_last_seen_at_idx` en `(iglesia_id, last_seen_at)` para soportar consultas de presencia con escritura *throttled* (máx. 1 `UPDATE` cada 180 segundos por usuario) sin almacenar rutas ni URLs.
+>
 > **Nota post-cutover (`v2.5.0` — Fase 5B):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. El esquema no sufrió cambios ni migraciones destructivas al retirar el módulo S2S legacy `integracion-saac`.

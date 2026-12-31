@@ -2043,10 +2043,10 @@ export function AgendaWorkspace({
       </section>
 
       {/* Lista de Reuniones de Equipo, Especiales y Actas del Mes */}
-      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+      <section className="rounded-2xl border border-[#E6E3DC] bg-white p-3.5 shadow-saac sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+            <h3 className="text-[15px] font-semibold text-[#1C1B18] sm:text-base dark:text-[#F3F2EE]">
               Reuniones de Equipo, Excepciones y Actas ({reunionesLista.length})
             </h3>
             <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
@@ -2063,112 +2063,188 @@ export function AgendaWorkspace({
           </p>
         ) : (
           <div className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
-            {reunionesLista.map((r) => (
-              <div
-                key={r.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
-              >
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <DeskCalendarTaco
-                    fechaIso={r.fechaInicio}
-                    accentColor={
-                      r.estado === "CANCELADA" ||
-                      r.tipo === "SUSPENSION_GLOBAL"
-                        ? "#B91C1C"
-                        : r.ministerioColor || colorAcento
-                    }
-                    dimmed={r.estado === "REALIZADA" || r.estado === "CANCELADA"}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`text-base font-semibold ${
-                          r.estado === "CANCELADA"
-                            ? "text-[#78746C] line-through"
-                            : "text-[#1C1B18] dark:text-[#F3F2EE]"
-                        }`}
-                      >
-                        {r.titulo}
+            {reunionesLista.map((r) => {
+              const abrirReunion = () => {
+                setNotaEditId(null);
+                setNotaTitulo("");
+                setNotaContenido("");
+                setErrorNota(null);
+                setReunionActivaId(r.id);
+              };
+              const estadoLabel =
+                r.tipo === "SUSPENSION_GLOBAL"
+                  ? "Suspensión Global"
+                  : r.estado === "CANCELADA"
+                    ? "Cancelada"
+                    : r.estado === "REPROGRAMADA"
+                      ? "Reprogramada"
+                      : r.estado === "REALIZADA"
+                        ? "Realizada"
+                        : "Programada";
+              const estadoClase =
+                r.estado === "CANCELADA" || r.tipo === "SUSPENSION_GLOBAL"
+                  ? "bg-[#FDECEC] text-[#B91C1C]"
+                  : r.estado === "REPROGRAMADA" || r.tipo === "REPROGRAMACION"
+                    ? "bg-[#FEF3E6] text-[#B45309]"
+                    : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]";
+              const origenLabel = r.ministerioNombre
+                ? r.ministerioNombre
+                : r.saacEventId
+                  ? "Iglesia General"
+                  : null;
+              const metaPartes = [
+                formatearFechaHoraLegible(r.fechaInicio),
+                r.lugar || null,
+                origenLabel
+              ].filter((x): x is string => Boolean(x));
+
+              return (
+                <div key={r.id} className="py-3">
+                  {/* Mobile (< sm): card clickeable compacta de 3 líneas */}
+                  <button
+                    type="button"
+                    onClick={abrirReunion}
+                    className="block w-full rounded-xl text-left transition active:bg-[#F7F5F0] sm:hidden dark:active:bg-[#242725]"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-11 shrink-0">
+                        <DeskCalendarTaco
+                          fechaIso={r.fechaInicio}
+                          accentColor={
+                            r.estado === "CANCELADA" ||
+                            r.tipo === "SUSPENSION_GLOBAL"
+                              ? "#B91C1C"
+                              : r.ministerioColor || colorAcento
+                          }
+                          dimmed={
+                            r.estado === "REALIZADA" || r.estado === "CANCELADA"
+                          }
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span
+                            className={`line-clamp-2 min-w-0 flex-1 text-[15px] font-semibold leading-snug ${
+                              r.estado === "CANCELADA"
+                                ? "text-[#78746C] line-through"
+                                : "text-[#1C1B18] dark:text-[#F3F2EE]"
+                            }`}
+                          >
+                            {r.titulo}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${estadoClase}`}
+                          >
+                            {estadoLabel}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                          {r.saacEventId ? (
+                            <span className="mr-1.5 inline-flex items-center gap-0.5 rounded border border-[#C6DFD2] bg-[#E8F1EC] px-1.5 py-0.5 align-middle text-[10px] font-semibold text-[#2D6A4F] dark:border-[#2F5A45] dark:bg-[#1E3B2E] dark:text-[#8CC6A8]">
+                              <Tent className="h-2.5 w-2.5" strokeWidth={1.75} />
+                              Campamento
+                            </span>
+                          ) : null}
+                          {metaPartes.join(" · ")}
+                        </p>
+                        {r.motivoCambio ? (
+                          <p className="mt-0.5 truncate text-[11.5px] italic text-[#78746C] dark:text-[#9E9B93]">
+                            Motivo: {r.motivoCambio}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <div className="mt-2 flex min-h-[36px] items-center justify-between border-t border-[#F0EDE6] pt-2 text-xs dark:border-[#2B2E2C]">
+                      <span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                        <FileText className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
+                        {r.notas.length} nota{r.notas.length === 1 ? "" : "s"}
                       </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                        r.estado === "CANCELADA" ||
-                        r.tipo === "SUSPENSION_GLOBAL"
-                          ? "bg-[#FDECEC] text-[#B91C1C]"
-                          : r.estado === "REPROGRAMADA" ||
-                              r.tipo === "REPROGRAMACION"
-                            ? "bg-[#FEF3E6] text-[#B45309]"
-                            : "bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]"
-                      }`}
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#005A70] dark:text-[#67C6D4]">
+                        Abrir notas
+                        <ChevronRight className="h-3.5 w-3.5" strokeWidth={2} />
+                      </span>
+                    </div>
+                  </button>
+
+                  {/* Desktop (>= sm): layout horizontal original */}
+                  <div className="hidden items-center justify-between gap-3 sm:flex">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <DeskCalendarTaco
+                        fechaIso={r.fechaInicio}
+                        accentColor={
+                          r.estado === "CANCELADA" ||
+                          r.tipo === "SUSPENSION_GLOBAL"
+                            ? "#B91C1C"
+                            : r.ministerioColor || colorAcento
+                        }
+                        dimmed={
+                          r.estado === "REALIZADA" || r.estado === "CANCELADA"
+                        }
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`text-base font-semibold ${
+                              r.estado === "CANCELADA"
+                                ? "text-[#78746C] line-through"
+                                : "text-[#1C1B18] dark:text-[#F3F2EE]"
+                            }`}
+                          >
+                            {r.titulo}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${estadoClase}`}
+                          >
+                            {estadoLabel}
+                          </span>
+                          {r.saacEventId ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#C6DFD2] bg-[#E8F1EC] px-2 py-0.5 text-[11px] font-semibold text-[#2D6A4F] dark:border-[#2F5A45] dark:bg-[#1E3B2E] dark:text-[#8CC6A8]">
+                              <Tent className="h-3 w-3" strokeWidth={1.75} />
+                              Campamento
+                            </span>
+                          ) : null}
+                          {origenLabel ? (
+                            <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                              · {origenLabel}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <CalendarClock className="h-3.5 w-3.5" />
+                            {formatearFechaHoraLegible(r.fechaInicio)}
+                          </span>
+                          {r.lugar ? (
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5" />
+                              {r.lugar}
+                            </span>
+                          ) : null}
+                          <span className="inline-flex items-center gap-1 font-semibold text-[#005A70] dark:text-[#67C6D4]">
+                            <FileText className="h-3.5 w-3.5" />
+                            {r.notas.length} nota{r.notas.length === 1 ? "" : "s"}
+                          </span>
+                        </p>
+                        {r.motivoCambio ? (
+                          <p className="mt-1 text-xs italic text-[#78746C] dark:text-[#9E9B93]">
+                            Motivo: {r.motivoCambio}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={abrirReunion}
+                      className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
                     >
-                      {r.tipo === "SUSPENSION_GLOBAL"
-                        ? "Suspensión Global"
-                        : r.estado === "CANCELADA"
-                          ? "Cancelada"
-                          : r.estado === "REPROGRAMADA"
-                            ? "Reprogramada"
-                            : r.estado === "REALIZADA"
-                              ? "Realizada"
-                              : "Programada"}
-                    </span>
-                    {r.saacEventId ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[#C6DFD2] bg-[#E8F1EC] px-2 py-0.5 text-[11px] font-semibold text-[#2D6A4F] dark:border-[#2F5A45] dark:bg-[#1E3B2E] dark:text-[#8CC6A8]">
-                        <Tent className="h-3 w-3" strokeWidth={1.75} />
-                        Campamento
-                      </span>
-                    ) : null}
-                    {r.ministerioNombre ? (
-                      <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                        · {r.ministerioNombre}
-                      </span>
-                    ) : (
-                      r.saacEventId ? (
-                        <span className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                          · Iglesia General
-                        </span>
-                      ) : null
-                    )}
-                  </div>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                    <span className="inline-flex items-center gap-1 tabular-nums">
-                      <CalendarClock className="h-3.5 w-3.5" />
-                      {formatearFechaHoraLegible(r.fechaInicio)}
-                    </span>
-                    {r.lugar ? (
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5" />
-                        {r.lugar}
-                      </span>
-                    ) : null}
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#005A70] dark:text-[#67C6D4]">
-                      <FileText className="h-3.5 w-3.5" />
-                      {r.notas.length} nota{r.notas.length === 1 ? "" : "s"}
-                    </span>
-                  </p>
-                  {r.motivoCambio ? (
-                    <p className="mt-1 text-xs italic text-[#78746C] dark:text-[#9E9B93]">
-                      Motivo: {r.motivoCambio}
-                    </p>
-                  ) : null}
+                      <FileText className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
+                      <span>Abrir notas y horario</span>
+                    </button>
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotaEditId(null);
-                    setNotaTitulo("");
-                    setNotaContenido("");
-                    setErrorNota(null);
-                    setReunionActivaId(r.id);
-                  }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F5F3EE] px-3.5 text-xs font-semibold text-[#1C1B18] hover:bg-[#EAE6DE] dark:bg-[#242725] dark:text-[#F3F2EE]"
-                >
-                  <FileText className="h-3.5 w-3.5 text-[#005A70] dark:text-[#67C6D4]" />
-                  <span>Abrir notas y horario</span>
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

@@ -101,5 +101,13 @@ export const authService = {
       method: "GET",
       silentForbidden: true
     });
+  },
+
+  sendHeartbeat(): Promise<void> {
+    return apiRequest<void>("/auth/heartbeat", {
+      method: "POST",
+      body: { app: "SAAC" },
+      silentForbidden: true
+    });
   }
 };

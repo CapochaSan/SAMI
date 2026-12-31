@@ -39,6 +39,8 @@ import {
   CambiarMiPasswordSchema,
   CreateUsuarioDto,
   CreateUsuarioSchema,
+  HeartbeatDto,
+  HeartbeatSchema,
   LoginGoogleDto,
   LoginGoogleSchema,
   LoginRequestDto,
@@ -69,6 +71,7 @@ import { RolesGuard } from "./roles.guard";
 import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
 import { AdminNotificacionesService } from "../notifications/admin-notificaciones.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { PresenciaRegistryService } from "./presencia-registry.service";
 import { SsoTicketService } from "./sso-ticket.service";
 
 @ApiTags("Autenticación y RBAC")
@@ -106,7 +109,10 @@ export class AuthController {
     private readonly tokenService?: ITokenService,
     @Optional()
     @Inject(PASSWORD_HASHER)
-    private readonly passwordHasher?: IPasswordHasher
+    private readonly passwordHasher?: IPasswordHasher,
+    @Optional()
+    @Inject(PresenciaRegistryService)
+    private readonly presenciaService?: PresenciaRegistryService
   ) {}
 
   private async enriquecerPerfilCampamentos(
@@ -626,6 +632,28 @@ export class AuthController {
       ok: true,
       mensaje: "Tu contraseña se actualizó correctamente."
     };
+  }
+
+  @Post("heartbeat")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Registrar señal liviana de presencia del usuario autenticado",
+    description:
+      "Actualiza el registro en memoria y persiste lastSeenAt en BD con throttle de 180s. Rechaza campos extra para blindar RN-06."
+  })
+  public async registrarHeartbeat(
+    @CurrentUser() usuarioActual: AuthenticatedUser,
+    @Body(new ZodValidationPipe(HeartbeatSchema))
+    body: HeartbeatDto
+  ): Promise<void> {
+    if (!this.presenciaService) return;
+    await this.presenciaService.registrarHeartbeat({
+      usuarioId: usuarioActual.userId,
+      iglesiaId: usuarioActual.iglesiaId ?? null,
+      app: body?.app ?? "SAMI"
+    });
   }
 
   @Get("usuarios-activos")

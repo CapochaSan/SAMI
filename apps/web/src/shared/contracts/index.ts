@@ -715,7 +715,12 @@ export type {
   ActualizarPreferenciasAlertasAuditoriaDto,
   CambioAuditoriaItemDto,
   AuditoriaSistemaItemDto,
-  RevertirAuditoriaResponseDto
+  RevertirAuditoriaResponseDto,
+  AppPresenciaDto,
+  HeartbeatDto,
+  UsuarioPresenciaActivaDto,
+  PresenciaActivaResponseDto,
+  EstadoPresenciaUsuarioDto
 } from "@sami/contracts";
 
 export {
@@ -735,5 +740,10 @@ export {
   ModoEntregaAlertaAuditoriaSchema,
   CategoriaAlertaAuditoriaSchema,
   PreferenciasAlertasAuditoriaSchema,
-  ActualizarPreferenciasAlertasAuditoriaSchema
+  ActualizarPreferenciasAlertasAuditoriaSchema,
+  AppPresenciaSchema,
+  HeartbeatSchema,
+  UsuarioPresenciaActivaSchema,
+  PresenciaActivaResponseSchema,
+  EstadoPresenciaUsuarioSchema
 } from "@sami/contracts";

@@ -63,6 +63,7 @@ import { UnifiedSideMenu } from "../../components/mobile/UnifiedSideMenu";
 import { useEdgeSwipeDrawer } from "../../hooks/useEdgeSwipeDrawer";
 import { useScrollDirection } from "../../hooks/useScrollDirection";
 import { SIDEBAR_GROUPS_META } from "../../shared/hooks/sidebar-state";
+import { usePresenceHeartbeat } from "../../shared/hooks/usePresenceHeartbeat";
 import { useSidebarState } from "../../shared/hooks/useSidebarState";
 import { GlobalSearchModal } from "../busqueda/GlobalSearchModal";
 import { DemoTutorialBanner, useDemoMode } from "../demo/DemoModeContext";
@@ -336,6 +337,10 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
   const router = useRouter();
   const scrollDir = useScrollDirection({ resetKey: pathname });
+  usePresenceHeartbeat(
+    "SAMI",
+    Boolean(usuario && usuario.estadoVinculacion !== "SIN_IGLESIA")
+  );
 
   const esRutaPublica = PUBLIC_PATHS.has(pathname);
 

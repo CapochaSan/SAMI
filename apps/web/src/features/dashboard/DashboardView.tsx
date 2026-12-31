@@ -50,6 +50,7 @@ import { BentoCard } from "../../shared/ui/BentoCard";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { UndoSnackbar } from "../../shared/ui/UndoSnackbar";
 import { useAuth } from "../auth/AuthContext";
+import { UsuariosEnLineaCard } from "../admin/UsuariosEnLineaCard";
 import { MisLecturasFavoritosWidget } from "./MisLecturasFavoritosWidget";
 
 interface KpiEstadoConfig {
@@ -634,6 +635,8 @@ export function DashboardView() {
           </Link>
         </div>
       </header>
+
+      {usuario?.esSuperAdmin ? <UsuariosEnLineaCard /> : null}
 
       {/* Bento Grid limpio estilo SAAC (tiras completas arriba + masonry 2 columnas sin huecos) */}
       {(() => {

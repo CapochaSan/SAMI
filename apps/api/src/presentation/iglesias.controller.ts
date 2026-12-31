@@ -68,6 +68,7 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { PresenciaRegistryService } from "../infrastructure/auth/presencia-registry.service";
 import { PermisosMinisterioService } from "../infrastructure/auth/permisos-ministerio.service";
 import { Roles } from "../infrastructure/auth/roles.decorator";
 import { RolesGuard } from "../infrastructure/auth/roles.guard";
@@ -110,7 +111,10 @@ export class IglesiasController {
     private readonly tokenService?: ITokenService,
     @Optional()
     @Inject(AdminNotificacionesService)
-    private readonly adminNotifService?: AdminNotificacionesService
+    private readonly adminNotifService?: AdminNotificacionesService,
+    @Optional()
+    @Inject(PresenciaRegistryService)
+    private readonly presenciaService?: PresenciaRegistryService
   ) {}
 
   @Get("mi-alcance")
@@ -277,10 +281,35 @@ export class IglesiasController {
         this.permisosMinisterioService.listarMapaPermisosPorIglesia(iglesiaId)
       ]);
 
+    const lastSeenDbMap = new Map<string, Date | null>();
+    if (
+      usuario.esSuperAdmin === true &&
+      this.prisma?.usuarioRecord?.findMany
+    ) {
+      try {
+        const lastSeenRows = await this.prisma.usuarioRecord.findMany({
+          where: { iglesiaId },
+          select: { id: true, lastSeenAt: true }
+        });
+        for (const r of lastSeenRows) {
+          lastSeenDbMap.set(r.id, r.lastSeenAt ?? null);
+        }
+      } catch {
+        // Silencioso: no bloquear el listado de usuarios si aún no corrió la migración
+      }
+    }
+
     const usuariosDeIglesia = usuariosIglesiaLista
       .filter((u) => u.iglesiaId === iglesiaId)
       .map((u) => {
         const perm = mapaPermisos.get(u.id);
+        const presencia =
+          usuario.esSuperAdmin === true && this.presenciaService
+            ? this.presenciaService.obtenerEstadoUsuario(
+                u.id,
+                lastSeenDbMap.get(u.id) ?? null
+              )
+            : null;
         return {
           id: u.id,
           email: u.email.valor,
@@ -300,7 +329,14 @@ export class IglesiasController {
           proveedorAuth: u.proveedorAuth,
           personaId: u.personaId,
           avatarUrl: u.avatarUrl,
-          creadoEn: u.creadoEn.toISOString()
+          creadoEn: u.creadoEn.toISOString(),
+          ...(presencia
+            ? {
+                enLinea: presencia.enLinea,
+                lastSeenAt: presencia.lastSeenAt,
+                appActiva: presencia.appActiva ?? null
+              }
+            : {})
         };
       });
 

@@ -8,11 +8,15 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent
 } from "react";
+import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Edit3,
   Grid,
@@ -21,9 +25,11 @@ import {
   Loader2,
   Map as MapIcon,
   MapPin,
+  Maximize2,
   Minus,
   Palette,
   Plus,
+  RotateCcw,
   RotateCw,
   Settings2,
   Trash2,
@@ -77,6 +83,12 @@ import {
   saveLienzoDebouncedOptimistic,
   updatePinOptimistic
 } from "./mapa-optimistic";
+import {
+  computeElementLabelPlacement,
+  hasExceededDragThreshold,
+  pointerPairDistance,
+  shouldClearSelectionOnCanvasClick
+} from "./mapa-selection.utils";
 import { SvgMapElement } from "./svg-elements/SvgMapElements";
 import {
   CATEGORIAS_ELEMENTO_SVG,
@@ -170,17 +182,60 @@ export function MapaPredioPage({
   }, [mapa.mapaElementos]);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const canvasBgRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragRef = useRef<ActiveDragState | null>(null);
+  const didInteractRef = useRef<boolean>(false);
   const lastTapRef = useRef<number>(0);
+  const activePointersRef = useRef<
+    Map<number, { clientX: number; clientY: number }>
+  >(new Map());
+  const pinchStateRef = useRef<{ startDist: number; startZoom: number } | null>(
+    null
+  );
+  const panStateRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
 
   const [toolMode, setToolMode] = useState<EditToolMode>("view");
   const [filtro, setFiltro] = useState<FiltroMapaPredio>("ALL");
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fsInspectorCollapsed, setFsInspectorCollapsed] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [paletteOpenMobile, setPaletteOpenMobile] = useState(false);
+
+  // Bloqueo de scroll del body en modo Pantalla Completa
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isFullscreen]);
+
+  // Reset del pan al volver a 100% fuera de fullscreen
+  useEffect(() => {
+    if (!isFullscreen) {
+      setPan({ x: 0, y: 0 });
+      activePointersRef.current.clear();
+      pinchStateRef.current = null;
+      panStateRef.current = null;
+    }
+  }, [isFullscreen]);
+
+  // Cuando se selecciona un elemento nuevo en fullscreen, expandir inspector
+  useEffect(() => {
+    if (selectedElementId) setFsInspectorCollapsed(false);
+  }, [selectedElementId]);
 
   // Imagen upload / replace / delete
   const [uploading, setUploading] = useState(false);
@@ -190,6 +245,33 @@ export function MapaPredioPage({
 
   // Modal crear / editar pin (Preset + Personalizado)
   const [pinModalOpen, setPinModalOpen] = useState(false);
+
+  // Tecla Escape: deselecciona elemento/pin o sale de fullscreen si no hay selección
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      if (pinModalOpen || paletteOpenMobile || deleteImageOpen || pendingReplaceFile) {
+        return;
+      }
+      if (selectedElementId) {
+        setSelectedElementId(null);
+      } else if (selectedPinId) {
+        setSelectedPinId(null);
+      } else if (isFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    deleteImageOpen,
+    isFullscreen,
+    paletteOpenMobile,
+    pendingReplaceFile,
+    pinModalOpen,
+    selectedElementId,
+    selectedPinId
+  ]);
   const [pinModalTab, setPinModalTab] = useState<"preset" | "custom">("preset");
   const [editingPin, setEditingPin] = useState<MapaPredioPinDto | null>(null);
   const [pinTipo, setPinTipo] = useState<TipoPinMapaPredioDto>("HABITACION");
@@ -376,10 +458,15 @@ export function MapaPredioPage({
     const rect = stage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
-    const dxPct = ((e.clientX - drag.startClientX) / rect.width) * 100;
-    const dyPct = ((e.clientY - drag.startClientY) / rect.height) * 100;
+    const rawDx = e.clientX - drag.startClientX;
+    const rawDy = e.clientY - drag.startClientY;
+    const dxPct = (rawDx / rect.width) * 100;
+    const dyPct = (rawDy / rect.height) * 100;
 
     if (drag.kind === "element-move") {
+      if (hasExceededDragThreshold(rawDx, rawDy)) {
+        didInteractRef.current = true;
+      }
       setLocalElementos((curr) =>
         curr.map((el) => {
           if (el.id !== drag.id) return el;
@@ -393,6 +480,7 @@ export function MapaPredioPage({
         })
       );
     } else if (drag.kind === "element-resize") {
+      didInteractRef.current = true;
       setLocalElementos((curr) =>
         curr.map((el) => {
           if (el.id !== drag.id) return el;
@@ -406,8 +494,9 @@ export function MapaPredioPage({
         })
       );
     } else if (drag.kind === "pin-move") {
-      if (Math.abs(e.clientX - drag.startClientX) > 4 || Math.abs(e.clientY - drag.startClientY) > 4) {
+      if (hasExceededDragThreshold(rawDx, rawDy, 4)) {
         drag.moved = true;
+        didInteractRef.current = true;
       }
       const x = clamp(drag.originX + dxPct, 0, 100);
       const y = clamp(drag.originY + dyPct, 0, 100);
@@ -418,6 +507,18 @@ export function MapaPredioPage({
           yPct: Math.round(y * 100) / 100
         }
       }));
+    }
+  };
+
+  const resetDidInteractNextFrame = () => {
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(() => {
+        didInteractRef.current = false;
+      });
+    } else {
+      setTimeout(() => {
+        didInteractRef.current = false;
+      }, 0);
     }
   };
 
@@ -432,7 +533,11 @@ export function MapaPredioPage({
     }
 
     if (drag.kind === "element-move" || drag.kind === "element-resize") {
-      persistElementos(localElementos, 350);
+      if (didInteractRef.current) {
+        persistElementos(localElementos, 350);
+        resetDidInteractNextFrame();
+      }
+      setSelectedElementId(drag.id);
     } else if (drag.kind === "pin-move") {
       const movedPos = localPinPositions[drag.id];
       setLocalPinPositions((curr) => {
@@ -441,6 +546,7 @@ export function MapaPredioPage({
         return next;
       });
       if (drag.moved && movedPos) {
+        resetDidInteractNextFrame();
         movePinDebouncedOptimistic({
           queryClient,
           campamentoId: activeCampamento.id,
@@ -459,6 +565,84 @@ export function MapaPredioPage({
         setSelectedPinId(drag.id);
         setSelectedElementId(null);
       }
+    }
+  };
+
+  // --- Fullscreen pinch-to-zoom (2 dedos) + pan fluido (1 dedo) ---
+  const handleFsViewportPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.set(e.pointerId, {
+      clientX: e.clientX,
+      clientY: e.clientY
+    });
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      pinchStateRef.current = {
+        startDist: Math.max(10, pointerPairDistance(pts[0], pts[1])),
+        startZoom: zoom
+      };
+      panStateRef.current = null;
+      didInteractRef.current = true;
+    } else if (
+      activePointersRef.current.size === 1 &&
+      !dragRef.current &&
+      (e.target === e.currentTarget ||
+        e.target === stageRef.current ||
+        e.target === canvasBgRef.current)
+    ) {
+      panStateRef.current = {
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        originX: pan.x,
+        originY: pan.y,
+        moved: false
+      };
+    }
+  };
+
+  const handleFsViewportPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, {
+        clientX: e.clientX,
+        clientY: e.clientY
+      });
+    }
+    if (activePointersRef.current.size === 2 && pinchStateRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = pointerPairDistance(pts[0], pts[1]);
+      const ratio = dist / pinchStateRef.current.startDist;
+      const nextZoom = clamp(
+        Math.round(pinchStateRef.current.startZoom * ratio * 100) / 100,
+        0.6,
+        3
+      );
+      setZoom(nextZoom);
+      didInteractRef.current = true;
+      return;
+    }
+    if (panStateRef.current && !dragRef.current) {
+      const dx = e.clientX - panStateRef.current.startClientX;
+      const dy = e.clientY - panStateRef.current.startClientY;
+      if (hasExceededDragThreshold(dx, dy, 4)) {
+        panStateRef.current.moved = true;
+        didInteractRef.current = true;
+      }
+      setPan({
+        x: Math.round(panStateRef.current.originX + dx),
+        y: Math.round(panStateRef.current.originY + dy)
+      });
+    }
+  };
+
+  const handleFsViewportPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchStateRef.current = null;
+    }
+    if (activePointersRef.current.size === 0) {
+      if (panStateRef.current?.moved || didInteractRef.current) {
+        resetDidInteractNextFrame();
+      }
+      panStateRef.current = null;
     }
   };
 
@@ -506,8 +690,14 @@ export function MapaPredioPage({
   };
 
   const handleStageClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (didInteractRef.current) return;
+
+    const isDirectBg =
+      e.target === stageRef.current || e.target === canvasBgRef.current;
+
     // Doble toque rápido en lectura -> toggle zoom 100% / 150%
     if (toolMode === "view") {
+      if (isDirectBg) setSelectedPinId(null);
       const now = Date.now();
       if (now - lastTapRef.current < 280) {
         setZoom((z) => (z > 1.1 ? 1 : 1.5));
@@ -518,10 +708,17 @@ export function MapaPredioPage({
 
     if (!canEdit || !stageRef.current) return;
     if (toolMode === "elements") {
-      setSelectedElementId(null);
+      if (
+        shouldClearSelectionOnCanvasClick({
+          didInteract: didInteractRef.current,
+          isDirectBackgroundClick: isDirectBg
+        })
+      ) {
+        setSelectedElementId(null);
+      }
       return;
     }
-    if (toolMode === "pins") {
+    if (toolMode === "pins" && isDirectBg) {
       const rect = stageRef.current.getBoundingClientRect();
       const coords = calcularPorcentajeDesdeRect(e.clientX, e.clientY, rect);
       openCreatePinAt(coords);
@@ -835,6 +1032,612 @@ export function MapaPredioPage({
   const hayImagen = Boolean(imageUrl);
   const hayFondoLienzo = modo === "LIENZO";
 
+  const renderInteractiveStage = (inFullscreen: boolean) => (
+    <div
+      ref={stageRef}
+      onClick={handleStageClick}
+      onPointerMove={handleStagePointerMove}
+      onPointerUp={handleStagePointerUp}
+      onPointerCancel={handleStagePointerUp}
+      style={{
+        width: inFullscreen ? "100%" : `${Math.round(zoom * 100)}%`,
+        minWidth: inFullscreen ? undefined : "100%",
+        aspectRatio: hayFondoLienzo ? "16 / 10" : undefined,
+        transform: inFullscreen
+          ? `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`
+          : undefined,
+        transformOrigin: inFullscreen ? "center center" : undefined,
+        touchAction: inFullscreen || toolMode !== "view" ? "none" : "pan-x pan-y",
+        backgroundImage: hayFondoLienzo
+          ? `linear-gradient(to right, rgba(45,106,79,0.09) 1px, transparent 1px), linear-gradient(to bottom, rgba(45,106,79,0.09) 1px, transparent 1px)`
+          : undefined,
+        backgroundSize: hayFondoLienzo ? "4% 6.4%" : undefined
+      }}
+      className={`relative select-none ${
+        hayFondoLienzo
+          ? "bg-[#E9F0E4] dark:bg-[#19241D]"
+          : "bg-[var(--bg)]"
+      } ${inFullscreen ? "max-w-[1200px] rounded-2xl shadow-lg" : ""} ${
+        toolMode === "pins" ? "cursor-crosshair" : "cursor-default"
+      }`}
+    >
+      {/* Capa de fondo directa para validar clicks limpios fuera de elementos/pines */}
+      <div
+        ref={canvasBgRef}
+        aria-hidden="true"
+        className="absolute inset-0 z-0"
+      />
+
+      {!hayFondoLienzo && imageUrl && (
+        <img
+          src={imageUrl}
+          alt="Plano del predio"
+          draggable={false}
+          className="pointer-events-none relative z-[1] block h-auto w-full rounded-2xl"
+        />
+      )}
+
+      {/* Elementos SVG en modo Lienzo */}
+      {hayFondoLienzo &&
+        localElementos
+          .slice()
+          .sort((a, b) => a.zIndex - b.zIndex)
+          .map((el) => {
+            const isSel = selectedElementId === el.id && toolMode === "elements";
+            const labelPlacement = computeElementLabelPlacement(
+              el.yPct,
+              el.heightPct
+            );
+            return (
+              <div
+                key={el.id}
+                style={{
+                  left: `${el.xPct}%`,
+                  top: `${el.yPct}%`,
+                  width: `${el.widthPct}%`,
+                  height: `${el.heightPct}%`,
+                  zIndex: isSel ? 490 : el.zIndex,
+                  transform: `rotate(${el.rotation}deg)`
+                }}
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  if (toolMode === "elements" && canEdit) {
+                    setSelectedElementId(el.id);
+                    setSelectedPinId(null);
+                  }
+                }}
+                onPointerDown={(ev) => {
+                  if (toolMode !== "elements" || !canEdit) return;
+                  ev.stopPropagation();
+                  didInteractRef.current = false;
+                  setSelectedElementId(el.id);
+                  setSelectedPinId(null);
+                  stageRef.current?.setPointerCapture(ev.pointerId);
+                  dragRef.current = {
+                    kind: "element-move",
+                    id: el.id,
+                    startClientX: ev.clientX,
+                    startClientY: ev.clientY,
+                    originX: el.xPct,
+                    originY: el.yPct
+                  };
+                }}
+                className={`absolute flex flex-col items-center justify-center overflow-visible ${
+                  toolMode === "elements" && canEdit
+                    ? "cursor-move"
+                    : "pointer-events-none"
+                } ${
+                  isSel
+                    ? "rounded-lg ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-transparent"
+                    : ""
+                }`}
+              >
+                <SvgMapElement
+                  tipo={el.tipo}
+                  colorOverride={el.colorOverride}
+                  className="pointer-events-none h-full w-full"
+                />
+                {el.etiqueta && (
+                  <span
+                    style={{ transform: `rotate(${-el.rotation}deg)` }}
+                    className={`pointer-events-none absolute left-1/2 -translate-x-1/2 select-none whitespace-nowrap rounded border border-[var(--border)] bg-[var(--surface)]/95 px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-[var(--text)] shadow-sm ${
+                      labelPlacement === "top"
+                        ? "bottom-full mb-1"
+                        : "top-full mt-1"
+                    }`}
+                  >
+                    {el.etiqueta}
+                  </span>
+                )}
+                {isSel && (
+                  <button
+                    type="button"
+                    aria-label="Redimensionar elemento"
+                    onClick={(ev) => ev.stopPropagation()}
+                    onPointerDown={(ev) => {
+                      ev.stopPropagation();
+                      didInteractRef.current = true;
+                      stageRef.current?.setPointerCapture(ev.pointerId);
+                      dragRef.current = {
+                        kind: "element-resize",
+                        id: el.id,
+                        startClientX: ev.clientX,
+                        startClientY: ev.clientY,
+                        originW: el.widthPct,
+                        originH: el.heightPct
+                      };
+                    }}
+                    className="absolute -bottom-3 -right-3 z-20 h-7 w-7 cursor-nwse-resize rounded-full border-2 border-white bg-[var(--primary)] shadow"
+                  />
+                )}
+              </div>
+            );
+          })}
+
+      {/* Pines (disponibles en ambos modos) */}
+      {pinesFiltrados.map((pin) => {
+        const isRoom = pin.tipo === "HABITACION";
+        const pos = localPinPositions[pin.id] ?? {
+          xPct: pin.xPct,
+          yPct: pin.yPct
+        };
+        const { Icon, color } = resolvePinVisual(pin);
+        const cap = pin.habitacion?.capacidad ?? null;
+        const ocup = pin.habitacion?.ocupantesCount ?? 0;
+        const isFull = isRoom && cap !== null && cap > 0 && ocup >= cap;
+        const isSel = selectedPinId === pin.id;
+
+        return (
+          <button
+            key={pin.id}
+            type="button"
+            style={{
+              left: `${pos.xPct}%`,
+              top: `${pos.yPct}%`,
+              backgroundColor: isRoom && isFull ? "#D97706" : color,
+              zIndex: isSel ? 600 : 520
+            }}
+            title={pin.titulo}
+            onClick={(ev) => {
+              ev.stopPropagation();
+              if (toolMode === "pins" && canEdit) return; // handled on pointerUp
+              setSelectedPinId(pin.id);
+              setSelectedElementId(null);
+            }}
+            onPointerDown={(ev) => {
+              if (toolMode !== "pins" || !canEdit) return;
+              ev.stopPropagation();
+              didInteractRef.current = false;
+              stageRef.current?.setPointerCapture(ev.pointerId);
+              dragRef.current = {
+                kind: "pin-move",
+                id: pin.id,
+                startClientX: ev.clientX,
+                startClientY: ev.clientY,
+                originX: pos.xPct,
+                originY: pos.yPct,
+                moved: false
+              };
+            }}
+            className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white font-semibold text-white shadow-sm transition-transform dark:border-[#101412] ${
+              isRoom
+                ? "min-h-[38px] gap-1 px-2.5 text-[12px] tabular-nums"
+                : "h-10 w-10"
+            } ${
+              toolMode === "pins" && canEdit
+                ? "cursor-grab active:cursor-grabbing"
+                : "active:scale-95"
+            } ${
+              isSel
+                ? "scale-110 ring-4 ring-[var(--primary)]/40"
+                : "hover:scale-105"
+            }`}
+          >
+            <Icon
+              className={isRoom ? "h-3.5 w-3.5 shrink-0" : "h-4 w-4"}
+              strokeWidth={1.9}
+            />
+            {isRoom && (
+              <span className="whitespace-nowrap">
+                {cap ? `${ocup}/${cap}` : `${ocup}`}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderFullscreenPortal = () => {
+    if (!isFullscreen || typeof document === "undefined") return null;
+
+    return createPortal(
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mapa del Predio en pantalla completa"
+        className="fixed inset-0 z-[80] flex flex-col bg-[var(--bg)] text-[var(--text)]"
+      >
+        {/* Barra superior flotante mínima */}
+        <div
+          style={{
+            paddingTop: "max(0.5rem, env(safe-area-inset-top))"
+          }}
+          className="relative z-20 flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)]/95 px-2.5 pb-2 backdrop-blur-sm"
+        >
+          <button
+            type="button"
+            onClick={() => setIsFullscreen(false)}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[13px] font-semibold text-[var(--text)]"
+          >
+            <ArrowLeft className="h-4 w-4" strokeWidth={2} />
+            <span>Salir</span>
+          </button>
+
+          {canEdit ? (
+            <div className="inline-flex min-w-0 items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setToolMode("view");
+                  setSelectedElementId(null);
+                }}
+                className={`min-h-[34px] rounded-lg px-2.5 text-[12px] font-semibold ${
+                  toolMode === "view"
+                    ? "bg-[var(--surface)] text-[var(--text)] shadow-sm"
+                    : "text-[var(--text-muted)]"
+                }`}
+              >
+                Lectura
+              </button>
+              {hayFondoLienzo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolMode("elements");
+                    setSelectedPinId(null);
+                  }}
+                  className={`min-h-[34px] rounded-lg px-2.5 text-[12px] font-semibold ${
+                    toolMode === "elements"
+                      ? "bg-[var(--primary)] text-white"
+                      : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  Elementos
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setToolMode("pins");
+                  setSelectedElementId(null);
+                }}
+                className={`min-h-[34px] rounded-lg px-2.5 text-[12px] font-semibold ${
+                  toolMode === "pins"
+                    ? "bg-[var(--primary)] text-white"
+                    : "text-[var(--text-muted)]"
+                }`}
+              >
+                Pines
+              </button>
+            </div>
+          ) : (
+            <div className="flex min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto">
+              {(
+                [
+                  { id: "ALL", label: "Todos" },
+                  { id: "HABITACION", label: "Hab." },
+                  { id: "OPERATIVO", label: "Op." }
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setFiltro(opt.id)}
+                  className={`min-h-[34px] shrink-0 rounded-lg px-2.5 text-[12px] font-semibold ${
+                    filtro === opt.id
+                      ? "bg-[var(--primary)] text-white"
+                      : "bg-[var(--bg)] text-[var(--text-muted)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {canEdit && toolMode !== "view" ? (
+            <button
+              type="button"
+              aria-label={
+                toolMode === "elements"
+                  ? "Abrir catálogo de elementos"
+                  : "Nuevo pin en el centro"
+              }
+              onClick={() => {
+                if (toolMode === "elements") {
+                  setPaletteOpenMobile(true);
+                } else {
+                  openCreatePinAt({ xPct: 50, yPct: 50 });
+                }
+              }}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--primary)] text-white"
+            >
+              <Plus className="h-5 w-5" strokeWidth={2.2} />
+            </button>
+          ) : (
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center">
+              {saveState === "saving" ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[var(--primary)]" />
+              ) : saveState === "saved" ? (
+                <Check className="h-4 w-4 text-emerald-600" />
+              ) : null}
+            </span>
+          )}
+        </div>
+
+        {/* Área interactiva fullscreen (pinch-to-zoom + pan) */}
+        <div
+          onPointerDown={handleFsViewportPointerDown}
+          onPointerMove={handleFsViewportPointerMove}
+          onPointerUp={handleFsViewportPointerUp}
+          onPointerCancel={handleFsViewportPointerUp}
+          className="relative flex flex-1 items-center justify-center overflow-hidden p-3 [touch-action:none]"
+        >
+          {renderInteractiveStage(true)}
+
+          {/* Controles discretos de zoom */}
+          <div
+            style={{
+              bottom:
+                selectedElement && canEdit && hayFondoLienzo && toolMode === "elements"
+                  ? "calc(env(safe-area-inset-bottom) + 12px)"
+                  : "max(0.75rem, env(safe-area-inset-bottom))"
+            }}
+            className={`absolute right-3 z-20 inline-flex items-center rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 p-0.5 shadow-sm backdrop-blur-sm ${
+              selectedElement && canEdit && hayFondoLienzo && toolMode === "elements"
+                ? "top-3 bottom-auto"
+                : ""
+            }`}
+          >
+            <button
+              type="button"
+              aria-label="Alejar"
+              onClick={(e) => {
+                e.stopPropagation();
+                setZoom((z) => Math.max(0.6, Math.round((z - 0.2) * 100) / 100));
+              }}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setZoom(1);
+                setPan({ x: 0, y: 0 });
+              }}
+              className="min-w-[46px] text-[11.5px] font-semibold tabular-nums"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              aria-label="Acercar"
+              onClick={(e) => {
+                e.stopPropagation();
+                setZoom((z) => Math.min(3, Math.round((z + 0.2) * 100) / 100));
+              }}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Sheet colapsable integrado para Inspector de Elemento seleccionado */}
+        {canEdit && hayFondoLienzo && toolMode === "elements" && selectedElement && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            style={{
+              paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))"
+            }}
+            className="relative z-[85] rounded-t-2xl border-t border-[var(--border)] bg-[var(--surface)] px-3.5 pt-2 shadow-[0_-8px_24px_rgba(0,0,0,0.12)]"
+          >
+            <button
+              type="button"
+              onClick={() => setFsInspectorCollapsed((v) => !v)}
+              className="mb-2 flex w-full items-center justify-between gap-2 py-1 text-left"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-1 w-7 rounded-full bg-[var(--border)]" />
+                <span className="truncate text-[13px] font-semibold text-[var(--text)]">
+                  {selectedElement.etiqueta || ELEMENTOS_SVG_MAP[selectedElement.tipo]?.label || "Elemento"}
+                </span>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--text-muted)]">
+                {fsInspectorCollapsed ? (
+                  <>
+                    Expandir <ChevronUp className="h-4 w-4" />
+                  </>
+                ) : (
+                  <>
+                    Ocultar <ChevronDown className="h-4 w-4" />
+                  </>
+                )}
+              </span>
+            </button>
+
+            {!fsInspectorCollapsed && (
+              <div className="space-y-2.5 pb-1">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={selectedElement.etiqueta ?? ""}
+                    onChange={(e) => {
+                      const etiqueta = e.target.value;
+                      persistElementos(
+                        localElementos.map((el) =>
+                          el.id === selectedElement.id ? { ...el, etiqueta } : el
+                        ),
+                        350
+                      );
+                    }}
+                    placeholder="Etiqueta (ej. Cancha 1)"
+                    className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[16px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSelectedElementId(null)}
+                    className="inline-flex min-h-[42px] shrink-0 items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-[12.5px] font-semibold"
+                  >
+                    <X className="h-4 w-4" />
+                    <span>Listo</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      persistElementos(
+                        localElementos.map((el) =>
+                          el.id === selectedElement.id
+                            ? { ...el, rotation: (el.rotation + 270) % 360 }
+                            : el
+                        ),
+                        250
+                      )
+                    }
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[12px] font-semibold"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>-90°</span>
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    value={selectedElement.rotation}
+                    aria-label="Rotación"
+                    onChange={(e) => {
+                      const rotation = Number(e.target.value);
+                      persistElementos(
+                        localElementos.map((el) =>
+                          el.id === selectedElement.id ? { ...el, rotation } : el
+                        ),
+                        350
+                      );
+                    }}
+                    className="min-w-0 flex-1 accent-[var(--primary)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      persistElementos(
+                        localElementos.map((el) =>
+                          el.id === selectedElement.id
+                            ? { ...el, rotation: (el.rotation + 90) % 360 }
+                            : el
+                        ),
+                        250
+                      )
+                    }
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[12px] font-semibold"
+                  >
+                    <RotateCw className="h-3.5 w-3.5" />
+                    <span>+90°</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-6 gap-1.5">
+                  <button
+                    type="button"
+                    aria-label="Reducir tamaño"
+                    onClick={() =>
+                      persistElementos(
+                        localElementos.map((el) =>
+                          el.id === selectedElement.id
+                            ? {
+                                ...el,
+                                widthPct: clamp(el.widthPct - 2, 4, 100 - el.xPct),
+                                heightPct: clamp(el.heightPct - 1.5, 4, 100 - el.yPct)
+                              }
+                            : el
+                        ),
+                        250
+                      )
+                    }
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Aumentar tamaño"
+                    onClick={() =>
+                      persistElementos(
+                        localElementos.map((el) =>
+                          el.id === selectedElement.id
+                            ? {
+                                ...el,
+                                widthPct: clamp(el.widthPct + 2, 4, 100 - el.xPct),
+                                heightPct: clamp(el.heightPct + 1.5, 4, 100 - el.yPct)
+                              }
+                            : el
+                        ),
+                        250
+                      )
+                    }
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleReorderSelected("front")}
+                    title="Traer al frente"
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+                  >
+                    <ArrowUp className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleReorderSelected("back")}
+                    title="Enviar atrás"
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+                  >
+                    <ArrowDown className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDuplicateSelected}
+                    title="Duplicar"
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)]"
+                  >
+                    <Copy className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteSelectedElement}
+                    title="Eliminar"
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-600 dark:border-red-900/60 dark:bg-red-950/30"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>,
+      document.body
+    );
+  };
+
   return (
     <div className="space-y-4">
       <input
@@ -851,9 +1654,9 @@ export function MapaPredioPage({
       />
 
       {/* Cabecera */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--text)]">
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[20px] font-bold tracking-[-0.02em] text-[var(--text)] md:text-[22px]">
             Mapa del Predio
           </h1>
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[13px] text-[var(--text-muted)]">
@@ -875,6 +1678,17 @@ export function MapaPredioPage({
             )}
           </div>
         </div>
+
+        {(hayFondoLienzo || hayImagen) && (
+          <button
+            type="button"
+            onClick={() => setIsFullscreen(true)}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--primary)] px-3.5 text-[13px] font-semibold text-white transition hover:opacity-95"
+          >
+            <Maximize2 className="h-4 w-4" strokeWidth={2} />
+            <span>Pantalla completa</span>
+          </button>
+        )}
 
         {/* Selector Imagen subida <-> Diseñar mapa (Lienzo) */}
         {canEdit && (
@@ -1090,7 +1904,11 @@ export function MapaPredioPage({
 
       {/* Barra flotante del elemento SVG seleccionado */}
       {canEdit && hayFondoLienzo && toolMode === "elements" && selectedElement && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--primary)]/40 bg-[var(--surface)] p-2.5">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--primary)]/40 bg-[var(--surface)] p-2.5"
+        >
           <input
             type="text"
             maxLength={60}
@@ -1173,6 +1991,15 @@ export function MapaPredioPage({
           >
             <Trash2 className="h-4 w-4" />
           </button>
+          <button
+            type="button"
+            onClick={() => setSelectedElementId(null)}
+            title="Deseleccionar"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[12px] font-semibold"
+          >
+            <X className="h-3.5 w-3.5" />
+            <span>Deseleccionar</span>
+          </button>
         </div>
       )}
 
@@ -1223,8 +2050,8 @@ export function MapaPredioPage({
         >
           {/* Paleta lateral desktop en modo Elementos */}
           {canEdit && hayFondoLienzo && toolMode === "elements" && (
-            <aside className="hidden max-h-[75vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 lg:block">
-              <p className="mb-3 text-[13px] font-bold text-[var(--text)]">
+            <aside className="hidden max-h-[75vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3.5 pb-4 pt-4 lg:block">
+              <p className="mb-3 pt-0.5 text-[13px] font-bold leading-snug text-[var(--text)]">
                 Catálogo de elementos
               </p>
               {renderPaletteContent()}
@@ -1233,188 +2060,16 @@ export function MapaPredioPage({
 
           {/* Lienzo / Imagen interactiva */}
           <div
-            className="relative overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--bg)]"
+            className="relative overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-2"
             style={{ maxHeight: "75vh" }}
           >
-            <div
-              ref={stageRef}
-              onClick={handleStageClick}
-              onPointerMove={handleStagePointerMove}
-              onPointerUp={handleStagePointerUp}
-              onPointerCancel={handleStagePointerUp}
-              style={{
-                width: `${Math.round(zoom * 100)}%`,
-                minWidth: "100%",
-                aspectRatio: hayFondoLienzo ? "16 / 10" : undefined,
-                touchAction:
-                  toolMode !== "view" ? "none" : "pan-x pan-y",
-                backgroundImage:
-                  hayFondoLienzo
-                    ? `linear-gradient(to right, rgba(45,106,79,0.09) 1px, transparent 1px), linear-gradient(to bottom, rgba(45,106,79,0.09) 1px, transparent 1px)`
-                    : undefined,
-                backgroundSize: hayFondoLienzo ? "4% 6.4%" : undefined
-              }}
-              className={`relative select-none ${
-                hayFondoLienzo
-                  ? "bg-[#E9F0E4] dark:bg-[#19241D]"
-                  : "bg-[var(--bg)]"
-              } ${toolMode === "pins" ? "cursor-crosshair" : "cursor-default"}`}
-            >
-              {!hayFondoLienzo && imageUrl && (
-                <img
-                  src={imageUrl}
-                  alt="Plano del predio"
-                  draggable={false}
-                  className="block h-auto w-full rounded-2xl"
-                />
-              )}
-
-              {/* Elementos SVG en modo Lienzo */}
-              {hayFondoLienzo &&
-                localElementos
-                  .slice()
-                  .sort((a, b) => a.zIndex - b.zIndex)
-                  .map((el) => {
-                    const isSel = selectedElementId === el.id && toolMode === "elements";
-                    return (
-                      <div
-                        key={el.id}
-                        style={{
-                          left: `${el.xPct}%`,
-                          top: `${el.yPct}%`,
-                          width: `${el.widthPct}%`,
-                          height: `${el.heightPct}%`,
-                          zIndex: el.zIndex,
-                          transform: `rotate(${el.rotation}deg)`
-                        }}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          if (toolMode === "elements" && canEdit) {
-                            setSelectedElementId(el.id);
-                            setSelectedPinId(null);
-                          }
-                        }}
-                        onPointerDown={(ev) => {
-                          if (toolMode !== "elements" || !canEdit) return;
-                          ev.stopPropagation();
-                          setSelectedElementId(el.id);
-                          setSelectedPinId(null);
-                          stageRef.current?.setPointerCapture(ev.pointerId);
-                          dragRef.current = {
-                            kind: "element-move",
-                            id: el.id,
-                            startClientX: ev.clientX,
-                            startClientY: ev.clientY,
-                            originX: el.xPct,
-                            originY: el.yPct
-                          };
-                        }}
-                        className={`absolute flex flex-col items-center justify-center ${
-                          toolMode === "elements" && canEdit
-                            ? "cursor-move"
-                            : "pointer-events-none"
-                        } ${
-                          isSel
-                            ? "rounded-lg ring-2 ring-[var(--primary)] ring-offset-2 ring-offset-transparent"
-                            : ""
-                        }`}
-                      >
-                        <SvgMapElement
-                          tipo={el.tipo}
-                          colorOverride={el.colorOverride}
-                          className="h-full w-full"
-                        />
-                        {el.etiqueta && (
-                          <span
-                            style={{ transform: `rotate(${-el.rotation}deg)` }}
-                            className="pointer-events-none mt-0.5 max-w-[140%] truncate rounded bg-white/85 px-1.5 py-0.5 text-[10px] font-semibold text-[#1E2421] shadow-sm dark:bg-[#101613]/85 dark:text-[#F3F2EE]"
-                          >
-                            {el.etiqueta}
-                          </span>
-                        )}
-                        {isSel && (
-                          <button
-                            type="button"
-                            aria-label="Redimensionar elemento"
-                            onPointerDown={(ev) => {
-                              ev.stopPropagation();
-                              stageRef.current?.setPointerCapture(ev.pointerId);
-                              dragRef.current = {
-                                kind: "element-resize",
-                                id: el.id,
-                                startClientX: ev.clientX,
-                                startClientY: ev.clientY,
-                                originW: el.widthPct,
-                                originH: el.heightPct
-                              };
-                            }}
-                            className="absolute -bottom-2.5 -right-2.5 h-6 w-6 cursor-nwse-resize rounded-full border-2 border-white bg-[var(--primary)] shadow"
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-
-              {/* Pines (disponibles en ambos modos) */}
-              {pinesFiltrados.map((pin) => {
-                const isRoom = pin.tipo === "HABITACION";
-                const pos = localPinPositions[pin.id] ?? {
-                  xPct: pin.xPct,
-                  yPct: pin.yPct
-                };
-                const { Icon, color } = resolvePinVisual(pin);
-                const cap = pin.habitacion?.capacidad ?? null;
-                const ocup = pin.habitacion?.ocupantesCount ?? 0;
-                const isFull = isRoom && cap !== null && cap > 0 && ocup >= cap;
-                const isSel = selectedPinId === pin.id;
-
-                return (
-                  <button
-                    key={pin.id}
-                    type="button"
-                    style={{
-                      left: `${pos.xPct}%`,
-                      top: `${pos.yPct}%`,
-                      backgroundColor: isRoom && isFull ? "#D97706" : color,
-                      zIndex: isSel ? 600 : 520
-                    }}
-                    title={pin.titulo}
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      if (toolMode === "pins" && canEdit) return; // handled on pointerUp
-                      setSelectedPinId(pin.id);
-                      setSelectedElementId(null);
-                    }}
-                    onPointerDown={(ev) => {
-                      if (toolMode !== "pins" || !canEdit) return;
-                      ev.stopPropagation();
-                      stageRef.current?.setPointerCapture(ev.pointerId);
-                      dragRef.current = {
-                        kind: "pin-move",
-                        id: pin.id,
-                        startClientX: ev.clientX,
-                        startClientY: ev.clientY,
-                        originX: pos.xPct,
-                        originY: pos.yPct,
-                        moved: false
-                      };
-                    }}
-                    className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white font-semibold text-white shadow-sm transition-transform dark:border-[#101412] ${
-                      isRoom ? "min-h-[38px] gap-1 px-2.5 text-[12px] tabular-nums" : "h-10 w-10"
-                    } ${
-                      toolMode === "pins" && canEdit ? "cursor-grab active:cursor-grabbing" : "active:scale-95"
-                    } ${isSel ? "scale-110 ring-4 ring-[var(--primary)]/40" : "hover:scale-105"}`}
-                  >
-                    <Icon className={isRoom ? "h-3.5 w-3.5 shrink-0" : "h-4 w-4"} strokeWidth={1.9} />
-                    {isRoom && (
-                      <span className="whitespace-nowrap">
-                        {cap ? `${ocup}/${cap}` : `${ocup}`}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            {isFullscreen ? (
+              <div className="flex min-h-[260px] items-center justify-center rounded-xl text-[13px] text-[var(--text-muted)]">
+                Mapa abierto en pantalla completa...
+              </div>
+            ) : (
+              renderInteractiveStage(false)
+            )}
           </div>
 
           {/* Panel lateral inspector desktop */}
@@ -1436,12 +2091,15 @@ export function MapaPredioPage({
         </div>
       )}
 
+      {renderFullscreenPortal()}
+
       {/* BottomSheet mobile de detalle de pin */}
-      <div className="lg:hidden">
+      <div className={isFullscreen ? "" : "lg:hidden"}>
         <BottomSheet
           open={Boolean(selectedPin)}
           onClose={() => setSelectedPinId(null)}
           title={selectedPin?.titulo ?? "Detalle"}
+          zIndexClass={isFullscreen ? "z-[95]" : "z-50"}
         >
           {selectedPin && renderPinInspector(selectedPin)}
         </BottomSheet>
@@ -1453,6 +2111,7 @@ export function MapaPredioPage({
         onClose={() => setPaletteOpenMobile(false)}
         title="Agregar elemento al plano"
         subtitle="Tocá un bloque para colocarlo en el lienzo"
+        zIndexClass={isFullscreen ? "z-[95]" : "z-50"}
       >
         {renderPaletteContent()}
       </BottomSheet>
@@ -1462,6 +2121,7 @@ export function MapaPredioPage({
         open={Boolean(pendingReplaceFile)}
         onClose={() => setPendingReplaceFile(null)}
         title="Reemplazar imagen del plano"
+        zIndexClass={isFullscreen ? "z-[95]" : "z-50"}
       >
         <div className="space-y-4">
           <p className="text-[14px]">
@@ -1532,6 +2192,7 @@ export function MapaPredioPage({
         onClose={() => setPinModalOpen(false)}
         title={editingPin ? "Editar pin" : "Nuevo pin en el mapa"}
         subtitle={`Posición: ${pinCoords.xPct.toFixed(1)}% · ${pinCoords.yPct.toFixed(1)}%`}
+        zIndexClass={isFullscreen ? "z-[95]" : "z-50"}
       >
         <form onSubmit={handleSavePin} className="space-y-4">
           <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-1">

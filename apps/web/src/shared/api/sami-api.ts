@@ -203,6 +203,9 @@ export const samiWebApi = {
       proveedorAuth: string;
       personaId: string | null;
       creadoEn: string;
+      enLinea?: boolean;
+      lastSeenAt?: string | null;
+      appActiva?: import("../contracts").AppPresenciaDto | null;
     }>;
     usuariosSinIglesia?: UsuarioSinIglesiaDto[];
     invitaciones: InvitacionResumenDto[];
@@ -211,6 +214,27 @@ export const samiWebApi = {
       method: "GET",
       requireAuth: true
     });
+  },
+
+  enviarHeartbeat(app: import("../contracts").AppPresenciaDto = "SAMI"): Promise<void> {
+    return webApiRequest<void>("/auth/heartbeat", {
+      method: "POST",
+      body: { app },
+      requireAuth: true
+    });
+  },
+
+  obtenerPresenciaActivos(): Promise<
+    import("../contracts").PresenciaActivaResponseDto
+  > {
+    return webApiRequest<import("../contracts").PresenciaActivaResponseDto>(
+      "/admin/presencia/activos",
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
   },
 
   vincularUsuarioAPersona(

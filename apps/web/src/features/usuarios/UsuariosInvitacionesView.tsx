@@ -59,6 +59,7 @@ import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { coincideTextoNormalizado } from "../../shared/ui/HighlightedText";
 import { PaginationBar } from "../../shared/ui/PaginationBar";
+import { formatearTiempoRelativoEs } from "../../shared/utils/relative-time";
 import {
   compareSortable,
   nextSortState,
@@ -80,6 +81,9 @@ interface UsuarioTablaItem {
   proveedorAuth: string;
   personaId: string | null;
   creadoEn: string;
+  enLinea?: boolean;
+  lastSeenAt?: string | null;
+  appActiva?: "SAMI" | "SAAC" | null;
 }
 
 type UsuarioSortKey = "email" | "rol" | "proveedor" | "activo";
@@ -1044,10 +1048,16 @@ export function UsuariosInvitacionesView() {
                       className="flex items-center justify-between gap-2.5 p-3.5"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15.5px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
-                          {u.email}
+                        <p className="flex items-center gap-1.5 truncate text-[15.5px] font-semibold leading-snug text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {usuarioActual?.esSuperAdmin && u.enLinea ? (
+                            <span
+                              className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+                              aria-label="En línea"
+                            />
+                          ) : null}
+                          <span className="truncate">{u.email}</span>
                           {esYo ? (
-                            <span className="ml-1.5 text-xs font-medium text-[#78746C]">
+                            <span className="shrink-0 text-xs font-medium text-[#78746C]">
                               (Vos)
                             </span>
                           ) : null}
@@ -1067,6 +1077,16 @@ export function UsuariosInvitacionesView() {
                           >
                             {u.activo ? "Activo" : "Inactivo"}
                           </span>
+                          {usuarioActual?.esSuperAdmin && u.enLinea ? (
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                              En línea{u.appActiva ? ` · ${u.appActiva}` : ""}
+                            </span>
+                          ) : usuarioActual?.esSuperAdmin && u.lastSeenAt ? (
+                            <span className="text-[11px] tabular-nums text-[#78746C] dark:text-[#9E9B93]">
+                              {formatearTiempoRelativoEs(u.lastSeenAt)}
+                            </span>
+                          ) : null}
                         </div>
                       </div>
 
@@ -1166,14 +1186,32 @@ export function UsuariosInvitacionesView() {
                           className="transition hover:bg-[#FAF8F4] dark:hover:bg-[#222524]"
                         >
                           <td className="px-5 py-3.5">
-                            <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                              {u.email}
-                              {esYo ? (
-                                <span className="ml-2 text-xs font-medium text-[#78746C]">
-                                  (Vos)
-                                </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {usuarioActual?.esSuperAdmin && u.enLinea ? (
+                                <span
+                                  className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+                                  aria-label="En línea"
+                                />
                               ) : null}
-                            </p>
+                              <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                                {u.email}
+                                {esYo ? (
+                                  <span className="ml-2 text-xs font-medium text-[#78746C]">
+                                    (Vos)
+                                  </span>
+                                ) : null}
+                              </p>
+                            </div>
+                            {usuarioActual?.esSuperAdmin && u.enLinea ? (
+                              <p className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                En línea{u.appActiva ? ` · ${u.appActiva}` : ""}
+                              </p>
+                            ) : usuarioActual?.esSuperAdmin && u.lastSeenAt ? (
+                              <p className="mt-0.5 text-xs tabular-nums text-[#78746C] dark:text-[#9E9B93]">
+                                {formatearTiempoRelativoEs(u.lastSeenAt)}
+                              </p>
+                            ) : null}
                           </td>
                           <td className="px-4 py-3.5">
                             <div className="flex flex-wrap items-center gap-1.5">

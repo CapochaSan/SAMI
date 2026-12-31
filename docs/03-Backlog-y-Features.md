@@ -267,6 +267,15 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 21 (Fase 14 Ecosistema Unificado) — Mobile Escalable en Células/Agenda, Presencia Super-Admin y Fullscreen 2D en SAAC ✅
+
+- [x] **SAMI — `Células → Biblioteca` escalable (40+ células):** `CelulaBibliotecaSelector` searchable (Bottom Sheet mobile / Combobox desktop), cabecera mobile compacta en 2 filas (`+ Agregar` → Bottom Sheet catálogo/propio, buscador + `Filtros` con badge numérico) y Bottom Sheet de filtros (`Estantes | Lista`, `Solo Favoritos / En lectura`, `Categoría`).
+- [x] **SAMI — `Agenda → Reuniones de Equipo, Excepciones y Actas` compacta en mobile:** cards clickeables de 3 líneas en `< sm` (`DeskCalendarTaco` + título + estado, metadata en 1 línea truncada con `·`, pie con contador de notas y `Abrir notas →`), preservando el layout horizontal en `>= sm`.
+- [x] **SAMI + SAAC — Presencia en Tiempo Real (Super-Admin):** columna aditiva `usuarios.last_seen_at`, `PresenciaRegistryService` (memoria O(1), umbral 90s, throttle BD 180s), `POST /api/v1/auth/heartbeat` (`.strict()`, sin rutas RN-06), `GET /api/v1/admin/presencia/activos` (`SuperAdminGuard`), enriquecimiento en `GET /api/v1/iglesias/invitaciones` solo para Super-Admin, heartbeat silencioso 45s en `apps/web` y `apps/saac`, `UsuariosEnLineaCard` en Inicio/Auditoría e indicadores `En línea` / `"Activo hace ..."` en `/usuarios`.
+- [x] **SAAC — Mapa del Predio: Selección Persistente, Etiquetas y Fullscreen Mobile:** fix `didInteractRef` + `stopPropagation()` + `canvasBgRef` + `Escape`, etiquetas `overflow-visible` con auto-flip superior (`computeElementLabelPlacement`), fix de padding en `Catálogo de elementos` desktop y **Modo Pantalla Completa** vía `createPortal(..., document.body)` (`fixed inset-0 z-[80]`, barra flotante `← Salir | Lectura/Elementos/Pines | +`, pinch-to-zoom/pan y Bottom Sheet colapsable).
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

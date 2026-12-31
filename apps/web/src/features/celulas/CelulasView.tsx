@@ -54,6 +54,7 @@ import {
 import { PaginationBar } from "../../shared/ui/PaginationBar";
 import { useAuth } from "../auth/AuthContext";
 import { BibliotecaExplorerView } from "../biblioteca/BibliotecaExplorerView";
+import { CelulaBibliotecaSelector } from "./CelulaBibliotecaSelector";
 import { EncuentroDetalleSheet } from "./EncuentroDetalleSheet";
 import { SeguimientoPersonalCelulaTab } from "./SeguimientoPersonalCelulaTab";
 
@@ -1573,31 +1574,11 @@ export function CelulasView() {
               }
               return (
                 <div className="space-y-3">
-                  {celulas.length > 1 ? (
-                    <div
-                      data-horizontal-scroll="true"
-                      className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1"
-                    >
-                      {celulas.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => setCelulaBibliotecaId(c.id)}
-                          className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition ${
-                            celSel.id === c.id
-                              ? "border-[#005A70] bg-[#005A70] text-white"
-                              : "border-[#DDD6C8] bg-white text-[#4E4940] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#C5BEB2]"
-                          }`}
-                        >
-                          <span
-                            className="h-2 w-2 rounded-full"
-                            style={{ backgroundColor: c.colorAcento || "#005A70" }}
-                          />
-                          <span>{c.nombre}</span>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
+                  <CelulaBibliotecaSelector
+                    celulas={celulas}
+                    selectedId={celSel.id}
+                    onSelect={(id) => setCelulaBibliotecaId(id)}
+                  />
                   <BibliotecaExplorerView
                     key={celSel.id}
                     contexto="celula"

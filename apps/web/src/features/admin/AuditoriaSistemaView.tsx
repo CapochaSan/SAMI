@@ -31,6 +31,7 @@ import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { useAuth } from "../auth/AuthContext";
 import { AuditoriaStorageTab } from "./AuditoriaStorageTab";
+import { UsuariosEnLineaCard } from "./UsuariosEnLineaCard";
 
 type AuditoriaItem = AuditoriaSistemaItemDto;
 
@@ -902,7 +903,8 @@ export function AuditoriaSistemaView() {
     : [];
 
   return (
-    <div>
+    <div className="space-y-3 md:space-y-4">
+      {usuario?.esSuperAdmin ? <UsuariosEnLineaCard compact /> : null}
       <SwipeableTabPager
         ariaLabel="Secciones de Auditoría del Sistema"
         activeTabId={subTab}

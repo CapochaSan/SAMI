@@ -19,8 +19,10 @@ import {
   Pencil,
   Plus,
   Search,
+  SlidersHorizontal,
   Star,
   Trash2,
+  Upload,
   Video,
   X
 } from "lucide-react";
@@ -131,6 +133,8 @@ export function BibliotecaExplorerView({
   const [serieFilter, setSerieFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const searchDebounced = useDebounce(search, 250);
+  const [mobileAddSheetOpen, setMobileAddSheetOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Curación desde catálogo (solo en contexto="celula")
   const [catalogoOpen, setCatalogoOpen] = useState(false);
@@ -658,6 +662,12 @@ export function BibliotecaExplorerView({
       search.trim()
   );
 
+  const cantidadFiltrosSheet =
+    (!esMinisterio && !esCelula && alcance !== "TODO" ? 1 : 0) +
+    (soloGuardados ? 1 : 0) +
+    (categoriaFilter ? 1 : 0) +
+    (!esMinisterio && !esCelula && ministerioFilter ? 1 : 0);
+
   const wrapperClass = esMinisterio || esCelula
     ? "space-y-4 rounded-2xl bg-[#F7F6F2] p-3.5 sm:p-5 dark:bg-[#161513]"
     : "-mx-4 -my-3 min-h-[calc(100dvh-64px)] bg-[#F7F6F2] px-4 py-4 dark:bg-[#161513] md:-mx-6 md:-my-6 md:px-6 md:py-6";
@@ -689,126 +699,171 @@ export function BibliotecaExplorerView({
   return (
     <div className={wrapperClass}>
       <div className={esMinisterio ? "space-y-4" : "mx-auto max-w-6xl space-y-5"}>
-        {/* Cabecera */}
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
+        {/* Cabecera: 1 fila limpia en mobile (sin desbordes en 390px) */}
+        <header className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <Library
                 className="h-5 w-5 shrink-0 text-[#0F4C5C] dark:text-[#7DD3DF]"
                 strokeWidth={1.75}
               />
               {esCelula ? (
-                <h2 className="text-[19px] font-semibold tracking-tight text-[#1C1A17] dark:text-[#F4F1EA]">
-                  Biblioteca de {celulaNombreFija ?? "esta célula"}
+                <h2 className="min-w-0 truncate text-[17px] font-semibold tracking-tight text-[#1C1A17] md:text-[19px] dark:text-[#F4F1EA]">
+                  Biblioteca · {celulaNombreFija ?? "célula"}
                 </h2>
               ) : esMinisterio ? (
-                <h2 className="text-[19px] font-semibold tracking-tight text-[#1C1A17] dark:text-[#F4F1EA]">
-                  Materiales de {ministerioNombreFijo ?? "este ministerio"}
+                <h2 className="min-w-0 truncate text-[17px] font-semibold tracking-tight text-[#1C1A17] md:text-[19px] dark:text-[#F4F1EA]">
+                  Materiales · {ministerioNombreFijo ?? "ministerio"}
                 </h2>
               ) : (
-                <h1 className="text-[22px] font-semibold tracking-tight text-[#1C1A17] dark:text-[#F4F1EA]">
+                <h1 className="min-w-0 truncate text-[20px] font-semibold tracking-tight text-[#1C1A17] md:text-[22px] dark:text-[#F4F1EA]">
                   Biblioteca
                 </h1>
               )}
-              <span className="rounded-full border border-[#DDD6C8] bg-[#EFECE4] px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-[#5C564C] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#B9B1A4]">
+              <span className="shrink-0 rounded-full border border-[#DDD6C8] bg-[#EFECE4] px-2 py-0.5 text-[11.5px] font-semibold tabular-nums text-[#5C564C] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#B9B1A4]">
                 {itemsVisibles.length}
               </span>
             </div>
-            <p className="mt-0.5 text-[13px] text-[#6E675C] dark:text-[#A39C90]">
-              {esCelula
-                ? "Estante curado exclusivamente para esta célula"
-                : esMinisterio
-                  ? "Recursos propios y materiales de Biblioteca General vinculados a este ministerio"
-                  : "Materiales públicos de la iglesia y recursos de tus ministerios"}
-            </p>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-xl border border-[#DDD6C8] bg-[#EFECE4] p-1 dark:border-[#342F29] dark:bg-[#1F1D1A]">
-              <button
-                type="button"
-                onClick={() => setViewMode("estantes")}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition ${
-                  viewMode === "estantes"
-                    ? "bg-[#FCFBF8] text-[#1C1A17] dark:bg-[#2C2823] dark:text-[#F4F1EA]"
-                    : "text-[#6E675C] dark:text-[#A39C90]"
-                }`}
-              >
-                <LayoutGrid className="h-4 w-4" strokeWidth={1.75} />
-                Estantes
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("lista")}
-                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition ${
-                  viewMode === "lista"
-                    ? "bg-[#FCFBF8] text-[#1C1A17] dark:bg-[#2C2823] dark:text-[#F4F1EA]"
-                    : "text-[#6E675C] dark:text-[#A39C90]"
-                }`}
-              >
-                <List className="h-4 w-4" strokeWidth={1.75} />
-                Lista
-              </button>
-            </div>
+            {/* Acciones Mobile (< md) */}
+            {puedeSubir ? (
+              <div className="shrink-0 md:hidden">
+                {esCelula ? (
+                  <button
+                    type="button"
+                    onClick={() => setMobileAddSheetOpen(true)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C5C] px-3.5 text-[13.5px] font-semibold text-white transition hover:bg-[#0B3A47]"
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={2} />
+                    <span>Agregar</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingItem(null);
+                      setFormOpen(true);
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C5C] px-3.5 text-[13.5px] font-semibold text-white transition hover:bg-[#0B3A47]"
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={2} />
+                    <span>Subir</span>
+                  </button>
+                )}
+              </div>
+            ) : null}
 
-            {esCelula && puedeSubir ? (
-              <div className="flex items-center gap-2">
+            {/* Acciones Desktop (>= md) */}
+            <div className="hidden shrink-0 items-center gap-2 md:flex">
+              <div className="inline-flex rounded-xl border border-[#DDD6C8] bg-[#EFECE4] p-1 dark:border-[#342F29] dark:bg-[#1F1D1A]">
                 <button
                   type="button"
-                  onClick={() => void abrirCatalogoCelula()}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#0F4C5C]/40 bg-[#FCFBF8] px-3.5 text-[13px] font-semibold text-[#0F4C5C] transition hover:bg-[#0F4C5C]/5 dark:border-[#7DD3DF]/40 dark:bg-[#1F1D1A] dark:text-[#7DD3DF]"
+                  onClick={() => setViewMode("estantes")}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition ${
+                    viewMode === "estantes"
+                      ? "bg-[#FCFBF8] text-[#1C1A17] dark:bg-[#2C2823] dark:text-[#F4F1EA]"
+                      : "text-[#6E675C] dark:text-[#A39C90]"
+                  }`}
                 >
-                  <Plus className="h-4 w-4" strokeWidth={1.75} />
-                  <span>Desde catálogo</span>
+                  <LayoutGrid className="h-4 w-4" strokeWidth={1.75} />
+                  Estantes
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("lista")}
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition ${
+                    viewMode === "lista"
+                      ? "bg-[#FCFBF8] text-[#1C1A17] dark:bg-[#2C2823] dark:text-[#F4F1EA]"
+                      : "text-[#6E675C] dark:text-[#A39C90]"
+                  }`}
+                >
+                  <List className="h-4 w-4" strokeWidth={1.75} />
+                  Lista
+                </button>
+              </div>
+
+              {esCelula && puedeSubir ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void abrirCatalogoCelula()}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#0F4C5C]/40 bg-[#FCFBF8] px-3.5 text-[13px] font-semibold text-[#0F4C5C] transition hover:bg-[#0F4C5C]/5 dark:border-[#7DD3DF]/40 dark:bg-[#1F1D1A] dark:text-[#7DD3DF]"
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={1.75} />
+                    <span>Desde catálogo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingItem(null);
+                      setFormOpen(true);
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C5C] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#0B3A47]"
+                  >
+                    <Plus className="h-4 w-4" strokeWidth={1.75} />
+                    <span>Subir propio</span>
+                  </button>
+                </div>
+              ) : puedeSubir ? (
                 <button
                   type="button"
                   onClick={() => {
                     setEditingItem(null);
                     setFormOpen(true);
                   }}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C5C] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#0B3A47]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C5C] px-4 text-[14px] font-semibold text-white transition hover:bg-[#0B3A47]"
                 >
                   <Plus className="h-4 w-4" strokeWidth={1.75} />
-                  <span>Subir propio</span>
+                  <span>Subir material</span>
                 </button>
-              </div>
-            ) : puedeSubir ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingItem(null);
-                  setFormOpen(true);
-                }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#0F4C5C] px-4 text-[14px] font-semibold text-white transition hover:bg-[#0B3A47]"
-              >
-                <Plus className="h-4 w-4" strokeWidth={1.75} />
-                <span className="hidden sm:inline">Subir material</span>
-                <span className="sm:hidden">Subir</span>
-              </button>
-            ) : null}
+              ) : null}
+            </div>
           </div>
+
+          <p className="text-[12.5px] text-[#6E675C] md:text-[13px] dark:text-[#A39C90]">
+            {esCelula
+              ? "Estante curado exclusivamente para esta célula"
+              : esMinisterio
+                ? "Recursos propios y materiales de Biblioteca General vinculados a este ministerio"
+                : "Materiales públicos de la iglesia y recursos de tus ministerios"}
+          </p>
         </header>
 
-        {/* Buscador y filtros */}
+        {/* Fila 2: Buscador + botón Filtros (mobile) / filtros inline (desktop) */}
         <div className="space-y-2.5">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E675C]"
-              strokeWidth={1.75}
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por título, autor, etiqueta o serie..."
-              className="h-11 w-full rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] pl-10 pr-4 text-[16px] text-[#1C1A17] placeholder:text-[#8A8275] focus:border-[#0F4C5C] focus:outline-none md:text-[14px] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#F4F1EA]"
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E675C]"
+                strokeWidth={1.75}
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar por título, autor o serie..."
+                className="h-11 w-full rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] pl-10 pr-4 text-[16px] text-[#1C1A17] placeholder:text-[#8A8275] focus:border-[#0F4C5C] focus:outline-none md:text-[14px] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#F4F1EA]"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen(true)}
+              className="relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3.5 text-[13.5px] font-semibold text-[#1C1A17] md:hidden dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#F4F1EA]"
+            >
+              <SlidersHorizontal className="h-4 w-4 text-[#0F4C5C] dark:text-[#7DD3DF]" strokeWidth={1.75} />
+              <span>Filtros</span>
+              {cantidadFiltrosSheet > 0 ? (
+                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#0F4C5C] px-1 text-[11px] font-bold tabular-nums text-white">
+                  {cantidadFiltrosSheet}
+                </span>
+              ) : null}
+            </button>
           </div>
 
           <div
             data-horizontal-scroll="true"
-            className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 [touch-action:pan-x_pan-y]"
+            className="no-scrollbar hidden items-center gap-2 overflow-x-auto pb-0.5 [touch-action:pan-x_pan-y] md:flex"
           >
             {!esMinisterio && !esCelula
               ? (
@@ -1568,6 +1623,218 @@ export function BibliotecaExplorerView({
         material={previewItem}
         onClose={() => setPreviewItem(null)}
       />
+
+      {/* Mobile: BottomSheet de acciones "+ Agregar" en Célula */}
+      <BottomSheet
+        open={mobileAddSheetOpen}
+        onClose={() => setMobileAddSheetOpen(false)}
+        title="Agregar material"
+        subtitle={
+          celulaNombreFija ? `Estante de ${celulaNombreFija}` : undefined
+        }
+      >
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileAddSheetOpen(false);
+              void abrirCatalogoCelula();
+            }}
+            className="flex min-h-[56px] w-full items-center gap-3 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-4 py-3 text-left transition active:bg-[#F2EFE9] dark:border-[#342F29] dark:bg-[#1F1D1A]"
+          >
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0F4C5C]/10 text-[#0F4C5C] dark:text-[#7DD3DF]">
+              <Library className="h-5 w-5" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold text-[#1C1A17] dark:text-[#F4F1EA]">
+                Elegir del catálogo
+              </p>
+              <p className="text-xs text-[#6E675C] dark:text-[#A39C90]">
+                Vinculá estudios existentes de la Biblioteca General
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileAddSheetOpen(false);
+              setEditingItem(null);
+              setFormOpen(true);
+            }}
+            className="flex min-h-[56px] w-full items-center gap-3 rounded-xl border border-[#0F4C5C]/30 bg-[#0F4C5C]/5 px-4 py-3 text-left transition active:bg-[#0F4C5C]/10 dark:border-[#7DD3DF]/30 dark:bg-[#0F4C5C]/20"
+          >
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0F4C5C] text-white">
+              <Upload className="h-5 w-5" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold text-[#1C1A17] dark:text-[#F4F1EA]">
+                Subir material propio
+              </p>
+              <p className="text-xs text-[#6E675C] dark:text-[#A39C90]">
+                Cargá un PDF, documento, audio o enlace nuevo
+              </p>
+            </div>
+          </button>
+        </div>
+      </BottomSheet>
+
+      {/* Mobile: BottomSheet de Filtros */}
+      <BottomSheet
+        open={mobileFiltersOpen}
+        onClose={() => setMobileFiltersOpen(false)}
+        title="Filtros y vista"
+        subtitle={`${itemsVisibles.length} ${itemsVisibles.length === 1 ? "material" : "materiales"}`}
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#6E675C] dark:text-[#A39C90]">
+              Modo de vista
+            </p>
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#DDD6C8] bg-[#EFECE4] p-1 dark:border-[#342F29] dark:bg-[#1F1D1A]">
+              <button
+                type="button"
+                onClick={() => setViewMode("estantes")}
+                className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg text-[14px] font-semibold transition ${
+                  viewMode === "estantes"
+                    ? "bg-[#FCFBF8] text-[#1C1A17] dark:bg-[#2C2823] dark:text-[#F4F1EA]"
+                    : "text-[#6E675C] dark:text-[#A39C90]"
+                }`}
+              >
+                <LayoutGrid className="h-4 w-4" strokeWidth={1.75} />
+                <span>Estantes</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("lista")}
+                className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg text-[14px] font-semibold transition ${
+                  viewMode === "lista"
+                    ? "bg-[#FCFBF8] text-[#1C1A17] dark:bg-[#2C2823] dark:text-[#F4F1EA]"
+                    : "text-[#6E675C] dark:text-[#A39C90]"
+                }`}
+              >
+                <List className="h-4 w-4" strokeWidth={1.75} />
+                <span>Lista</span>
+              </button>
+            </div>
+          </div>
+
+          {!esMinisterio && !esCelula ? (
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#6E675C] dark:text-[#A39C90]">
+                Alcance
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { id: "TODO", label: "Todo" },
+                    { id: "PUBLICO", label: "Público" },
+                    { id: "MIS_MINISTERIOS", label: "Mis ministerios" }
+                  ] as const
+                ).map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setAlcance(chip.id)}
+                    className={`min-h-[40px] rounded-full border px-3.5 text-[13.5px] font-semibold transition ${
+                      alcance === chip.id
+                        ? "border-[#0F4C5C] bg-[#0F4C5C] text-white"
+                        : "border-[#DDD6C8] bg-[#FCFBF8] text-[#4E4940] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#C5BEB2]"
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <label className="flex min-h-[48px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3.5 py-2.5 dark:border-[#342F29] dark:bg-[#1F1D1A]">
+            <span className="inline-flex items-center gap-2 text-[14.5px] font-semibold text-[#1C1A17] dark:text-[#F4F1EA]">
+              <Star
+                className={`h-4 w-4 ${soloGuardados ? "fill-amber-500 text-amber-500" : "text-[#6E675C]"}`}
+                strokeWidth={1.75}
+              />
+              Solo Favoritos / En lectura
+            </span>
+            <input
+              type="checkbox"
+              checked={soloGuardados}
+              onChange={(e) => setSoloGuardados(e.target.checked)}
+              className="h-5 w-5 rounded accent-[#0F4C5C]"
+            />
+          </label>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="bib-mobile-categoria"
+              className="block text-xs font-semibold uppercase tracking-wider text-[#6E675C] dark:text-[#A39C90]"
+            >
+              Categoría
+            </label>
+            <select
+              id="bib-mobile-categoria"
+              value={categoriaFilter}
+              onChange={(e) => setCategoriaFilter(e.target.value)}
+              className="h-11 w-full rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3 text-[16px] font-medium text-[#1C1A17] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#F4F1EA]"
+            >
+              <option value="">Todas las categorías</option>
+              {CATEGORIAS_BIBLIOTECA_META.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {!esMinisterio && !esCelula && ministeriosVisibles.length > 0 ? (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="bib-mobile-ministerio"
+                className="block text-xs font-semibold uppercase tracking-wider text-[#6E675C] dark:text-[#A39C90]"
+              >
+                Ministerio
+              </label>
+              <select
+                id="bib-mobile-ministerio"
+                value={ministerioFilter}
+                onChange={(e) => setMinisterioFilter(e.target.value)}
+                className="h-11 w-full rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3 text-[16px] font-medium text-[#1C1A17] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#F4F1EA]"
+              >
+                <option value="">Todos los ministerios</option>
+                {ministeriosVisibles.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-2 gap-2 border-t border-[#E6E0D4] pt-3 dark:border-[#302B25]">
+            <button
+              type="button"
+              onClick={() => {
+                setAlcance("TODO");
+                setSoloGuardados(false);
+                setCategoriaFilter("");
+                setMinisterioFilter("");
+                setSerieFilter("");
+              }}
+              className="min-h-[44px] rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] text-[14px] font-semibold text-[#5C564C] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#C5BEB2]"
+            >
+              Limpiar
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen(false)}
+              className="min-h-[44px] rounded-xl bg-[#0F4C5C] text-[14px] font-semibold text-white"
+            >
+              Aplicar
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
     </div>
   );
 }
