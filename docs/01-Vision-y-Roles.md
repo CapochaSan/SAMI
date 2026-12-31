@@ -1,6 +1,6 @@
 # 01 - Visión, Reglas de Negocio y Matriz de Roles de SAMI
 
-> **Versión:** `v1.7.0` · **"Ecosistema"**
+> **Versión:** `v2.9.0` · **"Ecosistema Unificado"**
 
 ## 1. Visión del Producto
 **SAMI** (*Software de Administración de Miembros para Iglesias*) es la plataforma central del **Ecosistema RDV** para acompañar el ciclo de vida pastoral de cada persona en **Iglesia Cristiana Evangélica Río de Vida (Río II)** — desde su primera visita en recepción hasta su discipulado, bautismo, servicio en ministerios, células, participación en campamentos (**SAAC**) y cuidado pastoral confidencial.
@@ -73,3 +73,18 @@ Como parte de los cimientos de **SAMI v2.0.0 ("Ecosistema Unificado" — Variant
 | **`COCINA`** | Fichas alimentarias, alergias, restricciones médicas y conteo de comensales. | No (si es `SOLO_CAMPAMENTO`) | No |
 | **`LOGISTICA`** | Grupos, habitaciones, vehículos, asientos y pase de lista IDA/VUELTA. | No (si es `SOLO_CAMPAMENTO`) | No |
 | **`SOLO_LECTURA`** | Consulta del campamento asignado sin permisos de escritura. | No (si es `SOLO_CAMPAMENTO`) | No |
+
+---
+
+## 6. Permisos de Turnos de Servidores y Alertas por Ausencias Consecutivas (`v2.9.0`)
+
+| Capacidad | `ADMIN_PASTOR` / `ADMIN_SISTEMA` / `PASTOR_ANCIANO` | `LIDER_MINISTERIO` | `SERVIDOR` (con `personaId` vinculado) | `SOLO_CAMPAMENTO` |
+| :--- | :---: | :---: | :---: | :---: |
+| **Asignar / quitar / copiar turnos en Agenda** | Todas las reuniones | Solo ministerios con permiso `GESTION` | No | No (`403`) |
+| **Ver turnos de una reunión** | Sí | Sí | Sí | No (`403`) |
+| **Confirmar / rechazar turno propio (`mis-turnos`)** | Solo propios (anti-IDOR) | Solo propios (anti-IDOR) | Solo propios (anti-IDOR) | No (`403`) |
+| **Configurar umbral global de ausencias (`2..10`)** | Solo `ADMIN_PASTOR` | No (`403`) | No (`403`) | No (`403`) |
+| **Configurar override de umbral en Célula / Clase** | Sí | Según permiso de gestión de la célula/clase | Solo si es encargado de la célula | No (`403`) |
+| **Ver y gestionar alertas de acompañamiento** | Toda la iglesia | Células y clases de sus ministerios | Solo células donde es `ENCARGADO` | No (`403`) |
+
+> **Criterio pastoral:** Las alertas por ausencias consecutivas **nunca** evalúan cultos generales, excluyen silenciosamente personas en disciplina pastoral o inactivas, y usan lenguaje cálido (*"Acompañamiento sugerido"*), jamás punitivo.

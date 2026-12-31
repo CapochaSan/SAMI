@@ -298,6 +298,7 @@ export function DetalleMinisterioView({
   const [claseEdadMax, setClaseEdadMax] = useState("");
   const [claseEspacioId, setClaseEspacioId] = useState("");
   const [claseLugarLibre, setClaseLugarLibre] = useState("");
+  const [claseUmbralAusencias, setClaseUmbralAusencias] = useState("");
   const [guardandoClase, setGuardandoClase] = useState(false);
   const [errorClase, setErrorClase] = useState<string | null>(null);
 
@@ -710,7 +711,9 @@ export function DetalleMinisterioView({
       edadMaxima: Number.isNaN(edadMax) ? null : edadMax,
       espacioComunId:
         claseEspacioId && claseEspacioId !== "OTRO" ? claseEspacioId : null,
-      lugarLibre: claseEspacioId === "OTRO" ? claseLugarLibre : ""
+      lugarLibre: claseEspacioId === "OTRO" ? claseLugarLibre : "",
+      umbralAusenciasConsecutivas:
+        claseUmbralAusencias === "" ? null : Number(claseUmbralAusencias)
     });
     if (!validacion.success) {
       setErrorClase(
@@ -729,6 +732,7 @@ export function DetalleMinisterioView({
       setClaseEdadMax("");
       setClaseEspacioId("");
       setClaseLugarLibre("");
+      setClaseUmbralAusencias("");
       setConfirmacion("Clase creada correctamente.");
       await cargar(true);
     } catch (err) {
@@ -2770,6 +2774,28 @@ export function DetalleMinisterioView({
               />
             </div>
           ) : null}
+
+          <div>
+            <label
+              htmlFor="clase-umbral-ausencias"
+              className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+            >
+              Aviso por ausencias consecutivas (opcional)
+            </label>
+            <select
+              id="clase-umbral-ausencias"
+              value={claseUmbralAusencias}
+              onChange={(e) => setClaseUmbralAusencias(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 text-[16px] text-[#1C1B18] focus:border-[#005A70] focus:bg-white focus:outline-none sm:text-sm dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <option value="">Usar valor de la iglesia</option>
+              {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                <option key={n} value={String(n)}>
+                  Avisar a las {n} ausencias consecutivas
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div className="flex flex-col-reverse gap-2.5 pt-1 sm:flex-row sm:justify-end">
             <button

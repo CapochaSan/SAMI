@@ -39,6 +39,8 @@ import {
   CambiarEstadoUsuarioDto,
   CambiarEstadoUsuarioSchema,
   CodigoUnionIglesiaDto,
+  ConfigurarUmbralAusenciasDto,
+  ConfigurarUmbralAusenciasSchema,
   CrearCodigoUnionDto,
   CrearCodigoUnionSchema,
   CrearInvitacionDto,
@@ -116,6 +118,72 @@ export class IglesiasController {
     @Inject(PresenciaRegistryService)
     private readonly presenciaService?: PresenciaRegistryService
   ) {}
+
+  @Get("configuracion/ausencias")
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard)
+  @ApiOperation({
+    summary:
+      "Obtener el umbral por defecto de ausencias consecutivas configurado para la iglesia"
+  })
+  public async obtenerConfiguracionAusencias(
+    @CurrentUser() usuario: AuthenticatedUser
+  ): Promise<{ umbralAusenciasConsecutivas: number }> {
+    if (!this.prisma || !usuario.iglesiaId) {
+      return { umbralAusenciasConsecutivas: 3 };
+    }
+    const iglesia = await this.prisma.iglesiaRecord.findUnique({
+      where: { id: usuario.iglesiaId },
+      select: { umbralAusenciasConsecutivas: true }
+    });
+    return {
+      umbralAusenciasConsecutivas: iglesia?.umbralAusenciasConsecutivas ?? 3
+    };
+  }
+
+  @Patch("configuracion/ausencias")
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(RolSistema.ADMIN_PASTOR)
+  @ApiOperation({
+    summary:
+      "Actualizar el umbral por defecto de ausencias consecutivas de la iglesia (solo ADMIN_PASTOR)"
+  })
+  public async actualizarConfiguracionAusencias(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body(new ZodValidationPipe(ConfigurarUmbralAusenciasSchema))
+    body: ConfigurarUmbralAusenciasDto
+  ): Promise<{ umbralAusenciasConsecutivas: number; mensaje: string }> {
+    if (!this.prisma || !usuario.iglesiaId) {
+      throw new BadRequestException("Iglesia activa no disponible.");
+    }
+    const prev = await this.prisma.iglesiaRecord.findUnique({
+      where: { id: usuario.iglesiaId },
+      select: { umbralAusenciasConsecutivas: true, nombre: true }
+    });
+    const actualizada = await this.prisma.iglesiaRecord.update({
+      where: { id: usuario.iglesiaId },
+      data: { umbralAusenciasConsecutivas: body.umbralAusenciasConsecutivas },
+      select: { umbralAusenciasConsecutivas: true }
+    });
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "Configuracion",
+      accion: "CONFIG_IGLESIA_ACTUALIZADA",
+      entidad: "Iglesia",
+      entidadId: usuario.iglesiaId,
+      resumen: `${usuario.email} actualizó el umbral de ausencias consecutivas a ${body.umbralAusenciasConsecutivas} encuentros.`,
+      reversible: Boolean(prev),
+      snapshotAntes: prev
+        ? { umbralAusenciasConsecutivas: prev.umbralAusenciasConsecutivas }
+        : null,
+      snapshotDespues: {
+        umbralAusenciasConsecutivas: actualizada.umbralAusenciasConsecutivas
+      }
+    });
+    return {
+      umbralAusenciasConsecutivas: actualizada.umbralAusenciasConsecutivas,
+      mensaje: `Umbral de acompañamiento actualizado a ${actualizada.umbralAusenciasConsecutivas} ausencias consecutivas.`
+    };
+  }
 
   @Get("mi-alcance")
   @UseGuards(JwtAuthGuard, IglesiaActivaGuard)

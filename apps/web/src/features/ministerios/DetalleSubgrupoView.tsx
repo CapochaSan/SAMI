@@ -25,6 +25,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
+import { AlertasAusenciasBanner } from "../acompanamiento/AlertasAusenciasBanner";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -115,6 +116,7 @@ export function DetalleSubgrupoView({
   const [editEdadMax, setEditEdadMax] = useState("");
   const [editEspacioId, setEditEspacioId] = useState("");
   const [editLugarLibre, setEditLugarLibre] = useState("");
+  const [editUmbralAusencias, setEditUmbralAusencias] = useState("");
   const [guardandoEdit, setGuardandoEdit] = useState(false);
   const [errorEdit, setErrorEdit] = useState<string | null>(null);
 
@@ -196,6 +198,11 @@ export function DetalleSubgrupoView({
               : ""
         );
         setEditLugarLibre(det.lugarLibre ?? "");
+        setEditUmbralAusencias(
+          det.umbralAusenciasConsecutivas != null
+            ? String(det.umbralAusenciasConsecutivas)
+            : ""
+        );
       } catch (err) {
         setError(
           err instanceof ApiClientError
@@ -293,7 +300,9 @@ export function DetalleSubgrupoView({
       edadMaxima: Number.isNaN(max) ? null : max,
       espacioComunId:
         editEspacioId && editEspacioId !== "OTRO" ? editEspacioId : null,
-      lugarLibre: editEspacioId === "OTRO" ? editLugarLibre : ""
+      lugarLibre: editEspacioId === "OTRO" ? editLugarLibre : "",
+      umbralAusenciasConsecutivas:
+        editUmbralAusencias === "" ? null : Number(editUmbralAusencias)
     });
     if (!validacion.success) {
       setErrorEdit(
@@ -618,6 +627,8 @@ export function DetalleSubgrupoView({
           </div>
         ) : null}
       </div>
+
+      <AlertasAusenciasBanner ambito="SUBGRUPO" ambitoId={subgrupo.id} />
 
       {error ? (
         <div
@@ -1106,6 +1117,27 @@ export function DetalleSubgrupoView({
               className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 text-base text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
             />
           ) : null}
+          <div>
+            <label
+              htmlFor="edit-sg-umbral-ausencias"
+              className="mb-1 block text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]"
+            >
+              Aviso de acompañamiento por ausencias
+            </label>
+            <select
+              id="edit-sg-umbral-ausencias"
+              value={editUmbralAusencias}
+              onChange={(e) => setEditUmbralAusencias(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3.5 text-[16px] text-[#1C1B18] sm:text-sm dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+            >
+              <option value="">Usar valor de la iglesia</option>
+              {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                <option key={n} value={String(n)}>
+                  Avisar a las {n} ausencias consecutivas
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"

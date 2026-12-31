@@ -237,6 +237,7 @@ export function CelulasView() {
   const [frecuencia, setFrecuencia] = useState<FrecuenciaCelulaDto>("SEMANAL");
   const [lugar, setLugar] = useState("");
   const [colorAcento, setColorAcento] = useState("#005A70");
+  const [umbralAusencias, setUmbralAusencias] = useState("");
   const [busquedaEncargado, setBusquedaEncargado] = useState("");
   const [encargadosIds, setEncargadosIds] = useState<string[]>([]);
   const [guardando, setGuardando] = useState(false);
@@ -625,6 +626,8 @@ export function CelulasView() {
         frecuencia,
         lugar: lugar.trim(),
         colorAcento,
+        umbralAusenciasConsecutivas:
+          umbralAusencias === "" ? null : Number(umbralAusencias),
         encargadosIds
       });
       setModalCrear(false);
@@ -633,6 +636,7 @@ export function CelulasView() {
       setMinisterioId("");
       setHoraFin("");
       setLugar("");
+      setUmbralAusencias("");
       setEncargadosIds([]);
       setBusquedaEncargado("");
       setConfirmacion(res.mensaje);
@@ -2140,6 +2144,28 @@ export function CelulasView() {
               placeholder="Casa anfitriona, salón, etc."
               className="h-11 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none"
             />
+          </div>
+
+          <div className="min-w-0">
+            <label
+              htmlFor="cel-umbral-ausencias"
+              className="mb-1 block text-sm font-semibold text-[var(--text)]"
+            >
+              Aviso por ausencias consecutivas (opcional)
+            </label>
+            <select
+              id="cel-umbral-ausencias"
+              value={umbralAusencias}
+              onChange={(e) => setUmbralAusencias(e.target.value)}
+              className="min-h-[44px] w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none sm:text-sm"
+            >
+              <option value="">Usar valor de la iglesia</option>
+              {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                <option key={n} value={String(n)}>
+                  Avisar a las {n} ausencias consecutivas
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>

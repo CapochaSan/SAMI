@@ -1,0 +1,191 @@
+import { z } from "zod";
+
+export const ROLES_TURNO_SUGERIDOS = [
+  "Alabanza",
+  "Sonido",
+  "Multimedia",
+  "Recepción",
+  "Escuela Bíblica",
+  "Limpieza",
+  "Coordinación"
+] as const;
+
+export const EstadoAsignacionTurnoSchema = z.enum([
+  "PENDIENTE",
+  "CONFIRMADO",
+  "RECHAZADO"
+]);
+export type EstadoAsignacionTurnoDto = z.infer<
+  typeof EstadoAsignacionTurnoSchema
+>;
+
+export const CrearAsignacionTurnoSchema = z.object({
+  personaId: z
+    .string({ required_error: "Seleccioná una persona para el turno." })
+    .trim()
+    .min(1, "Seleccioná una persona para el turno."),
+  rolTurno: z
+    .string({ required_error: "Indicá el rol del turno." })
+    .trim()
+    .min(2, "El rol debe tener al menos 2 caracteres.")
+    .max(80, "El rol no puede superar los 80 caracteres."),
+  notas: z
+    .string()
+    .trim()
+    .max(255, "Las notas no pueden superar los 255 caracteres.")
+    .optional()
+    .nullable(),
+  ignorarConflictoHorario: z.boolean().optional().default(false)
+});
+export type CrearAsignacionTurnoDto = z.infer<
+  typeof CrearAsignacionTurnoSchema
+>;
+
+export const ResponderTurnoSchema = z.object({
+  estado: z.enum(["CONFIRMADO", "RECHAZADO"], {
+    required_error: "Indicá si confirmás o no podés cubrir el turno."
+  }),
+  motivoRechazo: z
+    .string()
+    .trim()
+    .max(200, "El motivo no puede superar los 200 caracteres.")
+    .optional()
+    .nullable()
+});
+export type ResponderTurnoDto = z.infer<typeof ResponderTurnoSchema>;
+
+export const ConflictoHorarioTurnoSchema = z.object({
+  asignacionId: z.string(),
+  reunionAgendaId: z.string(),
+  reunionTitulo: z.string(),
+  rolTurno: z.string(),
+  estado: EstadoAsignacionTurnoSchema,
+  fechaInicio: z.string(),
+  fechaFin: z.string()
+});
+export type ConflictoHorarioTurnoDto = z.infer<
+  typeof ConflictoHorarioTurnoSchema
+>;
+
+export const TurnoReunionItemSchema = z.object({
+  id: z.string(),
+  reunionAgendaId: z.string(),
+  personaId: z.string(),
+  nombre: z.string(),
+  apellido: z.string(),
+  nombreCompleto: z.string(),
+  telefono: z.string().nullable(),
+  avatarUrl: z.string().nullable().optional(),
+  rolTurno: z.string(),
+  estado: EstadoAsignacionTurnoSchema,
+  notas: z.string().nullable(),
+  motivoRechazo: z.string().nullable(),
+  confirmadoEn: z.string().nullable(),
+  asignadoPorNombre: z.string()
+});
+export type TurnoReunionItemDto = z.infer<typeof TurnoReunionItemSchema>;
+
+export const MiProximoTurnoItemSchema = z.object({
+  id: z.string(),
+  reunionAgendaId: z.string(),
+  reunionTitulo: z.string(),
+  fechaInicio: z.string(),
+  fechaFin: z.string().nullable(),
+  lugar: z.string(),
+  ministerioId: z.string().nullable(),
+  ministerioNombre: z.string().nullable(),
+  ministerioColor: z.string().nullable(),
+  rolTurno: z.string(),
+  estado: EstadoAsignacionTurnoSchema,
+  notas: z.string().nullable(),
+  motivoRechazo: z.string().nullable(),
+  confirmadoEn: z.string().nullable()
+});
+export type MiProximoTurnoItemDto = z.infer<typeof MiProximoTurnoItemSchema>;
+
+export const CopiarTurnosResultadoSchema = z.object({
+  reunionOrigenId: z.string().nullable(),
+  reunionOrigenTitulo: z.string().nullable(),
+  copiados: z.number().int().nonnegative(),
+  omitidos: z.number().int().nonnegative(),
+  conflictosDetectados: z.number().int().nonnegative(),
+  turnos: z.array(TurnoReunionItemSchema)
+});
+export type CopiarTurnosResultadoDto = z.infer<
+  typeof CopiarTurnosResultadoSchema
+>;
+
+// ============================================================================
+// BLOQUE B — Alertas por Ausencias Consecutivas Configurables
+// ============================================================================
+
+export const AmbitoAlertaAusenciaSchema = z.enum(["CELULA", "SUBGRUPO"]);
+export type AmbitoAlertaAusenciaDto = z.infer<
+  typeof AmbitoAlertaAusenciaSchema
+>;
+
+export const AccionAlertaAusenciaSchema = z.enum([
+  "CONTACTADO_WHATSAPP",
+  "SEGUIMIENTO_RN04",
+  "ATENDIDA"
+]);
+export type AccionAlertaAusenciaDto = z.infer<
+  typeof AccionAlertaAusenciaSchema
+>;
+
+export const ConfigurarUmbralAusenciasSchema = z.object({
+  umbralAusenciasConsecutivas: z
+    .number({
+      required_error: "Indicá la cantidad de ausencias consecutivas."
+    })
+    .int("El umbral debe ser un número entero.")
+    .min(2, "El umbral mínimo es 2 ausencias seguidas.")
+    .max(10, "El umbral máximo es 10 ausencias seguidas.")
+});
+export type ConfigurarUmbralAusenciasDto = z.infer<
+  typeof ConfigurarUmbralAusenciasSchema
+>;
+
+export const GestionarAlertaAusenciaSchema = z.object({
+  ambito: AmbitoAlertaAusenciaSchema,
+  ambitoId: z.string().trim().min(1),
+  personaId: z.string().trim().min(1),
+  ultimoEncuentroEvaluadoId: z.string().trim().min(1),
+  accion: AccionAlertaAusenciaSchema,
+  notaBreve: z
+    .string()
+    .trim()
+    .max(200, "La nota no puede superar los 200 caracteres.")
+    .optional()
+    .nullable(),
+  registrarSeguimientoRn04: z.boolean().optional().default(false)
+});
+export type GestionarAlertaAusenciaDto = z.infer<
+  typeof GestionarAlertaAusenciaSchema
+>;
+
+export const AlertaAusenciaItemSchema = z.object({
+  ambito: AmbitoAlertaAusenciaSchema,
+  ambitoId: z.string(),
+  ambitoNombre: z.string(),
+  ministerioNombre: z.string().nullable().optional(),
+  colorHex: z.string().nullable().optional(),
+  personaId: z.string(),
+  nombreCompleto: z.string(),
+  telefono: z.string().nullable(),
+  rachaAusencias: z.number().int().min(2),
+  umbralAplicado: z.number().int().min(2).max(10),
+  ultimoEncuentroId: z.string(),
+  ultimaFechaEncuentro: z.string(),
+  ultimaAsistenciaFecha: z.string().nullable()
+});
+export type AlertaAusenciaItemDto = z.infer<typeof AlertaAusenciaItemSchema>;
+
+export const AlertasAusenciasResponseSchema = z.object({
+  umbralDefaultIglesia: z.number().int().min(2).max(10),
+  totalAlertas: z.number().int().nonnegative(),
+  alertas: z.array(AlertaAusenciaItemSchema)
+});
+export type AlertasAusenciasResponseDto = z.infer<
+  typeof AlertasAusenciasResponseSchema
+>;

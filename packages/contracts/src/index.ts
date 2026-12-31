@@ -17,6 +17,7 @@ export * from "./schemas/material.schemas";
 export * from "./schemas/auditoria.schemas";
 export * from "./schemas/storage-monitor.schemas";
 export * from "./schemas/presencia.schemas";
+export * from "./schemas/turnos-y-ausencias.schemas";
 export * from "./dtos";
 export * from "./utils/phone";
 export * from "./campamentos";

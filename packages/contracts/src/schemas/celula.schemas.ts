@@ -52,6 +52,13 @@ export const CrearCelulaSchema = z.object({
     .regex(/^#[0-9A-Fa-f]{6}$/, "Color inválido.")
     .optional()
     .default("#005A70"),
+  umbralAusenciasConsecutivas: z
+    .number()
+    .int("El umbral debe ser un número entero.")
+    .min(2, "El umbral mínimo es 2.")
+    .max(10, "El umbral máximo es 10.")
+    .nullable()
+    .optional(),
   encargadosIds: z.array(z.string().trim().min(1)).max(20).optional().default([]),
   asistentesIds: z.array(z.string().trim().min(1)).max(100).optional().default([])
 });
@@ -93,6 +100,13 @@ export const ActualizarCelulaSchema = z.object({
     .string()
     .trim()
     .regex(/^#[0-9A-Fa-f]{6}$/, "Color inválido.")
+    .optional(),
+  umbralAusenciasConsecutivas: z
+    .number()
+    .int("El umbral debe ser un número entero.")
+    .min(2, "El umbral mínimo es 2.")
+    .max(10, "El umbral máximo es 10.")
+    .nullable()
     .optional()
 });
 
@@ -201,6 +215,7 @@ export interface CelulaResumenDto {
   lugar: string;
   colorAcento: string;
   activa: boolean;
+  umbralAusenciasConsecutivas?: number | null;
   encargados: Array<{ personaId: string; nombreCompleto: string }>;
   totalEncargados: number;
   totalAsistentes: number;

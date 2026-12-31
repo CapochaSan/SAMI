@@ -27,6 +27,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { formatWhatsAppUrl } from "@sami/contracts";
+import { MisProximosTurnosWidget } from "./MisProximosTurnosWidget";
+import { AlertasAusenciasWidget } from "../acompanamiento/AlertasAusenciasWidget";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -91,7 +93,9 @@ const DEFAULT_WIDGETS_DASHBOARD: Array<{
   { id: "MIS_CLASES_ESCUELA_BIBLICA", visible: false, compacto: true },
   { id: "RESUMEN_FAMILIAS", visible: false, compacto: true },
   { id: "EQUIPOS_CON_VACANTES", visible: false, compacto: true },
-  { id: "RECORDATORIOS_ACTAS_PENDIENTES", visible: false, compacto: true }
+  { id: "RECORDATORIOS_ACTAS_PENDIENTES", visible: false, compacto: true },
+  { id: "MIS_PROXIMOS_TURNOS", visible: true, compacto: true },
+  { id: "ALERTAS_AUSENCIAS", visible: true, compacto: true }
 ];
 
 function normalizarConfigDashboard(
@@ -551,6 +555,13 @@ export function DashboardView() {
     }
     if (id === "EQUIPOS_CON_VACANTES") {
       return esPastoralOAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
+    }
+    if (id === "ALERTAS_AUSENCIAS") {
+      return (
+        esPastoralOAdmin ||
+        usuario?.rol === RolSistema.LIDER_MINISTERIO ||
+        Boolean(usuario?.personaId)
+      );
     }
     if (id === "ESCUELA_BIBLICA") {
       return (
@@ -2322,6 +2333,14 @@ export function DashboardView() {
                   )}
                 </BentoCard>
               );
+            }
+
+            if (w.id === "MIS_PROXIMOS_TURNOS") {
+              return <MisProximosTurnosWidget key="MIS_PROXIMOS_TURNOS" />;
+            }
+
+            if (w.id === "ALERTAS_AUSENCIAS") {
+              return <AlertasAusenciasWidget key="ALERTAS_AUSENCIAS" />;
             }
 
             return null;

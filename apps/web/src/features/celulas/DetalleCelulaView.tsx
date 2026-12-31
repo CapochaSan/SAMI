@@ -53,6 +53,7 @@ import {
 import { FilterBottomSheet } from "../../components/mobile/FilterBottomSheet";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { BibliotecaExplorerView } from "../biblioteca/BibliotecaExplorerView";
+import { AlertasAusenciasBanner } from "../acompanamiento/AlertasAusenciasBanner";
 import { CleanTimePicker } from "../../components/ui/CleanTimePicker";
 import {
   coincideTextoNormalizado,
@@ -166,6 +167,7 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
   const [editFreq, setEditFreq] = useState<FrecuenciaCelulaDto>("SEMANAL");
   const [editLugar, setEditLugar] = useState("");
   const [editColorAcento, setEditColorAcento] = useState("#005A70");
+  const [editUmbralAusencias, setEditUmbralAusencias] = useState("");
   const [guardandoEdit, setGuardandoEdit] = useState(false);
 
   // Seguimiento
@@ -414,6 +416,11 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
     setEditFreq(celula.frecuencia);
     setEditLugar(celula.lugar);
     setEditColorAcento(celula.colorAcento || "#005A70");
+    setEditUmbralAusencias(
+      celula.umbralAusenciasConsecutivas != null
+        ? String(celula.umbralAusenciasConsecutivas)
+        : ""
+    );
     setModalEditar(true);
   }
 
@@ -433,7 +440,9 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
         frecuencia: editFreq,
         lugar: editLugar.trim(),
         colorAcento: editColorAcento,
-        colorHex: editColorAcento
+        colorHex: editColorAcento,
+        umbralAusenciasConsecutivas:
+          editUmbralAusencias === "" ? null : Number(editUmbralAusencias)
       });
       setCelula(res.celula);
       setModalEditar(false);
@@ -1040,6 +1049,8 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
           </button>
         </div>
       ) : null}
+
+      <AlertasAusenciasBanner ambito="CELULA" ambitoId={celula.id} />
 
       {error ? (
         <div className="rounded-xl bg-[#FDECEC] p-3.5 text-sm font-semibold text-[#B91C1C]">
@@ -2108,6 +2119,28 @@ export function DetalleCelulaView({ celulaId }: { celulaId: string }) {
               onChange={(e) => setEditLugar(e.target.value)}
               className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-base dark:border-[#2B2E2C] dark:bg-[#242725]"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="edit-cel-umbral-ausencias"
+              className="mb-1 block text-sm font-semibold"
+            >
+              Aviso de acompañamiento por ausencias
+            </label>
+            <select
+              id="edit-cel-umbral-ausencias"
+              value={editUmbralAusencias}
+              onChange={(e) => setEditUmbralAusencias(e.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-[#E6E3DC] bg-white px-3 text-[16px] sm:text-sm dark:border-[#2B2E2C] dark:bg-[#242725]"
+            >
+              <option value="">Usar valor de la iglesia</option>
+              {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                <option key={n} value={String(n)}>
+                  Avisar a las {n} ausencias consecutivas
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>

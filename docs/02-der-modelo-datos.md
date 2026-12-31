@@ -1,4 +1,4 @@
-# 02 - Diagrama Entidad-Relación (DER) — SAMI `v2.5.0` ("Ecosistema Unificado")
+# 02 - Diagrama Entidad-Relación (DER) — SAMI `v2.9.0` ("Ecosistema Unificado")
 
 Refleja el modelo real persistido en `SAMI/apps/api/prisma/schema.prisma` (Variante C.1: Core Congregacional + Biblioteca + Bounded Context `campamentos` `camp_*`). Las tablas confidenciales (**RN-06**) están estrictamente aisladas de `SeguimientoOperativo`, `AuditoriaSistemaRecord` y del Bounded Context `campamentos` (`camp_*` y usuarios `SOLO_CAMPAMENTO`).
 
@@ -309,4 +309,11 @@ erDiagram
 > **Ampliación Presencia en Tiempo Real (Fase 14 — migración `20261231120000_fase14_usuario_last_seen_at`):**
 > - `usuarios` incorpora `last_seen_at` (`TIMESTAMP(3)`, nullable) e índice compuesto `usuarios_iglesia_id_last_seen_at_idx` en `(iglesia_id, last_seen_at)` para soportar consultas de presencia con escritura *throttled* (máx. 1 `UPDATE` cada 180 segundos por usuario) sin almacenar rutas ni URLs.
 >
-> **Nota post-cutover (`v2.5.0` — Fase 5B):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. El esquema no sufrió cambios ni migraciones destructivas al retirar el módulo S2S legacy `integracion-saac`.
+> **Ampliación Turnos de Servidores y Alertas por Ausencias (Fase 15 — migración `20261231160000_fase15_turnos_y_alertas_ausencias`):**
+> - `iglesias` incorpora `umbral_ausencias_consecutivas` (`INT NOT NULL DEFAULT 3`).
+> - `celulas` y `subgrupos_ministerio` incorporan `umbral_ausencias_consecutivas` (`INT NULL`, override opcional sobre el valor de la iglesia).
+> - Nuevos enums: `EstadoAsignacionTurnoDb` (`PENDIENTE | CONFIRMADO | RECHAZADO`), `AmbitoAlertaAusenciaDb` (`CELULA | SUBGRUPO`) y `AccionAlertaAusenciaDb` (`CONTACTADO_WHATSAPP | SEGUIMIENTO_RN04 | ATENDIDA`).
+> - Nueva tabla `asignaciones_turno_reunion`: `id`, `iglesia_id`, `reunion_agenda_id`, `persona_id`, `rol_turno`, `estado`, `notas`, `motivo_rechazo`, `confirmado_en`, `asignado_por_usuario_id`, `created_at`, `updated_at` (restricción `UNIQUE(reunion_agenda_id, persona_id, rol_turno)` e índices por `(iglesia_id, persona_id, estado)` y `(reunion_agenda_id)`).
+> - Nueva tabla `alertas_ausencia_gestion`: `id`, `iglesia_id`, `ambito`, `ambito_id`, `persona_id`, `ultimo_encuentro_evaluado_id`, `accion`, `nota_breve`, `gestionada_por_usuario_id`, `gestionada_en` (restricción `UNIQUE(ambito, ambito_id, persona_id)`).
+>
+> **Nota post-cutover (`v2.9.0` — Fase 15):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. El esquema no sufrió cambios destructivos; todas las migraciones de Fases 13–15 son 100% aditivas.

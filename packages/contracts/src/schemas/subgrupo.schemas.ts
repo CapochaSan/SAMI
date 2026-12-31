@@ -19,7 +19,14 @@ export const CrearSubgrupoSchema = z
     edadMinima: z.number().int().min(0).max(120).nullable().optional(),
     edadMaxima: z.number().int().min(0).max(120).nullable().optional(),
     espacioComunId: z.string().trim().min(1).nullable().optional(),
-    lugarLibre: z.string().trim().max(140).optional().default("")
+    lugarLibre: z.string().trim().max(140).optional().default(""),
+    umbralAusenciasConsecutivas: z
+      .number()
+      .int("El umbral debe ser un número entero.")
+      .min(2, "El umbral mínimo es 2.")
+      .max(10, "El umbral máximo es 10.")
+      .nullable()
+      .optional()
   })
   .superRefine((d, ctx) => {
     if (
@@ -46,7 +53,14 @@ export const ActualizarSubgrupoSchema = z
     edadMaxima: z.number().int().min(0).max(120).nullable().optional(),
     espacioComunId: z.string().trim().min(1).nullable().optional(),
     lugarLibre: z.string().trim().max(140).optional(),
-    activo: z.boolean().optional()
+    activo: z.boolean().optional(),
+    umbralAusenciasConsecutivas: z
+      .number()
+      .int("El umbral debe ser un número entero.")
+      .min(2, "El umbral mínimo es 2.")
+      .max(10, "El umbral máximo es 10.")
+      .nullable()
+      .optional()
   })
   .superRefine((d, ctx) => {
     if (
@@ -124,6 +138,7 @@ export interface SubgrupoResumenDto {
   espacioComunNombre: string | null;
   lugarLibre: string;
   activo: boolean;
+  umbralAusenciasConsecutivas?: number | null;
   totalEncargados: number;
   totalMaestros: number;
   totalAlumnos: number;

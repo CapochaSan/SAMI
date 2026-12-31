@@ -15,12 +15,19 @@ export interface WebSession {
 export class ApiClientError extends Error {
   public readonly statusCode: number;
   public readonly detail: string;
+  public readonly payload?: unknown;
 
-  constructor(statusCode: number, message: string, detail = "") {
+  constructor(
+    statusCode: number,
+    message: string,
+    detail = "",
+    payload?: unknown
+  ) {
     super(message);
     this.name = "ApiClientError";
     this.statusCode = statusCode;
     this.detail = detail;
+    this.payload = payload;
     Object.setPrototypeOf(this, new.target.prototype);
   }
 }
@@ -237,7 +244,7 @@ export async function webApiRequest<TResponse>(
         throw new ApiClientError(401, MENSAJE_SESION_VENCIDA, detail);
       }
 
-      throw new ApiClientError(statusCode, message, detail);
+      throw new ApiClientError(statusCode, message, detail, payload);
     }
 
     if (cacheKey) {

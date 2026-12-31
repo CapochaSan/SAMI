@@ -161,6 +161,7 @@ model IglesiaRecord {
   nombre        String   @db.VarChar(160)
   localidad     String   @default("") @db.VarChar(120)
   activo        Boolean  @default(true)
+  umbralAusenciasConsecutivas Int @default(3) @map("umbral_ausencias_consecutivas")
   creadoEn      DateTime @default(now()) @map("creado_en")
   actualizadoEn DateTime @updatedAt @map("actualizado_en")
 
@@ -173,6 +174,8 @@ model IglesiaRecord {
   codigosUnion    CodigoUnionIglesiaRecord[]
   subgrupos       SubgrupoMinisterioRecord[]
   campamentos     Campamento[]
+  asignacionesTurno   AsignacionTurnoReunionRecord[]
+  alertasAusencia     AlertaAusenciaGestionRecord[]
 
   @@index([activo])
   @@map("iglesias")
@@ -223,6 +226,8 @@ model PersonaRecord {
   asignacionesSubgrupo   AsignacionSubgrupoRecord[]
   asistenciasSubgrupo    AsistenciaSubgrupoRecord[]
   inscripcionesCampamento InscripcionCampamento[]
+  asignacionesTurno      AsignacionTurnoReunionRecord[]
+  alertasAusenciaGestion AlertaAusenciaGestionRecord[]
   usuario                UsuarioRecord?
 
   @@index([estado])
@@ -303,6 +308,8 @@ model UsuarioRecord {
   pagosCampamentoRegistrados        PagoCampamento[]              @relation("PagoCampamentoRegistrador")
   movimientosCajaCampamentoRegistrados MovimientoCajaCampamento[] @relation("MovimientoCajaCampamentoRegistrador")
   materialesEstadoUsuario           MaterialUsuarioEstadoRecord[]
+  turnosAsignadosPorMi              AsignacionTurnoReunionRecord[] @relation("TurnoAsignadoPor")
+  alertasAusenciaGestionadas        AlertaAusenciaGestionRecord[]  @relation("AlertaAusenciaGestionadaPor")
 
   @@index([rol])
   @@index([activo])
@@ -698,6 +705,7 @@ model ReunionAgendaRecord {
   notas            NotaReunionRecord[]
   materiales       Material[]
   campamento       Campamento?
+  asignacionesTurno AsignacionTurnoReunionRecord[]
 
   @@index([iglesiaId, fechaInicio])
   @@index([ministerioId, fechaInicio])
@@ -780,6 +788,7 @@ model SubgrupoMinisterioRecord {
   espacioComunId String?  @map("espacio_comun_id")
   lugarLibre     String   @default("") @map("lugar_libre") @db.VarChar(140)
   activo         Boolean  @default(true)
+  umbralAusenciasConsecutivas Int? @map("umbral_ausencias_consecutivas")
   creadoEn       DateTime @default(now()) @map("creado_en")
   actualizadoEn  DateTime @updatedAt @map("actualizado_en")
 
@@ -910,6 +919,7 @@ model CelulaRecord {
   lugar        String             @default("") @db.VarChar(180)
   colorAcento                  String             @default("#005A70") @map("color_acento") @db.VarChar(16)
   activa                       Boolean            @default(true)
+  umbralAusenciasConsecutivas  Int?               @map("umbral_ausencias_consecutivas")
   ultimoRecordatorioAsistencia DateTime?          @map("ultimo_recordatorio_asistencia")
   creadoEn                     DateTime           @default(now()) @map("creado_en")
   actualizadoEn                DateTime           @updatedAt @map("actualizado_en")
@@ -1691,4 +1701,71 @@ model ActividadCronogramaCampamento {
   @@index([campamentoId, fecha, horaInicio])
   @@index([categoriaId])
   @@map("camp_cronograma_actividades")
+}
+
+// ============================================================================
+// FASE 15 (v2.9.0) — Turnos sobre Agenda y Alertas por Ausencias Consecutivas
+// ============================================================================
+
+enum EstadoAsignacionTurnoDb {
+  PENDIENTE
+  CONFIRMADO
+  RECHAZADO
+}
+
+model AsignacionTurnoReunionRecord {
+  id                   String                  @id @default(uuid())
+  iglesiaId            String                  @map("iglesia_id")
+  reunionAgendaId      String                  @map("reunion_agenda_id")
+  personaId            String                  @map("persona_id")
+  rolTurno             String                  @map("rol_turno") @db.VarChar(80)
+  estado               EstadoAsignacionTurnoDb @default(PENDIENTE)
+  notas                String?                 @db.VarChar(255)
+  motivoRechazo        String?                 @map("motivo_rechazo") @db.VarChar(200)
+  asignadoPorUsuarioId String                  @map("asignado_por_usuario_id")
+  confirmadoEn         DateTime?               @map("confirmado_en")
+  createdAt            DateTime                @default(now()) @map("created_at")
+  updatedAt            DateTime                @updatedAt @map("updated_at")
+
+  iglesia            IglesiaRecord       @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  reunionAgenda      ReunionAgendaRecord @relation(fields: [reunionAgendaId], references: [id], onDelete: Cascade)
+  persona            PersonaRecord       @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  asignadoPorUsuario UsuarioRecord       @relation("TurnoAsignadoPor", fields: [asignadoPorUsuarioId], references: [id], onDelete: Restrict)
+
+  @@unique([reunionAgendaId, personaId, rolTurno])
+  @@index([iglesiaId, personaId])
+  @@index([reunionAgendaId])
+  @@map("asignaciones_turno_reunion")
+}
+
+enum AmbitoAlertaAusenciaDb {
+  CELULA
+  SUBGRUPO
+}
+
+enum AccionAlertaAusenciaDb {
+  CONTACTADO_WHATSAPP
+  SEGUIMIENTO_RN04
+  ATENDIDA
+}
+
+model AlertaAusenciaGestionRecord {
+  id                        String                 @id @default(uuid())
+  iglesiaId                 String                 @map("iglesia_id")
+  ambito                    AmbitoAlertaAusenciaDb
+  ambitoId                  String                 @map("ambito_id")
+  personaId                 String                 @map("persona_id")
+  ultimoEncuentroEvaluadoId String                 @map("ultimo_encuentro_evaluado_id")
+  accion                    AccionAlertaAusenciaDb
+  notaBreve                 String?                @map("nota_breve") @db.VarChar(200)
+  gestionadaPorUsuarioId    String                 @map("gestionada_por_usuario_id")
+  gestionadaEn              DateTime               @default(now()) @map("gestionada_en")
+
+  iglesia              IglesiaRecord @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  persona              PersonaRecord @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  gestionadaPorUsuario UsuarioRecord @relation("AlertaAusenciaGestionadaPor", fields: [gestionadaPorUsuarioId], references: [id], onDelete: Restrict)
+
+  @@unique([ambito, ambitoId, personaId])
+  @@index([iglesiaId, ambito, ambitoId])
+  @@map("alertas_ausencia_gestion")
 }

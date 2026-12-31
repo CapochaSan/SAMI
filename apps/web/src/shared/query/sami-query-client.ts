@@ -76,7 +76,19 @@ export const samiQueryKeys = {
   ) => ["materiales", "celula", celulaId, params] as const,
   misMaterialesGuardadosRoot: () => ["materiales", "mis-guardados"] as const,
   misMaterialesGuardados: (ministerioId?: string) =>
-    ["materiales", "mis-guardados", ministerioId ?? "all"] as const
+    ["materiales", "mis-guardados", ministerioId ?? "all"] as const,
+  misProximosTurnosRoot: () => ["agenda", "mis-turnos"] as const,
+  misProximosTurnos: () => ["agenda", "mis-turnos", "proximos"] as const,
+  turnosReunion: (reunionId: string) =>
+    ["agenda", "reunion", reunionId, "turnos"] as const,
+  alertasAusenciasRoot: () => ["alertas-ausencias"] as const,
+  alertasAusencias: (params?: { ambito?: string; ambitoId?: string }) =>
+    [
+      "alertas-ausencias",
+      params?.ambito ?? "TODAS",
+      params?.ambitoId ?? "ALL"
+    ] as const,
+  configAusenciasIglesia: () => ["iglesias", "configuracion", "ausencias"] as const
 };
 
 export function createSamiQueryClient(): QueryClient {

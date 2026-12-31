@@ -1029,14 +1029,94 @@ export class AgendaPublicaIcsController {
     const alcance =
       await this.permisosMinisterioService.resolverAlcanceUsuario(usuarioAuth);
 
+    const desdeYmd = fechaCordobaOffsetYmd(-7);
+    const hastaYmd = fechaCordobaOffsetYmd(90);
+
     const calendario = await this.agendaService.obtenerCalendario({
       iglesiaId: usuarioRow.iglesiaId,
-      desde: fechaCordobaOffsetYmd(-7),
-      hasta: fechaCordobaOffsetYmd(90),
+      desde: desdeYmd,
+      hasta: hastaYmd,
       ministeriosVisiblesIds: alcance.esAdminGlobal
         ? null
         : alcance.idsPermitidos
     });
+
+    // Fase 15: enriquecer el feed .ics con turnos activos (PENDIENTE / CONFIRMADO) del servidor
+    type TurnoIcsInfo = {
+      id: string;
+      reunionAgendaId: string;
+      rolTurno: string;
+      estado: string;
+      notas: string | null;
+      reunionTitulo: string;
+      fechaHoraInicio: Date;
+      fechaHoraFin: Date | null;
+      lugar: string;
+      descripcion: string;
+      ministerioNombre: string | null;
+    };
+    const turnosPorReunionId = new Map<string, TurnoIcsInfo[]>();
+    const todosTurnosIcs: TurnoIcsInfo[] = [];
+
+    if (usuarioRow.personaId) {
+      const desdeFecha = new Date(`${desdeYmd}T00:00:00-03:00`);
+      const hastaFecha = new Date(`${hastaYmd}T23:59:59-03:00`);
+      const asignaciones =
+        await this.prisma.asignacionTurnoReunionRecord.findMany({
+          where: {
+            iglesiaId: usuarioRow.iglesiaId,
+            personaId: usuarioRow.personaId,
+            estado: { in: ["PENDIENTE", "CONFIRMADO"] },
+            reunionAgenda: {
+              fechaInicio: { gte: desdeFecha, lte: hastaFecha },
+              estado: { not: "CANCELADA" }
+            }
+          },
+          include: {
+            reunionAgenda: {
+              include: {
+                ministerio: { select: { nombre: true } }
+              }
+            }
+          }
+        });
+
+      for (const a of asignaciones) {
+        const info: TurnoIcsInfo = {
+          id: a.id,
+          reunionAgendaId: a.reunionAgendaId,
+          rolTurno: a.rolTurno,
+          estado: a.estado,
+          notas: a.notas ?? null,
+          reunionTitulo: a.reunionAgenda.titulo,
+          fechaHoraInicio: a.reunionAgenda.fechaInicio,
+          fechaHoraFin: a.reunionAgenda.fechaFin ?? null,
+          lugar: a.reunionAgenda.lugar,
+          descripcion: a.reunionAgenda.descripcion,
+          ministerioNombre: a.reunionAgenda.ministerio?.nombre ?? null
+        };
+        todosTurnosIcs.push(info);
+        const lista = turnosPorReunionId.get(info.reunionAgendaId) ?? [];
+        lista.push(info);
+        turnosPorReunionId.set(info.reunionAgendaId, lista);
+      }
+    }
+
+    const formatearCordobaPartes = (d: Date) => {
+      const ymd = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Argentina/Cordoba",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(d);
+      const hm = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "America/Argentina/Cordoba",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      }).format(d);
+      return { ymd, hm };
+    };
 
     const lineas: string[] = [
       "BEGIN:VCALENDAR",
@@ -1062,13 +1142,36 @@ export class AgendaPublicaIcsController {
       .replace(/[-:]/g, "")
       .replace(/\.\d{3}Z$/, "Z");
 
+    const reunionesIncluidas = new Set<string>();
+
     for (const oc of calendario.ocurrencias) {
       if (oc.suspendido || oc.estado === "CANCELADA") continue;
+      if (oc.reunionId) {
+        reunionesIncluidas.add(oc.reunionId);
+      }
+      const turnosOc = oc.reunionId
+        ? (turnosPorReunionId.get(oc.reunionId) ?? [])
+        : [];
+
       const dtStart = fechaIcsCordoba(oc.fecha, oc.horaInicio, 0);
       const dtEnd = fechaIcsCordoba(oc.fecha, oc.horaInicio, 90);
-      const resumen = oc.ministerioNombre
+      const tituloBase = oc.ministerioNombre
         ? `[${oc.ministerioNombre}] ${oc.titulo}`
         : oc.titulo;
+      const resumen =
+        turnosOc.length > 0
+          ? `[Turno · ${turnosOc.map((t) => t.rolTurno).join(" / ")}] ${tituloBase}`
+          : tituloBase;
+
+      const descripcionPartes: string[] = [];
+      if (oc.descripcion) descripcionPartes.push(oc.descripcion);
+      for (const t of turnosOc) {
+        const estadoTxt =
+          t.estado === "CONFIRMADO" ? "Confirmado" : "Pendiente de confirmación";
+        descripcionPartes.push(
+          `Turno asignado: ${t.rolTurno} (${estadoTxt})${t.notas ? ` — ${t.notas}` : ""}`
+        );
+      }
 
       lineas.push("BEGIN:VEVENT");
       lineas.push(`UID:${escaparIcsTexto(oc.clave)}@sami.iglesiariodevida.org`);
@@ -1079,8 +1182,58 @@ export class AgendaPublicaIcsController {
       if (oc.lugar) {
         lineas.push(`LOCATION:${escaparIcsTexto(oc.lugar)}`);
       }
-      if (oc.descripcion) {
-        lineas.push(`DESCRIPTION:${escaparIcsTexto(oc.descripcion)}`);
+      if (descripcionPartes.length > 0) {
+        lineas.push(
+          `DESCRIPTION:${escaparIcsTexto(descripcionPartes.join("\n"))}`
+        );
+      }
+      lineas.push("END:VEVENT");
+    }
+
+    // Agregar turnos de reuniones que no aparecieron en el calendario del usuario (ej. otro ministerio)
+    const turnosSinEventoPorReunion = new Map<string, TurnoIcsInfo[]>();
+    for (const t of todosTurnosIcs) {
+      if (reunionesIncluidas.has(t.reunionAgendaId)) continue;
+      const lista = turnosSinEventoPorReunion.get(t.reunionAgendaId) ?? [];
+      lista.push(t);
+      turnosSinEventoPorReunion.set(t.reunionAgendaId, lista);
+    }
+
+    for (const [reunionId, lista] of turnosSinEventoPorReunion.entries()) {
+      const ref = lista[0]!;
+      const ini = formatearCordobaPartes(ref.fechaHoraInicio);
+      const dtStart = fechaIcsCordoba(ini.ymd, ini.hm, 0);
+      const dtEnd = ref.fechaHoraFin
+        ? (() => {
+            const fin = formatearCordobaPartes(ref.fechaHoraFin);
+            return fechaIcsCordoba(fin.ymd, fin.hm, 0);
+          })()
+        : fechaIcsCordoba(ini.ymd, ini.hm, 90);
+      const tituloBase = ref.ministerioNombre
+        ? `[${ref.ministerioNombre}] ${ref.reunionTitulo}`
+        : ref.reunionTitulo;
+      const resumen = `[Turno · ${lista.map((t) => t.rolTurno).join(" / ")}] ${tituloBase}`;
+      const desc = [
+        ref.descripcion,
+        ...lista.map(
+          (t) =>
+            `Turno asignado: ${t.rolTurno} (${t.estado === "CONFIRMADO" ? "Confirmado" : "Pendiente de confirmación"})${t.notas ? ` — ${t.notas}` : ""}`
+        )
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      lineas.push("BEGIN:VEVENT");
+      lineas.push(`UID:turno-${escaparIcsTexto(reunionId)}@sami.iglesiariodevida.org`);
+      lineas.push(`DTSTAMP:${dtstamp}`);
+      lineas.push(`DTSTART;TZID=America/Argentina/Cordoba:${dtStart}`);
+      lineas.push(`DTEND;TZID=America/Argentina/Cordoba:${dtEnd}`);
+      lineas.push(`SUMMARY:${escaparIcsTexto(resumen)}`);
+      if (ref.lugar) {
+        lineas.push(`LOCATION:${escaparIcsTexto(ref.lugar)}`);
+      }
+      if (desc) {
+        lineas.push(`DESCRIPTION:${escaparIcsTexto(desc)}`);
       }
       lineas.push("END:VEVENT");
     }

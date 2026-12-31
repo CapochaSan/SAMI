@@ -202,6 +202,7 @@ export class SubgruposController {
       espacioComunId: sg.espacioComunId,
       espacioComunNombre: sg.espacioComun?.nombre ?? null,
       lugarLibre: sg.lugarLibre,
+      umbralAusenciasConsecutivas: sg.umbralAusenciasConsecutivas ?? null,
       activo: sg.activo,
       totalEncargados: sg.asignaciones.filter((a) => a.rol === "ENCARGADO_CLASE")
         .length,
@@ -289,6 +290,7 @@ export class SubgruposController {
         edadMaxima: datos.edadMaxima ?? null,
         espacioComunId,
         lugarLibre: espacioComunId ? "" : (datos.lugarLibre ?? ""),
+        umbralAusenciasConsecutivas: datos.umbralAusenciasConsecutivas ?? null,
         activo: true
       },
       include: {
@@ -306,6 +308,7 @@ export class SubgruposController {
       espacioComunId: creado.espacioComunId,
       espacioComunNombre: creado.espacioComun?.nombre ?? null,
       lugarLibre: creado.lugarLibre,
+      umbralAusenciasConsecutivas: creado.umbralAusenciasConsecutivas ?? null,
       activo: creado.activo,
       totalEncargados: 0,
       totalMaestros: 0,
@@ -411,6 +414,7 @@ export class SubgruposController {
       espacioComunId: sg.espacioComunId,
       espacioComunNombre: sg.espacioComun?.nombre ?? null,
       lugarLibre: sg.lugarLibre,
+      umbralAusenciasConsecutivas: sg.umbralAusenciasConsecutivas ?? null,
       activo: sg.activo,
       totalEncargados: encargados.length,
       totalMaestros: maestros.length,
@@ -502,6 +506,10 @@ export class SubgruposController {
         lugarLibre: nextEspacio
           ? ""
           : (datos.lugarLibre ?? actual.lugarLibre),
+        umbralAusenciasConsecutivas:
+          datos.umbralAusenciasConsecutivas !== undefined
+            ? datos.umbralAusenciasConsecutivas
+            : actual.umbralAusenciasConsecutivas,
         activo: datos.activo ?? actual.activo
       }
     });

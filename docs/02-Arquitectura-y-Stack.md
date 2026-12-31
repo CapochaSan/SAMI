@@ -1,6 +1,6 @@
 # 02 - Arquitectura y Stack Tecnológico de SAMI
 
-> **Versión:** `v2.5.0` · **"Ecosistema Unificado"** (Variante C.1 — Post-Cutover Fase 5B)
+> **Versión:** `v2.9.0` · **"Ecosistema Unificado"** (Variante C.1 — Fase 15)
 
 ## 1. Estilo Arquitectónico
 SAMI adopta **Clean Architecture / Arquitectura Hexagonal** dentro de un **monorepo Turborepo + pnpm workspaces**, con `strict: true` heredado desde `tsconfig.base.json`.
@@ -102,3 +102,12 @@ Siguiendo la **Variante C.1** (1 PostgreSQL + 1 NestJS/Prisma + 2 PWAs futuras: 
 - **SAMI Web — Caché SWR (`@tanstack/react-query`, Fase 13):** `SamiQueryProvider` (`staleTime: 3 min`, `gcTime: 15 min`, `refetchOnWindowFocus: true`, `retry: 1`) cubriendo Dashboard, Personas, Familias, Ministerios, Células, Biblioteca y Agenda, prefetch en hover/focus del sidebar desktop y mutaciones optimistas (`0 ms`) para `Favorito` y `En lectura` sincronizadas con `MisLecturasFavoritosWidget`. Exclusión estricta de RN-06 (`Consejería` / notas confidenciales) y limpieza total (`clearSamiQueryClient`) en logout, `401` o cambio de usuario/iglesia.
 - **Presencia en Tiempo Real Super-Admin (Fase 14):** `PresenciaRegistryService` en `apps/api` mantiene un `Map` en memoria (`ONLINE_THRESHOLD_MS = 90_000`) con persistencia *throttled* en `Usuario.lastSeenAt` (`DB_PERSIST_THROTTLE_MS = 180_000`). Heartbeat liviano `POST /api/v1/auth/heartbeat` desde `apps/web` y `apps/saac` cada 45s (solo si visible y online). Consulta exclusiva Super-Admin vía `GET /api/v1/admin/presencia/activos` (`UsuariosEnLineaCard` en Inicio/Auditoría y estado relativo en `/usuarios`).
 - **SAAC — Fullscreen 2D y Selección Persistente en `/mapa` (Fase 14):** Portal raíz (`createPortal(..., document.body)`, `fixed inset-0 z-[80]`) con bloqueo de scroll, safe-area insets, pinch-to-zoom (2 dedos), pan (1 dedo), barra flotante mínima y Bottom Sheet colapsable para catálogo e inspector. Selección persistente protegida con `didInteractRef` + `stopPropagation()` + `Escape` y etiquetas `overflow-visible` con auto-flip superior.
+- **Turnos Livianos de Servidores sobre Agenda (Fase 15 · `v2.9.0`):**
+  - Dominio puro `DetectorConflictoTurnoStrategy` (`packages/domain/src/agenda/`): detección de solapamiento horario y exclusión silenciosa con mensaje neutro para personas eliminadas o `enDisciplina`.
+  - Servicio `TurnosReunionService` y controlador `TurnosAgendaController` (`/api/v1/agenda/mis-turnos`, `PATCH /api/v1/agenda/mis-turnos/:turnoId/respuesta`, `GET/POST /api/v1/agenda/:reunionId/turnos`, `POST .../copiar-anterior`, `DELETE .../:turnoId`).
+  - Integración con `PushNotificationService` (`tareasAsignadas` al asignar, `reunionesMinisterio` al rechazar) y enriquecimiento automático del feed `.ics` (`AgendaPublicaIcsController`) con prefijo `[Turno · <Rol>]` sin duplicar `VEVENT`.
+  - UI: pestaña `Turnos` (`TurnosReunionPanel.tsx`) dentro de `AgendaWorkspace.tsx` y widget #17 `MIS_PROXIMOS_TURNOS` (`MisProximosTurnosWidget.tsx`) con respuesta optimista (`0 ms`).
+- **Alertas por Ausencias Consecutivas Configurables (Fase 15 · `v2.9.0`):**
+  - Dominio puro `DetectorAusenciasConsecutivasStrategy` (`packages/domain/src/acompanamiento/`): herencia `umbralEntidad ?? umbralIglesia` (`2..10`, default `3`), evaluación estricta solo en `Células` y `Subgrupos/Clases` (nunca en cultos generales), omisión de encuentros sin asistencia tomada y prevención de fatiga por `ultimoEncuentroEvaluadoId`.
+  - Servicio `AlertasAusenciasService` y controlador `AlertasAusenciasController` (`/api/v1/alertas-ausencias`, `POST /api/v1/alertas-ausencias/gestionar` con transacción atómica que opcionalmente crea `SeguimientoOperativo` RN-04). Configuración global en `GET/PATCH /api/v1/iglesias/configuracion/ausencias`.
+  - UI: widget #18 `ALERTAS_AUSENCIAS` (`AlertasAusenciasWidget.tsx`), banners contextuales (`AlertasAusenciasBanner.tsx`) en Células y Subgrupos, y control `- N +` (`ConfiguracionAusenciasCard.tsx`) en `/configuracion` exclusivo para `ADMIN_PASTOR`.

@@ -77,6 +77,7 @@ interface CelulaRow {
   lugar: string;
   color_acento: string;
   activa: boolean;
+  umbral_ausencias_consecutivas?: number | null;
 }
 
 interface IntegranteCelulaRow {
@@ -215,7 +216,8 @@ export class CelulasController {
         c.frecuencia,
         c.lugar,
         c.color_acento,
-        c.activa
+        c.activa,
+        c.umbral_ausencias_consecutivas
       FROM celulas c
       LEFT JOIN ministerios m ON m.id = c.ministerio_id
       WHERE c.id = ${celulaId}
@@ -313,6 +315,7 @@ export class CelulasController {
       lugar: c.lugar,
       colorAcento: c.color_acento || "#005A70",
       activa: c.activa,
+      umbralAusenciasConsecutivas: c.umbral_ausencias_consecutivas ?? null,
       encargados: encargadosDetalle.map((e) => ({
         personaId: e.personaId,
         nombreCompleto: e.nombreCompleto
@@ -463,7 +466,8 @@ export class CelulasController {
           c.frecuencia,
           c.lugar,
           c.color_acento,
-          c.activa
+          c.activa,
+          c.umbral_ausencias_consecutivas
         FROM celulas c
         LEFT JOIN ministerios m ON m.id = c.ministerio_id
         WHERE c.iglesia_id = ${iglesiaId}
@@ -577,6 +581,7 @@ export class CelulasController {
           lugar: c.lugar,
           colorAcento: c.color_acento || "#005A70",
           activa: c.activa,
+          umbralAusenciasConsecutivas: c.umbral_ausencias_consecutivas ?? null,
           encargados,
           totalEncargados: encargados.length,
           totalAsistentes: asistCountPorCelula.get(c.id) ?? 0,
@@ -1371,7 +1376,7 @@ export class CelulasController {
         INSERT INTO celulas (
           id, iglesia_id, ministerio_id, nombre, descripcion,
           dia_semana, horario, hora_fin, frecuencia, lugar, color_acento,
-          activa, creado_en, actualizado_en
+          umbral_ausencias_consecutivas, activa, creado_en, actualizado_en
         ) VALUES (
           ${id},
           ${iglesiaId},
@@ -1384,6 +1389,7 @@ export class CelulasController {
           ${dto.frecuencia}::"FrecuenciaCelulaDb",
           ${dto.lugar ?? ""},
           ${dto.colorAcento ?? "#005A70"},
+          ${dto.umbralAusenciasConsecutivas ?? null},
           true,
           ${ahora},
           ${ahora}
@@ -1579,6 +1585,7 @@ export class CelulasController {
         frecuencia = ${dto.frecuencia ?? actual.frecuencia}::"FrecuenciaCelulaDb",
         lugar = ${dto.lugar ?? actual.lugar},
         color_acento = ${colorFinal},
+        umbral_ausencias_consecutivas = ${dto.umbralAusenciasConsecutivas !== undefined ? dto.umbralAusenciasConsecutivas : (actual.umbralAusenciasConsecutivas ?? null)},
         actualizado_en = ${ahora}
       WHERE id = ${id} AND iglesia_id = ${iglesiaId}
     `;

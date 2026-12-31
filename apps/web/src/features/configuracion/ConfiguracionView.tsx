@@ -47,6 +47,7 @@ import { ECOSISTEMA_BASE_VERSION } from "@sami/contracts";
 import { useAuth } from "../auth/AuthContext";
 import { useDemoMode } from "../demo/DemoModeContext";
 import { WidgetsInicioGallery } from "./WidgetsInicioGallery";
+import { ConfiguracionAusenciasCard } from "./ConfiguracionAusenciasCard";
 
 const COLORES_PERSONALIZADOS_SUGERIDOS = [
   { hex: "#005A70", label: "Petróleo" },
@@ -1068,6 +1069,7 @@ export function ConfiguracionView() {
           onToggle={() => toggleSeccion("notificaciones")}
         >
           <div className="space-y-4">
+            {esAdmin ? <ConfiguracionAusenciasCard /> : null}
             {pushError ? (
               <p className="rounded-xl bg-[#FDECEC] p-3 text-sm font-semibold text-[#B91C1C]">
                 {pushError}

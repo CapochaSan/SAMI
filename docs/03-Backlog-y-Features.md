@@ -19,7 +19,10 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 | **`v1.6.0`** | **Operación & Paridad** | Fase 10 y 11: Paridad operativa completa en `apps/mobile` (M1, M2 y M3 con Expo Push), subdivisión de `/usuarios` con menú `Gestionar ▾` y eliminación segura, `AuditoriaSistema` con `diff` legible, notificaciones inteligentes, avatares WebP, QR reales y E2E Playwright. | **Liberada** |
 | **`v1.7.0`** | **Ecosistema** | Fase 12: Integración bidireccional inicial **SAMI ↔ SAAC** (matching en cascada, participaciones, SSO de ticket único 60s), campos `domicilio`/`tutorNombre`/`telefonoEmergencia`, Auditoría avanzada con **Rollback exclusivo Super-Admin**, reforma mobile (`SwipeableTabPager` 1:1, `UnifiedSideMenu`, `PullToRefresh`, `EdgeSwipeDrawer`, fix Dark Mode iOS, `AppSplashScreen`) y logo por defecto **`Escudo Circular Petróleo`**. | **Liberada** |
 | **`v2.0.0` – `v2.5.0`** | **Ecosistema Unificado** | Convergencia Variante C.1 (1 PostgreSQL/Prisma + 1 NestJS + 2 PWAs `apps/web` y `apps/saac`). **Completadas:** Fases 1–4, Fases 9–12 y **Fase 5B** (retiro del puente S2S legacy `integracion-saac`, suite en verde, higiene `.gitignore` y sincronización documental). | **Liberada** |
-| **`v2.6.0`** | **Operación de Campo (Pasada A)** | **Mapa Interactivo del Predio** (`Grupos → Mapa del Predio` con pines porcentuales, ocupación en vivo, mini cuadrícula de camitas, modo edición táctil y caché offline `sw.js` + IndexedDB) y **Clonar Estructura de Campamento Anterior** (transacción atómica con copia independiente de mapa, remapeo de `grupoId`, tarifas, cronograma con desplazamiento de fechas y staff opcional; **0 inscriptos, 0 pagos y 0 movimientos clonados**). | **Actual (Pasada A)** |
+| **`v2.6.0`** | **Operación de Campo (Pasada A)** | **Mapa Interactivo del Predio** (`Grupos → Mapa del Predio` con pines porcentuales, ocupación en vivo, mini cuadrícula de camitas, modo edición táctil y caché offline `sw.js` + IndexedDB) y **Clonar Estructura de Campamento Anterior** (transacción atómica con copia independiente de mapa, remapeo de `grupoId`, tarifas, cronograma con desplazamiento de fechas y staff opcional; **0 inscriptos, 0 pagos y 0 movimientos clonados**). | **Liberada** |
+| **`v2.7.0`** | **Ecosistema Unificado (Fase 13)** | SAAC `/mapa` independiente con **Constructor Visual 2D SVG puro** (19 elementos, 33 íconos Lucide, cola optimista) y SAMI Web con **caché SWR (`@tanstack/react-query`)** excluida de RN-06 y toggle optimista de Favorito / En lectura. | **Liberada** |
+| **`v2.8.0`** | **Ecosistema Unificado (Fase 14)** | Mobile escalable en `Células → Biblioteca` (40+ células) y `Agenda → Reuniones de Equipo`, **Presencia en Tiempo Real Super-Admin** (`lastSeenAt` + heartbeat 45s) y **Modo Pantalla Completa** en `/mapa` con selección persistente. | **Liberada** |
+| **`v2.9.0`** | **Ecosistema Unificado (Fase 15)** | **Turnos Livianos de Servidores sobre Agenda** (detector de solapamientos, copia de reunión anterior, Widget #17 optimista, push y `.ics`), **Alertas por Ausencias Consecutivas Configurables** (Células y Clases, Widget #18, WhatsApp/RN-04/Atendido) y versión unificada `v2.9.0` con docs sincronizados. | **Actual** |
 
 ---
 
@@ -267,12 +270,31 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
-## Fase 21 (Fase 14 Ecosistema Unificado) — Mobile Escalable en Células/Agenda, Presencia Super-Admin y Fullscreen 2D en SAAC ✅
+## Fase 21 (Fase 14 Ecosistema Unificado `v2.8.0`) — Mobile Escalable en Células/Agenda, Presencia Super-Admin y Fullscreen 2D en SAAC ✅
 
 - [x] **SAMI — `Células → Biblioteca` escalable (40+ células):** `CelulaBibliotecaSelector` searchable (Bottom Sheet mobile / Combobox desktop), cabecera mobile compacta en 2 filas (`+ Agregar` → Bottom Sheet catálogo/propio, buscador + `Filtros` con badge numérico) y Bottom Sheet de filtros (`Estantes | Lista`, `Solo Favoritos / En lectura`, `Categoría`).
 - [x] **SAMI — `Agenda → Reuniones de Equipo, Excepciones y Actas` compacta en mobile:** cards clickeables de 3 líneas en `< sm` (`DeskCalendarTaco` + título + estado, metadata en 1 línea truncada con `·`, pie con contador de notas y `Abrir notas →`), preservando el layout horizontal en `>= sm`.
 - [x] **SAMI + SAAC — Presencia en Tiempo Real (Super-Admin):** columna aditiva `usuarios.last_seen_at`, `PresenciaRegistryService` (memoria O(1), umbral 90s, throttle BD 180s), `POST /api/v1/auth/heartbeat` (`.strict()`, sin rutas RN-06), `GET /api/v1/admin/presencia/activos` (`SuperAdminGuard`), enriquecimiento en `GET /api/v1/iglesias/invitaciones` solo para Super-Admin, heartbeat silencioso 45s en `apps/web` y `apps/saac`, `UsuariosEnLineaCard` en Inicio/Auditoría e indicadores `En línea` / `"Activo hace ..."` en `/usuarios`.
 - [x] **SAAC — Mapa del Predio: Selección Persistente, Etiquetas y Fullscreen Mobile:** fix `didInteractRef` + `stopPropagation()` + `canvasBgRef` + `Escape`, etiquetas `overflow-visible` con auto-flip superior (`computeElementLabelPlacement`), fix de padding en `Catálogo de elementos` desktop y **Modo Pantalla Completa** vía `createPortal(..., document.body)` (`fixed inset-0 z-[80]`, barra flotante `← Salir | Lectura/Elementos/Pines | +`, pinch-to-zoom/pan y Bottom Sheet colapsable).
+
+---
+
+## Fase 22 (Fase 15 Ecosistema Unificado `v2.9.0`) — Turnos de Servidores y Alertas por Ausencias Consecutivas ✅
+
+- [x] **Bloque A — Turnos Livianos de Servidores sobre Agenda (`SAMI`):**
+  - Estrategia pura `DetectorConflictoTurnoStrategy` (solapamiento horario y exclusión silenciosa de `eliminado`/`enDisciplina` con mensaje neutro).
+  - Tabla `asignaciones_turno_reunion` (`20261231160000_fase15_turnos_y_alertas_ausencias`), `TurnosReunionService` y `TurnosAgendaController` (anti-IDOR `403`, `409 CONFLICTO_HORARIO_TURNO`, copia desde reunión anterior, push en asignación y rechazo).
+  - Enriquecimiento automático del feed `.ics` (`AgendaPublicaIcsController`) con prefijo `[Turno · <Rol>]` sin duplicar `VEVENT`.
+  - UI: pestaña `Turnos` (`TurnosReunionPanel.tsx`) en `AgendaWorkspace.tsx` y widget #17 **`MIS_PROXIMOS_TURNOS`** (`MisProximosTurnosWidget.tsx`) con confirmación/rechazo optimista (`0 ms`).
+- [x] **Bloque B — Alertas por Ausencias Consecutivas Configurables (`SAMI`):**
+  - Estrategia pura `DetectorAusenciasConsecutivasStrategy` (herencia `umbralEntidad ?? umbralIglesia` `2..10`, solo Células y Clases — nunca cultos generales, omisión de encuentros sin asistencia tomada y anti-fatiga por `ultimoEncuentroEvaluadoId`).
+  - Tabla `alertas_ausencia_gestion` y columna `umbral_ausencias_consecutivas` en `iglesias` (`@default(3)`), `celulas` y `subgrupos_ministerio` (override nullable).
+  - `AlertasAusenciasService`, `AlertasAusenciasController` y `GET/PATCH /api/v1/iglesias/configuracion/ausencias` (`ADMIN_PASTOR`), con creación atómica de `SeguimientoOperativo` RN-04 al registrar contacto.
+  - UI: widget #18 **`ALERTAS_AUSENCIAS`** (`AlertasAusenciasWidget.tsx`), banners contextuales (`AlertasAusenciasBanner.tsx`) en Células y Subgrupos, control `- N +` en `/configuracion` (`ConfiguracionAusenciasCard.tsx`) y selector override en modales de crear/editar Célula y Clase.
+- [x] **Bloque C — Versión Unificada `v2.9.0` y Documentación Maestra:**
+  - `ECOSISTEMA_VERSION = "2.9.0"` en `@sami/contracts` y `package.json` de `contracts`, `api`, `web` y `saac`.
+  - Eliminación del texto hardcodeado `SAMI v2.0.0` en `CamperProfilePage.tsx` reemplazándolo por `APP_VERSION`.
+  - Sincronización integral de los 5 documentos maestros (`01-Vision-y-Roles.md`, `02-Arquitectura-y-Stack.md`, `02-der-modelo-datos.md`, `03-Backlog-y-Features.md`, `04-reglas-de-seguridad.md`).
 
 ---
 
@@ -283,6 +305,6 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 - [x] **Integración SAMI ↔ SAAC *(Cerrado en `v1.7.0`)*:** Sincronización S2S no destructiva, participaciones, verificación de email y SSO de ticket único preservando aislamiento RN-06.
 - [x] **Pruebas E2E Automatizadas en Navegador (Playwright) *(Cerrado en `v1.6.2`)*:** Cobertura automatizada de flujos críticos multi-rol, aislamiento RN-06 y CI en `.github/workflows/e2e.yml`.
 - [x] **Subgrupos y Clases dentro de Ministerios *(Cerrado en `v1.4.0`)*:** `SubgrupoMinisterio` (`admiteSubgrupos: boolean`), roles `ENCARGADO_CLASE`, `MAESTRO`, `ALUMNO`, asistencia y tema bíblico.
-- [x] **Widgets Personalizables en Inicio *(Cerrado en `v1.5.0`, ampliado en `v2.3.0`)*:** `configuracionDashboard`, galería visual y 16 widgets (incluyendo `MIS_LECTURAS_FAVORITOS`).
+- [x] **Widgets Personalizables en Inicio *(Cerrado en `v1.5.0`, ampliado en `v2.3.0` y `v2.9.0`)*:** `configuracionDashboard`, galería visual y 18 widgets (incluyendo `MIS_LECTURAS_FAVORITOS`, `MIS_PROXIMOS_TURNOS` y `ALERTAS_AUSENCIAS`).
 - [x] **Paridad de App Móvil Nativa (`apps/mobile` — Expo) *(Cerrado en `v1.6.0`)*:** Células, Clases/Escuela Bíblica, Agenda + `.ics`, Tareas de Ministerio, Grupos Familiares y Expo Push Notifications.
 - [x] **Notificaciones Push (PWA Web Push + Expo Push) e Integración `.ics` *(Cerrado en `v1.5.0` / `v1.6.0`)*:** Alertas Web Push (VAPID), Expo Push nativo (`SuscripcionPush`), feed `.ics` RFC 5545, cooldown 24h y digest semanal.

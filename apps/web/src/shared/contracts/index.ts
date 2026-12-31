@@ -745,5 +745,35 @@ export {
   HeartbeatSchema,
   UsuarioPresenciaActivaSchema,
   PresenciaActivaResponseSchema,
-  EstadoPresenciaUsuarioSchema
+  EstadoPresenciaUsuarioSchema,
+  ROLES_TURNO_SUGERIDOS,
+  EstadoAsignacionTurnoSchema,
+  CrearAsignacionTurnoSchema,
+  ResponderTurnoSchema,
+  ConflictoHorarioTurnoSchema,
+  TurnoReunionItemSchema,
+  MiProximoTurnoItemSchema,
+  CopiarTurnosResultadoSchema,
+  AmbitoAlertaAusenciaSchema,
+  AccionAlertaAusenciaSchema,
+  ConfigurarUmbralAusenciasSchema,
+  GestionarAlertaAusenciaSchema,
+  AlertaAusenciaItemSchema,
+  AlertasAusenciasResponseSchema
+} from "@sami/contracts";
+
+export type {
+  EstadoAsignacionTurnoDto,
+  CrearAsignacionTurnoDto,
+  ResponderTurnoDto,
+  ConflictoHorarioTurnoDto,
+  TurnoReunionItemDto,
+  MiProximoTurnoItemDto,
+  CopiarTurnosResultadoDto,
+  AmbitoAlertaAusenciaDto,
+  AccionAlertaAusenciaDto,
+  ConfigurarUmbralAusenciasDto,
+  GestionarAlertaAusenciaDto,
+  AlertaAusenciaItemDto,
+  AlertasAusenciasResponseDto
 } from "@sami/contracts";

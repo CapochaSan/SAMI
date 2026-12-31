@@ -25,6 +25,7 @@ import {
   Settings,
   Tent,
   Trash2,
+  Users,
   XCircle
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -43,6 +44,7 @@ import {
   samiQueryKeys
 } from "../../shared/query/sami-query-client";
 import { MaterialesClasePanel } from "../celulas/MaterialesClasePanel";
+import { TurnosReunionPanel } from "./TurnosReunionPanel";
 import { DeskCalendarTaco } from "../../shared/ui/EditorialIllustrations";
 import { CleanDatePicker } from "../../components/ui/CleanDatePicker";
 import { CleanTimePicker } from "../../components/ui/CleanTimePicker";
@@ -269,8 +271,9 @@ export function AgendaWorkspace({
   // Modal: Detalle de Reunión de Equipo / Evento (Reprogramar, Cancelar, CRUD de Notas)
   const [reunionActivaId, setReunionActivaId] = useState<string | null>(null);
   const [tabReunion, setTabReunion] = useState<
-    "reprogramar" | "materiales" | "notas"
+    "reprogramar" | "turnos" | "materiales" | "notas"
   >("reprogramar");
+  const [turnosReunionCount, setTurnosReunionCount] = useState(0);
   const [materialesReunionCount, setMaterialesReunionCount] = useState(0);
   const [editReuFechaDate, setEditReuFechaDate] = useState("");
   const [editReuFechaTime, setEditReuFechaTime] = useState("20:00");
@@ -3770,6 +3773,12 @@ export function AgendaWorkspace({
                   Icon: CalendarClock
                 },
                 {
+                  id: "turnos",
+                  label: "Turnos",
+                  count: turnosReunionCount,
+                  Icon: Users
+                },
+                {
                   id: "materiales",
                   label: "Materiales",
                   count: materialesReunionCount,
@@ -3916,7 +3925,19 @@ export function AgendaWorkspace({
               )}
             </div>
 
-            {/* Pestaña 2: Materiales (N) */}
+            {/* Pestaña 2: Turnos de Servidores */}
+            <div className={tabReunion === "turnos" ? "block" : "hidden"}>
+              <TurnosReunionPanel
+                reunionId={reunionActiva.id}
+                ministerioId={reunionActiva.ministerioId}
+                puedeGestionar={puedeGestionarMinisterio(
+                  reunionActiva.ministerioId
+                )}
+                onCountChange={setTurnosReunionCount}
+              />
+            </div>
+
+            {/* Pestaña 3: Materiales (N) */}
             <div className={tabReunion === "materiales" ? "block" : "hidden"}>
               <MaterialesClasePanel
                 eventoId={reunionActiva.id}

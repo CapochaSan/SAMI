@@ -1,6 +1,6 @@
 # Reglas de Seguridad de SAMI
 
-> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI `v2.5.0 · "Ecosistema Unificado"`, Variante C.1) — Iglesia Río de Vida (Río II)  
+> **Ámbito:** Software de Administración de Miembros para Iglesias (SAMI `v2.9.0 · "Ecosistema Unificado"`, Variante C.1) — Iglesia Río de Vida (Río II)  
 > **Última actualización:** Diciembre 2026
 
 Este documento resume las políticas, controles técnicos y defensas implementadas en `packages/domain`, `packages/application`, `apps/api` y `apps/web` para proteger la confidencialidad, integridad y disponibilidad de la información congregacional.
@@ -147,3 +147,16 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
   - `POST /api/v1/auth/heartbeat` valida con `HeartbeatSchema` (`.strict()`) aceptando únicamente `{ app?: "SAMI" | "SAAC" }`. Rechaza cualquier campo extra (`pathname`, `url`, IDs de persona/consejería) y **jamás** registra ni persiste rutas visitadas.
   - `GET /api/v1/admin/presencia/activos` está protegido estrictamente por `JwtAuthGuard + IglesiaActivaGuard + SuperAdminGuard` (`@SoloSuperAdmin()`). Cualquier usuario no Super-Admin recibe `403 Forbidden`.
   - El enriquecimiento `{ enLinea, lastSeenAt, appActiva }` en `GET /api/v1/iglesias/invitaciones` se emite **únicamente** cuando `usuario.esSuperAdmin === true`.
+
+---
+
+## 12. Seguridad en Turnos de Servidores y Alertas por Ausencias Consecutivas (`v2.9.0` — Fase 15)
+
+- **Anti-IDOR en respuesta de turnos:** `PATCH /api/v1/agenda/mis-turnos/:turnoId/respuesta` verifica estrictamente `usuario.personaId === turno.personaId` en servidor. Cualquier intento de confirmar o rechazar el turno de otra persona devuelve `403 Forbidden`.
+- **Exclusión silenciosa de `enDisciplina` y `eliminado`:** tanto `TurnosReunionService` (listado, copia desde reunión anterior y asignación manual) como `AlertasAusenciasService` omiten silenciosamente a personas eliminadas o en disciplina pastoral. Si se intenta asignar manualmente a una persona no elegible, el backend devuelve un `400 Bad Request` con mensaje neutro (`"La persona seleccionada no está disponible para ser asignada a este turno."`) sin revelar jamás el estado de disciplina.
+- **Aislamiento de contexto (`IglesiaActivaGuard`):** todos los endpoints de `/api/v1/agenda/*`, `/api/v1/alertas-ausencias/*` e `/api/v1/iglesias/configuracion/ausencias` bloquean con `403 Forbidden` a cuentas `SOLO_CAMPAMENTO` o sin iglesia activa.
+- **Autorización por ámbito y rol:**
+  - `PATCH /api/v1/iglesias/configuracion/ausencias` está restringido exclusivamente a `ADMIN_PASTOR`.
+  - Gestión de turnos en reuniones ministeriales requiere `ADMIN_PASTOR` / `ADMIN_SISTEMA` / `PASTOR_ANCIANO` / `Super-Admin`, o `LIDER_MINISTERIO` con permiso `GESTION` sobre el ministerio de la reunión.
+  - Consulta y gestión de alertas de ausencias valida estrictamente pertenencia del `ambitoId` al alcance del usuario (sin enumeración cross-tenant).
+- **Aislamiento RN-06:** ni los turnos ni las alertas por ausencias consultan, almacenan en caché SWR ni registran datos de `NotaPastoralConfidencial`, `AccesoCompartidoNota` ni `AuditoriaAccesoConfidencial`. El registro de contacto opcional crea únicamente una entrada operativa **RN-04** (`SeguimientoOperativo`, tipo `CONTACTO_PASTORAL`) dentro de la misma transacción atómica.

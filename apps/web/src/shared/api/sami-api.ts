@@ -1837,6 +1837,7 @@ export const samiWebApi = {
     frecuencia?: FrecuenciaCelulaDto;
     lugar?: string;
     colorAcento?: string;
+    umbralAusenciasConsecutivas?: number | null;
     encargadosIds?: string[];
     asistentesIds?: string[];
   }): Promise<{ celula: CelulaDetalleDto; mensaje: string }> {
@@ -1860,6 +1861,7 @@ export const samiWebApi = {
       lugar?: string;
       colorAcento?: string;
       colorHex?: string;
+      umbralAusenciasConsecutivas?: number | null;
     }
   ): Promise<{ celula: CelulaDetalleDto; mensaje: string }> {
     return webApiRequest(`/celulas/${celulaId}`, {
@@ -2884,6 +2886,111 @@ export const samiWebApi = {
       method: "GET",
       requireAuth: true,
       bypassCache: true
+    });
+  },
+
+  // --- Fase 15: Turnos Livianos de Servidores sobre Agenda ---
+  listarTurnosReunion(
+    reunionId: string
+  ): Promise<import("../contracts").TurnoReunionItemDto[]> {
+    return webApiRequest(
+      `/agenda/${encodeURIComponent(reunionId)}/turnos`,
+      { method: "GET", requireAuth: true, bypassCache: true }
+    );
+  },
+
+  crearTurnoReunion(
+    reunionId: string,
+    payload: import("../contracts").CrearAsignacionTurnoDto
+  ): Promise<import("../contracts").TurnoReunionItemDto> {
+    return webApiRequest(
+      `/agenda/${encodeURIComponent(reunionId)}/turnos`,
+      { method: "POST", body: payload, requireAuth: true }
+    );
+  },
+
+  copiarTurnosReunionAnterior(
+    reunionId: string
+  ): Promise<import("../contracts").CopiarTurnosResultadoDto> {
+    return webApiRequest(
+      `/agenda/${encodeURIComponent(reunionId)}/turnos/copiar-anterior`,
+      { method: "POST", requireAuth: true }
+    );
+  },
+
+  eliminarTurnoReunion(
+    reunionId: string,
+    turnoId: string
+  ): Promise<{ ok: true }> {
+    return webApiRequest(
+      `/agenda/${encodeURIComponent(reunionId)}/turnos/${encodeURIComponent(turnoId)}`,
+      { method: "DELETE", requireAuth: true }
+    );
+  },
+
+  listarMisProximosTurnos(): Promise<
+    import("../contracts").MiProximoTurnoItemDto[]
+  > {
+    return webApiRequest("/agenda/mis-turnos", {
+      method: "GET",
+      requireAuth: true,
+      bypassCache: true
+    });
+  },
+
+  responderMiTurno(
+    turnoId: string,
+    payload: import("../contracts").ResponderTurnoDto
+  ): Promise<import("../contracts").MiProximoTurnoItemDto> {
+    return webApiRequest(
+      `/agenda/mis-turnos/${encodeURIComponent(turnoId)}/respuesta`,
+      { method: "PATCH", body: payload, requireAuth: true }
+    );
+  },
+
+  // --- Fase 15: Alertas por Ausencias Consecutivas ---
+  listarAlertasAusencias(params?: {
+    ambito?: import("../contracts").AmbitoAlertaAusenciaDto;
+    ambitoId?: string;
+  }): Promise<import("../contracts").AlertasAusenciasResponseDto> {
+    const qs = new URLSearchParams();
+    if (params?.ambito) qs.set("ambito", params.ambito);
+    if (params?.ambitoId) qs.set("ambitoId", params.ambitoId);
+    const qStr = qs.toString();
+    return webApiRequest(`/alertas-ausencias${qStr ? `?${qStr}` : ""}`, {
+      method: "GET",
+      requireAuth: true,
+      bypassCache: true
+    });
+  },
+
+  gestionarAlertaAusencia(
+    payload: import("../contracts").GestionarAlertaAusenciaDto
+  ): Promise<{ ok: true; seguimientoId: string | null }> {
+    return webApiRequest("/alertas-ausencias/gestionar", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  obtenerConfiguracionAusencias(): Promise<{
+    umbralAusenciasConsecutivas: number;
+  }> {
+    return webApiRequest("/iglesias/configuracion/ausencias", {
+      method: "GET",
+      requireAuth: true,
+      bypassCache: true
+    });
+  },
+
+  actualizarConfiguracionAusencias(
+    umbralAusenciasConsecutivas: number
+  ): Promise<{ umbralAusenciasConsecutivas: number; mensaje: string }> {
+    return webApiRequest("/iglesias/configuracion/ausencias", {
+      method: "PATCH",
+      body: { umbralAusenciasConsecutivas },
+      requireAuth: true
     });
   }
 };

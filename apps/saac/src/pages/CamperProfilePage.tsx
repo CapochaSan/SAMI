@@ -26,6 +26,7 @@ import {
   Users,
   Wallet
 } from "lucide-react";
+import { APP_VERSION } from "@/lib/version";
 import {
   calcAgeFromIso,
   computeInstallmentBreakdown,
@@ -839,7 +840,7 @@ export function CamperProfilePage({
                 </p>
                 <div className="mt-1">
                   <StatusBadge
-                    label="Persona unificada en SAMI v2.0.0"
+                    label={`Persona unificada en SAMI v${APP_VERSION}`}
                     variant="pine"
                     icon={<Link2 className="h-3 w-3" />}
                   />

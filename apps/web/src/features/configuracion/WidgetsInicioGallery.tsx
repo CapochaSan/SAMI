@@ -45,7 +45,9 @@ const CATEGORIA_WIDGET: Record<
   RESUMEN_FAMILIAS: "Pastoral",
   EQUIPOS_CON_VACANTES: "Equipo",
   RECORDATORIOS_ACTAS_PENDIENTES: "Agenda",
-  MIS_LECTURAS_FAVORITOS: "Equipo"
+  MIS_LECTURAS_FAVORITOS: "Equipo",
+  MIS_PROXIMOS_TURNOS: "Agenda",
+  ALERTAS_AUSENCIAS: "Pastoral"
 };
 
 const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
@@ -180,6 +182,18 @@ const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
     titulo: "Actas Pendientes (Agenda)",
     descripcion: "Reuniones recientes sin nota general cargada.",
     defaultVisible: false
+  },
+  {
+    id: "MIS_PROXIMOS_TURNOS",
+    titulo: "Mis Próximos Turnos",
+    descripcion: "Turnos asignados en reuniones con confirmación rápida.",
+    defaultVisible: true
+  },
+  {
+    id: "ALERTAS_AUSENCIAS",
+    titulo: "Acompañamiento por Ausencias",
+    descripcion: "Avisos suaves de personas con ausencias consecutivas.",
+    defaultVisible: true
   }
 ];
 
@@ -397,6 +411,13 @@ export function WidgetsInicioGallery() {
     }
     if (id === "EQUIPOS_CON_VACANTES") {
       return esPastoralOAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
+    }
+    if (id === "ALERTAS_AUSENCIAS") {
+      return (
+        esPastoralOAdmin ||
+        usuario?.rol === RolSistema.LIDER_MINISTERIO ||
+        Boolean(usuario?.personaId)
+      );
     }
     if (id === "ESCUELA_BIBLICA") {
       return ministerios.some((m) => m.admiteSubgrupos);

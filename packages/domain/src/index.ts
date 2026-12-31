@@ -193,6 +193,32 @@ export type {
   EstadoEfectivoReunionResult,
   ResolverEstadoEfectivoInput
 } from "./agenda/estado-reunion";
+export {
+  DURACION_FALLBACK_TURNO_MS,
+  DetectorConflictoTurnoStrategy,
+  MENSAJE_PERSONA_NO_HABILITADA_TURNO
+} from "./agenda/detector-conflicto-turno.strategy";
+export type {
+  AsignacionTurnoExistenteInput,
+  ConflictoHorarioTurno,
+  EstadoTurnoDominio,
+  EvaluarElegibilidadTurnoInput,
+  ResultadoElegibilidadTurno,
+  ReunionTurnoIntervaloInput
+} from "./agenda/detector-conflicto-turno.strategy";
+export {
+  DetectorAusenciasConsecutivasStrategy,
+  ESTADOS_EXCLUIDOS_ALERTA_AUSENCIA,
+  UMBRAL_AUSENCIAS_DEFAULT,
+  UMBRAL_AUSENCIAS_MAX,
+  UMBRAL_AUSENCIAS_MIN
+} from "./acompanamiento/detector-ausencias-consecutivas.strategy";
+export type {
+  EncuentroAsistenciaEvaluacionInput,
+  GestionAlertaAusenciaPreviaInput,
+  PersonaAlertaAusenciaInput,
+  ResultadoEvaluacionAusencia
+} from "./acompanamiento/detector-ausencias-consecutivas.strategy";
 
 // Bounded Context: Campamentos (Convergencia Ecosistema v2.0.0)
 export * from "./campamentos";
