@@ -177,6 +177,7 @@ model IglesiaRecord {
   asignacionesTurno   AsignacionTurnoReunionRecord[]
   alertasAusencia     AlertaAusenciaGestionRecord[]
   gruposTareasTurno   GrupoTareasTurnoRecord[]
+  canciones           CancionRecord[]
 
   @@index([activo])
   @@map("iglesias")
@@ -311,6 +312,8 @@ model UsuarioRecord {
   materialesEstadoUsuario           MaterialUsuarioEstadoRecord[]
   turnosAsignadosPorMi              AsignacionTurnoReunionRecord[] @relation("TurnoAsignadoPor")
   alertasAusenciaGestionadas        AlertaAusenciaGestionRecord[]  @relation("AlertaAusenciaGestionadaPor")
+  cancionesCreadas                  CancionRecord[]                  @relation("CancionCreadaPor")
+  reunionCancionesAgregadas         ReunionCancionRecord[]           @relation("ReunionCancionAgregadaPor")
 
   @@index([rol])
   @@index([activo])
@@ -712,6 +715,7 @@ model ReunionAgendaRecord {
   campamento       Campamento?
   asignacionesTurno AsignacionTurnoReunionRecord[]
   gruposTareas     ReunionGrupoTareasRecord[]
+  canciones        ReunionCancionRecord[]
 
   @@unique([cronogramaOrigenId, fechaOcurrenciaOriginal])
   @@index([iglesiaId, fechaInicio])
@@ -1867,4 +1871,63 @@ model AlertaAusenciaGestionRecord {
   @@unique([ambito, ambitoId, personaId])
   @@index([iglesiaId, ambito, ambitoId])
   @@map("alertas_ausencia_gestion")
+}
+
+// ============================================================================
+// FASE 17 (v2.12.0) — Cancionero Congregacional y Setlists por Reunión
+// ============================================================================
+
+/// Cancionero compartido a nivel Iglesia (nunca almacena datos RN-06).
+model CancionRecord {
+  id                String   @id @default(uuid())
+  iglesiaId         String   @map("iglesia_id")
+  origenExternoId   String?  @map("origen_externo_id") @db.VarChar(80)
+  titulo            String   @db.VarChar(200)
+  tituloNormalizado String   @map("titulo_normalizado") @db.VarChar(220)
+  artista           String?  @db.VarChar(140)
+  autor             String?  @db.VarChar(140)
+  tonalidadBase     String?  @map("tonalidad_base") @db.VarChar(16)
+  bpm               Int?
+  compas            String?  @db.VarChar(16)
+  letraLimpia       String   @default("") @map("letra_limpia") @db.Text
+  letraConAcordes   String?  @map("letra_con_acordes") @db.Text
+  formatoAcordes    String   @default("LINEAS") @map("formato_acordes") @db.VarChar(20)
+  urlYoutube        String?  @map("url_youtube") @db.VarChar(500)
+  urlSpotify        String?  @map("url_spotify") @db.VarChar(500)
+  notas             String?  @db.Text
+  etiquetas         String[] @default([])
+  activa            Boolean  @default(true)
+  creadoPorId       String   @map("creado_por_id")
+  creadoEn          DateTime @default(now()) @map("creado_en")
+  actualizadoEn     DateTime @updatedAt @map("actualizado_en")
+
+  iglesia        IglesiaRecord          @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  creadoPor      UsuarioRecord          @relation("CancionCreadaPor", fields: [creadoPorId], references: [id], onDelete: Restrict)
+  usosEnReunion  ReunionCancionRecord[]
+
+  @@index([iglesiaId, activa, tituloNormalizado])
+  @@index([iglesiaId, origenExternoId])
+  @@index([iglesiaId, tonalidadBase])
+  @@map("canciones")
+}
+
+/// Setlist / orden de canciones asignadas a una reunión específica.
+model ReunionCancionRecord {
+  id              String   @id @default(uuid())
+  reunionAgendaId String   @map("reunion_agenda_id")
+  cancionId       String   @map("cancion_id")
+  orden           Int      @default(0)
+  tonalidadFecha  String?  @map("tonalidad_fecha") @db.VarChar(16)
+  notasEquipo     String?  @map("notas_equipo") @db.VarChar(300)
+  agregadoPorId   String   @map("agregado_por_id")
+  creadoEn        DateTime @default(now()) @map("creado_en")
+  actualizadoEn   DateTime @updatedAt @map("actualizado_en")
+
+  reunionAgenda ReunionAgendaRecord @relation(fields: [reunionAgendaId], references: [id], onDelete: Cascade)
+  cancion       CancionRecord       @relation(fields: [cancionId], references: [id], onDelete: Cascade)
+  agregadoPor   UsuarioRecord       @relation("ReunionCancionAgregadaPor", fields: [agregadoPorId], references: [id], onDelete: Restrict)
+
+  @@index([reunionAgendaId, orden])
+  @@index([cancionId])
+  @@map("reunion_canciones")
 }

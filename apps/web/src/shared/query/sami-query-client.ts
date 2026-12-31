@@ -103,7 +103,18 @@ export const samiQueryKeys = {
     ministerioId: string,
     desde: string,
     hasta: string
-  ) => ["ministerios", "turnos-resumen", ministerioId, desde, hasta] as const
+  ) => ["ministerios", "turnos-resumen", ministerioId, desde, hasta] as const,
+  // Cancionero Congregacional (Fase 17 / v2.12.0 — completamente aislado de RN-06)
+  cancioneroRoot: () => ["cancionero"] as const,
+  cancioneroLista: (params: {
+    q?: string;
+    etiqueta?: string;
+    tonalidad?: string;
+    conAcordes?: boolean;
+    page?: number;
+    limit?: number;
+  }) => ["cancionero", "lista", params] as const,
+  cancioneroDetalle: (id: string) => ["cancionero", "detalle", id] as const
 };
 
 export function createSamiQueryClient(): QueryClient {

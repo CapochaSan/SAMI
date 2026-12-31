@@ -1,7 +1,7 @@
 {
   "name": "@sami/saac",
   "private": true,
-  "version": "2.11.0",
+  "version": "2.12.0",
   "type": "module",
   "description": "SAAC - PWA de Gestión de Campamentos integrada al Ecosistema SAMI v2.0.0",
   "scripts": {

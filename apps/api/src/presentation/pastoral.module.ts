@@ -97,6 +97,8 @@ import {
 } from "./agenda.controller";
 import { PlantillasTurnosController } from "./plantillas-turnos.controller";
 import { TurnosAgendaController } from "./turnos-agenda.controller";
+import { CancionesController } from "./canciones.controller";
+import { CancioneroService } from "../infrastructure/cancionero/cancionero.service";
 import { AlertasAusenciasController } from "./alertas-ausencias.controller";
 import { BusquedaController } from "./busqueda.controller";
 import { CelulasController } from "./celulas.controller";
@@ -142,6 +144,7 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     AgendaPublicaIcsController,
     PlantillasTurnosController,
     TurnosAgendaController,
+    CancionesController,
     AlertasAusenciasController,
     BusquedaController,
     CelulasController,
@@ -189,6 +192,7 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     AgendaService,
     PlantillasTurnosService,
     TurnosReunionService,
+    CancioneroService,
     AlertasAusenciasService,
     BibliotecaService,
     ProcesosPastoralesService,

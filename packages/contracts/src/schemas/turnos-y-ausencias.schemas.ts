@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ReunionCancionItemDto } from "./cancionero.schemas";
 
 export const ROLES_TURNO_SUGERIDOS = [
   "Alabanza",
@@ -467,6 +468,8 @@ export interface DetalleTurnosReunionDto {
   grupos: GrupoTurnosInstanciaDto[];
   turnosSinGrupo: TurnoReunionItemDto[];
   notas: NotaDetalleReunionTurnoDto[];
+  canciones?: ReunionCancionItemDto[];
+  puedeEditarCancionero?: boolean;
 }
 
 // ============================================================================

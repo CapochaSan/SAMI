@@ -578,7 +578,14 @@ export class TurnosReunionService {
       cobertura,
       grupos,
       turnosSinGrupo,
-      notas: []
+      notas: [],
+      canciones: [],
+      puedeEditarCancionero:
+        ctx.esAdminPastoral ||
+        (!ctx.actorEliminado &&
+          !ctx.actorEnDisciplina &&
+          (usuario.rol === "LIDER_MINISTERIO" ||
+            ctx.ministeriosDelegadosTurnosIds.length > 0))
     };
   }
 
@@ -595,6 +602,26 @@ export class TurnosReunionService {
           ministerio: { select: { id: true, nombre: true, colorAcento: true } },
           espacioComun: { select: { id: true, nombre: true } },
           notas: { orderBy: { creadoEn: "desc" } },
+          canciones: {
+            orderBy: [{ orden: "asc" }, { creadoEn: "asc" }],
+            include: {
+              cancion: {
+                select: {
+                  id: true,
+                  titulo: true,
+                  artista: true,
+                  tonalidadBase: true,
+                  bpm: true,
+                  compas: true,
+                  formatoAcordes: true,
+                  letraConAcordes: true,
+                  urlYoutube: true,
+                  urlSpotify: true,
+                  etiquetas: true
+                }
+              }
+            }
+          },
           cronogramaOrigen: {
             include: {
               gruposTareas: {
@@ -741,7 +768,38 @@ export class TurnosReunionService {
         contenido: n.contenido,
         creadoEn: n.creadoEn.toISOString(),
         actualizadoEn: n.actualizadoEn.toISOString()
-      }))
+      })),
+      canciones: (reunion.canciones ?? []).map((rc) => ({
+        id: rc.id,
+        reunionAgendaId: rc.reunionAgendaId,
+        cancionId: rc.cancionId,
+        orden: rc.orden,
+        tonalidadFecha: rc.tonalidadFecha,
+        notasEquipo: rc.notasEquipo,
+        cancion: {
+          id: rc.cancion.id,
+          titulo: rc.cancion.titulo,
+          artista: rc.cancion.artista,
+          tonalidadBase: rc.cancion.tonalidadBase,
+          bpm: rc.cancion.bpm,
+          compas: rc.cancion.compas,
+          formatoAcordes:
+            rc.cancion.formatoAcordes === "CHORDPRO" ? "CHORDPRO" : "LINEAS",
+          tieneAcordes: Boolean(
+            rc.cancion.letraConAcordes &&
+              rc.cancion.letraConAcordes.trim().length > 0
+          ),
+          urlYoutube: rc.cancion.urlYoutube,
+          urlSpotify: rc.cancion.urlSpotify,
+          etiquetas: rc.cancion.etiquetas
+        }
+      })),
+      puedeEditarCancionero:
+        ctx.esAdminPastoral ||
+        (!ctx.actorEliminado &&
+          !ctx.actorEnDisciplina &&
+          (usuario.rol === "LIDER_MINISTERIO" ||
+            ctx.ministeriosDelegadosTurnosIds.length > 0))
     };
   }
 

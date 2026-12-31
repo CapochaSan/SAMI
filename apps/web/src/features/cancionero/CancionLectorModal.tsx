@@ -1,0 +1,492 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  Loader2,
+  Minus,
+  Music2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  SlidersHorizontal,
+  X
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { samiWebApi } from "../../shared/api/sami-api";
+import {
+  calcularDeltaSemitonos,
+  esLineaDeAcordes,
+  esTextoChordPro,
+  extraerSoloLetra,
+  parsearLineaChordProSegmentos,
+  transponerTexto,
+  transponerTonalidad
+} from "../../shared/contracts";
+import { samiQueryKeys } from "../../shared/query/sami-query-client";
+
+const FONT_SIZE_KEY = "sami_cancionero_font_size";
+const FONT_SIZE_MIN = 13;
+const FONT_SIZE_MAX = 26;
+const FONT_SIZE_DEFAULT = 16;
+
+export interface CancionLectorModalProps {
+  open: boolean;
+  cancionId: string | null;
+  tonalidadInicial?: string | null;
+  notasEquipo?: string | null;
+  modoInicial?: "LETRA" | "ACORDES";
+  puedeEditar?: boolean;
+  onClose: () => void;
+  onEditar?: (cancionId: string) => void;
+}
+
+export function CancionLectorModal({
+  open,
+  cancionId,
+  tonalidadInicial,
+  notasEquipo,
+  modoInicial = "LETRA",
+  puedeEditar = false,
+  onClose,
+  onEditar
+}: CancionLectorModalProps) {
+  const [modo, setModo] = useState<"LETRA" | "ACORDES">(modoInicial);
+  const [deltaSemitonos, setDeltaSemitonos] = useState(0);
+  const [fontSize, setFontSize] = useState(FONT_SIZE_DEFAULT);
+  const [copiado, setCopiado] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(FONT_SIZE_KEY));
+      if (Number.isFinite(saved) && saved >= FONT_SIZE_MIN && saved <= FONT_SIZE_MAX) {
+        setFontSize(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const query = useQuery({
+    queryKey: samiQueryKeys.cancioneroDetalle(cancionId ?? "none"),
+    queryFn: () => samiWebApi.obtenerCancion(cancionId!),
+    enabled: open && Boolean(cancionId)
+  });
+
+  const cancion = query.data;
+
+  // Inicializar modo y delta cuando cambia la canción o se abre el lector
+  useEffect(() => {
+    if (!open || !cancion) return;
+    const tieneAcordes = Boolean(cancion.letraConAcordes?.trim());
+    if (modoInicial === "ACORDES" && tieneAcordes) {
+      setModo("ACORDES");
+    } else if (modoInicial === "LETRA") {
+      setModo("LETRA");
+    } else {
+      setModo(tieneAcordes ? "ACORDES" : "LETRA");
+    }
+
+    if (tonalidadInicial && cancion.tonalidadBase) {
+      const delta = calcularDeltaSemitonos(
+        cancion.tonalidadBase,
+        tonalidadInicial
+      );
+      setDeltaSemitonos(delta);
+    } else {
+      setDeltaSemitonos(0);
+    }
+  }, [open, cancion?.id, cancion?.tonalidadBase, tonalidadInicial, modoInicial]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  const cambiarFontSize = (step: number) => {
+    setFontSize((prev) => {
+      const next = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, prev + step));
+      try {
+        window.localStorage.setItem(FONT_SIZE_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const tieneAcordes = Boolean(cancion?.letraConAcordes?.trim());
+
+  const tonalidadActual = useMemo(() => {
+    if (!cancion?.tonalidadBase) return null;
+    return transponerTonalidad(cancion.tonalidadBase, deltaSemitonos);
+  }, [cancion?.tonalidadBase, deltaSemitonos]);
+
+  const formatoDetectado = useMemo(() => {
+    if (!cancion?.letraConAcordes) return "LINEAS" as const;
+    if (cancion.formatoAcordes === "CHORDPRO") return "CHORDPRO" as const;
+    return esTextoChordPro(cancion.letraConAcordes)
+      ? ("CHORDPRO" as const)
+      : ("LINEAS" as const);
+  }, [cancion?.formatoAcordes, cancion?.letraConAcordes]);
+
+  const letraConAcordesTranspuesta = useMemo(() => {
+    if (!cancion?.letraConAcordes) return "";
+    return transponerTexto(cancion.letraConAcordes, deltaSemitonos, {
+      formato: formatoDetectado,
+      tonalidadBase: cancion.tonalidadBase,
+      tonalidadDestino: tonalidadActual
+    });
+  }, [cancion?.letraConAcordes, deltaSemitonos, formatoDetectado, cancion?.tonalidadBase, tonalidadActual]);
+
+  const letraSoloTexto = useMemo(() => {
+    if (!cancion) return "";
+    if (cancion.letraLimpia?.trim()) return cancion.letraLimpia;
+    if (cancion.letraConAcordes?.trim()) {
+      return extraerSoloLetra(cancion.letraConAcordes, formatoDetectado);
+    }
+    return "";
+  }, [cancion, formatoDetectado]);
+
+  const copiarLetra = async () => {
+    const texto = modo === "ACORDES" && tieneAcordes ? letraConAcordesTranspuesta : letraSoloTexto;
+    if (!texto) return;
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2000);
+    } catch {
+      // fallback silencioso
+    }
+  };
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B18]/60 p-0 backdrop-blur-[2px] sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={cancion ? `Lector de ${cancion.titulo}` : "Lector de canción"}
+      onClick={onClose}
+    >
+      <div
+        className="flex h-full w-full flex-col overflow-hidden bg-[#FCFAF6] text-[#1C1B18] sm:h-[90vh] sm:max-w-4xl sm:rounded-2xl sm:border sm:border-[#DCD8CE] dark:bg-[#171918] dark:text-[#F3F2EE] dark:sm:border-[#2B2E2C]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Cabecera */}
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[#E6E3DC] bg-white px-4 py-3.5 sm:px-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h2 className="truncate text-lg font-bold tracking-tight sm:text-xl">
+              {cancion?.titulo ?? "Cargando canción..."}
+            </h2>
+            {cancion ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                {cancion.artista ? <span>{cancion.artista}</span> : null}
+                {cancion.tonalidadBase ? (
+                  <span className="inline-flex items-center rounded-full border border-[#BFE0E5] bg-[#E6F2F4] px-2 py-0.5 font-semibold text-[#005A70] dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
+                    Tono {tonalidadActual ?? cancion.tonalidadBase}
+                    {deltaSemitonos !== 0
+                      ? ` (orig. ${cancion.tonalidadBase})`
+                      : ""}
+                  </span>
+                ) : null}
+                {cancion.bpm ? <span>{cancion.bpm} BPM</span> : null}
+                {cancion.compas ? <span>{cancion.compas}</span> : null}
+                {cancion.etiquetas.map((et) => (
+                  <span
+                    key={et}
+                    className="rounded-full border border-[#E6E3DC] bg-[#F7F5F0] px-2 py-0.5 font-medium text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                  >
+                    {et}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {puedeEditar && cancion && onEditar ? (
+              <button
+                type="button"
+                onClick={() => onEditar(cancion.id)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#DCD8CE] bg-white px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Editar</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar lector"
+              className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-[#DCD8CE] bg-white text-[#4E4B45] transition hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#D1CEC7]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+
+        {/* Barra de atril */}
+        {cancion ? (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E3DC] bg-[#F7F5F0] px-4 py-2.5 sm:px-6 dark:border-[#2B2E2C] dark:bg-[#202322]">
+            {/* Selector de modo */}
+            <div className="inline-flex rounded-xl border border-[#DCD8CE] bg-white p-0.5 dark:border-[#3A3E3C] dark:bg-[#1C1E1D]">
+              <button
+                type="button"
+                onClick={() => setModo("LETRA")}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+                  modo === "LETRA"
+                    ? "bg-[#005A70] text-white"
+                    : "text-[#4E4B45] hover:text-[#1C1B18] dark:text-[#C8C4BC]"
+                }`}
+              >
+                <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Solo letra</span>
+              </button>
+              <button
+                type="button"
+                disabled={!tieneAcordes}
+                onClick={() => setModo("ACORDES")}
+                title={
+                  tieneAcordes
+                    ? "Ver acordes y notas para músicos"
+                    : "Esta canción todavía no tiene acordes cargados"
+                }
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                  modo === "ACORDES"
+                    ? "bg-[#005A70] text-white"
+                    : "text-[#4E4B45] hover:text-[#1C1B18] dark:text-[#C8C4BC]"
+                }`}
+              >
+                <Music2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Músicos</span>
+              </button>
+            </div>
+
+            {/* Transpositor + Tamaño + Copiar */}
+            <div className="flex flex-wrap items-center gap-2">
+              {modo === "ACORDES" && tieneAcordes ? (
+                <div className="inline-flex items-center rounded-xl border border-[#DCD8CE] bg-white p-0.5 tabular-nums dark:border-[#3A3E3C] dark:bg-[#1C1E1D]">
+                  <button
+                    type="button"
+                    aria-label="Bajar medio tono"
+                    onClick={() => setDeltaSemitonos((d) => d - 1)}
+                    className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#2A2E2C]"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="min-w-[54px] px-1.5 text-center text-xs font-bold text-[#005A70] dark:text-[#7DD3DF]">
+                    {tonalidadActual ??
+                      (deltaSemitonos === 0
+                        ? "Orig"
+                        : `${deltaSemitonos > 0 ? "+" : ""}${deltaSemitonos}`)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Subir medio tono"
+                    onClick={() => setDeltaSemitonos((d) => d + 1)}
+                    className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#2A2E2C]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                  {deltaSemitonos !== 0 ? (
+                    <button
+                      type="button"
+                      aria-label="Volver al tono original"
+                      title="Volver al tono original"
+                      onClick={() => setDeltaSemitonos(0)}
+                      className="inline-flex h-[38px] items-center gap-1 rounded-lg border-l border-[#E6E3DC] px-2.5 text-[11px] font-semibold text-[#6E6B63] hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:text-[#C8C4BC]"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      <span>Orig</span>
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="inline-flex items-center rounded-xl border border-[#DCD8CE] bg-white p-0.5 tabular-nums dark:border-[#3A3E3C] dark:bg-[#1C1E1D]">
+                <button
+                  type="button"
+                  aria-label="Reducir tamaño de texto"
+                  onClick={() => cambiarFontSize(-1)}
+                  className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg text-xs font-bold hover:bg-[#F7F5F0] dark:hover:bg-[#2A2E2C]"
+                >
+                  A-
+                </button>
+                <span className="px-1 text-[11px] font-medium text-[#6E6B63] dark:text-[#9E9B93]">
+                  {fontSize}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Aumentar tamaño de texto"
+                  onClick={() => cambiarFontSize(1)}
+                  className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg text-xs font-bold hover:bg-[#F7F5F0] dark:hover:bg-[#2A2E2C]"
+                >
+                  A+
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void copiarLetra()}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCD8CE] bg-white px-3 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#E6F2F4] hover:text-[#005A70] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+              >
+                {copiado ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[#156A3B]" />
+                    <span>Copiado</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>
+                      {modo === "ACORDES" ? "Copiar" : "Copiar letra"}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Contenido principal */}
+        <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6">
+          {query.isLoading ? (
+            <div className="flex h-48 items-center justify-center gap-2 text-sm text-[#6E6B63]">
+              <Loader2 className="h-5 w-5 animate-spin text-[#005A70]" />
+              <span>Cargando partitura...</span>
+            </div>
+          ) : query.isError || !cancion ? (
+            <div className="rounded-xl border border-[#F4C2C2] bg-[#FDECEC] p-4 text-sm text-[#991B1B]">
+              No se pudo cargar la canción. Verificá tu conexión e intentá nuevamente.
+            </div>
+          ) : (
+            <div className="mx-auto max-w-3xl space-y-5">
+              {/* Nota puntual de la reunión (setlist) */}
+              {notasEquipo ? (
+                <div className="rounded-xl border border-[#BFE0E5] bg-[#E6F2F4] px-4 py-3 text-sm text-[#004657] dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#9CE0EA]">
+                  <span className="font-semibold">Nota para esta fecha: </span>
+                  {notasEquipo}
+                </div>
+              ) : null}
+
+              {/* Notas técnicas en modo Músicos */}
+              {modo === "ACORDES" && cancion.notas ? (
+                <div className="rounded-xl border border-[#E6E3DC] bg-white px-4 py-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+                  <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#005A70] dark:text-[#7DD3DF]">
+                    <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Notas técnicas / Sonido</span>
+                  </div>
+                  <p className="whitespace-pre-wrap text-sm text-[#4E4B45] dark:text-[#C8C4BC]">
+                    {cancion.notas}
+                  </p>
+                </div>
+              ) : null}
+
+              {/* Cuerpo de letra / acordes */}
+              <div
+                className="rounded-2xl border border-[#E6E3DC] bg-white p-4 sm:p-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                style={{ fontSize: `${fontSize}px`, lineHeight: 1.55 }}
+              >
+                {modo === "ACORDES" && tieneAcordes ? (
+                  formatoDetectado === "CHORDPRO" ? (
+                    <div className="space-y-2.5 font-sans">
+                      {letraConAcordesTranspuesta.split("\n").map((linea, idx) => {
+                        if (!linea.trim()) {
+                          return <div key={idx} className="h-3" />;
+                        }
+                        const segmentos = parsearLineaChordProSegmentos(linea);
+                        return (
+                          <div key={idx} className="flex flex-wrap items-end gap-x-0">
+                            {segmentos.map((seg, sIdx) => (
+                              <span
+                                key={sIdx}
+                                className="inline-flex flex-col leading-snug"
+                              >
+                                <span className="min-h-[1.15em] pr-1 font-mono text-[0.82em] font-bold text-[#005A70] dark:text-[#67C6D4]">
+                                  {seg.acorde || "\u00A0"}
+                                </span>
+                                <span className="whitespace-pre">
+                                  {seg.texto || "\u00A0"}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <pre
+                        className="m-0 font-mono leading-[1.48]"
+                        style={{ fontSize: `${Math.max(12, fontSize - 1)}px` }}
+                      >
+                        {letraConAcordesTranspuesta
+                          .split("\n")
+                          .map((linea, idx) => {
+                            const esAcorde = esLineaDeAcordes(linea);
+                            return (
+                              <div
+                                key={idx}
+                                className={
+                                  esAcorde
+                                    ? "font-bold text-[#005A70] dark:text-[#67C6D4]"
+                                    : "text-[#1C1B18] dark:text-[#F3F2EE]"
+                                }
+                              >
+                                {linea || " "}
+                              </div>
+                            );
+                          })}
+                      </pre>
+                    </div>
+                  )
+                ) : (
+                  <div className="whitespace-pre-wrap font-sans text-[#1C1B18] dark:text-[#F3F2EE]">
+                    {letraSoloTexto || "Esta canción todavía no tiene letra cargada."}
+                  </div>
+                )}
+              </div>
+
+              {/* Enlaces externos seguros */}
+              {cancion.urlYoutube || cancion.urlSpotify ? (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {cancion.urlYoutube ? (
+                    <a
+                      href={cancion.urlYoutube}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DCD8CE] bg-white px-3.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5 text-[#A82020]" />
+                      <span>Escuchar en YouTube</span>
+                    </a>
+                  ) : null}
+                  {cancion.urlSpotify ? (
+                    <a
+                      href={cancion.urlSpotify}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#DCD8CE] bg-white px-3.5 text-xs font-semibold text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5 text-[#156A3B]" />
+                      <span>Escuchar en Spotify</span>
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

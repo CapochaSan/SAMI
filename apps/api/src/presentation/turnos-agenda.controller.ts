@@ -10,11 +10,17 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
+  ActualizarCancionReunionDto,
+  ActualizarCancionReunionSchema,
+  AgregarCancionReunionDto,
+  AgregarCancionReunionResponseDto,
+  AgregarCancionReunionSchema,
   CopiarTurnosInputSchema,
   CopiarTurnosResultadoDto,
   CrearAsignacionTurnoDto,
@@ -26,11 +32,15 @@ import {
   MaterializarOcurrenciaDto,
   MaterializarOcurrenciaSchema,
   MiProximoTurnoItemDto,
+  ReordenarSetlistDto,
+  ReordenarSetlistSchema,
   ResponderTurnoDto,
   ResponderTurnoSchema,
+  ReunionCancionItemDto,
   TurnoReunionItemDto
 } from "@sami/contracts";
 import { TurnosReunionService } from "../infrastructure/agenda/turnos-reunion.service";
+import { CancioneroService } from "../infrastructure/cancionero/cancionero.service";
 import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
@@ -44,7 +54,9 @@ import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
 export class TurnosAgendaController {
   constructor(
     @Inject(TurnosReunionService)
-    private readonly turnosService: TurnosReunionService
+    private readonly turnosService: TurnosReunionService,
+    @Inject(CancioneroService)
+    private readonly cancioneroService: CancioneroService
   ) {}
 
   // Rutas estáticas primero para evitar colisión con `:reunionId`
@@ -230,6 +242,89 @@ export class TurnosAgendaController {
       usuario,
       reunionId,
       grupoId
+    );
+  }
+
+  // =========================================================================
+  // Setlists (Canciones) por Reunión — Fase 17 (v2.12.0)
+  // =========================================================================
+
+  @Post("ocurrencia/canciones")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary:
+      "Agregar una canción a una ocurrencia fija (materialización perezosa soloTurnos = true)"
+  })
+  public async agregarCancionAOcurrencia(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Body(new ZodValidationPipe(AgregarCancionReunionSchema))
+    body: AgregarCancionReunionDto
+  ): Promise<AgregarCancionReunionResponseDto> {
+    return this.cancioneroService.agregarCancionAOcurrencia(usuario, body);
+  }
+
+  @Post("reuniones/:reunionId/canciones")
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: "Agregar una canción al setlist de una reunión" })
+  public async agregarCancionAReunion(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("reunionId") reunionId: string,
+    @Body(new ZodValidationPipe(AgregarCancionReunionSchema))
+    body: AgregarCancionReunionDto
+  ): Promise<AgregarCancionReunionResponseDto> {
+    return this.cancioneroService.agregarCancionAReunion(
+      usuario,
+      reunionId,
+      body
+    );
+  }
+
+  @Put("reuniones/:reunionId/canciones/reordenar")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Reordenar las canciones del setlist de una reunión" })
+  public async reordenarSetlist(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("reunionId") reunionId: string,
+    @Body(new ZodValidationPipe(ReordenarSetlistSchema))
+    body: ReordenarSetlistDto
+  ): Promise<{ ok: true }> {
+    return this.cancioneroService.reordenarSetlist(
+      usuario,
+      reunionId,
+      body.itemIds
+    );
+  }
+
+  @Patch("reuniones/:reunionId/canciones/:itemId")
+  @ApiOperation({
+    summary: "Actualizar tonalidad de la fecha o notas de una canción del setlist"
+  })
+  public async actualizarCancionReunion(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("reunionId") reunionId: string,
+    @Param("itemId") itemId: string,
+    @Body(new ZodValidationPipe(ActualizarCancionReunionSchema))
+    body: ActualizarCancionReunionDto
+  ): Promise<ReunionCancionItemDto> {
+    return this.cancioneroService.actualizarCancionReunion(
+      usuario,
+      reunionId,
+      itemId,
+      body
+    );
+  }
+
+  @Delete("reuniones/:reunionId/canciones/:itemId")
+  @ApiOperation({ summary: "Quitar una canción del setlist de una reunión" })
+  public async quitarCancionReunion(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("reunionId") reunionId: string,
+    @Param("itemId") itemId: string
+  ): Promise<{ ok: true }> {
+    return this.cancioneroService.quitarCancionReunion(
+      usuario,
+      reunionId,
+      itemId
     );
   }
 }

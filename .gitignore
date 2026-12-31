@@ -37,3 +37,7 @@ Thumbs.db
 
 # ETL dry-run reports (pueden contener datos personales reales)
 apps/api/prisma/scripts/reports/
+
+# Cancionero local temporal y entorno virtual de herramientas CLI (nunca commitear)
+tmp-cancionero/
+.venv-tools/

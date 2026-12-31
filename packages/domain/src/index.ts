@@ -237,3 +237,6 @@ export type {
 
 // Bounded Context: Campamentos (Convergencia Ecosistema v2.0.0)
 export * from "./campamentos";
+
+// Módulo transversal: Cancionero Congregacional (Fase 17 / v2.12.0)
+export * from "./cancionero";

@@ -14,6 +14,7 @@ import {
   FileText,
   Loader2,
   MapPin,
+  Music2,
   Plus,
   Search,
   Settings2,
@@ -44,6 +45,7 @@ import { coincideTextoNormalizado } from "../../shared/ui/HighlightedText";
 import { SkeletonCard } from "../../shared/ui/Skeleton";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { useAuth } from "../auth/AuthContext";
+import { SetlistReunionTab } from "./SetlistReunionTab";
 
 export type DetalleReunionTurnosViewProps =
   | { mode: "reunion"; reunionId: string }
@@ -145,7 +147,9 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
       : `reunion:${props.cronogramaId}:${props.fecha}`;
   const { status: syncStatus } = useOptimisticQueueStatus(queueScope);
 
-  const [tab, setTab] = useState<"turnos" | "notas" | "horario">("turnos");
+  const [tab, setTab] = useState<"turnos" | "canciones" | "notas" | "horario">(
+    "turnos"
+  );
   const [toastMsg, setToastMsg] = useState<{
     tipo: "error" | "info";
     texto: string;
@@ -1281,7 +1285,9 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
       <SwipeableTabPager
         ariaLabel="Secciones de la reunión"
         activeTabId={tab}
-        onTabChange={(id) => setTab(id as "turnos" | "notas" | "horario")}
+        onTabChange={(id) =>
+          setTab(id as "turnos" | "canciones" | "notas" | "horario")
+        }
         headerSlot={headerSlot}
         tabs={[
           {
@@ -1290,6 +1296,25 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
             badgeCount: detalle.cobertura.ocupados,
             icon: <Users className="h-4 w-4" aria-hidden="true" />,
             render: () => tabTurnosContent
+          },
+          {
+            id: "canciones",
+            label: "Canciones",
+            badgeCount: detalle.canciones?.length ?? 0,
+            icon: <Music2 className="h-4 w-4" aria-hidden="true" />,
+            render: () => (
+              <SetlistReunionTab
+                detalle={detalle}
+                queryKey={queryKey}
+                queueScope={queueScope}
+                onToast={(tipo, texto) =>
+                  setToastMsg({
+                    tipo: tipo === "error" ? "error" : "info",
+                    texto
+                  })
+                }
+              />
+            )
           },
           {
             id: "notas",

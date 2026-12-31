@@ -3183,5 +3183,129 @@ export const samiWebApi = {
       `/ministerios/${encodeURIComponent(ministerioId)}/turnos-resumen${suffix}`,
       { method: "GET", requireAuth: true, bypassCache: true }
     );
+  },
+
+  // =========================================================================
+  // Cancionero Congregacional y Setlists — Fase 17 (v2.12.0)
+  // =========================================================================
+
+  listarCanciones(params?: {
+    q?: string;
+    etiqueta?: string;
+    tonalidad?: string;
+    conAcordes?: boolean;
+    page?: number;
+    limit?: number;
+  }): Promise<import("../contracts").ListarCancionesResponseDto> {
+    const qs = new URLSearchParams();
+    if (params?.q?.trim()) qs.set("q", params.q.trim());
+    if (params?.etiqueta?.trim()) qs.set("etiqueta", params.etiqueta.trim());
+    if (params?.tonalidad?.trim()) qs.set("tonalidad", params.tonalidad.trim());
+    if (params?.conAcordes) qs.set("conAcordes", "true");
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return webApiRequest(`/canciones${suffix}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  obtenerCancion(
+    id: string
+  ): Promise<import("../contracts").CancionDetalleDto> {
+    return webApiRequest(`/canciones/${encodeURIComponent(id)}`, {
+      method: "GET",
+      requireAuth: true
+    });
+  },
+
+  crearCancion(
+    payload: import("../contracts").CrearCancionDto
+  ): Promise<import("../contracts").CancionDetalleDto> {
+    return webApiRequest("/canciones", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarCancion(
+    id: string,
+    payload: import("../contracts").ActualizarCancionDto
+  ): Promise<import("../contracts").CancionDetalleDto> {
+    return webApiRequest(`/canciones/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  eliminarCancion(id: string): Promise<{ ok: true }> {
+    return webApiRequest(`/canciones/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      requireAuth: true
+    });
+  },
+
+  importarCancionesLote(
+    payload: import("../contracts").ImportarCancionesLoteDto
+  ): Promise<import("../contracts").ImportarCancionesLoteResponseDto> {
+    return webApiRequest("/canciones/importar-lote", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  agregarCancionAOcurrencia(
+    payload: import("../contracts").AgregarCancionReunionDto
+  ): Promise<import("../contracts").AgregarCancionReunionResponseDto> {
+    return webApiRequest("/agenda/ocurrencia/canciones", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  agregarCancionAReunion(
+    reunionId: string,
+    payload: import("../contracts").AgregarCancionReunionDto
+  ): Promise<import("../contracts").AgregarCancionReunionResponseDto> {
+    return webApiRequest(
+      `/agenda/reuniones/${encodeURIComponent(reunionId)}/canciones`,
+      { method: "POST", body: payload, requireAuth: true }
+    );
+  },
+
+  actualizarCancionReunion(
+    reunionId: string,
+    itemId: string,
+    payload: import("../contracts").ActualizarCancionReunionDto
+  ): Promise<import("../contracts").ReunionCancionItemDto> {
+    return webApiRequest(
+      `/agenda/reuniones/${encodeURIComponent(reunionId)}/canciones/${encodeURIComponent(itemId)}`,
+      { method: "PATCH", body: payload, requireAuth: true }
+    );
+  },
+
+  reordenarSetlistReunion(
+    reunionId: string,
+    itemIds: string[]
+  ): Promise<{ ok: true }> {
+    return webApiRequest(
+      `/agenda/reuniones/${encodeURIComponent(reunionId)}/canciones/reordenar`,
+      { method: "PUT", body: { itemIds }, requireAuth: true }
+    );
+  },
+
+  quitarCancionReunion(
+    reunionId: string,
+    itemId: string
+  ): Promise<{ ok: true }> {
+    return webApiRequest(
+      `/agenda/reuniones/${encodeURIComponent(reunionId)}/canciones/${encodeURIComponent(itemId)}`,
+      { method: "DELETE", requireAuth: true }
+    );
   }
 };

@@ -324,6 +324,15 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 26 (Fase 17 Ecosistema Unificado `v2.12.0`) — Cancionero Congregacional, Importador Dual y Setlists por Reunión ✅
+
+- [x] **Dominio puro y utilidades compartidas (`@sami/domain` + `@sami/contracts`):** `HolyricsJsonImportStrategy`, `SamiUnificadoJsonImportStrategy` (`sami-cancionero-v1`) y `TranspositorAcordesService` dual (ChordPro + acordes sobre línea con compensación horizontal e inmunidad para palabras en español como `A`, `E`, `De`), más `extraerSoloLetra`.
+- [x] **Base de datos y Backend (`apps/api`):** migración aditiva `20261231230000_fase17_cancionero_y_setlists` (`canciones`, `reunion_canciones`), búsqueda difusa `unaccent` + `pg_trgm` parametrizada (`$queryRaw` + `Prisma.sql`, cero `$queryRawUnsafe`), `POST /api/v1/canciones/importar-lote` no destructivo (`OMITIR` | `COMPLETAR_VACIOS` | `ACTUALIZAR_LETRA` preservando acordes y tonalidad), auditoría en `AuditoriaSistema` y endpoints de setlist con *Lazy Materialization*.
+- [x] **Frontend (`apps/web`):** `/biblioteca` con tabs **`Materiales` | `Cancionero`** (`?tab=cancionero` + `SwipeableTabPager`), explorador buscable, asistente de importación dual en 3 pasos por lotes de `50`, lector de atril con modo `Solo letra` / `Músicos`, transpositor `0 ms`, tamaño `A-/A+` en `localStorage`, editor completo y 4ta pestaña **`Canciones`** optimista (`0 ms`, `samiOptimisticQueue`) en `DetalleReunionTurnosView` con **`Compartir setlist por WhatsApp`**.
+- [x] **Versión unificada `v2.12.0`:** actualizada en `ECOSISTEMA_VERSION`, `contracts`, `api`, `web` y `saac`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).
