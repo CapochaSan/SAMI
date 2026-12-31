@@ -332,7 +332,10 @@ export class TurnosAgendaController {
     @Query("formato") formatoRaw?: string,
     @Query("modo") modoRaw?: string,
     @Query("incluirNotas") incluirNotas?: string,
-    @Query("logoId") logoId?: string
+    @Query("logoId") logoId?: string,
+    @Query("tipografia") tipografia?: string,
+    @Query("tamanoFuente") tamanoFuente?: string,
+    @Query("ajustarUnaPagina") ajustarUnaPagina?: string
   ): Promise<void> {
     const formatoParsed = FormatoExportacionSetlistSchema.safeParse(
       (formatoRaw ?? "UNIDO").toUpperCase()
@@ -351,7 +354,11 @@ export class TurnosAgendaController {
         formato,
         modo,
         incluirNotas: incluirNotas !== "false" && incluirNotas !== "0",
-        logoId
+        logoId,
+        tipografia,
+        tamanoFuente,
+        ajustarUnaPagina:
+          ajustarUnaPagina !== "false" && ajustarUnaPagina !== "0"
       }
     );
 
@@ -389,7 +396,10 @@ export class TurnosAgendaController {
     },
     @Query("modo") modoRaw?: string,
     @Query("incluirNotas") incluirNotas?: string,
-    @Query("logoId") logoId?: string
+    @Query("logoId") logoId?: string,
+    @Query("tipografia") tipografia?: string,
+    @Query("tamanoFuente") tamanoFuente?: string,
+    @Query("ajustarUnaPagina") ajustarUnaPagina?: string
   ): Promise<void> {
     const modoParsed = ModoExportacionPdfSchema.safeParse(
       (modoRaw ?? "ACORDES").toUpperCase()
@@ -404,7 +414,11 @@ export class TurnosAgendaController {
         {
           modo,
           incluirNotas: incluirNotas !== "false" && incluirNotas !== "0",
-          logoId
+          logoId,
+          tipografia,
+          tamanoFuente,
+          ajustarUnaPagina:
+            ajustarUnaPagina !== "false" && ajustarUnaPagina !== "0"
         }
       );
 

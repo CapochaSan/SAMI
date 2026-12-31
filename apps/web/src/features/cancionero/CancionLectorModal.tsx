@@ -20,7 +20,7 @@ import { useEffect, useMemo, useState } from "react";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { useTheme } from "../../shared/theme/ThemeProvider";
-import { resolverLogoIdPdfValido } from "./ExportarCancioneroPdfModal";
+import { leerPreferenciasPdfCancionero } from "./ExportarCancioneroPdfModal";
 import {
   calcularDeltaSemitonos,
   esLineaDeAcordes,
@@ -177,13 +177,17 @@ export function CancionLectorModal({
     if (!cancion) return;
     setDescargandoPdf(true);
     try {
+      const prefs = leerPreferenciasPdfCancionero(sidebarLogoId);
       const { blob, filename } = await samiWebApi.exportarCancionIndividualPdf(
         cancion.id,
         {
           modo: modo === "ACORDES" && tieneAcordes ? "ACORDES" : "LETRA",
           tonalidadDestino: tonalidadActual ?? cancion.tonalidadBase,
           incluirNotas: true,
-          logoId: resolverLogoIdPdfValido(sidebarLogoId)
+          logoId: prefs.logoId,
+          tipografia: prefs.tipografia,
+          tamanoFuente: prefs.tamanoFuente,
+          ajustarUnaPagina: prefs.ajustarUnaPagina
         }
       );
       descargarBlobArchivo(blob, filename);

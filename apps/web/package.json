@@ -1,6 +1,6 @@
 {
   "name": "@sami/web",
-  "version": "2.13.0",
+  "version": "2.13.1",
   "private": true,
   "description": "Aplicación web Next.js (App Router + Tailwind CSS) para SAMI",
   "scripts": {

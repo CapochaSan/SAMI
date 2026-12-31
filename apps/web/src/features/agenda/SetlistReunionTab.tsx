@@ -33,7 +33,7 @@ import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { CancionLectorModal } from "../cancionero/CancionLectorModal";
 import {
   ExportarCancioneroPdfModal,
-  resolverLogoIdPdfValido
+  leerPreferenciasPdfCancionero
 } from "../cancionero/ExportarCancioneroPdfModal";
 
 export interface SetlistReunionTabProps {
@@ -134,13 +134,17 @@ export function SetlistReunionTab({
     }
     setDescargandoItemId(item.id);
     try {
+      const prefs = leerPreferenciasPdfCancionero(sidebarLogoId);
       const { blob, filename } = await samiWebApi.exportarCancionSetlistPdf(
         rid,
         item.id,
         {
           modo: item.cancion.tieneAcordes ? "ACORDES" : "LETRA",
           incluirNotas: true,
-          logoId: resolverLogoIdPdfValido(sidebarLogoId)
+          logoId: prefs.logoId,
+          tipografia: prefs.tipografia,
+          tamanoFuente: prefs.tamanoFuente,
+          ajustarUnaPagina: prefs.ajustarUnaPagina
         }
       );
       descargarBlobArchivo(blob, filename);

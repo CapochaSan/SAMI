@@ -128,15 +128,27 @@ export function PortadaIglesiaWidget() {
       onMouseLeave={() => setHover(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="group relative aspect-[2.4/1] max-h-[300px] w-full overflow-hidden rounded-2xl border border-[#E6E3DC] bg-[#1C1B18]/5 shadow-sm sm:aspect-[2.65/1] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+      className="group relative aspect-[2.65/1] max-h-[460px] w-full select-none overflow-hidden rounded-2xl border border-[#E6E3DC] bg-[#1C1B18]/5 shadow-sm dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
     >
-      {/* Imagen actual */}
+      {/* Capa fondo decorativa para rellenar bordes laterales sin barras negras duras */}
+      <img
+        key={`${actual.id}-bg`}
+        src={actual.src}
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+        className={`pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover object-center opacity-75 blur-xl ${
+          reducedMotion ? "" : "transition-opacity duration-700 ease-in-out"
+        }`}
+      />
+
+      {/* Capa principal sin recorte (versículo superior + logo inferior íntegros) */}
       <img
         key={actual.id}
         src={actual.src}
         alt="Portada de Iglesia Río de Vida"
         decoding="async"
-        className={`h-full w-full object-cover object-center ${
+        className={`relative z-10 h-full w-full object-contain object-center ${
           reducedMotion ? "" : "transition-opacity duration-700 ease-in-out"
         }`}
       />
@@ -148,7 +160,7 @@ export function PortadaIglesiaWidget() {
 
       {/* Micro-píldora discreta en esquina superior derecha */}
       {total > 1 ? (
-        <div className="absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full bg-black/50 px-2 py-1 text-[11px] font-semibold text-white backdrop-blur-sm tabular-nums">
+        <div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1 rounded-full bg-black/50 px-2 py-1 text-[11px] font-semibold text-white backdrop-blur-sm tabular-nums">
           <span>
             {index + 1} / {total}
           </span>
@@ -178,7 +190,7 @@ export function PortadaIglesiaWidget() {
             type="button"
             aria-label="Portada anterior"
             onClick={() => irA(-1)}
-            className="absolute left-2.5 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white opacity-0 backdrop-blur-sm transition hover:bg-black/60 focus:opacity-100 group-hover:opacity-100 md:inline-flex"
+            className="absolute left-2.5 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white opacity-0 backdrop-blur-sm transition hover:bg-black/60 focus:opacity-100 group-hover:opacity-100 md:inline-flex"
           >
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -186,7 +198,7 @@ export function PortadaIglesiaWidget() {
             type="button"
             aria-label="Siguiente portada"
             onClick={() => irA(1)}
-            className="absolute right-2.5 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white opacity-0 backdrop-blur-sm transition hover:bg-black/60 focus:opacity-100 group-hover:opacity-100 md:inline-flex"
+            className="absolute right-2.5 top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white opacity-0 backdrop-blur-sm transition hover:bg-black/60 focus:opacity-100 group-hover:opacity-100 md:inline-flex"
           >
             <ChevronRight className="h-5 w-5" aria-hidden="true" />
           </button>

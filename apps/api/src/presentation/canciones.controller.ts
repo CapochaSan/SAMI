@@ -86,7 +86,10 @@ export class CancionesController {
     @Query("conAcordes") conAcordes?: string,
     @Query("incluirIndice") incluirIndice?: string,
     @Query("incluirNotas") incluirNotas?: string,
-    @Query("logoId") logoId?: string
+    @Query("logoId") logoId?: string,
+    @Query("tipografia") tipografia?: string,
+    @Query("tamanoFuente") tamanoFuente?: string,
+    @Query("ajustarUnaPagina") ajustarUnaPagina?: string
   ): Promise<void> {
     const modoParsed = ModoExportacionPdfSchema.safeParse(
       (modoRaw ?? "ACORDES").toUpperCase()
@@ -102,7 +105,11 @@ export class CancionesController {
         conAcordes: conAcordes === "true" || conAcordes === "1",
         incluirIndice: incluirIndice !== "false" && incluirIndice !== "0",
         incluirNotas: incluirNotas !== "false" && incluirNotas !== "0",
-        logoId
+        logoId,
+        tipografia,
+        tamanoFuente,
+        ajustarUnaPagina:
+          ajustarUnaPagina !== "false" && ajustarUnaPagina !== "0"
       });
 
     res.setHeader("Content-Type", "application/pdf");
@@ -142,7 +149,10 @@ export class CancionesController {
     @Query("modo") modoRaw?: string,
     @Query("tonalidadDestino") tonalidadDestino?: string,
     @Query("incluirNotas") incluirNotas?: string,
-    @Query("logoId") logoId?: string
+    @Query("logoId") logoId?: string,
+    @Query("tipografia") tipografia?: string,
+    @Query("tamanoFuente") tamanoFuente?: string,
+    @Query("ajustarUnaPagina") ajustarUnaPagina?: string
   ): Promise<void> {
     const modoParsed = ModoExportacionPdfSchema.safeParse(
       (modoRaw ?? "ACORDES").toUpperCase()
@@ -154,7 +164,11 @@ export class CancionesController {
         modo,
         tonalidadDestino,
         incluirNotas: incluirNotas !== "false" && incluirNotas !== "0",
-        logoId
+        logoId,
+        tipografia,
+        tamanoFuente,
+        ajustarUnaPagina:
+          ajustarUnaPagina !== "false" && ajustarUnaPagina !== "0"
       });
 
     res.setHeader("Content-Type", "application/pdf");

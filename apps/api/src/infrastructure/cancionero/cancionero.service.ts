@@ -1064,6 +1064,9 @@ export class CancioneroService {
       incluirIndice: boolean;
       incluirNotas: boolean;
       logoId?: string;
+      tipografia?: string;
+      tamanoFuente?: string;
+      ajustarUnaPagina?: boolean;
     }
   ): Promise<{ buffer: Buffer; filename: string }> {
     const iglesiaId = usuario.iglesiaId!;
@@ -1136,7 +1139,10 @@ export class CancioneroService {
       modo: opts.modo,
       incluirIndice: opts.incluirIndice,
       incluirNotas: opts.incluirNotas,
-      logoId: opts.logoId
+      logoId: opts.logoId,
+      tipografia: opts.tipografia,
+      tamanoFuente: opts.tamanoFuente,
+      ajustarUnaPagina: opts.ajustarUnaPagina
     });
   }
 
@@ -1148,6 +1154,9 @@ export class CancioneroService {
       tonalidadDestino?: string;
       incluirNotas: boolean;
       logoId?: string;
+      tipografia?: string;
+      tamanoFuente?: string;
+      ajustarUnaPagina?: boolean;
     }
   ): Promise<{ buffer: Buffer; filename: string }> {
     const iglesiaId = usuario.iglesiaId!;
@@ -1179,7 +1188,10 @@ export class CancioneroService {
       modo: opts.modo,
       tonalidadDestino: opts.tonalidadDestino?.trim() || null,
       incluirNotas: opts.incluirNotas,
-      logoId: opts.logoId
+      logoId: opts.logoId,
+      tipografia: opts.tipografia,
+      tamanoFuente: opts.tamanoFuente,
+      ajustarUnaPagina: opts.ajustarUnaPagina
     });
   }
 
@@ -1191,6 +1203,9 @@ export class CancioneroService {
       modo: ModoExportacionPdfDto;
       incluirNotas: boolean;
       logoId?: string;
+      tipografia?: string;
+      tamanoFuente?: string;
+      ajustarUnaPagina?: boolean;
     }
   ) {
     const iglesiaId = usuario.iglesiaId!;
@@ -1234,6 +1249,9 @@ export class CancioneroService {
       modo: opts.modo,
       incluirNotas: opts.incluirNotas,
       logoId: opts.logoId,
+      tipografia: opts.tipografia,
+      tamanoFuente: opts.tamanoFuente,
+      ajustarUnaPagina: opts.ajustarUnaPagina,
       items: (reunion.canciones ?? []).map((rc) => ({
         id: rc.id,
         orden: rc.orden,
@@ -1255,6 +1273,9 @@ export class CancioneroService {
       modo: ModoExportacionPdfDto;
       incluirNotas: boolean;
       logoId?: string;
+      tipografia?: string;
+      tamanoFuente?: string;
+      ajustarUnaPagina?: boolean;
     }
   ): Promise<{ buffer: Buffer; filename: string }> {
     const iglesiaId = usuario.iglesiaId!;
@@ -1295,7 +1316,10 @@ export class CancioneroService {
       tonalidadDestino: item.tonalidadFecha,
       notasEquipo: item.notasEquipo,
       incluirNotas: opts.incluirNotas,
-      logoId: opts.logoId
+      logoId: opts.logoId,
+      tipografia: opts.tipografia,
+      tamanoFuente: opts.tamanoFuente,
+      ajustarUnaPagina: opts.ajustarUnaPagina
     });
   }
 }

@@ -3316,6 +3316,9 @@ export const samiWebApi = {
       modo: import("../contracts").ModoExportacionPdfDto;
       incluirNotas?: boolean;
       logoId?: string;
+      tipografia?: import("../contracts").TipografiaPdfDto;
+      tamanoFuente?: import("../contracts").TamanoFuentePdfDto;
+      ajustarUnaPagina?: boolean;
     }
   ): Promise<{ blob: Blob; filename: string }> {
     const qs = new URLSearchParams();
@@ -3323,6 +3326,12 @@ export const samiWebApi = {
     qs.set("modo", params.modo);
     qs.set("incluirNotas", params.incluirNotas === false ? "false" : "true");
     if (params.logoId) qs.set("logoId", params.logoId);
+    if (params.tipografia) qs.set("tipografia", params.tipografia);
+    if (params.tamanoFuente) qs.set("tamanoFuente", params.tamanoFuente);
+    qs.set(
+      "ajustarUnaPagina",
+      params.ajustarUnaPagina === false ? "false" : "true"
+    );
     return webApiDownload(
       `/agenda/reuniones/${encodeURIComponent(reunionId)}/canciones/exportar-pdf?${qs.toString()}`
     );
@@ -3335,12 +3344,21 @@ export const samiWebApi = {
       modo: import("../contracts").ModoExportacionPdfDto;
       incluirNotas?: boolean;
       logoId?: string;
+      tipografia?: import("../contracts").TipografiaPdfDto;
+      tamanoFuente?: import("../contracts").TamanoFuentePdfDto;
+      ajustarUnaPagina?: boolean;
     }
   ): Promise<{ blob: Blob; filename: string }> {
     const qs = new URLSearchParams();
     qs.set("modo", params.modo);
     qs.set("incluirNotas", params.incluirNotas === false ? "false" : "true");
     if (params.logoId) qs.set("logoId", params.logoId);
+    if (params.tipografia) qs.set("tipografia", params.tipografia);
+    if (params.tamanoFuente) qs.set("tamanoFuente", params.tamanoFuente);
+    qs.set(
+      "ajustarUnaPagina",
+      params.ajustarUnaPagina === false ? "false" : "true"
+    );
     return webApiDownload(
       `/agenda/reuniones/${encodeURIComponent(reunionId)}/canciones/${encodeURIComponent(itemId)}/exportar-pdf?${qs.toString()}`
     );
@@ -3355,6 +3373,9 @@ export const samiWebApi = {
     incluirIndice?: boolean;
     incluirNotas?: boolean;
     logoId?: string;
+    tipografia?: import("../contracts").TipografiaPdfDto;
+    tamanoFuente?: import("../contracts").TamanoFuentePdfDto;
+    ajustarUnaPagina?: boolean;
   }): Promise<{ blob: Blob; filename: string }> {
     const qs = new URLSearchParams();
     qs.set("modo", params.modo);
@@ -3365,6 +3386,12 @@ export const samiWebApi = {
     qs.set("incluirIndice", params.incluirIndice === false ? "false" : "true");
     qs.set("incluirNotas", params.incluirNotas === false ? "false" : "true");
     if (params.logoId) qs.set("logoId", params.logoId);
+    if (params.tipografia) qs.set("tipografia", params.tipografia);
+    if (params.tamanoFuente) qs.set("tamanoFuente", params.tamanoFuente);
+    qs.set(
+      "ajustarUnaPagina",
+      params.ajustarUnaPagina === false ? "false" : "true"
+    );
     return webApiDownload(`/canciones/exportar-pdf?${qs.toString()}`);
   },
 
@@ -3375,6 +3402,9 @@ export const samiWebApi = {
       tonalidadDestino?: string | null;
       incluirNotas?: boolean;
       logoId?: string;
+      tipografia?: import("../contracts").TipografiaPdfDto;
+      tamanoFuente?: import("../contracts").TamanoFuentePdfDto;
+      ajustarUnaPagina?: boolean;
     }
   ): Promise<{ blob: Blob; filename: string }> {
     const qs = new URLSearchParams();
@@ -3384,6 +3414,12 @@ export const samiWebApi = {
     }
     qs.set("incluirNotas", params.incluirNotas === false ? "false" : "true");
     if (params.logoId) qs.set("logoId", params.logoId);
+    if (params.tipografia) qs.set("tipografia", params.tipografia);
+    if (params.tamanoFuente) qs.set("tamanoFuente", params.tamanoFuente);
+    qs.set(
+      "ajustarUnaPagina",
+      params.ajustarUnaPagina === false ? "false" : "true"
+    );
     return webApiDownload(
       `/canciones/${encodeURIComponent(cancionId)}/exportar-pdf?${qs.toString()}`
     );

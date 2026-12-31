@@ -69,6 +69,21 @@ export type FormatoExportacionSetlistDto = z.infer<
 export const ModoExportacionPdfSchema = z.enum(["ACORDES", "LETRA"]);
 export type ModoExportacionPdfDto = z.infer<typeof ModoExportacionPdfSchema>;
 
+export const TIPOGRAFIAS_PDF = [
+  "moderna",
+  "editorial",
+  "clasica",
+  "compacta"
+] as const;
+
+export const TipografiaPdfSchema = z.enum(TIPOGRAFIAS_PDF);
+export type TipografiaPdfDto = z.infer<typeof TipografiaPdfSchema>;
+
+export const TAMANOS_FUENTE_PDF = ["COMPACTO", "NORMAL", "GRANDE"] as const;
+
+export const TamanoFuentePdfSchema = z.enum(TAMANOS_FUENTE_PDF);
+export type TamanoFuentePdfDto = z.infer<typeof TamanoFuentePdfSchema>;
+
 function esUrlHttpSegura(valor: string): boolean {
   return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(valor);
 }

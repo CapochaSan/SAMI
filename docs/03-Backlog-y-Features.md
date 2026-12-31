@@ -342,6 +342,14 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Refinamiento `v2.13.1` — Exportador PDF Editorial (0 Páginas Fantasma, UTF-8, Auto-Fit y Tipografías) ✅
+
+- [x] **Paginación exacta y sanitización (`apps/api`):** estampado de pie de página en pasada única con `margins.bottom = 0` temporal + `{ lineBreak: false }` (un setlist de 3 canciones cortas genera exactamente 4 páginas; cada PDF en `.zip` genera 1 página), sanitización `│┃ⅼ¦ → |` sin `%`, eliminación de líneas vacías finales y filtrado de duplicados en `Notas técnicas`.
+- [x] **Portada editorial y tabla tipográfica:** reemplazo de tarjetitas apiladas en `Orden del día` por tabla `# | CANCIÓN | TONO | PÁG.` con líneas finas `0.5pt` y números de página reales (`p. 2`, `p. 3`...); mismo criterio editorial en el índice alfabético del cancionero completo.
+- [x] **Fuentes UTF-8 locales, Auto-Fit y UI (`apps/api` + `apps/web`):** 12 fuentes `.ttf` estáticas en `apps/api/assets/fonts/` (presets `moderna`, `editorial`, `clasica`, `compacta`, invariante monoespaciada en modo `ACORDES`), tamaños `COMPACTO | NORMAL | GRANDE`, auto-fit horizontal/vertical (`ajustarUnaPagina`), validación Zod estricta y persistencia de preferencias en `localStorage` reutilizada por las descargas rápidas de fila y lector.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

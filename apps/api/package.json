@@ -1,6 +1,6 @@
 {
   "name": "@sami/api",
-  "version": "2.13.0",
+  "version": "2.13.1",
   "private": true,
   "description": "Backend NestJS y persistencia Prisma ORM para SAMI",
   "prisma": {

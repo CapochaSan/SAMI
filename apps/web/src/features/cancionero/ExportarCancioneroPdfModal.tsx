@@ -16,9 +16,87 @@ import {
   CANCIONERO_PDF_LOGO_IDS,
   CancioneroPdfLogoIdDto,
   FormatoExportacionSetlistDto,
-  ModoExportacionPdfDto
+  ModoExportacionPdfDto,
+  TAMANOS_FUENTE_PDF,
+  TIPOGRAFIAS_PDF,
+  TamanoFuentePdfDto,
+  TipografiaPdfDto
 } from "../../shared/contracts";
 import { BRAND_LOGO_OPTIONS, useTheme } from "../../shared/theme/ThemeProvider";
+
+const PDF_PREFS_STORAGE_KEY = "sami_cancionero_pdf_prefs_v1";
+
+export interface PreferenciasPdfCancionero {
+  tipografia: TipografiaPdfDto;
+  tamanoFuente: TamanoFuentePdfDto;
+  ajustarUnaPagina: boolean;
+  logoId?: CancioneroPdfLogoIdDto;
+}
+
+export function leerPreferenciasPdfCancionero(
+  fallbackLogoId?: string
+): PreferenciasPdfCancionero & { logoId: CancioneroPdfLogoIdDto } {
+  const defaultLogo = resolverLogoIdPdfValido(fallbackLogoId ?? "");
+  if (typeof window === "undefined") {
+    return {
+      tipografia: "moderna",
+      tamanoFuente: "NORMAL",
+      ajustarUnaPagina: true,
+      logoId: defaultLogo
+    };
+  }
+  try {
+    const raw = window.localStorage.getItem(PDF_PREFS_STORAGE_KEY);
+    if (!raw) {
+      return {
+        tipografia: "moderna",
+        tamanoFuente: "NORMAL",
+        ajustarUnaPagina: true,
+        logoId: defaultLogo
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<PreferenciasPdfCancionero>;
+    const tipografia = (TIPOGRAFIAS_PDF as readonly string[]).includes(
+      parsed.tipografia ?? ""
+    )
+      ? (parsed.tipografia as TipografiaPdfDto)
+      : "moderna";
+    const tamanoFuente = (TAMANOS_FUENTE_PDF as readonly string[]).includes(
+      parsed.tamanoFuente ?? ""
+    )
+      ? (parsed.tamanoFuente as TamanoFuentePdfDto)
+      : "NORMAL";
+    const logoId =
+      parsed.logoId &&
+      (CANCIONERO_PDF_LOGO_IDS as readonly string[]).includes(parsed.logoId)
+        ? parsed.logoId
+        : defaultLogo;
+    return {
+      tipografia,
+      tamanoFuente,
+      ajustarUnaPagina: parsed.ajustarUnaPagina !== false,
+      logoId
+    };
+  } catch {
+    return {
+      tipografia: "moderna",
+      tamanoFuente: "NORMAL",
+      ajustarUnaPagina: true,
+      logoId: defaultLogo
+    };
+  }
+}
+
+export function guardarPreferenciasPdfCancionero(
+  prefs: PreferenciasPdfCancionero
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(PDF_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignorar errores de almacenamiento
+  }
+}
 
 export const LOGOS_EXPORTACION_PDF: Array<{
   id: CancioneroPdfLogoIdDto;
@@ -52,12 +130,51 @@ export const LOGOS_EXPORTACION_PDF: Array<{
   }
 ];
 
+const TIPOGRAFIAS_OPCIONES: Array<{
+  id: TipografiaPdfDto;
+  nombre: string;
+  detalle: string;
+  sampleClass: string;
+}> = [
+  {
+    id: "moderna",
+    nombre: "Moderna",
+    detalle: "Sans limpia + Mono nítida",
+    sampleClass: "font-sans font-bold tracking-tight"
+  },
+  {
+    id: "editorial",
+    nombre: "Editorial",
+    detalle: "Serif elegante + Mono",
+    sampleClass: "font-serif font-bold"
+  },
+  {
+    id: "clasica",
+    nombre: "Clásica",
+    detalle: "Himnario tradicional",
+    sampleClass: "font-serif italic font-semibold"
+  },
+  {
+    id: "compacta",
+    nombre: "Compacta",
+    detalle: "Máximo espacio en atril",
+    sampleClass: "font-sans font-bold tracking-tighter"
+  }
+];
+
+const TAMANOS_OPCIONES: Array<{
+  id: TamanoFuentePdfDto;
+  label: string;
+}> = [
+  { id: "COMPACTO", label: "Compacto" },
+  { id: "NORMAL", label: "Normal" },
+  { id: "GRANDE", label: "Grande" }
+];
+
 export function resolverLogoIdPdfValido(
   sidebarLogoId: string
 ): CancioneroPdfLogoIdDto {
-  if (
-    (CANCIONERO_PDF_LOGO_IDS as readonly string[]).includes(sidebarLogoId)
-  ) {
+  if ((CANCIONERO_PDF_LOGO_IDS as readonly string[]).includes(sidebarLogoId)) {
     return sidebarLogoId as CancioneroPdfLogoIdDto;
   }
   return "circular_petroleo";
@@ -92,6 +209,10 @@ export function ExportarCancioneroPdfModal({
   const [modo, setModo] = useState<ModoExportacionPdfDto>("ACORDES");
   const [incluirNotas, setIncluirNotas] = useState(true);
   const [incluirIndice, setIncluirIndice] = useState(true);
+  const [tipografia, setTipografia] = useState<TipografiaPdfDto>("moderna");
+  const [tamanoFuente, setTamanoFuente] =
+    useState<TamanoFuentePdfDto>("NORMAL");
+  const [ajustarUnaPagina, setAjustarUnaPagina] = useState(true);
   const [logoId, setLogoId] = useState<CancioneroPdfLogoIdDto>(() =>
     resolverLogoIdPdfValido(sidebarLogoId)
   );
@@ -101,7 +222,11 @@ export function ExportarCancioneroPdfModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
-    setLogoId(resolverLogoIdPdfValido(sidebarLogoId));
+    const guardadas = leerPreferenciasPdfCancionero(sidebarLogoId);
+    setTipografia(guardadas.tipografia);
+    setTamanoFuente(guardadas.tamanoFuente);
+    setAjustarUnaPagina(guardadas.ajustarUnaPagina);
+    setLogoId(guardadas.logoId);
   }, [open, sidebarLogoId]);
 
   if (!open) return null;
@@ -113,9 +238,23 @@ export function ExportarCancioneroPdfModal({
       filtrosCancionero?.conAcordes
   );
 
+  const persistirActual = (
+    patch?: Partial<PreferenciasPdfCancionero>
+  ): PreferenciasPdfCancionero => {
+    const next: PreferenciasPdfCancionero = {
+      tipografia: patch?.tipografia ?? tipografia,
+      tamanoFuente: patch?.tamanoFuente ?? tamanoFuente,
+      ajustarUnaPagina: patch?.ajustarUnaPagina ?? ajustarUnaPagina,
+      logoId: patch?.logoId ?? logoId
+    };
+    guardarPreferenciasPdfCancionero(next);
+    return next;
+  };
+
   const ejecutarDescarga = async () => {
     setDescargando(true);
     setError(null);
+    persistirActual();
     try {
       const resultado =
         scope === "SETLIST"
@@ -123,7 +262,10 @@ export function ExportarCancioneroPdfModal({
               formato,
               modo,
               incluirNotas,
-              logoId
+              logoId,
+              tipografia,
+              tamanoFuente,
+              ajustarUnaPagina
             })
           : await samiWebApi.exportarCancioneroPdf({
               modo,
@@ -133,7 +275,10 @@ export function ExportarCancioneroPdfModal({
               conAcordes: filtrosCancionero?.conAcordes,
               incluirIndice,
               incluirNotas,
-              logoId
+              logoId,
+              tipografia,
+              tamanoFuente,
+              ajustarUnaPagina
             });
 
       descargarBlobArchivo(resultado.blob, resultado.filename);
@@ -198,7 +343,7 @@ export function ExportarCancioneroPdfModal({
           </button>
         </header>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
           {error ? (
             <div className="rounded-xl border border-[#F4C2C2] bg-[#FDECEC] p-3 text-sm text-[#991B1B]">
               {error}
@@ -215,7 +360,7 @@ export function ExportarCancioneroPdfModal({
                   type="button"
                   onClick={() => setFormato("UNIDO")}
                   aria-pressed={formato === "UNIDO"}
-                  className={`flex min-h-[96px] flex-col items-start gap-1.5 rounded-2xl border p-4 text-left transition ${
+                  className={`flex min-h-[88px] flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-left transition ${
                     formato === "UNIDO"
                       ? "border-[#005A70] bg-[#E6F2F4]/70 ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:bg-[#0F2A30]"
                       : "border-[#E6E3DC] bg-white hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
@@ -226,8 +371,7 @@ export function ExportarCancioneroPdfModal({
                     Todo junto (1 PDF)
                   </span>
                   <span className="text-xs leading-snug text-[#6E6B63] dark:text-[#9E9B93]">
-                    Cuadernillo único con orden del día y todas las canciones
-                    transpuestas.
+                    Cuadernillo editorial con orden del día y páginas reales.
                   </span>
                 </button>
 
@@ -235,7 +379,7 @@ export function ExportarCancioneroPdfModal({
                   type="button"
                   onClick={() => setFormato("SEPARADOS_ZIP")}
                   aria-pressed={formato === "SEPARADOS_ZIP"}
-                  className={`flex min-h-[96px] flex-col items-start gap-1.5 rounded-2xl border p-4 text-left transition ${
+                  className={`flex min-h-[88px] flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-left transition ${
                     formato === "SEPARADOS_ZIP"
                       ? "border-[#005A70] bg-[#E6F2F4]/70 ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:bg-[#0F2A30]"
                       : "border-[#E6E3DC] bg-white hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
@@ -246,8 +390,7 @@ export function ExportarCancioneroPdfModal({
                     Por separado (Varios PDF en .zip)
                   </span>
                   <span className="text-xs leading-snug text-[#6E6B63] dark:text-[#9E9B93]">
-                    Un archivo PDF independiente por canción, ya transpuesto al
-                    tono de esta reunión.
+                    Un PDF por canción, ya transpuesto al tono de esta reunión.
                   </span>
                 </button>
               </div>
@@ -263,7 +406,7 @@ export function ExportarCancioneroPdfModal({
                 type="button"
                 onClick={() => setModo("ACORDES")}
                 aria-pressed={modo === "ACORDES"}
-                className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition ${
+                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition ${
                   modo === "ACORDES"
                     ? "border-[#005A70] bg-[#005A70] text-white"
                     : "border-[#DCD8CE] bg-white text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
@@ -276,7 +419,7 @@ export function ExportarCancioneroPdfModal({
                 type="button"
                 onClick={() => setModo("LETRA")}
                 aria-pressed={modo === "LETRA"}
-                className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition ${
+                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition ${
                   modo === "LETRA"
                     ? "border-[#005A70] bg-[#005A70] text-white"
                     : "border-[#DCD8CE] bg-white text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
@@ -288,9 +431,93 @@ export function ExportarCancioneroPdfModal({
             </div>
           </div>
 
-          <div className="space-y-2.5 rounded-xl border border-[#E6E3DC] bg-white p-3.5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+          {/* Selector de Tipografía (4 presets curados) */}
+          <div className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#6E6B63] dark:text-[#9E9B93]">
+              Tipografía
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {TIPOGRAFIAS_OPCIONES.map((opt) => {
+                const activo = tipografia === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => {
+                      setTipografia(opt.id);
+                      persistirActual({ tipografia: opt.id });
+                    }}
+                    className={`flex min-h-[56px] items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition ${
+                      activo
+                        ? "border-[#005A70] bg-[#E6F2F4]/60 ring-1 ring-[#005A70] dark:border-[#67C6D4] dark:bg-[#0F2A30]"
+                        : "border-[#E6E3DC] bg-white hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E6E3DC] bg-[#FCFAF6] text-base text-[#005A70] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#7DD3DF] ${opt.sampleClass}`}
+                    >
+                      Aa
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold leading-tight">
+                        {opt.nombre}
+                      </span>
+                      <span className="block truncate text-[11px] text-[#6E6B63] dark:text-[#9E9B93]">
+                        {opt.detalle}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Selector segmentado de Tamaño de letra */}
+          <div className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#6E6B63] dark:text-[#9E9B93]">
+              Tamaño de letra
+            </p>
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#DCD8CE] bg-white p-1 dark:border-[#3A3E3C] dark:bg-[#1C1E1D]">
+              {TAMANOS_OPCIONES.map((opt) => {
+                const activo = tamanoFuente === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => {
+                      setTamanoFuente(opt.id);
+                      persistirActual({ tamanoFuente: opt.id });
+                    }}
+                    className={`min-h-[40px] rounded-lg text-sm font-semibold transition ${
+                      activo
+                        ? "bg-[#005A70] text-white"
+                        : "text-[#4E4B45] hover:bg-[#F7F5F0] dark:text-[#C8C4BC] dark:hover:bg-[#242725]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-[#E6E3DC] bg-white p-3 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <label className="flex min-h-[34px] cursor-pointer items-center gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={ajustarUnaPagina}
+                onChange={(e) => {
+                  setAjustarUnaPagina(e.target.checked);
+                  persistirActual({ ajustarUnaPagina: e.target.checked });
+                }}
+                className="h-4 w-4 accent-[#005A70]"
+              />
+              <span>Intentar ajustar cada canción en 1 página</span>
+            </label>
             {modo === "ACORDES" ? (
-              <label className="flex min-h-[36px] cursor-pointer items-center gap-2.5 text-sm">
+              <label className="flex min-h-[34px] cursor-pointer items-center gap-2.5 text-sm">
                 <input
                   type="checkbox"
                   checked={incluirNotas}
@@ -301,7 +528,7 @@ export function ExportarCancioneroPdfModal({
               </label>
             ) : null}
             {scope === "CANCIONERO" ? (
-              <label className="flex min-h-[36px] cursor-pointer items-center gap-2.5 text-sm">
+              <label className="flex min-h-[34px] cursor-pointer items-center gap-2.5 text-sm">
                 <input
                   type="checkbox"
                   checked={incluirIndice}
@@ -310,12 +537,6 @@ export function ExportarCancioneroPdfModal({
                 />
                 <span>Incluir portada institucional e índice alfabético</span>
               </label>
-            ) : null}
-            {modo === "LETRA" && scope === "SETLIST" ? (
-              <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-                Las notas técnicas solo se muestran en modo Músicos (con
-                acordes).
-              </p>
             ) : null}
           </div>
 
@@ -337,7 +558,10 @@ export function ExportarCancioneroPdfModal({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setLogoId(opt.id)}
+                    onClick={() => {
+                      setLogoId(opt.id);
+                      persistirActual({ logoId: opt.id });
+                    }}
                     aria-pressed={activo}
                     className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition ${
                       activo
