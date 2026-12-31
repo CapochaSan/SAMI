@@ -1,16 +1,18 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
   CalendarClock,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Copy,
   FileText,
+  Loader2,
   MapPin,
   Plus,
   Search,
@@ -22,7 +24,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -32,6 +34,10 @@ import {
   PersonaListaItemDto,
   TurnoReunionItemDto
 } from "../../shared/contracts";
+import {
+  samiOptimisticQueue,
+  useOptimisticQueueStatus
+} from "../../shared/query/optimistic-serial-queue";
 import { samiQueryKeys } from "../../shared/query/sami-query-client";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { coincideTextoNormalizado } from "../../shared/ui/HighlightedText";
@@ -67,14 +73,83 @@ function estiloChipEstado(estado: TurnoReunionItemDto["estado"]) {
   return "border-[#F3D9A4] bg-[#FEF6E6] text-[#9A5B06] dark:border-[#5C411D] dark:bg-[#2B2214] dark:text-[#FCD34D]";
 }
 
+function recalcularResumen(
+  dto: DetalleTurnosReunionDto
+): DetalleTurnosReunionDto {
+  let totalOcupados = 0;
+  let totalConfirmados = 0;
+  let totalPendientes = 0;
+  let totalRechazados = 0;
+
+  const grupos = dto.grupos.map((g) => {
+    let gOc = 0;
+    let gConf = 0;
+    let gPend = 0;
+    let gRech = 0;
+    const tareas = g.tareas.map((t) => {
+      const oc = t.asignaciones.filter((a) => a.estado !== "RECHAZADO").length;
+      gOc += oc;
+      gConf += t.asignaciones.filter((a) => a.estado === "CONFIRMADO").length;
+      gPend += t.asignaciones.filter((a) => a.estado === "PENDIENTE").length;
+      gRech += t.asignaciones.filter((a) => a.estado === "RECHAZADO").length;
+      return { ...t, ocupados: oc };
+    });
+    totalOcupados += gOc;
+    totalConfirmados += gConf;
+    totalPendientes += gPend;
+    totalRechazados += gRech;
+    return {
+      ...g,
+      tareas,
+      ocupados: gOc,
+      confirmados: gConf,
+      pendientes: gPend,
+      rechazados: gRech
+    };
+  });
+
+  totalOcupados += dto.turnosSinGrupo.filter(
+    (a) => a.estado !== "RECHAZADO"
+  ).length;
+  totalConfirmados += dto.turnosSinGrupo.filter(
+    (a) => a.estado === "CONFIRMADO"
+  ).length;
+  totalPendientes += dto.turnosSinGrupo.filter(
+    (a) => a.estado === "PENDIENTE"
+  ).length;
+  totalRechazados += dto.turnosSinGrupo.filter(
+    (a) => a.estado === "RECHAZADO"
+  ).length;
+
+  return {
+    ...dto,
+    grupos,
+    cobertura: {
+      ...dto.cobertura,
+      ocupados: totalOcupados,
+      confirmados: totalConfirmados,
+      pendientes: totalPendientes,
+      rechazados: totalRechazados
+    }
+  };
+}
+
 export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { usuario } = useAuth();
 
+  const queueScope =
+    props.mode === "reunion"
+      ? `reunion:${props.reunionId}`
+      : `reunion:${props.cronogramaId}:${props.fecha}`;
+  const { status: syncStatus } = useOptimisticQueueStatus(queueScope);
+
   const [tab, setTab] = useState<"turnos" | "notas" | "horario">("turnos");
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<{
+    tipo: "error" | "info";
+    texto: string;
+  } | null>(null);
 
   // Sheet de asignación rápida
   const [asignandoTarget, setAsignandoTarget] = useState<{
@@ -83,6 +158,7 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
     ministerioId: string | null;
     tareaPlantillaId: string | null;
     rolTurno: string;
+    cupoMaximo: number | null;
     esPuntual: boolean;
   } | null>(null);
   const [busquedaPersona, setBusquedaPersona] = useState("");
@@ -91,6 +167,10 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
   const [notaTurnoInput, setNotaTurnoInput] = useState("");
   const [conflictoPendiente, setConflictoPendiente] = useState<{
     persona: PersonaListaItemDto;
+    rolTurno: string;
+    grupoTareasId: string;
+    tareaPlantillaId: string | null;
+    notas: string | null;
     mensaje: string;
     conflictos: ConflictoHorarioTurnoDto[];
   } | null>(null);
@@ -127,6 +207,46 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
     staleTime: 30_000
   });
 
+  // Prefetch suave de ocurrencias adyacentes para navegación instantánea
+  useEffect(() => {
+    if (!detalle?.esRutinaFija || !detalle.cronogramaId) return;
+    const cId = detalle.cronogramaId;
+    if (detalle.prevFechaOcurrencia) {
+      void queryClient.prefetchQuery({
+        queryKey: samiQueryKeys.detalleOcurrenciaTurnos(
+          cId,
+          detalle.prevFechaOcurrencia
+        ),
+        queryFn: () =>
+          samiWebApi.obtenerDetalleOcurrenciaTurnos(
+            cId,
+            detalle.prevFechaOcurrencia!
+          ),
+        staleTime: 30_000
+      });
+    }
+    if (detalle.nextFechaOcurrencia) {
+      void queryClient.prefetchQuery({
+        queryKey: samiQueryKeys.detalleOcurrenciaTurnos(
+          cId,
+          detalle.nextFechaOcurrencia
+        ),
+        queryFn: () =>
+          samiWebApi.obtenerDetalleOcurrenciaTurnos(
+            cId,
+            detalle.nextFechaOcurrencia!
+          ),
+        staleTime: 30_000
+      });
+    }
+  }, [
+    detalle?.esRutinaFija,
+    detalle?.cronogramaId,
+    detalle?.prevFechaOcurrencia,
+    detalle?.nextFechaOcurrencia,
+    queryClient
+  ]);
+
   const { data: personasResp } = useQuery({
     queryKey: samiQueryKeys.personasLista("turnos-picker"),
     queryFn: () => samiWebApi.listarPersonas(),
@@ -140,239 +260,304 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
     enabled: sheetSumarGrupo
   });
 
+  const mostrarToast = (tipo: "error" | "info", texto: string) => {
+    setToastMsg({ tipo, texto });
+    setTimeout(() => {
+      setToastMsg((curr) => (curr?.texto === texto ? null : curr));
+    }, 4500);
+  };
+
   const personasFiltradas = useMemo(() => {
     const todas = (personasResp?.items ?? []).filter((p) => !p.enDisciplina);
     const minId = asignandoTarget?.ministerioId ?? null;
     const base =
       soloDelMinisterio && minId
-        ? todas.filter((p) => p.ministerios?.some((m) => m.ministerioId === minId))
+        ? todas.filter((p) =>
+            p.ministerios?.some((m) => m.ministerioId === minId)
+          )
         : todas;
     const ordenadas = [...base].sort((a, b) => {
-      const aEn = minId && a.ministerios?.some((m) => m.ministerioId === minId) ? 0 : 1;
-      const bEn = minId && b.ministerios?.some((m) => m.ministerioId === minId) ? 0 : 1;
+      const aEn =
+        minId && a.ministerios?.some((m) => m.ministerioId === minId) ? 0 : 1;
+      const bEn =
+        minId && b.ministerios?.some((m) => m.ministerioId === minId) ? 0 : 1;
       if (aEn !== bEn) return aEn - bEn;
       return a.nombreCompleto.localeCompare(b.nombreCompleto, "es");
     });
     const q = busquedaPersona.trim();
-    if (!q) return ordenadas.slice(0, 20);
+    if (!q) return ordenadas.slice(0, 24);
     return ordenadas
       .filter((p) => coincideTextoNormalizado(p.nombreCompleto, q))
-      .slice(0, 20);
+      .slice(0, 24);
   }, [personasResp, asignandoTarget, soloDelMinisterio, busquedaPersona]);
 
+  const asignadosEnTareaActual = useMemo(() => {
+    if (!asignandoTarget || !detalle) return new Set<string>();
+    const grupo = detalle.grupos.find(
+      (g) => g.grupoTareasId === asignandoTarget.grupoTareasId
+    );
+    const tarea = grupo?.tareas.find((t) =>
+      asignandoTarget.tareaPlantillaId
+        ? t.tareaPlantillaId === asignandoTarget.tareaPlantillaId
+        : t.esPuntual && t.nombre === (rolPuntualInput.trim() || asignandoTarget.rolTurno)
+    );
+    return new Set(
+      (tarea?.asignaciones ?? [])
+        .filter((a) => a.estado !== "RECHAZADO")
+        .map((a) => a.personaId)
+    );
+  }, [asignandoTarget, detalle, rolPuntualInput]);
+
   const invalidarTurnos = () => {
-    void queryClient.invalidateQueries({ queryKey: samiQueryKeys.detalleTurnosRoot() });
-    void queryClient.invalidateQueries({ queryKey: samiQueryKeys.misProximosTurnosRoot() });
+    void queryClient.invalidateQueries({
+      queryKey: samiQueryKeys.detalleTurnosRoot()
+    });
+    void queryClient.invalidateQueries({
+      queryKey: samiQueryKeys.misProximosTurnosRoot()
+    });
   };
 
-  // Mutación optimista (0 ms) para asignar servidor
-  const asignarMut = useMutation({
-    mutationFn: async (p: {
-      persona: PersonaListaItemDto;
-      rolTurno: string;
-      grupoTareasId: string;
-      tareaPlantillaId: string | null;
-      notas: string | null;
-      ignorarConflictoHorario: boolean;
-    }) => {
-      if (detalle?.reunionAgendaId) {
-        return samiWebApi.crearTurnoReunion(detalle.reunionAgendaId, {
-          personaId: p.persona.id,
-          rolTurno: p.rolTurno,
-          grupoTareasId: p.grupoTareasId,
-          tareaPlantillaId: p.tareaPlantillaId,
-          notas: p.notas,
-          ignorarConflictoHorario: p.ignorarConflictoHorario
+  function encolarAsignacion(p: {
+    persona: PersonaListaItemDto;
+    rolTurno: string;
+    grupoTareasId: string;
+    tareaPlantillaId: string | null;
+    notas: string | null;
+    ignorarConflictoHorario: boolean;
+    cerrarSheetAlAsignar: boolean;
+  }) {
+    const tempId = `tmp-turno-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const tempTurno: TurnoReunionItemDto = {
+      id: tempId,
+      reunionAgendaId: detalle?.reunionAgendaId ?? "virtual",
+      personaId: p.persona.id,
+      grupoTareasId: p.grupoTareasId,
+      tareaPlantillaId: p.tareaPlantillaId,
+      nombre: p.persona.nombre,
+      apellido: p.persona.apellido,
+      nombreCompleto: p.persona.nombreCompleto,
+      telefono: p.persona.telefono,
+      avatarUrl: null,
+      rolTurno: p.rolTurno,
+      estado: "PENDIENTE",
+      notas: p.notas,
+      motivoRechazo: null,
+      confirmadoEn: null,
+      asignadoPorNombre: usuario?.email ?? "Yo"
+    };
+
+    // 0 ms optimistic insert
+    queryClient.setQueryData<DetalleTurnosReunionDto>(queryKey, (old) => {
+      if (!old) return old;
+      const nextGrupos = old.grupos.map((g) => {
+        if (g.grupoTareasId !== p.grupoTareasId) return g;
+        let matched = false;
+        const nextTareas = g.tareas.map((t) => {
+          const isMatch = p.tareaPlantillaId
+            ? t.tareaPlantillaId === p.tareaPlantillaId
+            : t.esPuntual && t.nombre === p.rolTurno;
+          if (isMatch) {
+            matched = true;
+            return { ...t, asignaciones: [...t.asignaciones, tempTurno] };
+          }
+          return t;
         });
-      }
-      if (props.mode === "ocurrencia") {
-        return samiWebApi.crearTurnoEnOcurrencia({
-          cronogramaId: props.cronogramaId,
-          fecha: props.fecha,
-          personaId: p.persona.id,
-          rolTurno: p.rolTurno,
-          grupoTareasId: p.grupoTareasId,
-          tareaPlantillaId: p.tareaPlantillaId,
-          notas: p.notas,
-          ignorarConflictoHorario: p.ignorarConflictoHorario
-        });
-      }
-      throw new Error("No se encontró la reunión.");
-    },
-    onMutate: async (p) => {
-      setErrorMsg(null);
-      await queryClient.cancelQueries({ queryKey });
-      const prev = queryClient.getQueryData<DetalleTurnosReunionDto>(queryKey);
-      const tempId = `temp-${Date.now()}`;
-      const tempTurno: TurnoReunionItemDto = {
-        id: tempId,
-        reunionAgendaId: prev?.reunionAgendaId ?? "virtual",
-        personaId: p.persona.id,
-        grupoTareasId: p.grupoTareasId,
-        tareaPlantillaId: p.tareaPlantillaId,
-        nombre: p.persona.nombre,
-        apellido: p.persona.apellido,
-        nombreCompleto: p.persona.nombreCompleto,
-        telefono: p.persona.telefono,
-        avatarUrl: null,
-        rolTurno: p.rolTurno,
-        estado: "PENDIENTE",
-        notas: p.notas,
-        motivoRechazo: null,
-        confirmadoEn: null,
-        asignadoPorNombre: usuario?.email ?? "Yo"
-      };
-      if (prev) {
-        queryClient.setQueryData<DetalleTurnosReunionDto>(queryKey, {
-          ...prev,
-          cobertura: {
-            ...prev.cobertura,
-            ocupados: prev.cobertura.ocupados + 1,
-            pendientes: prev.cobertura.pendientes + 1
-          },
-          grupos: prev.grupos.map((g) => {
-            if (g.grupoTareasId !== p.grupoTareasId) return g;
-            const tareas = g.tareas.map((t) => {
-              if (p.tareaPlantillaId && t.tareaPlantillaId === p.tareaPlantillaId) {
-                return {
-                  ...t,
-                  ocupados: t.ocupados + 1,
-                  asignaciones: [...t.asignaciones, tempTurno]
-                };
-              }
-              return t;
-            });
-            const eraPlantilla = Boolean(p.tareaPlantillaId);
-            return {
-              ...g,
-              ocupados: g.ocupados + 1,
-              pendientes: g.pendientes + 1,
-              tareas: eraPlantilla
-                ? tareas
-                : [
-                    ...tareas,
-                    {
-                      tareaPlantillaId: null,
-                      nombre: p.rolTurno,
-                      cupoMaximo: null,
-                      orden: tareas.length + 100,
-                      esPuntual: true,
-                      ocupados: 1,
-                      asignaciones: [tempTurno]
-                    }
-                  ]
-            };
-          })
-        });
-      }
+        if (!matched) {
+          nextTareas.push({
+            tareaPlantillaId: null,
+            nombre: p.rolTurno,
+            cupoMaximo: null,
+            orden: nextTareas.length + 100,
+            esPuntual: true,
+            ocupados: 1,
+            asignaciones: [tempTurno]
+          });
+        }
+        return { ...g, tareas: nextTareas };
+      });
+      return recalcularResumen({ ...old, grupos: nextGrupos });
+    });
+
+    if (p.cerrarSheetAlAsignar) {
       setAsignandoTarget(null);
       setBusquedaPersona("");
       setNotaTurnoInput("");
       setRolPuntualInput("");
-      return { prev, persona: p.persona };
-    },
-    onError: (err, vars, ctx) => {
-      if (ctx?.prev) {
-        queryClient.setQueryData(queryKey, ctx.prev);
-      }
-      if (err instanceof ApiClientError && err.statusCode === 409) {
-        const payload = err.payload as
-          | { code?: string; conflictos?: ConflictoHorarioTurnoDto[] }
-          | undefined;
-        if (payload?.code === "CONFLICTO_HORARIO_TURNO" && payload.conflictos) {
-          setConflictoPendiente({
-            persona: vars.persona,
-            mensaje: err.message,
-            conflictos: payload.conflictos
-          });
-          return;
-        }
-      }
-      setErrorMsg(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos asignar el turno."
-      );
-    },
-    onSuccess: (creado) => {
-      setFeedback(`Se asignó a ${creado.nombreCompleto} como ${creado.rolTurno}.`);
-    },
-    onSettled: () => {
-      invalidarTurnos();
     }
-  });
 
-  // Mutación optimista (0 ms) para quitar turno
-  const quitarMut = useMutation({
-    mutationFn: (p: { reunionId: string; turnoId: string }) =>
-      samiWebApi.eliminarTurnoReunion(p.reunionId, p.turnoId),
-    onMutate: async ({ turnoId }) => {
-      setErrorMsg(null);
-      await queryClient.cancelQueries({ queryKey });
-      const prev = queryClient.getQueryData<DetalleTurnosReunionDto>(queryKey);
-      if (prev) {
-        queryClient.setQueryData<DetalleTurnosReunionDto>(queryKey, {
-          ...prev,
-          grupos: prev.grupos.map((g) => ({
-            ...g,
-            tareas: g.tareas.map((t) => {
-              const filtered = t.asignaciones.filter((a) => a.id !== turnoId);
-              return {
-                ...t,
-                asignaciones: filtered,
-                ocupados: filtered.filter((a) => a.estado !== "RECHAZADO").length
-              };
-            })
-          })),
-          turnosSinGrupo: prev.turnosSinGrupo.filter((a) => a.id !== turnoId)
+    samiOptimisticQueue.enqueue(queueScope, {
+      task: async (ctx) => {
+        let reuId =
+          ctx.getValue<string>("reunionAgendaId") ??
+          detalle?.reunionAgendaId ??
+          null;
+        if (!reuId && props.mode === "ocurrencia") {
+          const mat = await samiWebApi.materializarOcurrenciaAgenda(
+            props.cronogramaId,
+            props.fecha
+          );
+          reuId = mat.id;
+          ctx.setValue("reunionAgendaId", reuId);
+        }
+        if (!reuId) throw new Error("No se pudo obtener la reunión.");
+        const creado = await samiWebApi.crearTurnoReunion(reuId, {
+          personaId: p.persona.id,
+          rolTurno: p.rolTurno,
+          grupoTareasId: p.grupoTareasId,
+          tareaPlantillaId: p.tareaPlantillaId,
+          notas: p.notas,
+          ignorarConflictoHorario: p.ignorarConflictoHorario
         });
-      }
-      return { prev };
-    },
-    onError: (err, _vars, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(queryKey, ctx.prev);
-      setErrorMsg(
-        err instanceof ApiClientError ? err.message : "No pudimos quitar el turno."
-      );
-    },
-    onSettled: () => {
-      invalidarTurnos();
-    }
-  });
+        ctx.registerId(tempId, creado.id);
+        return { creado, reuId };
+      },
+      onSuccess: ({ creado, reuId }) => {
+        queryClient.setQueryData<DetalleTurnosReunionDto>(queryKey, (old) => {
+          if (!old) return old;
+          return {
+            ...old,
+            reunionAgendaId: old.reunionAgendaId ?? reuId,
+            grupos: old.grupos.map((g) => ({
+              ...g,
+              tareas: g.tareas.map((t) => ({
+                ...t,
+                asignaciones: t.asignaciones.map((a) =>
+                  a.id === tempId ? creado : a
+                )
+              }))
+            }))
+          };
+        });
+      },
+      onError: (err) => {
+        // Revertir únicamente el chip fallido sin tocar otros chips en curso
+        queryClient.setQueryData<DetalleTurnosReunionDto>(queryKey, (old) => {
+          if (!old) return old;
+          const nextGrupos = old.grupos.map((g) => ({
+            ...g,
+            tareas: g.tareas
+              .map((t) => ({
+                ...t,
+                asignaciones: t.asignaciones.filter((a) => a.id !== tempId)
+              }))
+              .filter((t) => !t.esPuntual || t.asignaciones.length > 0)
+          }));
+          return recalcularResumen({ ...old, grupos: nextGrupos });
+        });
+
+        if (err instanceof ApiClientError && err.statusCode === 409) {
+          const payload = err.payload as
+            | { code?: string; conflictos?: ConflictoHorarioTurnoDto[] }
+            | undefined;
+          if (payload?.code === "CONFLICTO_HORARIO_TURNO" && payload.conflictos) {
+            setConflictoPendiente({
+              persona: p.persona,
+              rolTurno: p.rolTurno,
+              grupoTareasId: p.grupoTareasId,
+              tareaPlantillaId: p.tareaPlantillaId,
+              notas: p.notas,
+              mensaje: err.message,
+              conflictos: payload.conflictos
+            });
+            return;
+          }
+        }
+        mostrarToast(
+          "error",
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos asignar el turno."
+        );
+      },
+      onSettledAll: invalidarTurnos
+    });
+  }
+
+  function encolarQuitar(turnoId: string, rolTurno: string) {
+    const prev = queryClient.getQueryData<DetalleTurnosReunionDto>(queryKey);
+    // 0 ms optimistic remove
+    queryClient.setQueryData<DetalleTurnosReunionDto>(queryKey, (old) => {
+      if (!old) return old;
+      const nextGrupos = old.grupos.map((g) => ({
+        ...g,
+        tareas: g.tareas.map((t) => ({
+          ...t,
+          asignaciones: t.asignaciones.filter((a) => a.id !== turnoId)
+        }))
+      }));
+      return recalcularResumen({
+        ...old,
+        grupos: nextGrupos,
+        turnosSinGrupo: old.turnosSinGrupo.filter((a) => a.id !== turnoId)
+      });
+    });
+
+    samiOptimisticQueue.enqueue(queueScope, {
+      task: async (ctx) => {
+        const reuId =
+          ctx.getValue<string>("reunionAgendaId") ??
+          detalle?.reunionAgendaId ??
+          null;
+        const realTurnoId = ctx.resolveId(turnoId);
+        if (!reuId) throw new Error("Reunión no disponible.");
+        return samiWebApi.eliminarTurnoReunion(reuId, realTurnoId);
+      },
+      onError: (err) => {
+        if (prev) queryClient.setQueryData(queryKey, prev);
+        mostrarToast(
+          "error",
+          err instanceof ApiClientError
+            ? err.message
+            : `No pudimos quitar el turno de ${rolTurno}.`
+        );
+      },
+      onSettledAll: invalidarTurnos
+    });
+  }
 
   async function copiarAnterior(grupoTareasId?: string) {
     if (!detalle) return;
-    setErrorMsg(null);
-    setFeedback(null);
-    try {
-      let targetReunionId = detalle.reunionAgendaId;
-      if (!targetReunionId && props.mode === "ocurrencia") {
-        const mat = await samiWebApi.materializarOcurrenciaAgenda(
-          props.cronogramaId,
-          props.fecha
+    samiOptimisticQueue.enqueue(queueScope, {
+      task: async (ctx) => {
+        let reuId =
+          ctx.getValue<string>("reunionAgendaId") ??
+          detalle.reunionAgendaId ??
+          null;
+        if (!reuId && props.mode === "ocurrencia") {
+          const mat = await samiWebApi.materializarOcurrenciaAgenda(
+            props.cronogramaId,
+            props.fecha
+          );
+          reuId = mat.id;
+          ctx.setValue("reunionAgendaId", reuId);
+        }
+        if (!reuId) return null;
+        return samiWebApi.copiarTurnosReunionAnterior(reuId, grupoTareasId);
+      },
+      onSuccess: (res) => {
+        if (!res) return;
+        if (!res.reunionOrigenId) {
+          mostrarToast(
+            "info",
+            "No encontramos turnos en la fecha anterior para copiar."
+          );
+        } else {
+          mostrarToast(
+            "info",
+            `Se copiaron ${res.copiados} turno${res.copiados === 1 ? "" : "s"} desde «${res.reunionOrigenTitulo}»${res.omitidos > 0 ? ` (${res.omitidos} omitidos)` : ""}.`
+          );
+        }
+      },
+      onError: (err) => {
+        mostrarToast(
+          "error",
+          err instanceof ApiClientError
+            ? err.message
+            : "No pudimos copiar los turnos anteriores."
         );
-        targetReunionId = mat.id;
-      }
-      if (!targetReunionId) return;
-      const res = await samiWebApi.copiarTurnosReunionAnterior(
-        targetReunionId,
-        grupoTareasId
-      );
-      if (!res.reunionOrigenId) {
-        setFeedback("No encontramos turnos en la fecha anterior para copiar.");
-      } else {
-        setFeedback(
-          `Se copiaron ${res.copiados} turno${res.copiados === 1 ? "" : "s"} desde «${res.reunionOrigenTitulo}».`
-        );
-      }
-      invalidarTurnos();
-    } catch (err) {
-      setErrorMsg(
-        err instanceof ApiClientError
-          ? err.message
-          : "No pudimos copiar los turnos anteriores."
-      );
-    }
+      },
+      onSettledAll: invalidarTurnos
+    });
   }
 
   async function garantizarReunionMaterializada(): Promise<string | null> {
@@ -392,7 +577,6 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
     e.preventDefault();
     if (!notaContenido.trim()) return;
     setGuardandoNota(true);
-    setErrorMsg(null);
     try {
       const reuId = await garantizarReunionMaterializada();
       if (!reuId) return;
@@ -402,11 +586,14 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
       });
       setNotaTitulo("");
       setNotaContenido("");
-      setFeedback("Nota / acta guardada correctamente.");
+      mostrarToast("info", "Nota / acta guardada correctamente.");
       invalidarTurnos();
     } catch (err) {
-      setErrorMsg(
-        err instanceof ApiClientError ? err.message : "No pudimos guardar la nota."
+      mostrarToast(
+        "error",
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos guardar la nota."
       );
     } finally {
       setGuardandoNota(false);
@@ -417,7 +604,6 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
     e.preventDefault();
     if (!detalle) return;
     setGuardandoHorario(true);
-    setErrorMsg(null);
     try {
       const reuId = await garantizarReunionMaterializada();
       if (!reuId) return;
@@ -430,10 +616,11 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
         estado: "REPROGRAMADA",
         motivoCambio: editMotivo.trim() || null
       });
-      setFeedback("Horario actualizado correctamente.");
+      mostrarToast("info", "Horario actualizado correctamente.");
       invalidarTurnos();
     } catch (err) {
-      setErrorMsg(
+      mostrarToast(
+        "error",
         err instanceof ApiClientError
           ? err.message
           : "No pudimos actualizar el horario."
@@ -446,7 +633,6 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
   async function handleCancelarFecha() {
     if (!detalle) return;
     setGuardandoHorario(true);
-    setErrorMsg(null);
     try {
       const reuId = await garantizarReunionMaterializada();
       if (!reuId) return;
@@ -454,10 +640,11 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
         estado: "CANCELADA",
         motivoCambio: editMotivo.trim() || "Fecha cancelada"
       });
-      setFeedback("La fecha quedó marcada como cancelada.");
+      mostrarToast("info", "La fecha quedó marcada como cancelada.");
       invalidarTurnos();
     } catch (err) {
-      setErrorMsg(
+      mostrarToast(
+        "error",
         err instanceof ApiClientError
           ? err.message
           : "No pudimos cancelar la fecha."
@@ -468,7 +655,6 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
   }
 
   async function handleSumarGrupo(grupoId: string) {
-    setErrorMsg(null);
     try {
       const reuId = await garantizarReunionMaterializada();
       if (!reuId) return;
@@ -476,8 +662,11 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
       setSheetSumarGrupo(false);
       invalidarTurnos();
     } catch (err) {
-      setErrorMsg(
-        err instanceof ApiClientError ? err.message : "No pudimos sumar el grupo."
+      mostrarToast(
+        "error",
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos sumar el grupo."
       );
     }
   }
@@ -495,7 +684,9 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
   }
 
   const taco = partesFechaTaco(detalle.fecha);
-  const gruposPresentesIds = new Set(detalle.grupos.map((g) => g.grupoTareasId));
+  const gruposPresentesIds = new Set(
+    detalle.grupos.map((g) => g.grupoTareasId)
+  );
   const gruposParaSumar = todosGruposPlantilla.filter(
     (g) => !gruposPresentesIds.has(g.id)
   );
@@ -559,6 +750,7 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
                     ministerioId: g.ministerioId,
                     tareaPlantillaId: null,
                     rolTurno: "",
+                    cupoMaximo: null,
                     esPuntual: true
                   });
                 }}
@@ -573,13 +765,15 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
 
         {g.tareas.length === 0 ? (
           <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-            Sin puestos configurados en este grupo.
+            Sin puestos activos para esta rutina.
           </p>
         ) : (
           <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
             {g.tareas.map((t) => {
+              const esHistorica = Boolean(t.fueraDeRutinaActual);
               const hayCupo =
-                t.cupoMaximo === null || t.ocupados < t.cupoMaximo;
+                !esHistorica &&
+                (t.cupoMaximo === null || t.ocupados < t.cupoMaximo);
               return (
                 <li
                   key={t.tareaPlantillaId ?? `puntual-${t.nombre}`}
@@ -587,16 +781,31 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                      <span
+                        className={`text-sm font-semibold ${
+                          esHistorica
+                            ? "text-[#6E6B63] dark:text-[#9E9B93]"
+                            : "text-[#1C1B18] dark:text-[#F3F2EE]"
+                        }`}
+                      >
                         {t.nombre}
                       </span>
-                      {t.cupoMaximo !== null && t.cupoMaximo > 1 ? (
+                      {esHistorica ? (
+                        <span className="rounded bg-[#FEF6E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#9A5B06] dark:bg-[#2B2214] dark:text-[#FCD34D]">
+                          Fuera de rutina actual
+                        </span>
+                      ) : t.cupoMaximo !== null && t.cupoMaximo > 1 ? (
                         <span className="text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
                           {t.ocupados}/{t.cupoMaximo}
                         </span>
                       ) : t.cupoMaximo === null ? (
                         <span className="text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
                           {t.ocupados} asign.
+                        </span>
+                      ) : null}
+                      {t.cupoModificado ? (
+                        <span className="rounded bg-[#E6F2F4] px-1.5 py-0.5 text-[10px] font-semibold text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
+                          Cupo ajustado
                         </span>
                       ) : null}
                       {t.esPuntual ? (
@@ -619,6 +828,7 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
                             ministerioId: g.ministerioId,
                             tareaPlantillaId: t.tareaPlantillaId,
                             rolTurno: t.nombre,
+                            cupoMaximo: t.cupoMaximo,
                             esPuntual: false
                           });
                         }}
@@ -643,24 +853,26 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
                           className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium ${estiloChipEstado(a.estado)}`}
                         >
                           {a.estado === "CONFIRMADO" ? (
-                            <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <CheckCircle2
+                              className="h-3 w-3 shrink-0"
+                              aria-hidden="true"
+                            />
                           ) : a.estado === "RECHAZADO" ? (
-                            <XCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <XCircle
+                              className="h-3 w-3 shrink-0"
+                              aria-hidden="true"
+                            />
                           ) : (
-                            <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <Clock
+                              className="h-3 w-3 shrink-0"
+                              aria-hidden="true"
+                            />
                           )}
                           <span>{a.nombreCompleto}</span>
-                          {g.puedeEditarEsteGrupo &&
-                          detalle.reunionAgendaId &&
-                          !a.id.startsWith("temp-") ? (
+                          {g.puedeEditarEsteGrupo ? (
                             <button
                               type="button"
-                              onClick={() =>
-                                quitarMut.mutate({
-                                  reunionId: detalle.reunionAgendaId!,
-                                  turnoId: a.id
-                                })
-                              }
+                              onClick={() => encolarQuitar(a.id, t.nombre)}
                               aria-label={`Quitar a ${a.nombreCompleto} de ${t.nombre}`}
                               className="ml-0.5 rounded-full p-0.5 hover:bg-black/10"
                             >
@@ -877,13 +1089,26 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
   const headerSlot = (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link
-          href="/agenda"
-          className="inline-flex min-h-[38px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Volver a Agenda</span>
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/agenda"
+            className="inline-flex min-h-[38px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Volver a Agenda</span>
+          </Link>
+          {syncStatus === "saving" ? (
+            <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#DCD8CE] bg-[#F7F5F0] px-2.5 text-xs font-medium text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]">
+              <Loader2 className="h-3 w-3 animate-spin text-[#005A70]" />
+              <span>Guardando...</span>
+            </span>
+          ) : syncStatus === "saved" ? (
+            <span className="inline-flex h-7 items-center gap-1 rounded-full border border-[#BBE0C9] bg-[#E6F4EC] px-2.5 text-xs font-medium text-[#156A3B] dark:border-[#245238] dark:bg-[#142A1E] dark:text-[#6EE7A0]">
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              <span>Sincronizado</span>
+            </span>
+          ) : null}
+        </div>
 
         {detalle.esRutinaFija && detalle.cronogramaId ? (
           <div className="flex items-center gap-1.5">
@@ -996,18 +1221,6 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
         </div>
       </div>
 
-      {errorMsg ? (
-        <p className="rounded-xl border border-[#F4C2C2] bg-[#FDECEC] px-4 py-2.5 text-sm text-[#991B1B] dark:border-[#5E2A2A] dark:bg-[#2E1616] dark:text-[#FCA5A5]">
-          {errorMsg}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p className="flex items-center gap-2 rounded-xl border border-[#BFE0E5] bg-[#E6F2F4] px-4 py-2.5 text-sm font-medium text-[#004657] dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{feedback}</span>
-        </p>
-      ) : null}
-
       {/* Conflicto horario 409 */}
       {conflictoPendiente ? (
         <div className="space-y-2 rounded-2xl border border-[#F3D9A4] bg-[#FEF6E6] p-4 dark:border-[#5C411D] dark:bg-[#2B2214]">
@@ -1039,13 +1252,14 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
               onClick={() => {
                 const c = conflictoPendiente;
                 setConflictoPendiente(null);
-                asignarMut.mutate({
+                encolarAsignacion({
                   persona: c.persona,
-                  rolTurno: asignandoTarget?.rolTurno || rolPuntualInput || "Turno",
-                  grupoTareasId: asignandoTarget?.grupoTareasId || detalle.grupos[0]?.grupoTareasId || "",
-                  tareaPlantillaId: asignandoTarget?.tareaPlantillaId ?? null,
-                  notas: notaTurnoInput.trim() || null,
-                  ignorarConflictoHorario: true
+                  rolTurno: c.rolTurno,
+                  grupoTareasId: c.grupoTareasId,
+                  tareaPlantillaId: c.tareaPlantillaId,
+                  notas: c.notas,
+                  ignorarConflictoHorario: true,
+                  cerrarSheetAlAsignar: false
                 });
               }}
               className="min-h-[38px] rounded-lg bg-[#9A5B06] px-3 text-xs font-semibold text-white"
@@ -1057,6 +1271,10 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
       ) : null}
     </div>
   );
+
+  const esMultiCupo =
+    asignandoTarget !== null &&
+    (asignandoTarget.cupoMaximo === null || asignandoTarget.cupoMaximo > 1);
 
   return (
     <div className="pb-10">
@@ -1089,7 +1307,7 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
         ]}
       />
 
-      {/* Bottom Sheet para asignar servidor */}
+      {/* Bottom Sheet para asignar servidor (multi-cupo queda abierto para asignar varios seguidos) */}
       <BottomSheet
         open={Boolean(asignandoTarget)}
         title={
@@ -1097,7 +1315,11 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
             ? `Agregar tarea puntual · ${asignandoTarget.grupoNombre}`
             : `Asignar · ${asignandoTarget?.rolTurno ?? ""}`
         }
-        subtitle={asignandoTarget?.grupoNombre}
+        subtitle={
+          esMultiCupo
+            ? `${asignandoTarget?.grupoNombre} · Tocá varias personas seguidas`
+            : asignandoTarget?.grupoNombre
+        }
         onClose={() => setAsignandoTarget(null)}
       >
         {asignandoTarget ? (
@@ -1152,39 +1374,63 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
                   Sin resultados. Probá destildar el filtro de ministerio.
                 </li>
               ) : (
-                personasFiltradas.map((p) => (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      disabled={
-                        asignandoTarget.esPuntual &&
-                        rolPuntualInput.trim().length < 2
-                      }
-                      onClick={() =>
-                        asignarMut.mutate({
-                          persona: p,
-                          rolTurno: asignandoTarget.esPuntual
-                            ? rolPuntualInput.trim()
-                            : asignandoTarget.rolTurno,
-                          grupoTareasId: asignandoTarget.grupoTareasId,
-                          tareaPlantillaId: asignandoTarget.tareaPlantillaId,
-                          notas: notaTurnoInput.trim() || null,
-                          ignorarConflictoHorario: false
-                        })
-                      }
-                      className="flex min-h-[46px] w-full items-center justify-between gap-2 px-3.5 text-left text-sm transition hover:bg-[#F7F5F0] disabled:opacity-40 dark:hover:bg-[#242725]"
-                    >
-                      <span className="truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
-                        {p.nombreCompleto}
-                      </span>
-                      <span className="shrink-0 text-xs font-semibold text-[#005A70] dark:text-[#7DD3DF]">
-                        Asignar
-                      </span>
-                    </button>
-                  </li>
-                ))
+                personasFiltradas.map((p) => {
+                  const yaAsignada = asignadosEnTareaActual.has(p.id);
+                  return (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        disabled={
+                          yaAsignada ||
+                          (asignandoTarget.esPuntual &&
+                            rolPuntualInput.trim().length < 2)
+                        }
+                        onClick={() =>
+                          encolarAsignacion({
+                            persona: p,
+                            rolTurno: asignandoTarget.esPuntual
+                              ? rolPuntualInput.trim()
+                              : asignandoTarget.rolTurno,
+                            grupoTareasId: asignandoTarget.grupoTareasId,
+                            tareaPlantillaId: asignandoTarget.tareaPlantillaId,
+                            notas: notaTurnoInput.trim() || null,
+                            ignorarConflictoHorario: false,
+                            cerrarSheetAlAsignar: !esMultiCupo
+                          })
+                        }
+                        className="flex min-h-[46px] w-full items-center justify-between gap-2 px-3.5 text-left text-sm transition hover:bg-[#F7F5F0] disabled:opacity-60 dark:hover:bg-[#242725]"
+                      >
+                        <span className="truncate font-medium text-[#1C1B18] dark:text-[#F3F2EE]">
+                          {p.nombreCompleto}
+                        </span>
+                        {yaAsignada ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#156A3B] dark:text-[#6EE7A0]">
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            Asignado
+                          </span>
+                        ) : (
+                          <span className="shrink-0 text-xs font-semibold text-[#005A70] dark:text-[#7DD3DF]">
+                            Asignar
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })
               )}
             </ul>
+
+            {esMultiCupo ? (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setAsignandoTarget(null)}
+                  className="min-h-[40px] rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white hover:bg-[#004657]"
+                >
+                  Listo
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </BottomSheet>
@@ -1221,6 +1467,20 @@ export function DetalleReunionTurnosView(props: DetalleReunionTurnosViewProps) {
           </ul>
         )}
       </BottomSheet>
+
+      {/* Toast flotante (cero layout shift) */}
+      {toastMsg ? (
+        <div
+          role={toastMsg.tipo === "error" ? "alert" : "status"}
+          className={`fixed bottom-20 right-4 z-50 max-w-sm rounded-xl border px-4 py-3 text-sm font-medium shadow-lg sm:bottom-6 ${
+            toastMsg.tipo === "error"
+              ? "border-[#F4C2C2] bg-[#FDECEC] text-[#991B1B] dark:border-[#5E2A2A] dark:bg-[#2E1616] dark:text-[#FCA5A5]"
+              : "border-[#BFE0E5] bg-[#E6F2F4] text-[#004657] dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+          }`}
+        >
+          {toastMsg.texto}
+        </div>
+      ) : null}
     </div>
   );
 }

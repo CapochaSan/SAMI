@@ -107,3 +107,65 @@ export class PermisoGestionTurnoPolicy {
     );
   }
 }
+
+export interface TareaPlantillaBaseInput {
+  id: string;
+  nombre: string;
+  cupoMaximo: number | null;
+  orden: number;
+  activa: boolean;
+}
+
+export interface ConfigTareaRutinaInput {
+  tareaPlantillaId: string;
+  habilitada: boolean;
+  cupoMaximoOverride: number | null;
+}
+
+export interface TareaEfectivaRutina {
+  id: string;
+  nombre: string;
+  cupoMaximo: number | null;
+  cupoMaximoBase: number | null;
+  cupoModificado: boolean;
+  orden: number;
+}
+
+/**
+ * Resuelve de forma pura qué tareas de un grupo aplican a una rutina fija concreta
+ * y cuál es su cupo efectivo (`cupoMaximoOverride ?? tarea.cupoMaximo`).
+ * Almacenamiento esparcido: toda tarea activa sin entrada de configuración se hereda
+ * como habilitada con su cupo base.
+ */
+export function resolverTareasEfectivasParaRutina(
+  tareasPlantilla: readonly TareaPlantillaBaseInput[],
+  configsRutina: readonly ConfigTareaRutinaInput[]
+): TareaEfectivaRutina[] {
+  const configMap = new Map<string, ConfigTareaRutinaInput>();
+  for (const cfg of configsRutina) {
+    configMap.set(cfg.tareaPlantillaId, cfg);
+  }
+
+  return [...tareasPlantilla]
+    .filter((t) => t.activa)
+    .sort((a, b) => a.orden - b.orden)
+    .flatMap((t) => {
+      const cfg = configMap.get(t.id);
+      if (cfg && cfg.habilitada === false) {
+        return [];
+      }
+      const hasOverride =
+        cfg !== undefined && cfg.cupoMaximoOverride !== null;
+      const cupoEfectivo = hasOverride ? cfg.cupoMaximoOverride : t.cupoMaximo;
+      return [
+        {
+          id: t.id,
+          nombre: t.nombre,
+          cupoMaximo: cupoEfectivo,
+          cupoMaximoBase: t.cupoMaximo,
+          cupoModificado: hasOverride && cupoEfectivo !== t.cupoMaximo,
+          orden: t.orden
+        }
+      ];
+    });
+}

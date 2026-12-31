@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PermisoGestionTurnoPolicy,
+  resolverTareasEfectivasParaRutina,
   validarCupoTareaTurno
 } from "../../src/agenda/permiso-gestion-turno.policy";
 
@@ -156,5 +157,60 @@ describe("PermisoGestionTurnoPolicy", () => {
         esAdminPastor: false
       })
     ).toBe(false);
+  });
+});
+
+describe("resolverTareasEfectivasParaRutina", () => {
+  const tareasBase = [
+    { id: "t1", nombre: "Compu 1", cupoMaximo: 1, orden: 0, activa: true },
+    { id: "t2", nombre: "Compu 2", cupoMaximo: 1, orden: 1, activa: true },
+    { id: "t3", nombre: "Cámara", cupoMaximo: 2, orden: 2, activa: true },
+    { id: "t4", nombre: "Voces", cupoMaximo: null, orden: 3, activa: true },
+    { id: "t5", nombre: "Inactiva", cupoMaximo: 1, orden: 4, activa: false }
+  ];
+
+  it("sin overrides hereda todas las tareas activas con su cupo base en orden", () => {
+    const res = resolverTareasEfectivasParaRutina(tareasBase, []);
+    expect(res.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4"]);
+    expect(res.every((t) => t.cupoModificado === false)).toBe(true);
+  });
+
+  it("habilitada: false excluye únicamente esa tarea", () => {
+    const res = resolverTareasEfectivasParaRutina(tareasBase, [
+      { tareaPlantillaId: "t2", habilitada: false, cupoMaximoOverride: null },
+      { tareaPlantillaId: "t3", habilitada: false, cupoMaximoOverride: null }
+    ]);
+    expect(res.map((t) => t.nombre)).toEqual(["Compu 1", "Voces"]);
+  });
+
+  it("cupoMaximoOverride sobrescribe el cupo base (incluido null -> 2 y 2 -> 1)", () => {
+    const res = resolverTareasEfectivasParaRutina(tareasBase, [
+      { tareaPlantillaId: "t3", habilitada: true, cupoMaximoOverride: 1 },
+      { tareaPlantillaId: "t4", habilitada: true, cupoMaximoOverride: 2 }
+    ]);
+    const cam = res.find((t) => t.id === "t3");
+    const voc = res.find((t) => t.id === "t4");
+    expect(cam).toMatchObject({
+      cupoMaximo: 1,
+      cupoMaximoBase: 2,
+      cupoModificado: true
+    });
+    expect(voc).toMatchObject({
+      cupoMaximo: 2,
+      cupoMaximoBase: null,
+      cupoModificado: true
+    });
+  });
+
+  it("una tarea nueva agregada al grupo maestro aparece habilitada automáticamente", () => {
+    const conNueva = [
+      ...tareasBase,
+      { id: "t6", nombre: "Transmisión", cupoMaximo: 1, orden: 5, activa: true }
+    ];
+    const res = resolverTareasEfectivasParaRutina(conNueva, [
+      { tareaPlantillaId: "t3", habilitada: false, cupoMaximoOverride: null }
+    ]);
+    expect(res.some((t) => t.id === "t6" && t.cupoMaximo === 1)).toBe(true);
+    expect(res.some((t) => t.id === "t3")).toBe(false);
   });
 });

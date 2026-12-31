@@ -3078,6 +3078,21 @@ export const samiWebApi = {
     );
   },
 
+  configurarTareasRutina(
+    cronogramaId: string,
+    grupoId: string,
+    tareas: import("../contracts").TareaRutinaConfigItemDto[]
+  ): Promise<{
+    cronogramaId: string;
+    grupoTareasId: string;
+    tareas: import("../contracts").TareaRutinaConfigItemDto[];
+  }> {
+    return webApiRequest(
+      `/agenda/cronogramas/${encodeURIComponent(cronogramaId)}/grupos-turnos/${encodeURIComponent(grupoId)}/tareas-config`,
+      { method: "PUT", body: { tareas }, requireAuth: true }
+    );
+  },
+
   obtenerDetalleOcurrenciaTurnos(
     cronogramaId: string,
     fecha: string

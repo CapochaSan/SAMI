@@ -23,7 +23,8 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 | **`v2.7.0`** | **Ecosistema Unificado (Fase 13)** | SAAC `/mapa` independiente con **Constructor Visual 2D SVG puro** (19 elementos, 33 íconos Lucide, cola optimista) y SAMI Web con **caché SWR (`@tanstack/react-query`)** excluida de RN-06 y toggle optimista de Favorito / En lectura. | **Liberada** |
 | **`v2.8.0`** | **Ecosistema Unificado (Fase 14)** | Mobile escalable en `Células → Biblioteca` (40+ células) y `Agenda → Reuniones de Equipo`, **Presencia en Tiempo Real Super-Admin** (`lastSeenAt` + heartbeat 45s) y **Modo Pantalla Completa** en `/mapa` con selección persistente. | **Liberada** |
 | **`v2.9.0`** | **Ecosistema Unificado (Fase 15)** | **Turnos Livianos de Servidores sobre Agenda** (detector de solapamientos, copia de reunión anterior, Widget #17 optimista, push y `.ics`), **Alertas por Ausencias Consecutivas Configurables** (Células y Clases, Widget #18, WhatsApp/RN-04/Atendido) y versión unificada `v2.9.0` con docs sincronizados. | **Liberada** |
-| **`v2.10.0`** | **Ecosistema Unificado (Fase 16)** | **Plantillas de Grupos de Tareas de Turnos** con cupo configurable, *Lazy Materialization* en `ReunionAgenda`, **delegación puntual** `puedeGestionarTurnos`, **pantalla dedicada de reunión/ocurrencia** (`/agenda/reuniones/[id]`, `/agenda/ocurrencia/[cronogramaId]/[fecha]`) con mutaciones optimistas `0 ms`, `/agenda/plantillas-turnos` y rediseño editorial de tarjetas en `/ministerios`. | **Actual** |
+| **`v2.10.0`** | **Ecosistema Unificado (Fase 16)** | **Plantillas de Grupos de Tareas de Turnos** con cupo configurable, *Lazy Materialization* en `ReunionAgenda`, **delegación puntual** `puedeGestionarTurnos`, **pantalla dedicada de reunión/ocurrencia** (`/agenda/reuniones/[id]`, `/agenda/ocurrencia/[cronogramaId]/[fecha]`) con mutaciones optimistas `0 ms`, `/agenda/plantillas-turnos` y rediseño editorial de tarjetas en `/ministerios`. | **Liberada** |
+| **`v2.10.1`** | **Ecosistema Unificado (Fase 16B)** | **Tareas y cupos diferenciados por rutina fija** (`cronograma_grupo_tareas_config`, almacenamiento esparcido, preservación histórica `fueraDeRutinaActual`) y **cola optimista FIFO serializada (`0 ms`)** (`OptimisticMutationQueue`) con reconciliación `tmpId -> realId`, carga rápida con `Enter` y asignación multi-cupo fluida sin saltos de layout. | **Actual** |
 
 ---
 
@@ -304,6 +305,13 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 - [x] **Bloque 1 — Schema, Dominio y API:** `PermisoGestionTurnoPolicy` + `validarCupoTareaTurno`, migración aditiva `20261231200000_fase16_plantillas_turnos_y_delegacion`, `PlantillasTurnosService`/`PlantillasTurnosController`, *Lazy Materialization* (`soloTurnos: true`) con unicidad `(cronograma_origen_id, fecha_ocurrencia_original)`, copia filtrada por `grupoTareasId` y delegación puntual `PATCH /ministerios/:id/integrantes/:personaId/permiso-turnos`. Sin seed precargado.
 - [x] **Bloque 2 — Web (Pantalla Dedicada, Plantillas y UI Optimista):** `/agenda/reuniones/[id]`, `/agenda/ocurrencia/[cronogramaId]/[fecha]`, `/agenda/plantillas-turnos`, mutaciones optimistas `0 ms` con `@tanstack/react-query` y toggle `puedeGestionarTurnos` en `/ministerios/[id]`.
 - [x] **Bloque 3 — Rediseño Editorial de Tarjetas de Ministerios:** eliminada la barra superior de color en `/ministerios`, grilla `md:grid-cols-2 xl:grid-cols-3`, monogramas suaves tintados o logo enmarcado, y pie simétrico sin repetir ceros.
+
+---
+
+## Fase 24 (Fase 16B Ecosistema Unificado `v2.10.1`) — Tareas por Rutina Fija y Cola Optimista FIFO (`0 ms`) ✅
+
+- [x] **Bloque 1 — Dominio, Schema y API (`cronograma_grupo_tareas_config`):** helper puro `resolverTareasEfectivasParaRutina`, migración aditiva esparcida `20261231220000_fase16b_config_tareas_por_rutina`, `PUT /api/v1/agenda/cronogramas/:cronogramaId/grupos-turnos/:grupoId/tareas-config` (RBAC `ADMIN_PASTOR`/líder dueño + anti-IDOR), preservación de turnos históricos (`fueraDeRutinaActual: true`, `cupoMaximo: 0`), validación de habilitación/cupo efectivo en `crearTurno` y filtrado/cupo en `copiarTurnosDeAnterior`.
+- [x] **Bloque 2 — Web (`OptimisticMutationQueue` y Flujo Rápido):** cola FIFO serializada (`samiOptimisticQueue`, `useOptimisticQueueStatus`) con reconciliación `tmpId -> realId`, *Lazy Materialization* ordenada de `reunionAgendaId`, indicador discreto `Guardando...`/`Sincronizado` + toast flotante sin saltos de layout, `BottomSheet` de personalización por rutina en `/agenda/plantillas-turnos`, carga rápida con `Enter`, asignación rápida multi-cupo y prefetch suave de ocurrencias adyacentes en `DetalleReunionTurnosView`.
 
 ---
 

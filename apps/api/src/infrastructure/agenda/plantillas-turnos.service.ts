@@ -9,10 +9,12 @@ import {
 import {
   ActualizarGrupoTareasTurnoDto,
   ActualizarTareaTurnoPlantillaDto,
+  ConfigurarTareasRutinaDto,
   CrearGrupoTareasTurnoDto,
   CrearTareaTurnoPlantillaDto,
   GrupoTareasTurnoDto,
   RolSistema,
+  TareaRutinaConfigItemDto,
   TareaTurnoPlantillaDto
 } from "@sami/contracts";
 import { PermisoGestionTurnoPolicy } from "@sami/domain";
@@ -144,10 +146,27 @@ export class PlantillasTurnosService {
         orden: number;
         activa: boolean;
       }>;
-      cronogramas?: Array<{ cronogramaActividadId: string }>;
+      cronogramas?: Array<{
+        cronogramaActividadId: string;
+        tareasConfig?: Array<{
+          tareaPlantillaId: string;
+          habilitada: boolean;
+          cupoMaximoOverride: number | null;
+        }>;
+      }>;
     },
     ctx: ContextoPermisosTurnos
   ): GrupoTareasTurnoDto {
+    const cronogramasSuscriptosConfigs: Record<string, TareaRutinaConfigItemDto[]> = {};
+    for (const c of g.cronogramas ?? []) {
+      cronogramasSuscriptosConfigs[c.cronogramaActividadId] = (
+        c.tareasConfig ?? []
+      ).map((cfg) => ({
+        tareaPlantillaId: cfg.tareaPlantillaId,
+        habilitada: cfg.habilitada,
+        cupoMaximoOverride: cfg.cupoMaximoOverride
+      }));
+    }
     return {
       id: g.id,
       nombre: g.nombre,
@@ -167,6 +186,7 @@ export class PlantillasTurnosService {
       cronogramasSuscriptosIds: (g.cronogramas ?? []).map(
         (c) => c.cronogramaActividadId
       ),
+      cronogramasSuscriptosConfigs,
       puedeEditarPlantilla: PermisoGestionTurnoPolicy.puedeEditarPlantillaTareas(
         {
           esAdminPastoral: ctx.esAdminPastoral,
@@ -206,7 +226,16 @@ export class PlantillasTurnosService {
             orderBy: [{ orden: "asc" }, { createdAt: "asc" }]
           },
           cronogramas: {
-            select: { cronogramaActividadId: true }
+            select: {
+              cronogramaActividadId: true,
+              tareasConfig: {
+                select: {
+                  tareaPlantillaId: true,
+                  habilitada: true,
+                  cupoMaximoOverride: true
+                }
+              }
+            }
           }
         },
         orderBy: [{ orden: "asc" }, { nombre: "asc" }]
@@ -534,5 +563,128 @@ export class PlantillasTurnosService {
     });
 
     return { cronogramaId, grupoTareasIds: unicos };
+  }
+
+  public async configurarTareasRutina(
+    usuario: AuthenticatedUser,
+    cronogramaId: string,
+    grupoId: string,
+    dto: ConfigurarTareasRutinaDto
+  ): Promise<{
+    cronogramaId: string;
+    grupoTareasId: string;
+    tareas: TareaRutinaConfigItemDto[];
+  }> {
+    const ctx = await this.obtenerContextoPermisosTurnos(usuario);
+    const suscripcion =
+      await this.prisma.cronogramaGrupoTareasRecord.findFirst({
+        where: {
+          cronogramaActividadId: cronogramaId,
+          grupoTareasId: grupoId
+        },
+        include: {
+          cronogramaActividad: {
+            select: { id: true, iglesiaId: true, titulo: true }
+          },
+          grupoTareas: {
+            select: {
+              id: true,
+              iglesiaId: true,
+              ministerioId: true,
+              nombre: true,
+              tareas: { select: { id: true } }
+            }
+          }
+        }
+      });
+
+    if (
+      !suscripcion ||
+      suscripcion.cronogramaActividad.iglesiaId !== usuario.iglesiaId ||
+      suscripcion.grupoTareas.iglesiaId !== usuario.iglesiaId
+    ) {
+      throw new NotFoundException(
+        "El grupo indicado no está suscripto a esta rutina fija."
+      );
+    }
+
+    if (
+      !PermisoGestionTurnoPolicy.puedeEditarPlantillaTareas({
+        esAdminPastoral: ctx.esAdminPastoral,
+        actorEliminado: ctx.actorEliminado,
+        actorEnDisciplina: ctx.actorEnDisciplina,
+        grupoMinisterioId: suscripcion.grupoTareas.ministerioId,
+        ministeriosGestionIds: ctx.ministeriosGestionIds
+      })
+    ) {
+      throw new ForbiddenException(
+        "Solo un Pastor/Administrador o el líder del ministerio dueño puede personalizar las tareas de este grupo."
+      );
+    }
+
+    // Anti-IDOR: verificar que cada tareaPlantillaId pertenezca al grupoId
+    const tareasDelGrupoIds = new Set(
+      suscripcion.grupoTareas.tareas.map((t) => t.id)
+    );
+    for (const item of dto.tareas) {
+      if (!tareasDelGrupoIds.has(item.tareaPlantillaId)) {
+        throw new BadRequestException(
+          "Una de las tareas enviadas no pertenece a este grupo."
+        );
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const item of dto.tareas) {
+        const override = item.cupoMaximoOverride ?? null;
+        if (item.habilitada && override === null) {
+          // Almacenamiento esparcido: volver al default borra la fila
+          await tx.cronogramaGrupoTareaConfigRecord.deleteMany({
+            where: {
+              cronogramaGrupoTareasId: suscripcion.id,
+              tareaPlantillaId: item.tareaPlantillaId
+            }
+          });
+        } else {
+          await tx.cronogramaGrupoTareaConfigRecord.upsert({
+            where: {
+              cronogramaGrupoTareasId_tareaPlantillaId: {
+                cronogramaGrupoTareasId: suscripcion.id,
+                tareaPlantillaId: item.tareaPlantillaId
+              }
+            },
+            create: {
+              cronogramaGrupoTareasId: suscripcion.id,
+              tareaPlantillaId: item.tareaPlantillaId,
+              habilitada: item.habilitada,
+              cupoMaximoOverride: override
+            },
+            update: {
+              habilitada: item.habilitada,
+              cupoMaximoOverride: override
+            }
+          });
+        }
+      }
+    });
+
+    void this.auditoriaService?.registrar({
+      usuarioId: usuario.userId,
+      modulo: "AGENDA",
+      accion: "CRONOGRAMA_TAREAS_CONFIG_ACTUALIZADAS",
+      entidad: "CronogramaGrupoTareas",
+      entidadId: suscripcion.id,
+      resumen: `Se personalizaron tareas de "${suscripcion.grupoTareas.nombre}" para la rutina "${suscripcion.cronogramaActividad.titulo}".`
+    });
+
+    return {
+      cronogramaId,
+      grupoTareasId: grupoId,
+      tareas: dto.tareas.map((item) => ({
+        tareaPlantillaId: item.tareaPlantillaId,
+        habilitada: item.habilitada,
+        cupoMaximoOverride: item.cupoMaximoOverride ?? null
+      }))
+    };
   }
 }

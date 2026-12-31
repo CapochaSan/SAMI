@@ -1,6 +1,6 @@
 # 02 - Arquitectura y Stack Tecnológico de SAMI
 
-> **Versión:** `v2.10.0` · **"Ecosistema Unificado"** (Variante C.1 — Fase 16)
+> **Versión:** `v2.10.1` · **"Ecosistema Unificado"** (Variante C.1 — Fase 16B)
 
 ## 1. Estilo Arquitectónico
 SAMI adopta **Clean Architecture / Arquitectura Hexagonal** dentro de un **monorepo Turborepo + pnpm workspaces**, con `strict: true` heredado desde `tsconfig.base.json`.
@@ -116,3 +116,7 @@ Siguiendo la **Variante C.1** (1 PostgreSQL + 1 NestJS/Prisma + 2 PWAs futuras: 
   - `PlantillasTurnosService` + `PlantillasTurnosController` para CRUD de grupos/tareas por ministerio y suscripción a `cronogramas_actividad` (sin seed precargado).
   - *Lazy Materialization* en `TurnosReunionService`: leer `/agenda/ocurrencia` no escribe en BD; asignar el primer turno (o nota/excepción) materializa idempotente por `(cronograma_origen_id, fecha_ocurrencia_original)` con `soloTurnos: true`.
   - Pantalla dedicada completa `/agenda/reuniones/[id]` y `/agenda/ocurrencia/[cronogramaId]/[fecha]` (`DetalleReunionTurnosView.tsx`), configurador `/agenda/plantillas-turnos` (`PlantillasTurnosView.tsx`), mutaciones optimistas `0 ms` con `@tanstack/react-query` y delegación puntual `puedeGestionarTurnos` en `/ministerios/[id]`.
+- **Diferenciación por Rutina y Cola Optimista FIFO (Fase 16B · `v2.10.1`):**
+  - Dominio puro `resolverTareasEfectivasParaRutina` (`packages/domain/src/agenda/permiso-gestion-turno.policy.ts`): combina tareas activas de la plantilla con las excepciones esparcidas (`cronograma_grupo_tareas_config`) para habilitar/deshabilitar tareas o aplicar `cupoMaximoOverride` por rutina fija.
+  - API: `PUT /api/v1/agenda/cronogramas/:cronogramaId/grupos-turnos/:grupoId/tareas-config`, preservación de asignaciones históricas deshabilitadas (`fueraDeRutinaActual: true`, `cupoMaximo: 0`), validación de `habilitada` y `cupoEfectivo` en `crearTurno`, y filtrado/tope de cupo en `copiarTurnosDeAnterior`.
+  - Cliente (`apps/web/src/shared/query/optimistic-serial-queue.ts`): `OptimisticMutationQueue` (`samiOptimisticQueue`, `useOptimisticQueueStatus`) ejecuta mutaciones en orden FIFO por `scope`, reconcilia identificadores temporales (`tmpId -> realId`), serializa la *Lazy Materialization* de `reunionAgendaId` entre clics consecutivos y dispara un único `onSettledAll` al vaciarse la cola sin bloquear inputs ni provocar saltos de layout.

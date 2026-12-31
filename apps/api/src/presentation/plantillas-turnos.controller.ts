@@ -18,6 +18,8 @@ import {
   ActualizarGrupoTareasTurnoSchema,
   ActualizarTareaTurnoPlantillaDto,
   ActualizarTareaTurnoPlantillaSchema,
+  ConfigurarTareasRutinaDto,
+  ConfigurarTareasRutinaSchema,
   CrearGrupoTareasTurnoDto,
   CrearGrupoTareasTurnoSchema,
   CrearTareaTurnoPlantillaDto,
@@ -147,6 +149,26 @@ export class PlantillasTurnosController {
       usuario,
       cronogramaId,
       body.grupoTareasIds
+    );
+  }
+
+  @Put("cronogramas/:cronogramaId/grupos-turnos/:grupoId/tareas-config")
+  @ApiOperation({
+    summary:
+      "Personalizar qué tareas y cupos aplican a un grupo dentro de una rutina fija (ADMIN_PASTOR o líder del ministerio dueño)"
+  })
+  public async configurarTareasRutina(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Param("cronogramaId") cronogramaId: string,
+    @Param("grupoId") grupoId: string,
+    @Body(new ZodValidationPipe(ConfigurarTareasRutinaSchema))
+    body: ConfigurarTareasRutinaDto
+  ) {
+    return this.plantillasService.configurarTareasRutina(
+      usuario,
+      cronogramaId,
+      grupoId,
+      body
     );
   }
 }

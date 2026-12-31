@@ -1,4 +1,4 @@
-# 02 - Diagrama Entidad-Relación (DER) — SAMI `v2.10.0` ("Ecosistema Unificado")
+# 02 - Diagrama Entidad-Relación (DER) — SAMI `v2.10.1` ("Ecosistema Unificado")
 
 Refleja el modelo real persistido en `SAMI/apps/api/prisma/schema.prisma` (Variante C.1: Core Congregacional + Biblioteca + Bounded Context `campamentos` `camp_*`). Las tablas confidenciales (**RN-06**) están estrictamente aisladas de `SeguimientoOperativo`, `AuditoriaSistemaRecord` y del Bounded Context `campamentos` (`camp_*` y usuarios `SOLO_CAMPAMENTO`).
 
@@ -326,4 +326,8 @@ erDiagram
 >   - `reunion_grupos_tareas`: grupos asociados a una reunión materializada o especial `reunion_agenda_id ↔ grupo_tareas_id`.
 > - `asignaciones_turno_reunion` incorpora FKs opcionales `grupo_tareas_id` y `tarea_plantilla_id` (`ON DELETE SET NULL`, preservando intactas las filas históricas previas).
 >
-> **Nota post-cutover (`v2.10.0` — Fase 16):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–16 son 100% aditivas.
+> **Ampliación Configuración de Tareas por Rutina Fija (Fase 16B — migración `20261231220000_fase16b_config_tareas_por_rutina`):**
+> - Nueva tabla `cronograma_grupo_tareas_config` (`CRONOGRAMA_GRUPO_TAREA_CONFIG`): `id`, `cronograma_grupo_tareas_id`, `tarea_plantilla_id`, `habilitada` (`BOOLEAN NOT NULL DEFAULT true`), `cupo_maximo_override` (`INT NULL`), `created_at`, `updated_at` (restricción `UNIQUE(cronograma_grupo_tareas_id, tarea_plantilla_id)` con `ON DELETE CASCADE`).
+> - Almacenamiento **esparcido**: la ausencia de fila equivale a herencia del default (`habilitada = true` y `cupoMaximo` base de `tareas_turno_plantilla`). Al volver una tarea al estado default se elimina la fila.
+>
+> **Nota post-cutover (`v2.10.1` — Fase 16B):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–16B son 100% aditivas.

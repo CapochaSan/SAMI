@@ -1,31 +1,71 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   CalendarClock,
+  Check,
   CheckCircle2,
+  Loader2,
   Plus,
+  SlidersHorizontal,
   Trash2,
   Users
 } from "lucide-react";
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   CronogramaActividadDto,
   GrupoTareasTurnoDto,
   MinisterioWebItemDto,
-  RolSistema
+  RolSistema,
+  TareaRutinaConfigItemDto
 } from "../../shared/contracts";
+import {
+  samiOptimisticQueue,
+  useOptimisticQueueStatus
+} from "../../shared/query/optimistic-serial-queue";
 import { samiQueryKeys } from "../../shared/query/sami-query-client";
+import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { SkeletonCard } from "../../shared/ui/Skeleton";
 import { useAuth } from "../auth/AuthContext";
 
 const DIAS_CORTO = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+const QUEUE_SCOPE = "plantillas";
+
+function SyncStatusPill({
+  status
+}: {
+  status: "idle" | "saving" | "saved";
+}) {
+  if (status === "saving") {
+    return (
+      <span
+        aria-live="polite"
+        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-[#DCD8CE] bg-[#F7F5F0] px-2.5 text-xs font-medium text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]"
+      >
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#005A70] dark:text-[#7DD3DF]" />
+        <span>Guardando...</span>
+      </span>
+    );
+  }
+  if (status === "saved") {
+    return (
+      <span
+        aria-live="polite"
+        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-[#BBE0C9] bg-[#E6F4EC] px-2.5 text-xs font-medium text-[#156A3B] dark:border-[#245238] dark:bg-[#142A1E] dark:text-[#6EE7A0]"
+      >
+        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Sincronizado</span>
+      </span>
+    );
+  }
+  return <span className="h-7 w-px shrink-0 opacity-0" aria-hidden="true" />;
+}
 
 export function PlantillasTurnosView() {
   const { usuario } = useAuth();
@@ -33,20 +73,33 @@ export function PlantillasTurnosView() {
   const esAdminPastor =
     usuario?.rol === RolSistema.ADMIN_PASTOR || usuario?.esSuperAdmin === true;
 
-  const [mensaje, setMensaje] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { status: syncStatus } = useOptimisticQueueStatus(QUEUE_SCOPE);
+  const [toastError, setToastError] = useState<string | null>(null);
 
   // Form crear grupo
   const [nuevoGrupoNombre, setNuevoGrupoNombre] = useState("");
   const [nuevoGrupoMinId, setNuevoGrupoMinId] = useState("");
   const [nuevoGrupoDesc, setNuevoGrupoDesc] = useState("");
 
-  // Form nueva tarea por grupo
-  const [nuevaTareaNombre, setNuevaTareaNombre] = useState<Record<string, string>>({});
+  // Form nueva tarea por grupo (mantiene foco y cupo elegido)
+  const [nuevaTareaNombre, setNuevaTareaNombre] = useState<
+    Record<string, string>
+  >({});
   const [nuevaTareaModoCupo, setNuevaTareaModoCupo] = useState<
     Record<string, "1" | "MAX" | "ILIMITADO">
   >({});
-  const [nuevaTareaCupoMax, setNuevaTareaCupoMax] = useState<Record<string, string>>({});
+  const [nuevaTareaCupoMax, setNuevaTareaCupoMax] = useState<
+    Record<string, string>
+  >({});
+  const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+  // Personalizador de tareas por rutina fija (desktop inline / mobile BottomSheet)
+  const [personalizando, setPersonalizando] = useState<{
+    cronogramaId: string;
+    cronogramaTitulo: string;
+    grupoId: string;
+  } | null>(null);
+  const [cupoExpandidoId, setCupoExpandidoId] = useState<string | null>(null);
 
   const { data: grupos = [], isLoading: cargandoGrupos } = useQuery({
     queryKey: samiQueryKeys.plantillasTurnos(),
@@ -71,168 +124,128 @@ export function PlantillasTurnosView() {
   const ministerios: MinisterioWebItemDto[] = ministeriosData?.items ?? [];
   const rutinasFijas: CronogramaActividadDto[] = agendaData?.cronogramas ?? [];
 
-  const notificarError = (err: unknown, fallback: string) => {
-    setMensaje(null);
-    setErrorMsg(err instanceof ApiClientError ? err.message : fallback);
+  const mostrarError = (err: unknown, fallback: string) => {
+    const msg = err instanceof ApiClientError ? err.message : fallback;
+    setToastError(msg);
+    setTimeout(() => {
+      setToastError((curr) => (curr === msg ? null : curr));
+    }, 5000);
   };
 
-  const crearGrupoMut = useMutation({
-    mutationFn: () =>
-      samiWebApi.crearGrupoTareasTurno({
-        nombre: nuevoGrupoNombre.trim(),
-        descripcion: nuevoGrupoDesc.trim() || null,
-        ministerioId: nuevoGrupoMinId || null
-      }),
-    onSuccess: (creado) => {
-      setNuevoGrupoNombre("");
-      setNuevoGrupoMinId("");
-      setNuevoGrupoDesc("");
-      setErrorMsg(null);
-      setMensaje(`Grupo «${creado.nombre}» creado correctamente.`);
-      void queryClient.invalidateQueries({
-        queryKey: samiQueryKeys.plantillasTurnos()
-      });
-    },
-    onError: (err) => notificarError(err, "No pudimos crear el grupo.")
-  });
-
-  const eliminarGrupoMut = useMutation({
-    mutationFn: (grupoId: string) => samiWebApi.eliminarGrupoTareasTurno(grupoId),
-    onMutate: async (grupoId) => {
-      await queryClient.cancelQueries({ queryKey: samiQueryKeys.plantillasTurnos() });
-      const prev = queryClient.getQueryData<GrupoTareasTurnoDto[]>(
-        samiQueryKeys.plantillasTurnos()
-      );
-      queryClient.setQueryData<GrupoTareasTurnoDto[]>(
-        samiQueryKeys.plantillasTurnos(),
-        (old = []) => old.filter((g) => g.id !== grupoId)
-      );
-      return { prev };
-    },
-    onError: (err, _id, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(samiQueryKeys.plantillasTurnos(), ctx.prev);
-      notificarError(err, "No pudimos eliminar el grupo.");
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: samiQueryKeys.plantillasTurnos() });
-    }
-  });
-
-  const crearTareaMut = useMutation({
-    mutationFn: (p: { grupoId: string; nombre: string; cupoMaximo: number | null }) =>
-      samiWebApi.crearTareaTurnoPlantilla(p.grupoId, {
-        nombre: p.nombre,
-        cupoMaximo: p.cupoMaximo
-      }),
-    onSuccess: (_t, vars) => {
-      setNuevaTareaNombre((prev) => ({ ...prev, [vars.grupoId]: "" }));
-      setErrorMsg(null);
-      setMensaje("Tarea agregada a la plantilla.");
-      void queryClient.invalidateQueries({ queryKey: samiQueryKeys.plantillasTurnos() });
-      void queryClient.invalidateQueries({ queryKey: samiQueryKeys.detalleTurnosRoot() });
-    },
-    onError: (err) => notificarError(err, "No pudimos agregar la tarea.")
-  });
-
-  const actualizarTareaMut = useMutation({
-    mutationFn: (p: {
-      grupoId: string;
-      tareaId: string;
-      orden?: number;
-      cupoMaximo?: number | null;
-      nombre?: string;
-    }) =>
-      samiWebApi.actualizarTareaTurnoPlantilla(p.grupoId, p.tareaId, {
-        orden: p.orden,
-        cupoMaximo: p.cupoMaximo,
-        nombre: p.nombre
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: samiQueryKeys.plantillasTurnos() });
-      void queryClient.invalidateQueries({ queryKey: samiQueryKeys.detalleTurnosRoot() });
-    },
-    onError: (err) => notificarError(err, "No pudimos actualizar la tarea.")
-  });
-
-  const eliminarTareaMut = useMutation({
-    mutationFn: (p: { grupoId: string; tareaId: string }) =>
-      samiWebApi.eliminarTareaTurnoPlantilla(p.grupoId, p.tareaId),
-    onMutate: async ({ grupoId, tareaId }) => {
-      await queryClient.cancelQueries({ queryKey: samiQueryKeys.plantillasTurnos() });
-      const prev = queryClient.getQueryData<GrupoTareasTurnoDto[]>(
-        samiQueryKeys.plantillasTurnos()
-      );
-      queryClient.setQueryData<GrupoTareasTurnoDto[]>(
-        samiQueryKeys.plantillasTurnos(),
-        (old = []) =>
-          old.map((g) =>
-            g.id === grupoId
-              ? { ...g, tareas: g.tareas.filter((t) => t.id !== tareaId) }
-              : g
-          )
-      );
-      return { prev };
-    },
-    onError: (err, _vars, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(samiQueryKeys.plantillasTurnos(), ctx.prev);
-      notificarError(err, "No pudimos quitar la tarea.");
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: samiQueryKeys.plantillasTurnos() });
-      void queryClient.invalidateQueries({ queryKey: samiQueryKeys.detalleTurnosRoot() });
-    }
-  });
-
-  const suscribirMut = useMutation({
-    mutationFn: (p: { cronogramaId: string; grupoTareasIds: string[] }) =>
-      samiWebApi.suscribirGruposCronograma(p.cronogramaId, p.grupoTareasIds),
-    onMutate: async ({ cronogramaId, grupoTareasIds }) => {
-      await queryClient.cancelQueries({ queryKey: samiQueryKeys.plantillasTurnos() });
-      const prev = queryClient.getQueryData<GrupoTareasTurnoDto[]>(
-        samiQueryKeys.plantillasTurnos()
-      );
-      const setIds = new Set(grupoTareasIds);
-      queryClient.setQueryData<GrupoTareasTurnoDto[]>(
-        samiQueryKeys.plantillasTurnos(),
-        (old = []) =>
-          old.map((g) => {
-            const ya = g.cronogramasSuscriptosIds.includes(cronogramaId);
-            const debe = setIds.has(g.id);
-            if (ya === debe) return g;
-            return {
-              ...g,
-              cronogramasSuscriptosIds: debe
-                ? [...g.cronogramasSuscriptosIds, cronogramaId]
-                : g.cronogramasSuscriptosIds.filter((id) => id !== cronogramaId)
-            };
-          })
-      );
-      return { prev };
-    },
-    onError: (err, _vars, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(samiQueryKeys.plantillasTurnos(), ctx.prev);
-      notificarError(err, "No pudimos actualizar la suscripción de la rutina.");
-    },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: samiQueryKeys.plantillasTurnos() });
-      void queryClient.invalidateQueries({ queryKey: samiQueryKeys.detalleTurnosRoot() });
-    }
-  });
+  const invalidarCuandoDrene = () => {
+    void queryClient.invalidateQueries({
+      queryKey: samiQueryKeys.plantillasTurnos()
+    });
+    void queryClient.invalidateQueries({
+      queryKey: samiQueryKeys.detalleTurnosRoot()
+    });
+  };
 
   function handleCrearGrupo(e: FormEvent) {
     e.preventDefault();
-    if (nuevoGrupoNombre.trim().length < 2) {
-      setErrorMsg("Ingresá un nombre válido para el grupo (mín. 2 caracteres).");
+    const nombre = nuevoGrupoNombre.trim();
+    if (nombre.length < 2) {
+      mostrarError(
+        null,
+        "Ingresá un nombre válido para el grupo (mín. 2 caracteres)."
+      );
       return;
     }
-    crearGrupoMut.mutate();
+    const minId = nuevoGrupoMinId || null;
+    const minMeta = ministerios.find((m) => m.id === minId) ?? null;
+    const desc = nuevoGrupoDesc.trim() || null;
+    const tempId = `tmp-group-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    // 0 ms optimistic insert
+    const prevSnapshot = queryClient.getQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos()
+    );
+    queryClient.setQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos(),
+      (old = []) => [
+        ...old,
+        {
+          id: tempId,
+          nombre,
+          descripcion: desc,
+          colorHex: minMeta?.colorAcento ?? "#005A70",
+          orden: old.length,
+          activo: true,
+          ministerioId: minId,
+          ministerio: minMeta
+            ? {
+                id: minMeta.id,
+                nombre: minMeta.nombre,
+                colorHex: minMeta.colorAcento ?? "#005A70"
+              }
+            : null,
+          tareas: [],
+          cronogramasSuscriptosIds: [],
+          cronogramasSuscriptosConfigs: {},
+          puedeEditarPlantilla: true,
+          puedeGestionarTurnos: true
+        }
+      ]
+    );
+    setNuevoGrupoNombre("");
+    setNuevoGrupoMinId("");
+    setNuevoGrupoDesc("");
+
+    samiOptimisticQueue.enqueue(QUEUE_SCOPE, {
+      task: async (ctx) => {
+        const real = await samiWebApi.crearGrupoTareasTurno({
+          nombre,
+          descripcion: desc,
+          ministerioId: minId
+        });
+        ctx.registerId(tempId, real.id);
+        return real;
+      },
+      onSuccess: (real) => {
+        queryClient.setQueryData<GrupoTareasTurnoDto[]>(
+          samiQueryKeys.plantillasTurnos(),
+          (old = []) => old.map((g) => (g.id === tempId ? real : g))
+        );
+      },
+      onError: (err) => {
+        if (prevSnapshot) {
+          queryClient.setQueryData(
+            samiQueryKeys.plantillasTurnos(),
+            prevSnapshot
+          );
+        }
+        mostrarError(err, "No pudimos crear el grupo.");
+      },
+      onSettledAll: invalidarCuandoDrene
+    });
+  }
+
+  function handleEliminarGrupo(grupoId: string) {
+    const prev = queryClient.getQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos()
+    );
+    queryClient.setQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos(),
+      (old = []) => old.filter((g) => g.id !== grupoId)
+    );
+    samiOptimisticQueue.enqueue(QUEUE_SCOPE, {
+      task: async (ctx) => {
+        const resolvedId = ctx.resolveId(grupoId);
+        return samiWebApi.eliminarGrupoTareasTurno(resolvedId);
+      },
+      onError: (err) => {
+        if (prev) queryClient.setQueryData(samiQueryKeys.plantillasTurnos(), prev);
+        mostrarError(err, "No pudimos eliminar el grupo.");
+      },
+      onSettledAll: invalidarCuandoDrene
+    });
   }
 
   function handleAgregarTarea(e: FormEvent, grupoId: string) {
     e.preventDefault();
     const nombre = (nuevaTareaNombre[grupoId] ?? "").trim();
     if (nombre.length < 2) {
-      setErrorMsg("Indicá el nombre de la tarea.");
+      mostrarError(null, "Indicá el nombre de la tarea.");
       return;
     }
     const modo = nuevaTareaModoCupo[grupoId] ?? "1";
@@ -242,68 +255,297 @@ export function PlantillasTurnosView() {
         : modo === "ILIMITADO"
           ? null
           : Math.max(1, Math.min(30, Number(nuevaTareaCupoMax[grupoId] || 2)));
-    crearTareaMut.mutate({ grupoId, nombre, cupoMaximo });
+
+    const tempTaskId = `tmp-task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const prev = queryClient.getQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos()
+    );
+
+    // 0 ms insert, limpia input y preserva foco + cupo elegido
+    queryClient.setQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos(),
+      (old = []) =>
+        old.map((g) =>
+          g.id === grupoId
+            ? {
+                ...g,
+                tareas: [
+                  ...g.tareas,
+                  {
+                    id: tempTaskId,
+                    grupoTareasId: grupoId,
+                    nombre,
+                    cupoMaximo,
+                    orden: g.tareas.length,
+                    activa: true
+                  }
+                ]
+              }
+            : g
+        )
+    );
+    setNuevaTareaNombre((prevMap) => ({ ...prevMap, [grupoId]: "" }));
+    inputRefs.current[grupoId]?.focus();
+
+    samiOptimisticQueue.enqueue(QUEUE_SCOPE, {
+      task: async (ctx) => {
+        const realGrupoId = ctx.resolveId(grupoId);
+        const created = await samiWebApi.crearTareaTurnoPlantilla(realGrupoId, {
+          nombre,
+          cupoMaximo
+        });
+        ctx.registerId(tempTaskId, created.id);
+        return created;
+      },
+      onSuccess: (created) => {
+        queryClient.setQueryData<GrupoTareasTurnoDto[]>(
+          samiQueryKeys.plantillasTurnos(),
+          (old = []) =>
+            old.map((g) => ({
+              ...g,
+              tareas: g.tareas.map((t) => (t.id === tempTaskId ? created : t))
+            }))
+        );
+      },
+      onError: (err) => {
+        if (prev) queryClient.setQueryData(samiQueryKeys.plantillasTurnos(), prev);
+        mostrarError(err, "No pudimos agregar la tarea.");
+      },
+      onSettledAll: invalidarCuandoDrene
+    });
+  }
+
+  function handleEliminarTarea(grupoId: string, tareaId: string) {
+    const prev = queryClient.getQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos()
+    );
+    queryClient.setQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos(),
+      (old = []) =>
+        old.map((g) =>
+          g.id === grupoId
+            ? { ...g, tareas: g.tareas.filter((t) => t.id !== tareaId) }
+            : g
+        )
+    );
+
+    samiOptimisticQueue.enqueue(QUEUE_SCOPE, {
+      task: async (ctx) => {
+        const realGrupoId = ctx.resolveId(grupoId);
+        const realTareaId = ctx.resolveId(tareaId);
+        return samiWebApi.eliminarTareaTurnoPlantilla(realGrupoId, realTareaId);
+      },
+      onError: (err) => {
+        if (prev) queryClient.setQueryData(samiQueryKeys.plantillasTurnos(), prev);
+        mostrarError(err, "No pudimos quitar la tarea.");
+      },
+      onSettledAll: invalidarCuandoDrene
+    });
   }
 
   function moverOrden(grupo: GrupoTareasTurnoDto, idx: number, dir: -1 | 1) {
     const targetIdx = idx + dir;
     if (targetIdx < 0 || targetIdx >= grupo.tareas.length) return;
-    const actual = grupo.tareas[idx]!;
-    const vecino = grupo.tareas[targetIdx]!;
-    actualizarTareaMut.mutate({
-      grupoId: grupo.id,
-      tareaId: actual.id,
-      orden: targetIdx
-    });
-    actualizarTareaMut.mutate({
-      grupoId: grupo.id,
-      tareaId: vecino.id,
-      orden: idx
+    const prev = queryClient.getQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos()
+    );
+    const reordenadas = [...grupo.tareas];
+    const [moved] = reordenadas.splice(idx, 1);
+    reordenadas.splice(targetIdx, 0, moved!);
+    const conOrden = reordenadas.map((t, i) => ({ ...t, orden: i }));
+
+    queryClient.setQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos(),
+      (old = []) =>
+        old.map((g) => (g.id === grupo.id ? { ...g, tareas: conOrden } : g))
+    );
+
+    const a = conOrden[idx]!;
+    const b = conOrden[targetIdx]!;
+    samiOptimisticQueue.enqueue(QUEUE_SCOPE, {
+      task: async (ctx) => {
+        const realGrupoId = ctx.resolveId(grupo.id);
+        await Promise.all([
+          samiWebApi.actualizarTareaTurnoPlantilla(
+            realGrupoId,
+            ctx.resolveId(a.id),
+            { orden: a.orden }
+          ),
+          samiWebApi.actualizarTareaTurnoPlantilla(
+            realGrupoId,
+            ctx.resolveId(b.id),
+            { orden: b.orden }
+          )
+        ]);
+      },
+      onError: (err) => {
+        if (prev) queryClient.setQueryData(samiQueryKeys.plantillasTurnos(), prev);
+        mostrarError(err, "No pudimos reordenar las tareas.");
+      },
+      onSettledAll: invalidarCuandoDrene
     });
   }
 
   function toggleSuscripcion(cronogramaId: string, grupoId: string) {
+    const prev = queryClient.getQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos()
+    );
     const actuales = grupos
       .filter((g) => g.cronogramasSuscriptosIds.includes(cronogramaId))
       .map((g) => g.id);
     const next = actuales.includes(grupoId)
       ? actuales.filter((id) => id !== grupoId)
       : [...actuales, grupoId];
-    suscribirMut.mutate({ cronogramaId, grupoTareasIds: next });
+    const setIds = new Set(next);
+
+    queryClient.setQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos(),
+      (old = []) =>
+        old.map((g) => {
+          const ya = g.cronogramasSuscriptosIds.includes(cronogramaId);
+          const debe = setIds.has(g.id);
+          if (ya === debe) return g;
+          return {
+            ...g,
+            cronogramasSuscriptosIds: debe
+              ? [...g.cronogramasSuscriptosIds, cronogramaId]
+              : g.cronogramasSuscriptosIds.filter((id) => id !== cronogramaId)
+          };
+        })
+    );
+
+    samiOptimisticQueue.enqueue(QUEUE_SCOPE, {
+      task: async (ctx) => {
+        const resolved = next.map((id) => ctx.resolveId(id));
+        return samiWebApi.suscribirGruposCronograma(cronogramaId, resolved);
+      },
+      onError: (err) => {
+        if (prev) queryClient.setQueryData(samiQueryKeys.plantillasTurnos(), prev);
+        mostrarError(err, "No pudimos actualizar la suscripción de la rutina.");
+      },
+      onSettledAll: invalidarCuandoDrene
+    });
   }
 
+  function guardarConfigTareaEnRutina(
+    cronogramaId: string,
+    grupo: GrupoTareasTurnoDto,
+    tareaId: string,
+    parcial: { habilitada?: boolean; cupoMaximoOverride?: number | null }
+  ) {
+    const prev = queryClient.getQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos()
+    );
+    const configsActuales: TareaRutinaConfigItemDto[] =
+      grupo.cronogramasSuscriptosConfigs?.[cronogramaId] ?? [];
+    const cfgMap = new Map(configsActuales.map((c) => [c.tareaPlantillaId, c]));
+    const existing = cfgMap.get(tareaId) ?? {
+      tareaPlantillaId: tareaId,
+      habilitada: true,
+      cupoMaximoOverride: null
+    };
+    const nextItem: TareaRutinaConfigItemDto = {
+      tareaPlantillaId: tareaId,
+      habilitada: parcial.habilitada ?? existing.habilitada,
+      cupoMaximoOverride:
+        parcial.cupoMaximoOverride !== undefined
+          ? parcial.cupoMaximoOverride
+          : existing.cupoMaximoOverride
+    };
+    cfgMap.set(tareaId, nextItem);
+    const nextConfigs = Array.from(cfgMap.values());
+
+    queryClient.setQueryData<GrupoTareasTurnoDto[]>(
+      samiQueryKeys.plantillasTurnos(),
+      (old = []) =>
+        old.map((g) =>
+          g.id === grupo.id
+            ? {
+                ...g,
+                cronogramasSuscriptosConfigs: {
+                  ...(g.cronogramasSuscriptosConfigs ?? {}),
+                  [cronogramaId]: nextConfigs
+                }
+              }
+            : g
+        )
+    );
+
+    samiOptimisticQueue.enqueue(QUEUE_SCOPE, {
+      task: async (ctx) => {
+        const realGrupoId = ctx.resolveId(grupo.id);
+        const realPayload = nextConfigs.map((c) => ({
+          ...c,
+          tareaPlantillaId: ctx.resolveId(c.tareaPlantillaId)
+        }));
+        return samiWebApi.configurarTareasRutina(
+          cronogramaId,
+          realGrupoId,
+          realPayload
+        );
+      },
+      onError: (err) => {
+        if (prev) queryClient.setQueryData(samiQueryKeys.plantillasTurnos(), prev);
+        mostrarError(err, "No pudimos guardar la personalización de esta rutina.");
+      },
+      onSettledAll: invalidarCuandoDrene
+    });
+  }
+
+  function calcularResumenRutina(
+    grupo: GrupoTareasTurnoDto,
+    cronogramaId: string
+  ) {
+    const total = grupo.tareas.length;
+    const cfgs = grupo.cronogramasSuscriptosConfigs?.[cronogramaId] ?? [];
+    const cfgMap = new Map(cfgs.map((c) => [c.tareaPlantillaId, c]));
+    let activas = 0;
+    let modificadas = 0;
+    for (const t of grupo.tareas) {
+      const cfg = cfgMap.get(t.id);
+      if (!cfg || cfg.habilitada !== false) {
+        activas += 1;
+        if (cfg && cfg.cupoMaximoOverride !== null) modificadas += 1;
+      } else {
+        modificadas += 1;
+      }
+    }
+    return { activas, total, personalizada: modificadas > 0 };
+  }
+
+  const grupoPersonalizando = personalizando
+    ? grupos.find((g) => g.id === personalizando.grupoId) ?? null
+    : null;
+
+  const mostrarBloqueRutinas =
+    rutinasFijas.length > 0 &&
+    grupos.some(
+      (g) => esAdminPastor || (g.puedeEditarPlantilla && g.cronogramasSuscriptosIds.length > 0)
+    );
+
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-6 pb-10">
       <header className="space-y-2">
-        <Link
-          href="/agenda"
-          className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Volver a Agenda</span>
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link
+            href="/agenda"
+            className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Volver a Agenda</span>
+          </Link>
+          <SyncStatusPill status={syncStatus} />
+        </div>
         <div>
           <h1 className="text-xl font-bold tracking-tight text-[#1C1B18] sm:text-2xl dark:text-[#F3F2EE]">
             Plantillas de Turnos
           </h1>
           <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-            Configurá los grupos de tareas repetitivas por ministerio y elegí qué
-            rutinas fijas los cargan automáticamente en cada fecha.
+            Configurá los grupos de tareas repetitivas por ministerio y
+            personalizá qué puestos se usan en cada rutina del calendario.
           </p>
         </div>
       </header>
-
-      {errorMsg ? (
-        <p className="rounded-xl border border-[#F4C2C2] bg-[#FDECEC] px-4 py-2.5 text-sm text-[#991B1B] dark:border-[#5E2A2A] dark:bg-[#2E1616] dark:text-[#FCA5A5]">
-          {errorMsg}
-        </p>
-      ) : null}
-      {mensaje ? (
-        <p className="flex items-center gap-2 rounded-xl border border-[#BFE0E5] bg-[#E6F2F4] px-4 py-2.5 text-sm font-medium text-[#004657] dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{mensaje}</span>
-        </p>
-      ) : null}
 
       {/* Crear grupo (solo ADMIN_PASTOR) */}
       {esAdminPastor ? (
@@ -312,7 +554,10 @@ export function PlantillasTurnosView() {
           className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
         >
           <h2 className="flex items-center gap-2 text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-            <Plus className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" aria-hidden="true" />
+            <Plus
+              className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+              aria-hidden="true"
+            />
             <span>Nuevo grupo de tareas</span>
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -348,11 +593,10 @@ export function PlantillasTurnosView() {
           <div className="flex justify-end">
             <button
               type="submit"
-              disabled={crearGrupoMut.isPending}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657] disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-sm font-semibold text-white transition hover:bg-[#004657]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>{crearGrupoMut.isPending ? "Creando..." : "Crear grupo"}</span>
+              <span>Crear grupo</span>
             </button>
           </div>
         </form>
@@ -413,7 +657,7 @@ export function PlantillasTurnosView() {
                     {esAdminPastor ? (
                       <button
                         type="button"
-                        onClick={() => eliminarGrupoMut.mutate(g.id)}
+                        onClick={() => handleEliminarGrupo(g.id)}
                         aria-label={`Eliminar grupo ${g.nombre}`}
                         className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-[#E6E3DC] text-[#6E6B63] hover:border-[#F4C2C2] hover:bg-[#FDECEC] hover:text-[#A82020] dark:border-[#3A3E3C] dark:hover:bg-[#2E1616] dark:hover:text-[#FCA5A5]"
                       >
@@ -455,7 +699,10 @@ export function PlantillasTurnosView() {
                                 aria-label={`Subir ${t.nombre}`}
                                 className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[#E6E3DC] text-[#6E6B63] disabled:opacity-30 dark:border-[#3A3E3C]"
                               >
-                                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                <ArrowUp
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
                               </button>
                               <button
                                 type="button"
@@ -464,20 +711,21 @@ export function PlantillasTurnosView() {
                                 aria-label={`Bajar ${t.nombre}`}
                                 className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[#E6E3DC] text-[#6E6B63] disabled:opacity-30 dark:border-[#3A3E3C]"
                               >
-                                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                <ArrowDown
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
                               </button>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  eliminarTareaMut.mutate({
-                                    grupoId: g.id,
-                                    tareaId: t.id
-                                  })
-                                }
+                                onClick={() => handleEliminarTarea(g.id, t.id)}
                                 aria-label={`Quitar ${t.nombre}`}
                                 className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-[#E6E3DC] text-[#6E6B63] hover:bg-[#FDECEC] hover:text-[#A82020] dark:border-[#3A3E3C]"
                               >
-                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                <Trash2
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
                               </button>
                             </div>
                           ) : null}
@@ -487,13 +735,16 @@ export function PlantillasTurnosView() {
                   )}
                 </div>
 
-                {/* Alta rápida de tarea */}
+                {/* Alta ultrarrápida 0 ms (Enter agrega y mantiene foco) */}
                 {g.puedeEditarPlantilla ? (
                   <form
                     onSubmit={(e) => handleAgregarTarea(e, g.id)}
                     className="space-y-2 border-t border-[#EFECE6] pt-3 dark:border-[#2B2E2C]"
                   >
                     <input
+                      ref={(el) => {
+                        inputRefs.current[g.id] = el;
+                      }}
                       type="text"
                       value={nuevaTareaNombre[g.id] ?? ""}
                       onChange={(e) =>
@@ -518,7 +769,9 @@ export function PlantillasTurnosView() {
                       >
                         <option value="1">Cupo: 1 persona</option>
                         <option value="MAX">Cupo: múltiple (con tope)</option>
-                        <option value="ILIMITADO">Cupo: múltiple (sin límite)</option>
+                        <option value="ILIMITADO">
+                          Cupo: múltiple (sin límite)
+                        </option>
                       </select>
                       {modoCupo === "MAX" ? (
                         <input
@@ -538,8 +791,7 @@ export function PlantillasTurnosView() {
                       ) : null}
                       <button
                         type="submit"
-                        disabled={crearTareaMut.isPending}
-                        className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white hover:bg-[#004657] disabled:opacity-50"
+                        className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#005A70] px-3.5 text-xs font-semibold text-white hover:bg-[#004657]"
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Agregar</span>
@@ -553,8 +805,8 @@ export function PlantillasTurnosView() {
         </div>
       )}
 
-      {/* Suscripción de grupos a rutinas fijas (ADMIN_PASTOR) */}
-      {esAdminPastor && rutinasFijas.length > 0 && grupos.length > 0 ? (
+      {/* Suscripción y personalización de tareas por rutina fija */}
+      {mostrarBloqueRutinas ? (
         <section className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
           <div className="flex items-center gap-2">
             <CalendarClock
@@ -566,48 +818,250 @@ export function PlantillasTurnosView() {
             </h2>
           </div>
           <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
-            Marcá qué grupos de tareas aparecen automáticamente cada vez que se
-            abre una fecha de cada rutina del calendario.
+            {esAdminPastor
+              ? "Tildá qué grupos participan en cada rutina y usá «Personalizar» para desactivar puestos o ajustar cupos en una fecha específica (ej. menos puestos el miércoles)."
+              : "Podés personalizar qué tareas de tu ministerio aplican en cada rutina fija donde ya participa."}
           </p>
 
           <div className="divide-y divide-[#EFECE6] rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
-            {rutinasFijas.map((c) => (
-              <div key={c.id} className="space-y-2 p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
-                    {c.titulo}
-                  </p>
-                  <span className="text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
-                    {DIAS_CORTO[c.diaSemana] ?? ""} {c.horaInicio} hs
-                  </span>
+            {rutinasFijas.map((c) => {
+              const gruposVisiblesEnRutina = esAdminPastor
+                ? grupos
+                : grupos.filter(
+                    (g) =>
+                      g.puedeEditarPlantilla &&
+                      g.cronogramasSuscriptosIds.includes(c.id)
+                  );
+              if (gruposVisiblesEnRutina.length === 0) return null;
+
+              return (
+                <div key={c.id} className="space-y-2.5 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                      {c.titulo}
+                    </p>
+                    <span className="text-xs tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                      {DIAS_CORTO[c.diaSemana] ?? ""} {c.horaInicio} hs
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {gruposVisiblesEnRutina.map((g) => {
+                      const marcado = g.cronogramasSuscriptosIds.includes(c.id);
+                      const res = calcularResumenRutina(g, c.id);
+                      return (
+                        <div
+                          key={g.id}
+                          className={`inline-flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-medium transition ${
+                            marcado
+                              ? "border-[#005A70]/50 bg-[#E6F2F4]/60 text-[#004657] dark:border-[#67C6D4]/50 dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                              : "border-[#E6E3DC] bg-[#F7F5F0] text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]"
+                          }`}
+                        >
+                          {esAdminPastor ? (
+                            <label className="inline-flex cursor-pointer items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={marcado}
+                                onChange={() => toggleSuscripcion(c.id, g.id)}
+                                className="h-4 w-4 accent-[#005A70]"
+                              />
+                              <span className="font-semibold">{g.nombre}</span>
+                            </label>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              {g.nombre}
+                            </span>
+                          )}
+
+                          {marcado && g.tareas.length > 0 ? (
+                            <>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                  res.personalizada
+                                    ? "bg-[#005A70] text-white dark:bg-[#67C6D4] dark:text-[#0F2A30]"
+                                    : "bg-white/80 text-[#4E4B45] dark:bg-[#1C1E1D] dark:text-[#C8C4BC]"
+                                }`}
+                              >
+                                {res.personalizada
+                                  ? `${res.activas} de ${res.total} tareas`
+                                  : `Todas (${res.total}/${res.total})`}
+                              </span>
+                              {g.puedeEditarPlantilla ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCupoExpandidoId(null);
+                                    setPersonalizando({
+                                      cronogramaId: c.id,
+                                      cronogramaTitulo: c.titulo,
+                                      grupoId: g.id
+                                    });
+                                  }}
+                                  className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#005A70]/30 bg-white px-2 text-[11px] font-semibold text-[#005A70] hover:bg-[#E6F2F4] dark:border-[#67C6D4]/30 dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
+                                >
+                                  <SlidersHorizontal
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                  <span>Personalizar</span>
+                                </button>
+                              ) : null}
+                            </>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {grupos.map((g) => {
-                    const marcado = g.cronogramasSuscriptosIds.includes(c.id);
-                    return (
-                      <label
-                        key={g.id}
-                        className={`inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-xs font-medium transition ${
-                          marcado
-                            ? "border-[#005A70] bg-[#E6F2F4] text-[#004657] dark:border-[#67C6D4] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-                            : "border-[#E6E3DC] bg-[#F7F5F0] text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#C8C4BC]"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={marcado}
-                          onChange={() => toggleSuscripcion(c.id, g.id)}
-                          className="h-4 w-4 accent-[#005A70]"
-                        />
-                        <span>{g.nombre}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
+      ) : null}
+
+      {/* Bottom Sheet para personalizar tareas y cupos en una rutina puntual */}
+      <BottomSheet
+        open={Boolean(personalizando && grupoPersonalizando)}
+        title={
+          grupoPersonalizando
+            ? `Personalizar ${grupoPersonalizando.nombre}`
+            : "Personalizar tareas"
+        }
+        subtitle={personalizando?.cronogramaTitulo}
+        onClose={() => setPersonalizando(null)}
+      >
+        {personalizando && grupoPersonalizando ? (
+          <div className="space-y-2.5">
+            <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+              Tocá cada puesto para activarlo o excluirlo únicamente en{" "}
+              <strong className="text-[#1C1B18] dark:text-[#F3F2EE]">
+                {personalizando.cronogramaTitulo}
+              </strong>
+              . Los cambios se aplican al instante.
+            </p>
+            <ul className="divide-y divide-[#EFECE6] rounded-xl border border-[#EFECE6] dark:divide-[#2B2E2C] dark:border-[#2B2E2C]">
+              {grupoPersonalizando.tareas.map((t) => {
+                const cfg = (
+                  grupoPersonalizando.cronogramasSuscriptosConfigs?.[
+                    personalizando.cronogramaId
+                  ] ?? []
+                ).find((c) => c.tareaPlantillaId === t.id);
+                const habilitada = cfg ? cfg.habilitada : true;
+                const override = cfg?.cupoMaximoOverride ?? null;
+                const mostrarCupo = cupoExpandidoId === t.id;
+
+                return (
+                  <li key={t.id} className="space-y-2 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          guardarConfigTareaEnRutina(
+                            personalizando.cronogramaId,
+                            grupoPersonalizando,
+                            t.id,
+                            { habilitada: !habilitada }
+                          )
+                        }
+                        className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 text-left"
+                      >
+                        <span
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition ${
+                            habilitada
+                              ? "border-[#005A70] bg-[#005A70] text-white"
+                              : "border-[#DCD8CE] bg-[#F7F5F0] text-transparent dark:border-[#3A3E3C] dark:bg-[#242725]"
+                          }`}
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <p
+                            className={`truncate text-sm font-semibold ${
+                              habilitada
+                                ? "text-[#1C1B18] dark:text-[#F3F2EE]"
+                                : "text-[#9A958C] line-through dark:text-[#6E6B63]"
+                            }`}
+                          >
+                            {t.nombre}
+                          </p>
+                          <p className="text-[11px] tabular-nums text-[#6E6B63] dark:text-[#9E9B93]">
+                            {habilitada
+                              ? override !== null
+                                ? `Cupo rutina: ${override} (base: ${t.cupoMaximo ?? "∞"})`
+                                : `Activa · ${t.cupoMaximo === null ? "Sin límite" : `${t.cupoMaximo} pers.`}`
+                              : "Excluida en esta rutina"}
+                          </p>
+                        </div>
+                      </button>
+
+                      {habilitada ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCupoExpandidoId(mostrarCupo ? null : t.id)
+                          }
+                          className="min-h-[36px] shrink-0 rounded-lg border border-[#DCD8CE] bg-[#F7F5F0] px-2.5 text-[11px] font-semibold text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#D1CEC7]"
+                        >
+                          Cupo
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {habilitada && mostrarCupo ? (
+                      <div className="flex flex-wrap gap-1.5 pl-8">
+                        {(
+                          [
+                            ["HEREDAR", "Heredar", null],
+                            ["1", "1", 1],
+                            ["2", "2", 2],
+                            ["3", "3", 3],
+                            ["4", "4", 4]
+                          ] as const
+                        ).map(([key, label, val]) => {
+                          const activo =
+                            val === null ? override === null : override === val;
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() =>
+                                guardarConfigTareaEnRutina(
+                                  personalizando.cronogramaId,
+                                  grupoPersonalizando,
+                                  t.id,
+                                  { cupoMaximoOverride: val }
+                                )
+                              }
+                              className={`min-h-[34px] rounded-lg border px-2.5 text-xs font-semibold tabular-nums transition ${
+                                activo
+                                  ? "border-[#005A70] bg-[#005A70] text-white"
+                                  : "border-[#E6E3DC] bg-white text-[#4E4B45] dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#D1CEC7]"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      {/* Toast flotante de error (cero salto vertical de layout) */}
+      {toastError ? (
+        <div
+          role="alert"
+          className="fixed bottom-20 right-4 z-50 max-w-sm rounded-xl border border-[#F4C2C2] bg-[#FDECEC] px-4 py-3 text-sm font-medium text-[#991B1B] shadow-lg sm:bottom-6 dark:border-[#5E2A2A] dark:bg-[#2E1616] dark:text-[#FCA5A5]"
+        >
+          {toastError}
+        </div>
       ) : null}
     </div>
   );

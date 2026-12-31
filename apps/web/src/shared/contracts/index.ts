@@ -771,7 +771,9 @@ export {
   DelegarGestionTurnosSchema,
   MaterializarOcurrenciaSchema,
   CrearTurnoOcurrenciaSchema,
-  CopiarTurnosInputSchema
+  CopiarTurnosInputSchema,
+  TareaRutinaConfigItemSchema,
+  ConfigurarTareasRutinaSchema
 } from "@sami/contracts";
 
 export type {
@@ -802,5 +804,7 @@ export type {
   TareaTurnosInstanciaDto,
   GrupoTurnosInstanciaDto,
   NotaDetalleReunionTurnoDto,
-  DetalleTurnosReunionDto
+  DetalleTurnosReunionDto,
+  TareaRutinaConfigItemDto,
+  ConfigurarTareasRutinaDto
 } from "@sami/contracts";

@@ -1785,8 +1785,9 @@ model TareaTurnoPlantillaRecord {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  grupoTareas  GrupoTareasTurnoRecord         @relation(fields: [grupoTareasId], references: [id], onDelete: Cascade)
+  grupoTareas  GrupoTareasTurnoRecord             @relation(fields: [grupoTareasId], references: [id], onDelete: Cascade)
   asignaciones AsignacionTurnoReunionRecord[]
+  rutinasConfig CronogramaGrupoTareaConfigRecord[]
 
   @@index([grupoTareasId, orden])
   @@map("tareas_turno_plantilla")
@@ -1798,12 +1799,28 @@ model CronogramaGrupoTareasRecord {
   grupoTareasId         String @map("grupo_tareas_id")
   orden                 Int    @default(0)
 
-  cronogramaActividad CronogramaActividadRecord @relation(fields: [cronogramaActividadId], references: [id], onDelete: Cascade)
-  grupoTareas         GrupoTareasTurnoRecord    @relation(fields: [grupoTareasId], references: [id], onDelete: Cascade)
+  cronogramaActividad CronogramaActividadRecord          @relation(fields: [cronogramaActividadId], references: [id], onDelete: Cascade)
+  grupoTareas         GrupoTareasTurnoRecord             @relation(fields: [grupoTareasId], references: [id], onDelete: Cascade)
+  tareasConfig        CronogramaGrupoTareaConfigRecord[]
 
   @@unique([cronogramaActividadId, grupoTareasId])
   @@index([grupoTareasId])
   @@map("cronograma_grupos_tareas")
+}
+
+model CronogramaGrupoTareaConfigRecord {
+  id                      String  @id @default(uuid())
+  cronogramaGrupoTareasId String  @map("cronograma_grupo_tareas_id")
+  tareaPlantillaId        String  @map("tarea_plantilla_id")
+  habilitada              Boolean @default(true)
+  cupoMaximoOverride      Int?    @map("cupo_maximo_override")
+
+  cronogramaGrupoTareas CronogramaGrupoTareasRecord @relation(fields: [cronogramaGrupoTareasId], references: [id], onDelete: Cascade)
+  tareaPlantilla        TareaTurnoPlantillaRecord   @relation(fields: [tareaPlantillaId], references: [id], onDelete: Cascade)
+
+  @@unique([cronogramaGrupoTareasId, tareaPlantillaId])
+  @@index([cronogramaGrupoTareasId])
+  @@map("cronograma_grupo_tareas_config")
 }
 
 model ReunionGrupoTareasRecord {

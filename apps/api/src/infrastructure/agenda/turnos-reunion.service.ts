@@ -22,6 +22,7 @@ import {
   DetectorConflictoTurnoStrategy,
   MENSAJE_PERSONA_NO_HABILITADA_TURNO,
   PermisoGestionTurnoPolicy,
+  resolverTareasEfectivasParaRutina,
   validarCupoTareaTurno
 } from "@sami/domain";
 import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
@@ -245,6 +246,14 @@ export class TurnosReunionService {
     }>;
     turnosVisibles: TurnoReunionItemDto[];
     ctx: ContextoPermisosTurnos;
+    configsPorGrupo?: Map<
+      string,
+      Array<{
+        tareaPlantillaId: string;
+        habilitada: boolean;
+        cupoMaximoOverride: number | null;
+      }>
+    >;
   }): {
     grupos: GrupoTurnosInstanciaDto[];
     turnosSinGrupo: TurnoReunionItemDto[];
@@ -263,7 +272,13 @@ export class TurnosReunionService {
         (t) => t.grupoTareasId === g.id
       );
       const tareas: TareaTurnosInstanciaDto[] = [];
-      const tareaIdsPlantilla = new Set<string>();
+      const tareaIdsEfectivas = new Set<string>();
+      const tareaPlantillaMap = new Map(g.tareas.map((t) => [t.id, t]));
+      const configsGrupo = params.configsPorGrupo?.get(g.id) ?? [];
+      const tareasEfectivas = resolverTareasEfectivasParaRutina(
+        g.tareas,
+        configsGrupo
+      );
 
       let grpOcupados = 0;
       let grpCupo: number | null = 0;
@@ -271,8 +286,8 @@ export class TurnosReunionService {
       let grpPendientes = 0;
       let grpRechazados = 0;
 
-      for (const tp of g.tareas.filter((x) => x.activa)) {
-        tareaIdsPlantilla.add(tp.id);
+      for (const tp of tareasEfectivas) {
+        tareaIdsEfectivas.add(tp.id);
         const asigs = turnosDelGrupo.filter(
           (t) => t.tareaPlantillaId === tp.id
         );
@@ -292,15 +307,24 @@ export class TurnosReunionService {
           cupoMaximo: tp.cupoMaximo,
           orden: tp.orden,
           esPuntual: false,
+          fueraDeRutinaActual: false,
+          cupoModificado: tp.cupoModificado,
           ocupados,
           asignaciones: asigs
         });
       }
 
-      // Tareas puntuales asignadas a este grupo fuera de la plantilla
+      // Asignaciones históricas en tareas luego deshabilitadas para esta rutina
+      const historicasPorTareaId = new Map<string, TurnoReunionItemDto[]>();
       const puntualesPorRol = new Map<string, TurnoReunionItemDto[]>();
       for (const t of turnosDelGrupo) {
-        if (t.tareaPlantillaId && tareaIdsPlantilla.has(t.tareaPlantillaId)) {
+        if (t.tareaPlantillaId && tareaIdsEfectivas.has(t.tareaPlantillaId)) {
+          continue;
+        }
+        if (t.tareaPlantillaId && tareaPlantillaMap.has(t.tareaPlantillaId)) {
+          const lista = historicasPorTareaId.get(t.tareaPlantillaId) ?? [];
+          lista.push(t);
+          historicasPorTareaId.set(t.tareaPlantillaId, lista);
           continue;
         }
         const lista = puntualesPorRol.get(t.rolTurno) ?? [];
@@ -309,6 +333,24 @@ export class TurnosReunionService {
       }
 
       let ordenExtra = tareas.length + 100;
+      for (const [tareaId, asigs] of historicasPorTareaId.entries()) {
+        const meta = tareaPlantillaMap.get(tareaId);
+        const ocupados = asigs.filter((a) => a.estado !== "RECHAZADO").length;
+        grpOcupados += ocupados;
+        grpConfirmados += asigs.filter((a) => a.estado === "CONFIRMADO").length;
+        grpPendientes += asigs.filter((a) => a.estado === "PENDIENTE").length;
+        grpRechazados += asigs.filter((a) => a.estado === "RECHAZADO").length;
+        tareas.push({
+          tareaPlantillaId: tareaId,
+          nombre: meta?.nombre ?? asigs[0]?.rolTurno ?? "Tarea histórica",
+          cupoMaximo: 0,
+          orden: ordenExtra++,
+          esPuntual: false,
+          fueraDeRutinaActual: true,
+          ocupados,
+          asignaciones: asigs
+        });
+      }
       for (const [rolNombre, asigs] of puntualesPorRol.entries()) {
         const ocupados = asigs.filter((a) => a.estado !== "RECHAZADO").length;
         grpOcupados += ocupados;
@@ -417,6 +459,13 @@ export class TurnosReunionService {
         gruposTareas: {
           orderBy: { orden: "asc" },
           include: {
+            tareasConfig: {
+              select: {
+                tareaPlantillaId: true,
+                habilitada: true,
+                cupoMaximoOverride: true
+              }
+            },
             grupoTareas: {
               include: {
                 ministerio: {
@@ -456,12 +505,26 @@ export class TurnosReunionService {
     const gruposDefs = cronograma.gruposTareas
       .map((cg) => cg.grupoTareas)
       .filter((g) => g.activo);
+    const configsPorGrupo = new Map<
+      string,
+      Array<{
+        tareaPlantillaId: string;
+        habilitada: boolean;
+        cupoMaximoOverride: number | null;
+      }>
+    >();
+    for (const cg of cronograma.gruposTareas) {
+      if (cg.tareasConfig && cg.tareasConfig.length > 0) {
+        configsPorGrupo.set(cg.grupoTareasId, cg.tareasConfig);
+      }
+    }
 
     const { grupos, turnosSinGrupo, cobertura } =
       this.ensamblarGruposYResumen({
         gruposDefs,
         turnosVisibles: [],
-        ctx
+        ctx,
+        configsPorGrupo
       });
 
     const horaFinDefault =
@@ -527,6 +590,13 @@ export class TurnosReunionService {
               gruposTareas: {
                 orderBy: { orden: "asc" },
                 include: {
+                  tareasConfig: {
+                    select: {
+                      tareaPlantillaId: true,
+                      habilitada: true,
+                      cupoMaximoOverride: true
+                    }
+                  },
                   grupoTareas: {
                     include: {
                       ministerio: {
@@ -587,11 +657,28 @@ export class TurnosReunionService {
       (a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, "es")
     );
 
+    const configsPorGrupo = new Map<
+      string,
+      Array<{
+        tareaPlantillaId: string;
+        habilitada: boolean;
+        cupoMaximoOverride: number | null;
+      }>
+    >();
+    if (reunion.cronogramaOrigen) {
+      for (const cg of reunion.cronogramaOrigen.gruposTareas) {
+        if (cg.tareasConfig && cg.tareasConfig.length > 0) {
+          configsPorGrupo.set(cg.grupoTareasId, cg.tareasConfig);
+        }
+      }
+    }
+
     const { grupos, turnosSinGrupo, cobertura } =
       this.ensamblarGruposYResumen({
         gruposDefs,
         turnosVisibles,
-        ctx
+        ctx,
+        configsPorGrupo
       });
 
     const fechaYmd = reunion.fechaOcurrenciaOriginal
@@ -814,6 +901,7 @@ export class TurnosReunionService {
           id: true,
           iglesiaId: true,
           ministerioId: true,
+          cronogramaOrigenId: true,
           titulo: true,
           fechaInicio: true,
           fechaFin: true
@@ -864,7 +952,38 @@ export class TurnosReunionService {
         );
       }
 
-      // Validar cupo máximo (ignorando turnos RECHAZADO)
+      // Resolver configuración específica de la rutina si aplica
+      let cupoEfectivo = tarea.cupoMaximo;
+      if (
+        reunion.cronogramaOrigenId &&
+        this.prisma.cronogramaGrupoTareasRecord?.findFirst
+      ) {
+        const sub = await this.prisma.cronogramaGrupoTareasRecord
+          .findFirst({
+            where: {
+              cronogramaActividadId: reunion.cronogramaOrigenId,
+              grupoTareasId: tarea.grupoTareasId
+            },
+            select: {
+              tareasConfig: {
+                where: { tareaPlantillaId: tarea.id },
+                select: { habilitada: true, cupoMaximoOverride: true }
+              }
+            }
+          })
+          .catch(() => null);
+        const cfg = sub?.tareasConfig?.[0];
+        if (cfg && cfg.habilitada === false) {
+          throw new BadRequestException(
+            "Esta tarea está deshabilitada para esta rutina."
+          );
+        }
+        if (cfg && cfg.cupoMaximoOverride !== null) {
+          cupoEfectivo = cfg.cupoMaximoOverride;
+        }
+      }
+
+      // Validar cupo máximo efectivo (ignorando turnos RECHAZADO)
       const existentesEnTarea =
         await this.prisma.asignacionTurnoReunionRecord.findMany({
           where: {
@@ -874,7 +993,7 @@ export class TurnosReunionService {
           select: { estado: true }
         });
       const resCupo = validarCupoTareaTurno({
-        cupoMaximo: tarea.cupoMaximo,
+        cupoMaximo: cupoEfectivo,
         asignacionesEnTarea: existentesEnTarea
       });
       if (!resCupo.permitido) {
@@ -1143,11 +1262,78 @@ export class TurnosReunionService {
     const existentesEnDestino =
       await this.prisma.asignacionTurnoReunionRecord.findMany({
         where: { reunionAgendaId: reunion.id },
-        select: { personaId: true, rolTurno: true }
+        select: {
+          personaId: true,
+          rolTurno: true,
+          tareaPlantillaId: true,
+          estado: true
+        }
       });
     const keysExistentes = new Set(
       existentesEnDestino.map((e) => `${e.personaId}::${e.rolTurno}`)
     );
+
+    // Cargar restricciones de rutina actual (tareas deshabilitadas y cupoEfectivo)
+    const tareasDeshabilitadasSet = new Set<string>();
+    const cupoEfectivoPorTarea = new Map<string, number | null>();
+    if (
+      reunion.cronogramaOrigenId &&
+      this.prisma.cronogramaGrupoTareasRecord?.findMany
+    ) {
+      const subs = await this.prisma.cronogramaGrupoTareasRecord
+        .findMany({
+          where: {
+            cronogramaActividadId: reunion.cronogramaOrigenId,
+            ...(grupoTareasId ? { grupoTareasId } : {})
+          },
+          include: {
+            tareasConfig: {
+              select: {
+                tareaPlantillaId: true,
+                habilitada: true,
+                cupoMaximoOverride: true
+              }
+            },
+            grupoTareas: {
+              select: {
+                tareas: {
+                  select: { id: true, cupoMaximo: true, activa: true }
+                }
+              }
+            }
+          }
+        })
+        .catch(() => []);
+
+      for (const s of subs) {
+        const cfgMap = new Map(
+          (s.tareasConfig ?? []).map((c) => [c.tareaPlantillaId, c])
+        );
+        for (const t of s.grupoTareas.tareas) {
+          const cfg = cfgMap.get(t.id);
+          if (!t.activa || (cfg && cfg.habilitada === false)) {
+            tareasDeshabilitadasSet.add(t.id);
+          } else {
+            cupoEfectivoPorTarea.set(
+              t.id,
+              cfg && cfg.cupoMaximoOverride !== null
+                ? cfg.cupoMaximoOverride
+                : t.cupoMaximo
+            );
+          }
+        }
+      }
+    }
+
+    const ocupadosPorTarea = new Map<string, number>();
+    for (const e of existentesEnDestino) {
+      if (e.tareaPlantillaId && e.estado !== "RECHAZADO") {
+        ocupadosPorTarea.set(
+          e.tareaPlantillaId,
+          (ocupadosPorTarea.get(e.tareaPlantillaId) ?? 0) + 1
+        );
+      }
+    }
 
     let copiados = 0;
     let omitidos = 0;
@@ -1167,9 +1353,26 @@ export class TurnosReunionService {
         enDisciplina: asig.persona.enDisciplina
       });
       const key = `${asig.personaId}::${asig.rolTurno}`;
-      if (!eleg.elegible || keysExistentes.has(key)) {
+      if (
+        !eleg.elegible ||
+        keysExistentes.has(key) ||
+        (asig.tareaPlantillaId &&
+          tareasDeshabilitadasSet.has(asig.tareaPlantillaId))
+      ) {
         omitidos += 1;
         continue;
+      }
+      if (
+        asig.tareaPlantillaId &&
+        cupoEfectivoPorTarea.has(asig.tareaPlantillaId)
+      ) {
+        const cupoMax = cupoEfectivoPorTarea.get(asig.tareaPlantillaId) ?? null;
+        const actuales = ocupadosPorTarea.get(asig.tareaPlantillaId) ?? 0;
+        if (cupoMax !== null && actuales >= cupoMax) {
+          omitidos += 1;
+          continue;
+        }
+        ocupadosPorTarea.set(asig.tareaPlantillaId, actuales + 1);
       }
       keysExistentes.add(key);
       aCrear.push({

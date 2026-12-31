@@ -256,6 +256,29 @@ export type ActualizarTareaTurnoPlantillaDto = z.infer<
   typeof ActualizarTareaTurnoPlantillaSchema
 >;
 
+export const TareaRutinaConfigItemSchema = z.object({
+  tareaPlantillaId: z.string().trim().min(1, "Falta el identificador de la tarea."),
+  habilitada: z.boolean(),
+  cupoMaximoOverride: z
+    .number()
+    .int("El cupo debe ser un número entero.")
+    .min(1, "El cupo mínimo es 1 persona.")
+    .max(30, "El cupo máximo es 30 personas.")
+    .nullable()
+    .optional()
+    .default(null)
+});
+export type TareaRutinaConfigItemDto = z.infer<
+  typeof TareaRutinaConfigItemSchema
+>;
+
+export const ConfigurarTareasRutinaSchema = z.object({
+  tareas: z.array(TareaRutinaConfigItemSchema)
+});
+export type ConfigurarTareasRutinaDto = z.infer<
+  typeof ConfigurarTareasRutinaSchema
+>;
+
 export const GrupoTareasTurnoSchema = z.object({
   id: z.string(),
   nombre: z.string(),
@@ -273,6 +296,10 @@ export const GrupoTareasTurnoSchema = z.object({
     .nullable(),
   tareas: z.array(TareaTurnoPlantillaSchema),
   cronogramasSuscriptosIds: z.array(z.string()),
+  cronogramasSuscriptosConfigs: z
+    .record(z.string(), z.array(TareaRutinaConfigItemSchema))
+    .optional()
+    .default({}),
   puedeEditarPlantilla: z.boolean(),
   puedeGestionarTurnos: z.boolean()
 });
@@ -373,6 +400,8 @@ export interface TareaTurnosInstanciaDto {
   cupoMaximo: number | null;
   orden: number;
   esPuntual: boolean;
+  fueraDeRutinaActual?: boolean;
+  cupoModificado?: boolean;
   ocupados: number;
   asignaciones: TurnoReunionItemDto[];
 }

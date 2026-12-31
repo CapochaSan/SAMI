@@ -208,13 +208,17 @@ export type {
 } from "./agenda/detector-conflicto-turno.strategy";
 export {
   PermisoGestionTurnoPolicy,
+  resolverTareasEfectivasParaRutina,
   validarCupoTareaTurno
 } from "./agenda/permiso-gestion-turno.policy";
 export type {
+  ConfigTareaRutinaInput,
   ContextoDelegacionTurnos,
   ContextoEdicionPlantillaTareas,
   ContextoGestionTurnosGrupo,
   ResultadoValidacionCupoTarea,
+  TareaEfectivaRutina,
+  TareaPlantillaBaseInput,
   ValidacionCupoTareaInput
 } from "./agenda/permiso-gestion-turno.policy";
 export {
