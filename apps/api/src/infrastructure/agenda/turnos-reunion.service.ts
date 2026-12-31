@@ -35,6 +35,7 @@ import { AuditoriaSistemaService } from "../audit/auditoria-sistema.service";
 import { AuthenticatedUser } from "../auth/jwt.strategy";
 import { PermisosMinisterioService } from "../auth/permisos-ministerio.service";
 import { PushNotificationService } from "../notifications/push-notification.service";
+import { NotificacionesUsuarioService } from "../notifications/bandeja/notificaciones-usuario.service";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   ContextoPermisosTurnos,
@@ -163,7 +164,10 @@ export class TurnosReunionService {
     private readonly auditoriaService?: AuditoriaSistemaService,
     @Optional()
     @Inject(PermisosMinisterioService)
-    private readonly permisosMinisterioService?: PermisosMinisterioService
+    private readonly permisosMinisterioService?: PermisosMinisterioService,
+    @Optional()
+    @Inject(NotificacionesUsuarioService)
+    private readonly notificacionesUsuarioService?: NotificacionesUsuarioService
   ) {}
 
   private async verificarPermisoGestionReunion(
@@ -1222,6 +1226,21 @@ export class TurnosReunionService {
         .catch(() => undefined);
     }
 
+    if (persona.usuario?.id && this.notificacionesUsuarioService) {
+      void this.notificacionesUsuarioService
+        .notificarTurnoAsignado({
+          iglesiaId: usuario.iglesiaId!,
+          destinatarioUsuarioId: persona.usuario.id,
+          emisorUsuarioId: usuario.userId,
+          rolTurno: dto.rolTurno,
+          reunionAgendaId: reunion.id,
+          reunionTitulo: reunion.titulo,
+          fechaInicio: reunion.fechaInicio,
+          turnoId: creado.id
+        })
+        .catch(() => undefined);
+    }
+
     void this.auditoriaService?.registrar({
       usuarioId: usuario.userId,
       modulo: "AGENDA",
@@ -1704,17 +1723,35 @@ export class TurnosReunionService {
       }
     });
 
-    if (dto.estado === "RECHAZADO" && this.pushService) {
+    if (dto.estado === "RECHAZADO") {
       const nombre = `${turno.persona.nombre} ${turno.persona.apellido}`.trim();
       const fecha = formatearFechaHoraCorta(turno.reunionAgenda.fechaInicio);
-      void this.pushService
-        .enviarAUsuario(turno.asignadoPorUsuarioId, {
-          title: "Turno necesita reemplazo",
-          body: `${nombre} no podrá cubrir ${turno.rolTurno} en ${turno.reunionAgenda.titulo} (${fecha}). Necesita reemplazo.`,
-          url: `/agenda/reuniones/${turno.reunionAgendaId}`,
-          categoria: "reunionesMinisterio"
-        })
-        .catch(() => undefined);
+      if (this.pushService) {
+        void this.pushService
+          .enviarAUsuario(turno.asignadoPorUsuarioId, {
+            title: "Turno necesita reemplazo",
+            body: `${nombre} no podrá cubrir ${turno.rolTurno} en ${turno.reunionAgenda.titulo} (${fecha}). Necesita reemplazo.`,
+            url: `/agenda/reuniones/${turno.reunionAgendaId}`,
+            categoria: "reunionesMinisterio"
+          })
+          .catch(() => undefined);
+      }
+      if (this.notificacionesUsuarioService) {
+        void this.notificacionesUsuarioService
+          .notificarTurnoRechazado({
+            iglesiaId: usuario.iglesiaId!,
+            destinatarioUsuarioId: turno.asignadoPorUsuarioId,
+            emisorUsuarioId: usuario.userId,
+            personaNombre: nombre,
+            rolTurno: turno.rolTurno,
+            reunionAgendaId: turno.reunionAgendaId,
+            reunionTitulo: turno.reunionAgenda.titulo,
+            fechaInicio: turno.reunionAgenda.fechaInicio,
+            motivoRechazo: dto.motivoRechazo ?? null,
+            turnoId: turno.id
+          })
+          .catch(() => undefined);
+      }
     }
 
     return {

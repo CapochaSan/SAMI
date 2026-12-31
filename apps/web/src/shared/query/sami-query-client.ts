@@ -114,7 +114,9 @@ export const samiQueryKeys = {
     page?: number;
     limit?: number;
   }) => ["cancionero", "lista", params] as const,
-  cancioneroDetalle: (id: string) => ["cancionero", "detalle", id] as const
+  cancioneroDetalle: (id: string) => ["cancionero", "detalle", id] as const,
+  // Centro de Notificaciones Híbrido (Fase 19 / v2.14.0 — completamente aislado de RN-06)
+  bandejaNotificaciones: () => ["notificaciones", "bandeja"] as const
 };
 
 export function createSamiQueryClient(): QueryClient {

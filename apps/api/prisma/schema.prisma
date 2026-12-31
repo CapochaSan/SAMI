@@ -178,6 +178,7 @@ model IglesiaRecord {
   alertasAusencia     AlertaAusenciaGestionRecord[]
   gruposTareasTurno   GrupoTareasTurnoRecord[]
   canciones           CancionRecord[]
+  notificacionesUsuario NotificacionUsuarioRecord[]
 
   @@index([activo])
   @@map("iglesias")
@@ -314,6 +315,8 @@ model UsuarioRecord {
   alertasAusenciaGestionadas        AlertaAusenciaGestionRecord[]  @relation("AlertaAusenciaGestionadaPor")
   cancionesCreadas                  CancionRecord[]                  @relation("CancionCreadaPor")
   reunionCancionesAgregadas         ReunionCancionRecord[]           @relation("ReunionCancionAgregadaPor")
+  notificacionesRecibidas           NotificacionUsuarioRecord[]      @relation("NotificacionDestinatario")
+  notificacionesEmitidas            NotificacionUsuarioRecord[]      @relation("NotificacionEmisor")
 
   @@index([rol])
   @@index([activo])
@@ -1930,4 +1933,39 @@ model ReunionCancionRecord {
   @@index([reunionAgendaId, orden])
   @@index([cancionId])
   @@map("reunion_canciones")
+}
+
+// =========================================================================
+// Fase 19 (v2.14.0): Centro de Notificaciones Híbrido
+// =========================================================================
+
+enum TipoNotificacionUsuarioDb {
+  MENSAJE_PASTORAL
+  TURNO_ASIGNADO
+  TURNO_RECHAZADO
+  REUNION_ACTUALIZADA
+  RECORDATORIO_SISTEMA
+}
+
+model NotificacionUsuarioRecord {
+  id                    String                    @id @default(uuid())
+  iglesiaId             String                    @map("iglesia_id")
+  destinatarioUsuarioId String                    @map("destinatario_usuario_id")
+  emisorUsuarioId       String?                   @map("emisor_usuario_id")
+  tipo                  TipoNotificacionUsuarioDb
+  titulo                String                    @db.VarChar(120)
+  cuerpo                String                    @db.VarChar(500)
+  enlaceRuta            String?                   @map("enlace_ruta") @db.VarChar(255)
+  claveDedupe           String?                   @map("clave_dedupe") @db.VarChar(120)
+  leidaEn               DateTime?                 @map("leida_en")
+  archivadaEn           DateTime?                 @map("archivada_en")
+  createdAt             DateTime                  @default(now()) @map("created_at")
+
+  iglesia      IglesiaRecord  @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  destinatario UsuarioRecord  @relation("NotificacionDestinatario", fields: [destinatarioUsuarioId], references: [id], onDelete: Cascade)
+  emisor       UsuarioRecord? @relation("NotificacionEmisor", fields: [emisorUsuarioId], references: [id], onDelete: SetNull)
+
+  @@index([destinatarioUsuarioId, archivadaEn, createdAt])
+  @@index([iglesiaId, destinatarioUsuarioId, leidaEn])
+  @@map("notificaciones_usuario")
 }

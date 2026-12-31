@@ -176,7 +176,8 @@ export const ConfiguracionDashboardSchema = z.object({
       compacto: z.boolean().optional()
     })
   ),
-  ministeriosFijadosIds: z.array(z.string().trim().min(1)).default([])
+  ministeriosFijadosIds: z.array(z.string().trim().min(1)).default([]),
+  portadaPromovidaV214: z.boolean().optional()
 });
 export type ConfiguracionDashboardDto = z.infer<
   typeof ConfiguracionDashboardSchema

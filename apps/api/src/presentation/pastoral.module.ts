@@ -108,7 +108,12 @@ import {
   UsuariosPreferenciasController
 } from "./dashboard.controller";
 import { NotificacionesController } from "./notificaciones.controller";
+import { NotificacionesUsuarioController } from "./notificaciones-usuario.controller";
 import { PushNotificationService } from "../infrastructure/notifications/push-notification.service";
+import { AsistenciaCelulaLiderStrategy } from "../infrastructure/notifications/bandeja/asistencia-celula-lider.strategy";
+import { NotificacionesUsuarioService } from "../infrastructure/notifications/bandeja/notificaciones-usuario.service";
+import { ReunionesProximasStrategy } from "../infrastructure/notifications/bandeja/reuniones-proximas.strategy";
+import { TurnosUsuarioPendientesStrategy } from "../infrastructure/notifications/bandeja/turnos-usuario-pendientes.strategy";
 import { RevertirAuditoriaService } from "../infrastructure/audit/revertir-auditoria.service";
 import { DigestSemanalService } from "../infrastructure/notifications/digest-semanal.service";
 import {
@@ -155,6 +160,7 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     AdminController,
     AdminNotificacionesController,
     NotificacionesController,
+    NotificacionesUsuarioController,
     FamiliasController,
     IglesiasController,
     PersonasController,
@@ -188,6 +194,10 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     },
     CumpleanosDailyCron,
     CelulaAsistenciaRecordatorioService,
+    TurnosUsuarioPendientesStrategy,
+    AsistenciaCelulaLiderStrategy,
+    ReunionesProximasStrategy,
+    NotificacionesUsuarioService,
     RevertirAuditoriaService,
     DigestSemanalService,
     AgendaService,

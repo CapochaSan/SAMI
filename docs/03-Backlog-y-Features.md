@@ -361,6 +361,15 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 28 (Fase 19 Ecosistema Unificado `v2.14.0`) — Centro de Notificaciones Híbrido, Topbar Fija y Promoción Única de Portada ✅
+
+- [x] **Dominio puro y contratos (`packages/domain` + `packages/contracts`):** `PriorizadorPendientesUsuarioPolicy`, `esRutaInternaSegura`, esquemas Zod en `notificaciones-usuario.schemas.ts`, campo `portadaPromovidaV214` en `ConfiguracionDashboardSchema` y versión unificada `2.14.0`.
+- [x] **Persistencia aditiva y backfill SQL (`apps/api/prisma`):** enum `TipoNotificacionUsuarioDb`, tabla `notificaciones_usuario` con índices compuestos y backfill SQL idempotente que ubica `PORTADA_IGLESIA` primero (visible) por única vez estampando `portadaPromovidaV214: true`.
+- [x] **API híbrida y Patrón Strategy (`apps/api`):** `GET /api/v1/notificaciones/bandeja` (3 estrategias: `TurnosUsuarioPendientesStrategy`, `AsistenciaCelulaLiderStrategy`, `ReunionesProximasStrategy`), `PATCH /:id/leer`, `POST /leer-todas`, `DELETE /:id` (soft archive anti-IDOR) y `POST /enviar` exclusivo `ADMIN_PASTOR` con auditoría y Web/Expo Push tolerante a fallos. Ganchos automáticos en `TurnosReunionService` y `AgendaService`.
+- [x] **Topbar fija y paneles optimistas (`apps/web`):** dos botones fijos junto al buscador (`Pendientes` + `Campanita`) en Desktop y Mobile (`390px`, retirando el acceso redundante a Personas en mobile), Popover/BottomSheet con respuesta de turnos `0 ms`, tarjeta ámbar de asistencia de célula, `EnviarAvisoPastoralModal` para `ADMIN_PASTOR`, alineación de `MIS_TAREAS` con pendientes unificados y versión `v2.14.0` preservada en `/configuracion` y `UnifiedSideMenu`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

@@ -843,13 +843,17 @@ export class UsuariosPreferenciasController {
     @Body(new ZodValidationPipe(ConfiguracionDashboardSchema))
     body: ConfiguracionDashboardDto
   ): Promise<{ configuracionDashboard: ConfiguracionDashboardDto }> {
+    const payload: ConfiguracionDashboardDto = {
+      ...body,
+      portadaPromovidaV214: true
+    };
     await this.prisma.usuarioRecord.update({
       where: { id: usuario.userId },
       data: {
-        configuracionDashboard: body as unknown as Prisma.InputJsonValue
+        configuracionDashboard: payload as unknown as Prisma.InputJsonValue
       }
     });
-    return { configuracionDashboard: body };
+    return { configuracionDashboard: payload };
   }
 
   @Get("me/preferencias-notificaciones")

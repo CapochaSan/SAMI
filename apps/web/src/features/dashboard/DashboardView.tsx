@@ -26,7 +26,9 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { formatWhatsAppUrl } from "@sami/contracts";
+import {
+  formatWhatsAppUrl
+} from "@sami/contracts";
 import { MisProximosTurnosWidget } from "./MisProximosTurnosWidget";
 import { AlertasAusenciasWidget } from "../acompanamiento/AlertasAusenciasWidget";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -56,6 +58,7 @@ import { UsuariosEnLineaCard } from "../admin/UsuariosEnLineaCard";
 import { MisLecturasFavoritosWidget } from "./MisLecturasFavoritosWidget";
 import { PortadaIglesiaWidget } from "./PortadaIglesiaWidget";
 import { normalizarConfigDashboard } from "./dashboard-config";
+import { useBandejaNotificaciones } from "../notificaciones/useBandejaNotificaciones";
 
 interface KpiEstadoConfig {
   estado: EstadoPersonaDto;
@@ -120,6 +123,7 @@ function construirEnlaceBienvenidaWhatsApp(
 export function DashboardView() {
   const { usuario } = useAuth();
   const queryClient = useQueryClient();
+  const { bandeja: bandejaNotif } = useBandejaNotificaciones();
   const cachedResumen = queryClient.getQueryData<DashboardResumenWebDto>(
     samiQueryKeys.dashboard()
   );
@@ -1545,6 +1549,13 @@ export function DashboardView() {
 
             if (w.id === "MIS_TAREAS") {
               const tareas = resumen.widgetsExtras?.misTareas ?? [];
+              const turnosPendientes = bandejaNotif.pendientes.turnosPorConfirmar;
+              const celulasPendientes =
+                bandejaNotif.pendientes.celulasPendientesAsistencia;
+              const hayPendientesReales =
+                tareas.length > 0 ||
+                turnosPendientes.length > 0 ||
+                celulasPendientes.length > 0;
               return (
                 <BentoCard
                   key="MIS_TAREAS"
@@ -1552,23 +1563,69 @@ export function DashboardView() {
                   className="lg:col-span-6"
                   icon={<CheckSquare className="h-4 w-4" />}
                   title="Mis Tareas Pendientes"
-                  subtitle="Asignaciones de ministerio pendientes para vos"
+                  subtitle="Turnos, células y asignaciones de ministerio"
                   action={
                     <Link
-                      href="/ministerios"
+                      href="/agenda"
                       className="inline-flex items-center gap-1 text-[13px] font-medium text-[#005A70] hover:underline dark:text-[#67C6D4]"
                     >
-                      <span>Ministerios</span>
+                      <span>Agenda</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Link>
                   }
                 >
-                  {tareas.length === 0 ? (
+                  {!hayPendientesReales ? (
                     <p className="text-sm text-[#6E6B63] dark:text-[#9E9B93]">
-                      No tenés tareas pendientes asignadas.
+                      Estás al día. No tenés pendientes ni tareas asignadas.
                     </p>
                   ) : (
                     <ul className="divide-y divide-[#EFECE6] dark:divide-[#2B2E2C]">
+                      {turnosPendientes.slice(0, 3).map((tp) => (
+                        <li
+                          key={`tp-${tp.turnoId}`}
+                          className="py-2 first:pt-0 last:pb-0"
+                        >
+                          <Link
+                            href={tp.enlaceRuta}
+                            className="flex items-center justify-between gap-2 text-sm hover:text-[#005A70]"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                                Confirmar: {tp.rolTurno}
+                              </p>
+                              <p className="truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                                {tp.reunionTitulo}
+                              </p>
+                            </div>
+                            <span className="shrink-0 rounded-full bg-[#FEF6E6] px-2 py-0.5 text-[10.5px] font-semibold text-[#9A5B06] dark:bg-[#2B2214] dark:text-[#FCD34D]">
+                              Turno
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                      {celulasPendientes.slice(0, 2).map((cp) => (
+                        <li
+                          key={`cp-${cp.celulaId}`}
+                          className="py-2 first:pt-0 last:pb-0"
+                        >
+                          <Link
+                            href={cp.enlaceRuta}
+                            className="flex items-center justify-between gap-2 text-sm hover:text-[#005A70]"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                                Asistencia: {cp.celulaNombre}
+                              </p>
+                              <p className="truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                                Pendiente esta semana
+                              </p>
+                            </div>
+                            <span className="shrink-0 rounded-full bg-[#FEF6E6] px-2 py-0.5 text-[10.5px] font-semibold text-[#9A5B06] dark:bg-[#2B2214] dark:text-[#FCD34D]">
+                              Célula
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
                       {tareas.map((t) => (
                         <li
                           key={t.id}

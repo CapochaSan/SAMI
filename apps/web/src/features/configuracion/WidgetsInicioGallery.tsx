@@ -474,7 +474,8 @@ export function WidgetsInicioGallery() {
           usuario?.esSuperAdmin === true
             ? widgets
             : widgets.filter((w) => w.id !== "USUARIOS_EN_LINEA"),
-        ministeriosFijadosIds: fijadosIds
+        ministeriosFijadosIds: fijadosIds,
+        portadaPromovidaV214: true
       };
       await samiWebApi.guardarConfiguracionDashboard(payload);
       setConfirmacion("Preferencias de Inicio guardadas correctamente.");

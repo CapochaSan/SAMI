@@ -240,3 +240,6 @@ export * from "./campamentos";
 
 // Módulo transversal: Cancionero Congregacional (Fase 17 / v2.12.0)
 export * from "./cancionero";
+
+// Notificaciones híbridas y seguridad de rutas (Fase 19 / v2.14.0)
+export * from "./notificaciones";

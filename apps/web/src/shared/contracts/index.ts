@@ -867,5 +867,22 @@ export type {
   TamanoFuentePdfDto,
   CancionImportItem,
   CancionImportParseResult,
-  FormatoOrigenImportCancion
+  FormatoOrigenImportCancion,
+  TipoNotificacionUsuarioDto,
+  AlcanceNotificacionPastoralDto,
+  EnviarNotificacionPastoralDto,
+  TurnoPendienteBandejaDto,
+  CelulaPendienteAsistenciaBandejaDto,
+  NotificacionPersistidaItemDto,
+  RecordatorioEnVivoItemDto,
+  ContadoresBandejaNotificacionesDto,
+  BandejaNotificacionesDto,
+  EnviarNotificacionPastoralResponseDto
+} from "@sami/contracts";
+
+export {
+  TipoNotificacionUsuarioSchema,
+  AlcanceNotificacionPastoralSchema,
+  EnlaceRutaInternaSeguraSchema,
+  EnviarNotificacionPastoralSchema
 } from "@sami/contracts";

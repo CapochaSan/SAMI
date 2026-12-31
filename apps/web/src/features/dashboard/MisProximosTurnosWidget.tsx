@@ -82,6 +82,9 @@ export function MisProximosTurnosWidget() {
       void queryClient.invalidateQueries({
         queryKey: samiQueryKeys.detalleTurnosRoot()
       });
+      void queryClient.invalidateQueries({
+        queryKey: samiQueryKeys.bandejaNotificaciones()
+      });
     } catch (err) {
       // Rollback ante error
       queryClient.setQueryData<MiProximoTurnoItemDto[]>(key, prev);

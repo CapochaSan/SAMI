@@ -3423,5 +3423,63 @@ export const samiWebApi = {
     return webApiDownload(
       `/canciones/${encodeURIComponent(cancionId)}/exportar-pdf?${qs.toString()}`
     );
+  },
+
+  // =========================================================================
+  // Centro de Notificaciones Híbrido (Fase 19 / v2.14.0)
+  // =========================================================================
+  obtenerBandejaNotificaciones(): Promise<
+    import("../contracts").BandejaNotificacionesDto
+  > {
+    return webApiRequest<import("../contracts").BandejaNotificacionesDto>(
+      "/notificaciones/bandeja",
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  marcarNotificacionLeida(id: string): Promise<{ ok: true }> {
+    return webApiRequest<{ ok: true }>(
+      `/notificaciones/${encodeURIComponent(id)}/leer`,
+      {
+        method: "PATCH",
+        requireAuth: true
+      }
+    );
+  },
+
+  marcarTodasNotificacionesLeidas(): Promise<{ actualizadas: number }> {
+    return webApiRequest<{ actualizadas: number }>(
+      "/notificaciones/leer-todas",
+      {
+        method: "POST",
+        requireAuth: true
+      }
+    );
+  },
+
+  archivarNotificacion(id: string): Promise<{ ok: true }> {
+    return webApiRequest<{ ok: true }>(
+      `/notificaciones/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  enviarNotificacionPastoral(
+    payload: import("../contracts").EnviarNotificacionPastoralDto
+  ): Promise<import("../contracts").EnviarNotificacionPastoralResponseDto> {
+    return webApiRequest<
+      import("../contracts").EnviarNotificacionPastoralResponseDto
+    >("/notificaciones/enviar", {
+      method: "POST",
+      body: payload,
+      requireAuth: true
+    });
   }
 };

@@ -3,7 +3,8 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
-  NotFoundException
+  NotFoundException,
+  Optional
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import {
@@ -39,6 +40,7 @@ import {
   sumarMinutosAHora
 } from "@sami/domain";
 import { PrismaService } from "../prisma/prisma.service";
+import { NotificacionesUsuarioService } from "../notifications/bandeja/notificaciones-usuario.service";
 
 interface CronogramaRow {
   id: string;
@@ -237,7 +239,10 @@ function coincideFechaConCronograma(
 @Injectable()
 export class AgendaService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(NotificacionesUsuarioService)
+    private readonly notificacionesUsuarioService?: NotificacionesUsuarioService
   ) {}
 
   public async obtenerCalendario(params: {
@@ -1333,6 +1338,25 @@ export class AgendaService {
         actualizado_en = NOW()
       WHERE id = ${params.id} AND iglesia_id = ${params.iglesiaId}
     `;
+
+    if (
+      this.notificacionesUsuarioService &&
+      (nextEstado === "CANCELADA" || seReprogramo)
+    ) {
+      void this.notificacionesUsuarioService
+        .notificarReunionActualizada({
+          iglesiaId: params.iglesiaId,
+          reunionAgendaId: params.id,
+          reunionTitulo: params.datos.titulo ?? actual.titulo,
+          estado: nextEstado,
+          fechaInicio: nextFechaInicio,
+          motivoCambio:
+            params.datos.motivoCambio !== undefined
+              ? params.datos.motivoCambio
+              : actual.motivo_cambio
+        })
+        .catch(() => undefined);
+    }
 
     return {
       id: params.id,

@@ -335,4 +335,10 @@ erDiagram
 > - Nueva tabla `reunion_canciones`: `id`, `reunion_agenda_id` (`ON DELETE CASCADE`), `cancion_id` (`ON DELETE CASCADE`), `orden`, `tonalidad_fecha?`, `notas_equipo?`, `agregado_por_id`, `creado_en`, `actualizado_en`. Índices por `(reunion_agenda_id, orden)` y `(cancion_id)`.
 > - Relaciones inversas aditivas en `iglesias`, `usuarios` y `reuniones_agenda`. Aislamiento total respecto a **RN-06**.
 >
-> **Nota post-cutover (`v2.12.0` — Fase 17):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–17 son 100% aditivas.
+> **Ampliación Centro de Notificaciones Híbrido y Promoción de Portada (Fase 19 / `v2.14.0` — migración `20270101000000_fase19_notificaciones_y_portada`):**
+> - Nuevo enum `TipoNotificacionUsuarioDb` (`MENSAJE_PASTORAL | TURNO_ASIGNADO | TURNO_RECHAZADO | REUNION_ACTUALIZADA | RECORDATORIO_SISTEMA`).
+> - Nueva tabla `notificaciones_usuario` (`NOTIFICACION_USUARIO`): `id`, `iglesia_id` (`ON DELETE CASCADE`), `destinatario_usuario_id` (`ON DELETE CASCADE`), `emisor_usuario_id?` (`ON DELETE SET NULL`), `tipo`, `titulo` (`VARCHAR(120)`), `cuerpo` (`VARCHAR(500)`), `enlace_ruta?` (`VARCHAR(255)`), `clave_dedupe?` (`VARCHAR(120)`), `leida_en?`, `archivada_en?`, `created_at`.
+> - Índices compuestos en `(destinatario_usuario_id, archivada_en, created_at)` e `(iglesia_id, destinatario_usuario_id, leida_en)`.
+> - Backfill SQL idempotente sobre `usuarios.configuracion_dashboard` para ubicar `PORTADA_IGLESIA` en el índice `0` (visible) por única vez y estampar `portadaPromovidaV214: true` sin pisar preferencias futuras ni el orden de los demás widgets.
+>
+> **Nota post-cutover (`v2.14.0` — Fase 19):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–19 son 100% aditivas.

@@ -4,10 +4,16 @@ import {
   normalizarConfigDashboard
 } from "../src/features/dashboard/dashboard-config";
 
-describe("normalizarConfigDashboard — USUARIOS_EN_LINEA (v2.13.2)", () => {
-  it("incluye USUARIOS_EN_LINEA visible al inicio para Super-Admin sin config guardada", () => {
+describe("normalizarConfigDashboard — USUARIOS_EN_LINEA y PORTADA_IGLESIA (v2.13.2 / v2.14.0)", () => {
+  it("coloca PORTADA_IGLESIA primero (visible) y USUARIOS_EN_LINEA segundo para Super-Admin sin config guardada", () => {
     const cfg = normalizarConfigDashboard(null, { esSuperAdmin: true });
+    expect(cfg.portadaPromovidaV214).toBe(true);
     expect(cfg.widgets[0]).toEqual({
+      id: "PORTADA_IGLESIA",
+      visible: true,
+      compacto: false
+    });
+    expect(cfg.widgets[1]).toEqual({
       id: "USUARIOS_EN_LINEA",
       visible: true,
       compacto: true
@@ -15,53 +21,59 @@ describe("normalizarConfigDashboard — USUARIOS_EN_LINEA (v2.13.2)", () => {
     expect(cfg.widgets).toHaveLength(DEFAULT_WIDGETS_DASHBOARD.length);
   });
 
-  it("inserta USUARIOS_EN_LINEA al inicio para Super-Admin con config legacy preservando orden y visibilidad", () => {
+  it("promueve PORTADA_IGLESIA al índice 0 una sola vez en configs legacy sin portadaPromovidaV214, preservando el orden del resto", () => {
     const legacy = {
       widgets: [
         { id: "CUMPLEANOS" as const, visible: true, compacto: false },
         { id: "EMBUDO" as const, visible: false, compacto: true },
-        { id: "PORTADA_IGLESIA" as const, visible: true, compacto: false }
+        { id: "PORTADA_IGLESIA" as const, visible: false, compacto: true }
       ],
       ministeriosFijadosIds: ["min-1"]
     };
 
     const cfg = normalizarConfigDashboard(legacy, { esSuperAdmin: true });
-    expect(cfg.widgets[0]?.id).toBe("USUARIOS_EN_LINEA");
-    expect(cfg.widgets[0]?.visible).toBe(true);
-    expect(cfg.widgets[1]).toEqual({
-      id: "CUMPLEANOS",
-      visible: true,
-      compacto: false
-    });
-    expect(cfg.widgets[2]).toEqual({
-      id: "EMBUDO",
-      visible: false,
-      compacto: true
-    });
-    expect(cfg.widgets[3]).toEqual({
+    expect(cfg.portadaPromovidaV214).toBe(true);
+    expect(cfg.widgets[0]).toEqual({
       id: "PORTADA_IGLESIA",
       visible: true,
       compacto: false
     });
+    expect(cfg.widgets[1]?.id).toBe("USUARIOS_EN_LINEA");
+    expect(cfg.widgets[2]).toEqual({
+      id: "CUMPLEANOS",
+      visible: true,
+      compacto: false
+    });
+    expect(cfg.widgets[3]).toEqual({
+      id: "EMBUDO",
+      visible: false,
+      compacto: true
+    });
+    expect(
+      cfg.widgets.filter((w) => w.id === "PORTADA_IGLESIA")
+    ).toHaveLength(1);
     expect(cfg.ministeriosFijadosIds).toEqual(["min-1"]);
   });
 
-  it("respeta posición y visibilidad oculta si el Super-Admin ya configuró USUARIOS_EN_LINEA", () => {
+  it("respeta permanentemente ocultar o bajar PORTADA_IGLESIA cuando portadaPromovidaV214 ya es true", () => {
     const saved = {
+      portadaPromovidaV214: true,
       widgets: [
-        { id: "PORTADA_IGLESIA" as const, visible: true },
         { id: "EMBUDO" as const, visible: true },
-        { id: "USUARIOS_EN_LINEA" as const, visible: false, compacto: true }
+        { id: "USUARIOS_EN_LINEA" as const, visible: false, compacto: true },
+        { id: "PORTADA_IGLESIA" as const, visible: false, compacto: false }
       ],
       ministeriosFijadosIds: []
     };
 
     const cfg = normalizarConfigDashboard(saved, { esSuperAdmin: true });
+    expect(cfg.portadaPromovidaV214).toBe(true);
     expect(cfg.widgets.map((w) => w.id).slice(0, 3)).toEqual([
-      "PORTADA_IGLESIA",
       "EMBUDO",
-      "USUARIOS_EN_LINEA"
+      "USUARIOS_EN_LINEA",
+      "PORTADA_IGLESIA"
     ]);
+    expect(cfg.widgets[1]?.visible).toBe(false);
     expect(cfg.widgets[2]?.visible).toBe(false);
     expect(
       cfg.widgets.filter((w) => w.id === "USUARIOS_EN_LINEA")
@@ -72,9 +84,11 @@ describe("normalizarConfigDashboard — USUARIOS_EN_LINEA (v2.13.2)", () => {
     const sinFlag = normalizarConfigDashboard(null);
     const falso = normalizarConfigDashboard(
       {
+        portadaPromovidaV214: true,
         widgets: [
           { id: "USUARIOS_EN_LINEA", visible: true, compacto: true },
-          { id: "EMBUDO", visible: true }
+          { id: "EMBUDO", visible: true },
+          { id: "PORTADA_IGLESIA", visible: false }
         ],
         ministeriosFijadosIds: []
       },
@@ -84,9 +98,12 @@ describe("normalizarConfigDashboard — USUARIOS_EN_LINEA (v2.13.2)", () => {
     expect(
       sinFlag.widgets.some((w) => w.id === "USUARIOS_EN_LINEA")
     ).toBe(false);
+    expect(sinFlag.widgets[0]?.id).toBe("PORTADA_IGLESIA");
     expect(
       falso.widgets.some((w) => w.id === "USUARIOS_EN_LINEA")
     ).toBe(false);
     expect(falso.widgets[0]?.id).toBe("EMBUDO");
+    expect(falso.widgets[1]?.visible).toBe(false);
+    expect(falso.portadaPromovidaV214).toBe(true);
   });
 });

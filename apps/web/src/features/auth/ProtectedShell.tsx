@@ -48,6 +48,7 @@ import { samiWebApi } from "../../shared/api/sami-api";
 import { SamiFluidLoader } from "../../shared/ui/SamiFluidLoader";
 import { RolSistema } from "../../shared/contracts";
 import { useTheme } from "../../shared/theme/ThemeProvider";
+import { TopbarNotificacionesActions } from "../notificaciones/TopbarNotificacionesActions";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { BrandLogo } from "../../shared/ui/BrandLogo";
 import {
@@ -366,6 +367,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     conTicket: boolean;
     mensaje?: string;
   } | null>(null);
+  const [notifOverlayAbierto, setNotifOverlayAbierto] = useState(false);
 
   const [splashActive, setSplashActive] = useState(
     () => !esRutaPublica && (cargando || !usuario)
@@ -805,6 +807,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     accionesAbiertas ||
     buscadorAbierto ||
     switcherAbierto ||
+    notifOverlayAbierto ||
     Boolean(saacSsoSheet);
 
   const edgeDrawer = useEdgeSwipeDrawer({
@@ -1348,15 +1351,9 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
               </kbd>
             </button>
 
-            <Link
-              href="/personas"
-              prefetch={true}
-              aria-label="Ir al directorio de personas"
-              title="Personas"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E6E3DC] bg-white text-[#57534E] transition hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] lg:hidden"
-            >
-              <Users className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            <TopbarNotificacionesActions
+              onOverlayChange={setNotifOverlayAbierto}
+            />
 
             <InstallPwaBanner compact />
 

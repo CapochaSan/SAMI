@@ -10,8 +10,8 @@ export interface DashboardWidgetConfigItem {
 }
 
 export const DEFAULT_WIDGETS_DASHBOARD: DashboardWidgetConfigItem[] = [
-  { id: "USUARIOS_EN_LINEA", visible: true, compacto: true },
   { id: "PORTADA_IGLESIA", visible: true, compacto: false },
+  { id: "USUARIOS_EN_LINEA", visible: true, compacto: true },
   { id: "EMBUDO", visible: true, compacto: true },
   { id: "SEGUIMIENTOS", visible: true, compacto: true },
   { id: "CUMPLEANOS", visible: true, compacto: true },
@@ -73,10 +73,10 @@ export function normalizarConfigDashboard(
     faltantes.push({ ...d });
   }
 
-  // Retrocompatibilidad: si un Super-Admin ya tenía config guardada sin USUARIOS_EN_LINEA,
-  // lo insertamos al inicio sin alterar el orden ni la visibilidad de sus widgets previos.
+  // 1) Retrocompatibilidad USUARIOS_EN_LINEA (v2.13.2): si Super-Admin no lo tenía guardado,
+  //    lo agregamos sin pisar orden/visibilidad de sus widgets existentes.
   const tieneUsuariosEnLineaGuardado = seen.has("USUARIOS_EN_LINEA");
-  const widgets =
+  let widgets: DashboardWidgetConfigItem[] =
     esSuperAdmin && !tieneUsuariosEnLineaGuardado
       ? [
           ...faltantes.filter((w) => w.id === "USUARIOS_EN_LINEA"),
@@ -85,8 +85,21 @@ export function normalizarConfigDashboard(
         ]
       : [...guardados, ...faltantes];
 
+  // 2) Promoción ÚNICA (One-Time) de PORTADA_IGLESIA (v2.14.0):
+  //    - Si raw no tiene portadaPromovidaV214: true, movemos PORTADA_IGLESIA al índice 0 (visible).
+  //    - Si raw YA tiene portadaPromovidaV214: true, respetamos estrictamente su posición y visibilidad.
+  const yaPromovida = raw?.portadaPromovidaV214 === true;
+  if (!yaPromovida) {
+    const sinPortada = widgets.filter((w) => w.id !== "PORTADA_IGLESIA");
+    widgets = [
+      { id: "PORTADA_IGLESIA", visible: true, compacto: false },
+      ...sinPortada
+    ];
+  }
+
   return {
     widgets,
-    ministeriosFijadosIds: raw?.ministeriosFijadosIds ?? []
+    ministeriosFijadosIds: raw?.ministeriosFijadosIds ?? [],
+    portadaPromovidaV214: true
   };
 }
