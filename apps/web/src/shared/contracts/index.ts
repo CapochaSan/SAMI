@@ -884,5 +884,21 @@ export {
   TipoNotificacionUsuarioSchema,
   AlcanceNotificacionPastoralSchema,
   EnlaceRutaInternaSeguraSchema,
-  EnviarNotificacionPastoralSchema
+  EnviarNotificacionPastoralSchema,
+  EstadoDiaLecturaSchema,
+  ActualizarProgresoLecturaSchema,
+  ActualizarPreferenciaLecturaSchema
+} from "@sami/contracts";
+
+export type {
+  EstadoDiaLecturaDto,
+  ActualizarProgresoLecturaDto,
+  ActualizarPreferenciaLecturaDto,
+  ProgresoDiaLecturaDto,
+  LecturaDiaItemDto,
+  PlanLecturaEstadisticasDto,
+  PlanLecturaPreferenciaDto,
+  PlanLecturaResumenResponseDto,
+  PlanLecturaMesResponseDto,
+  ActualizarProgresoLecturaResponseDto
 } from "@sami/contracts";

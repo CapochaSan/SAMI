@@ -45,6 +45,7 @@ import { samiQueryKeys } from "../../shared/query/sami-query-client";
 import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { useAuth } from "../auth/AuthContext";
 import { DocumentPreviewModal } from "./DocumentPreviewModal";
+import { EstanteLomosMobile } from "./EstanteLomosMobile";
 import { GestionSeriesModal } from "./GestionSeriesModal";
 import {
   CAT_BIBLIOTECA_MAP,
@@ -669,8 +670,8 @@ export function BibliotecaExplorerView({
     (!esMinisterio && !esCelula && ministerioFilter ? 1 : 0);
 
   const wrapperClass = esMinisterio || esCelula
-    ? "space-y-4 rounded-2xl bg-[#F7F6F2] p-3.5 sm:p-5 dark:bg-[#161513]"
-    : "-mx-4 -my-3 min-h-[calc(100dvh-64px)] bg-[#F7F6F2] px-4 py-4 dark:bg-[#161513] md:-mx-6 md:-my-6 md:px-6 md:py-6";
+    ? "space-y-4 rounded-2xl bg-[#F7F6F2] p-3.5 sm:p-5 dark:bg-[#161513] [touch-action:pan-y]"
+    : "-mx-4 -my-3 min-h-[calc(100dvh-64px)] bg-[#F7F6F2] px-4 py-4 dark:bg-[#161513] md:-mx-6 md:-my-6 md:px-6 md:py-6 [touch-action:pan-y]";
 
   const serieBanner = serieFilter ? (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6C8] bg-[#EFECE4] px-3.5 py-2.5 dark:border-[#342F29] dark:bg-[#1F1D1A]">
@@ -1119,9 +1120,14 @@ export function BibliotecaExplorerView({
                     {libros.length}
                   </span>
                 </div>
+                <EstanteLomosMobile
+                  libros={libros}
+                  onSelect={(item) => setSelectedItem(item)}
+                  ariaLabel={meta.shelfTitle}
+                />
                 <div
                   data-horizontal-scroll="true"
-                  className="no-scrollbar flex gap-3.5 overflow-x-auto overscroll-x-contain border-b-[3px] border-[#D6CFC2] pb-4 shadow-[0_6px_10px_-6px_rgba(28,26,23,0.22)] [touch-action:pan-x_pan-y] snap-x dark:border-[#342F29] dark:shadow-[0_6px_12px_-6px_rgba(0,0,0,0.65)]"
+                  className="no-scrollbar hidden gap-3.5 overflow-x-auto overscroll-x-contain border-b-[3px] border-[#D6CFC2] pb-4 shadow-[0_6px_10px_-6px_rgba(28,26,23,0.22)] [touch-action:pan-x_pan-y] snap-x md:flex dark:border-[#342F29] dark:shadow-[0_6px_12px_-6px_rgba(0,0,0,0.65)]"
                 >
                   {libros.map((item) => renderLibroCard(item))}
                 </div>

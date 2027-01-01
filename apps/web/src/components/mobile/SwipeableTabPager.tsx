@@ -203,7 +203,7 @@ export function SwipeableTabPager({
       startX = t.clientX;
       startY = t.clientY;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-horizontal-scroll="true"]')) {
+      if (target?.closest('[data-horizontal-scroll="true"], [data-no-swipe="true"]')) {
         locked = "inner";
         track.style.overflowX = "hidden";
       } else {
@@ -223,13 +223,21 @@ export function SwipeableTabPager({
           locked = "horizontal";
         } else {
           locked = "vertical";
+          track.style.overflowX = "hidden";
         }
       }
     };
 
     const onTouchEnd = () => {
+      const eraBloqueado = locked === "inner" || locked === "vertical";
       locked = "none";
       track.style.overflowX = "";
+      if (eraBloqueado && track.clientWidth > 0) {
+        const targetLeft = activeIdx * track.clientWidth;
+        if (Math.abs(track.scrollLeft - targetLeft) > 2) {
+          track.scrollTo({ left: targetLeft, behavior: "auto" });
+        }
+      }
     };
 
     track.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -243,7 +251,7 @@ export function SwipeableTabPager({
       track.removeEventListener("touchcancel", onTouchEnd);
       track.style.overflowX = "";
     };
-  }, [isDesktop, hasMounted]);
+  }, [isDesktop, hasMounted, activeIdx]);
 
   // Escuchar scrollend nativo (cuando el navegador lo soporta) para liberar lock inmediatamente
   useEffect(() => {
@@ -468,10 +476,10 @@ export function SwipeableTabPager({
               key={tab.id}
               role="tabpanel"
               aria-hidden={idx !== activeIdx}
-              className={`h-full w-full shrink-0 snap-start snap-always [touch-action:pan-x_pan-y] ${
+              className={`h-full min-h-0 w-full min-w-0 shrink-0 snap-start snap-always overflow-x-hidden [touch-action:pan-y] ${
                 disableViewportLock
                   ? "overflow-visible"
-                  : "overflow-y-auto overscroll-y-contain px-3.5 pt-3 pb-[calc(92px+env(safe-area-inset-bottom))]"
+                  : "flex-1 overflow-y-auto overscroll-y-contain px-3.5 pt-3 pb-[calc(92px+env(safe-area-inset-bottom))]"
               }`}
             >
               {shouldRender ? tab.render() : null}

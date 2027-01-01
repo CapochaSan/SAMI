@@ -243,3 +243,6 @@ export * from "./cancionero";
 
 // Notificaciones híbridas y seguridad de rutas (Fase 19 / v2.14.0)
 export * from "./notificaciones";
+
+// Plan de Lectura Anual Personal (Fase 20 / v2.15.0)
+export * from "./lectura-biblica";

@@ -109,6 +109,9 @@ import {
 } from "./dashboard.controller";
 import { NotificacionesController } from "./notificaciones.controller";
 import { NotificacionesUsuarioController } from "./notificaciones-usuario.controller";
+import { PlanLecturaController } from "./plan-lectura.controller";
+import { PlanLecturaService } from "../infrastructure/lectura-biblica/plan-lectura.service";
+import { PlanLecturaRecordatorioCron } from "../infrastructure/lectura-biblica/plan-lectura-recordatorio.cron";
 import { PushNotificationService } from "../infrastructure/notifications/push-notification.service";
 import { AsistenciaCelulaLiderStrategy } from "../infrastructure/notifications/bandeja/asistencia-celula-lider.strategy";
 import { NotificacionesUsuarioService } from "../infrastructure/notifications/bandeja/notificaciones-usuario.service";
@@ -161,6 +164,7 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     AdminNotificacionesController,
     NotificacionesController,
     NotificacionesUsuarioController,
+    PlanLecturaController,
     FamiliasController,
     IglesiasController,
     PersonasController,
@@ -198,6 +202,8 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     AsistenciaCelulaLiderStrategy,
     ReunionesProximasStrategy,
     NotificacionesUsuarioService,
+    PlanLecturaService,
+    PlanLecturaRecordatorioCron,
     RevertirAuditoriaService,
     DigestSemanalService,
     AgendaService,

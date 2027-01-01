@@ -116,7 +116,13 @@ export const samiQueryKeys = {
   }) => ["cancionero", "lista", params] as const,
   cancioneroDetalle: (id: string) => ["cancionero", "detalle", id] as const,
   // Centro de Notificaciones Híbrido (Fase 19 / v2.14.0 — completamente aislado de RN-06)
-  bandejaNotificaciones: () => ["notificaciones", "bandeja"] as const
+  bandejaNotificaciones: () => ["notificaciones", "bandeja"] as const,
+  // Plan de Lectura Anual Personal (Fase 20 / v2.15.0 — completamente aislado de RN-06)
+  planLecturaRoot: () => ["plan-lectura"] as const,
+  planLecturaResumen: (anio?: number) =>
+    ["plan-lectura", "resumen", anio ?? "actual"] as const,
+  planLecturaMes: (anio: number, mes: number) =>
+    ["plan-lectura", "mes", anio, mes] as const
 };
 
 export function createSamiQueryClient(): QueryClient {

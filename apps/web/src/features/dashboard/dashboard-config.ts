@@ -20,6 +20,7 @@ export const DEFAULT_WIDGETS_DASHBOARD: DashboardWidgetConfigItem[] = [
   { id: "ACCESOS_RAPIDOS", visible: true, compacto: true },
   { id: "ASISTENCIA_CELULAS", visible: true, compacto: true },
   { id: "ESCUELA_BIBLICA", visible: true, compacto: true },
+  { id: "PLAN_LECTURA_HOY", visible: true, compacto: true },
   { id: "MIS_LECTURAS_FAVORITOS", visible: true, compacto: true },
   { id: "ALERTAS_RECESOS", visible: true, compacto: true },
   { id: "PROXIMA_AGENDA", visible: true, compacto: true },

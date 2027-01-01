@@ -9,6 +9,7 @@ import {
 } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { obtenerFechaHoyArgentina } from "@sami/domain";
+import { seedPlanLecturaAnual } from "./seeds/reading-plan-seed";
 
 const prisma = new PrismaClient();
 const BCRYPT_SALT_ROUNDS = 10;
@@ -232,6 +233,10 @@ async function main(): Promise<void> {
   );
   console.log(
     `[SAMI Seed] Ministerios listos: "${ministerioSensible.nombre}" (sensible) y "${ministerioApoyo.nombre}" (apoyo).`
+  );
+  const totalPlanLectura = await seedPlanLecturaAnual(prisma);
+  console.log(
+    `[SAMI Seed] Plan de Lectura Anual verificado (${totalPlanLectura} días).`
   );
   console.log(
     `[SAMI Seed] Visitantes de ejemplo verificados (${visitantesCreados} nuevos creados).`

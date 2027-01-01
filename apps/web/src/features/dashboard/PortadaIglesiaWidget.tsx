@@ -128,7 +128,7 @@ export function PortadaIglesiaWidget() {
       onMouseLeave={() => setHover(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="group relative aspect-[2.65/1] max-h-[460px] w-full select-none overflow-hidden rounded-2xl border border-[#E6E3DC] bg-[#1C1B18]/5 shadow-sm dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+      className="group relative h-[145px] w-full select-none overflow-hidden rounded-2xl border border-[#E6E3DC] bg-[#1C1B18]/5 shadow-sm sm:h-[175px] md:h-[185px] lg:h-[205px] xl:h-[235px] [@media(max-height:780px)]:lg:h-[185px] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
     >
       {/* Capa fondo decorativa para rellenar bordes laterales sin barras negras duras */}
       <img

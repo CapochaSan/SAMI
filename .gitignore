@@ -40,4 +40,5 @@ apps/api/prisma/scripts/reports/
 
 # Cancionero local temporal y entorno virtual de herramientas CLI (nunca commitear)
 tmp-cancionero/
+tmp-plan-lectura/
 .venv-tools/

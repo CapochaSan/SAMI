@@ -358,15 +358,15 @@ export function LoginView() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F7F5F0] px-4 py-10 dark:bg-[#141514]">
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F7F5F0] px-4 py-4 dark:bg-[#141514] [@media(max-height:760px)]:py-2.5">
       <ChristmasLightsBar />
       <NavidadSnowfall />
-      <div className="mb-6">
+      <div className="mb-4 [@media(max-height:760px)]:mb-2.5">
         <BrandLogo variant="login" />
       </div>
 
       {/* Tarjeta central blanca calco exacto de SAAC (max-w-[420px]) */}
-      <div className="w-full max-w-[420px] rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] sm:p-7">
+      <div className="w-full max-w-[420px] rounded-2xl border border-[#E6E3DC] bg-white p-6 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D] [@media(max-height:760px)]:px-5 [@media(max-height:760px)]:py-4">
         {tokenInvitacionUrl ? (
           <div className="mb-4 rounded-xl bg-[#E6F2F4] px-4 py-3 text-sm font-medium text-[#005A70] dark:bg-[#005A70]/25 dark:text-[#67C6D4]">
             Tenés una invitación pendiente. Iniciá sesión o creá tu cuenta con
@@ -405,8 +405,8 @@ export function LoginView() {
         ) : null}
 
         {modo === "login" ? (
-          <div className="space-y-4">
-            <form onSubmit={(e) => void manejarLogin(e)} className="space-y-4">
+          <div className="space-y-3 [@media(max-height:760px)]:space-y-2.5">
+            <form onSubmit={(e) => void manejarLogin(e)} className="space-y-3 [@media(max-height:760px)]:space-y-2.5">
               <div>
                 <label
                   htmlFor="login-email"
@@ -427,7 +427,7 @@ export function LoginView() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Tu correo o usuario"
-                    className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#9E9B93] dark:focus:bg-[#1C1E1D]"
+                    className="h-11 w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-[16px] text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#9E9B93] dark:focus:bg-[#1C1E1D] [@media(max-height:760px)]:h-10"
                   />
                 </div>
               </div>
@@ -452,7 +452,7 @@ export function LoginView() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="min-h-[48px] w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-base text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#9E9B93] dark:focus:bg-[#1C1E1D]"
+                    className="h-11 w-full rounded-xl border border-transparent bg-[#F2EFE9] pl-10 pr-4 text-[16px] text-[#1C1B18] placeholder:text-[#78746C] transition focus:border-[#005A70] focus:bg-white focus:outline-none dark:bg-[#242725] dark:text-[#F3F2EE] dark:placeholder:text-[#9E9B93] dark:focus:bg-[#1C1E1D] [@media(max-height:760px)]:h-10"
                   />
                 </div>
               </div>
@@ -460,7 +460,7 @@ export function LoginView() {
               <button
                 type="submit"
                 disabled={enviando}
-                className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#005A70] px-5 text-base font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60"
+                className="flex h-11 w-full items-center justify-center rounded-xl bg-[#005A70] px-5 text-[15px] font-semibold text-white transition hover:bg-[#004657] disabled:opacity-60 [@media(max-height:760px)]:h-10"
               >
                 {enviando ? "Ingresando..." : "Iniciar Sesión"}
               </button>
@@ -473,13 +473,13 @@ export function LoginView() {
                 setMensajeInfo(null);
                 setModo("registro_email");
               }}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#005A70] bg-white px-5 text-base font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/60 dark:border-[#0E7490] dark:bg-transparent dark:text-[#67C6D4] dark:hover:bg-[#005A70]/20"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#005A70] bg-white px-5 text-[15px] font-semibold text-[#005A70] transition hover:bg-[#E6F2F4]/60 dark:border-[#0E7490] dark:bg-transparent dark:text-[#67C6D4] dark:hover:bg-[#005A70]/20 [@media(max-height:760px)]:h-10"
             >
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               <span>Crear Usuario con Correo</span>
             </button>
 
-            <div className="relative py-1">
+            <div className="relative my-2.5 [@media(max-height:760px)]:my-1.5">
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-[#EFECE6] dark:border-[#2B2E2C]" />
               </div>
@@ -505,7 +505,7 @@ export function LoginView() {
                   type="button"
                   disabled={enviando}
                   onClick={manejarContinuarConGoogle}
-                  className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-full border border-[#E6E3DC] bg-white px-5 text-base font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E312F]"
+                  className="flex h-11 w-full items-center justify-center gap-3 rounded-full border border-[#E6E3DC] bg-white px-5 text-[15px] font-medium text-[#1C1B18] transition hover:bg-[#F7F5F0] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE] dark:hover:bg-[#2E312F] [@media(max-height:760px)]:h-10"
                 >
                   <span
                     aria-hidden="true"
@@ -518,7 +518,7 @@ export function LoginView() {
               ) : null}
             </div>
 
-            <div className="border-t border-[var(--border)] pt-3.5">
+            <div className="border-t border-[var(--border)] pt-2.5 [@media(max-height:760px)]:pt-2">
               <a
                 href={(
                   process.env.NEXT_PUBLIC_SAAC_URL ||
@@ -526,7 +526,7 @@ export function LoginView() {
                 ).replace(/\/$/, "")}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/50 px-4 text-[14px] font-medium text-[var(--text)] transition hover:bg-[var(--surface-soft)]"
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/50 px-4 text-[13.5px] font-medium text-[var(--text)] transition hover:bg-[var(--surface-soft)]"
               >
                 <Tent className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span>Ir a SAAC (Campamentos)</span>
@@ -659,13 +659,13 @@ export function LoginView() {
         )}
       </div>
 
-      <p className="mt-6 text-center text-[13px] text-[#78746C] dark:text-[#9E9B93]">
+      <p className="mt-4 text-center text-[12.5px] text-[#78746C] dark:text-[#9E9B93] [@media(max-height:760px)]:mt-2.5">
         Acompañá a cada persona de tu congregación con orden, cercanía y cuidado
         pastoral.
       </p>
       <nav
         aria-label="Enlaces legales"
-        className="mt-3 flex items-center justify-center gap-3 text-xs text-[#78746C] dark:text-[#9E9B93]"
+        className="mt-2 flex items-center justify-center gap-3 text-xs text-[#78746C] dark:text-[#9E9B93] [@media(max-height:760px)]:mt-1.5"
       >
         <Link
           href="/privacidad"
@@ -681,7 +681,7 @@ export function LoginView() {
           Términos y Condiciones
         </Link>
       </nav>
-      <div className="mt-5 w-full max-w-[320px]">
+      <div className="mt-3 w-full max-w-[320px] [@media(max-height:760px)]:mt-2">
         <NativityEasterEgg compact />
       </div>
     </div>

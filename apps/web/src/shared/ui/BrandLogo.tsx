@@ -42,7 +42,7 @@ export function BrandLogo({
     return (
       <div className="flex flex-col items-center text-center">
         {option.estilo === "isotipo_blanco" ? (
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#005A70] p-2.5 shadow-saac">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#005A70] p-2.5 shadow-saac [@media(max-height:760px)]:h-12 [@media(max-height:760px)]:w-12 [@media(max-height:760px)]:p-2">
             {!imgError ? (
               <img
                 src={option.src}
@@ -56,7 +56,7 @@ export function BrandLogo({
             )}
           </div>
         ) : option.estilo === "circular" ? (
-          <div className="h-20 w-20 overflow-hidden rounded-full shadow-saac">
+          <div className="h-16 w-16 overflow-hidden rounded-full shadow-saac sm:h-20 sm:w-20 [@media(max-height:760px)]:h-12 [@media(max-height:760px)]:w-12">
             {!imgError ? (
               <img
                 src={option.src}
@@ -72,7 +72,7 @@ export function BrandLogo({
             )}
           </div>
         ) : (
-          <div className="flex h-20 items-center justify-center rounded-2xl border border-[#E6E3DC] bg-white px-5 py-2.5 shadow-saac">
+          <div className="flex h-16 items-center justify-center rounded-2xl border border-[#E6E3DC] bg-white px-5 py-2.5 shadow-saac sm:h-20 [@media(max-height:760px)]:h-12 [@media(max-height:760px)]:px-3 [@media(max-height:760px)]:py-1.5">
             {!imgError ? (
               <img
                 src={option.src}
@@ -89,10 +89,10 @@ export function BrandLogo({
           </div>
         )}
 
-        <h1 className="mt-4 text-[24px] font-bold tracking-tight text-[#1C1B18] dark:text-[#F3F2EE]">
+        <h1 className="mt-3 text-xl font-bold tracking-tight text-[#1C1B18] sm:text-[22px] dark:text-[#F3F2EE] [@media(max-height:760px)]:mt-2 [@media(max-height:760px)]:text-lg">
           SAMI · Río de Vida
         </h1>
-        <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+        <p className="mt-1 text-xs text-[#6E6B63] sm:text-sm dark:text-[#9E9B93] [@media(max-height:760px)]:mt-0.5">
           Software de Administración de Miembros para Iglesias
         </p>
       </div>

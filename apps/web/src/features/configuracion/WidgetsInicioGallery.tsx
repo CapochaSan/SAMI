@@ -48,6 +48,7 @@ const CATEGORIA_WIDGET: Record<
   EQUIPOS_CON_VACANTES: "Equipo",
   RECORDATORIOS_ACTAS_PENDIENTES: "Agenda",
   MIS_LECTURAS_FAVORITOS: "Equipo",
+  PLAN_LECTURA_HOY: "Pastoral",
   MIS_PROXIMOS_TURNOS: "Agenda",
   ALERTAS_AUSENCIAS: "Pastoral",
   PORTADA_IGLESIA: "Pastoral"
@@ -163,6 +164,12 @@ const CATALOGO_WIDGETS: WidgetCatalogMeta[] = [
     defaultVisible: true
   },
   {
+    id: "PLAN_LECTURA_HOY",
+    titulo: "Plan de Lectura de Hoy",
+    descripcion: "Tus 3 pasajes bíblicos diarios con marcado parcial y progreso anual.",
+    defaultVisible: true
+  },
+  {
     id: "ESPACIOS_RESERVADOS_HOY",
     titulo: "Espacios Reservados Hoy",
     descripcion: "Salones y aulas con horario activo en el día.",
@@ -240,6 +247,20 @@ function WidgetWireframe({ id }: { id: WidgetDashboardIdDto }) {
         <div className="space-y-1 text-center">
           <div className="mx-auto h-1.5 w-20 rounded-full bg-[#005A70]/70" />
           <div className="mx-auto h-1 w-12 rounded-full bg-[#005A70]/40" />
+        </div>
+      </div>
+    );
+  }
+  if (id === "PLAN_LECTURA_HOY") {
+    return (
+      <div aria-hidden="true" className="space-y-1.5 rounded-lg bg-[#F7F5F0] p-2 dark:bg-[#242725]">
+        <div className="flex items-center gap-1.5">
+          <span className="h-4 w-4 shrink-0 rounded bg-[#2F6B5D]/85" />
+          <span className="h-3 flex-1 rounded-full bg-[#2F6B5D]/20" />
+          <span className="h-3 flex-1 rounded-full bg-[#005A70]/20" />
+        </div>
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E6E3DC] dark:bg-[#1C1E1D]">
+          <div className="h-full w-2/5 rounded-full bg-[#2F6B5D]/80" />
         </div>
       </div>
     );

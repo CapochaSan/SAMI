@@ -1,20 +1,26 @@
 "use client";
 
-import { BookOpen, Music2 } from "lucide-react";
+import { BookOpen, BookOpenCheck, Music2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { SwipeableTabPager } from "../../components/mobile/SwipeableTabPager";
 import { CancioneroExplorerView } from "../cancionero/CancioneroExplorerView";
+import { PlanLecturaTab } from "../lectura-biblica/PlanLecturaTab";
 import { BibliotecaExplorerView } from "./BibliotecaExplorerView";
 
-type TabBiblioteca = "materiales" | "cancionero";
+type TabBiblioteca = "materiales" | "cancionero" | "plan-lectura";
+
+function resolveTabParam(raw: string | null): TabBiblioteca {
+  if (raw === "cancionero") return "cancionero";
+  if (raw === "plan-lectura") return "plan-lectura";
+  return "materiales";
+}
 
 export function BibliotecaPortalView() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const tabParam =
-    searchParams.get("tab") === "cancionero" ? "cancionero" : "materiales";
+  const tabParam = resolveTabParam(searchParams.get("tab"));
   const [activeTab, setActiveTab] = useState<TabBiblioteca>(tabParam);
 
   useEffect(() => {
@@ -23,14 +29,13 @@ export function BibliotecaPortalView() {
 
   const handleTabChange = useCallback(
     (nextId: string) => {
-      const next: TabBiblioteca =
-        nextId === "cancionero" ? "cancionero" : "materiales";
+      const next = resolveTabParam(nextId);
       setActiveTab(next);
       const params = new URLSearchParams(searchParams.toString());
-      if (next === "cancionero") {
-        params.set("tab", "cancionero");
-      } else {
+      if (next === "materiales") {
         params.delete("tab");
+      } else {
+        params.set("tab", next);
       }
       const qs = params.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
@@ -56,6 +61,12 @@ export function BibliotecaPortalView() {
             label: "Cancionero",
             icon: <Music2 className="h-4 w-4" aria-hidden="true" />,
             render: () => <CancioneroExplorerView />
+          },
+          {
+            id: "plan-lectura",
+            label: "Plan de Lectura",
+            icon: <BookOpenCheck className="h-4 w-4" aria-hidden="true" />,
+            render: () => <PlanLecturaTab />
           }
         ]}
       />

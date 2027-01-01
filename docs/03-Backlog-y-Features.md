@@ -370,6 +370,16 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 29 (Fase 20 Ecosistema Unificado `v2.15.0`) — Canciones Mobile, Laptops, Lomos de Biblioteca y Plan de Lectura Anual Personal ✅
+
+- [x] **Bloque 1 — Agenda → Canciones Mobile (`SwipeableTabPager.tsx` + `CancionLectorModal.tsx`):** axis-lock y liberación de scroll vertical sin slides trabados; lector de acordes en portal `document.body` con `data-no-swipe="true"`, botón `← Volver`, barra colapsable de `Sonido:`, rango tipográfico `11px–20px` (default `13px`) y scroll horizontal aislado sin recortes.
+- [x] **Bloque 2 — Login y Portada en Laptops (`1280×720`–`1366×768`):** compactación por `max-height` en `LoginView.tsx`, `BrandLogo.tsx` y `PortadaIglesiaWidget.tsx` manteniendo encuadre completo `ambient-blur` + `object-contain`.
+- [x] **Bloque 3 — Biblioteca Mobile (`EstanteLomosMobile.tsx`):** lomos verticales `48×152px` (`[writing-mode:vertical-rl] rotate-180`), paleta editorial, puntos de favorito/en lectura, repisa sutil, flechas `<`/`>` condicionales y scroll vertical desbloqueado (`[touch-action:pan-y]`), manteniendo intacto desktop (`>= md`).
+- [x] **Bloque 4 — Plan de Lectura Anual Personal (365 días, parciales y Push):** `CalculadoraProgresoLecturaService` en `@sami/domain`, migración `20270102000000_fase20_plan_lectura_anual`, seed exacto de 365 días desde `PLAN PARA LEER.pdf` (`reading-plan-seed.ts`), `/api/v1/plan-lectura/*` (anti-IDOR, `403 SOLO_CAMPAMENTO`), cron horario `PlanLecturaRecordatorioCron` (solo pasajes pendientes), pestaña `Plan de Lectura` en `/biblioteca?tab=plan-lectura` con marcado parcial optimista `0 ms` y widget `PLAN_LECTURA_HOY` en `/dashboard`.
+- [x] **Versión unificada `v2.15.0`:** actualizada en `ECOSISTEMA_VERSION`, `contracts`, `api`, `web` y `saac`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

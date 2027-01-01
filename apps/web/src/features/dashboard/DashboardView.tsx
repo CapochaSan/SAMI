@@ -56,6 +56,7 @@ import { UndoSnackbar } from "../../shared/ui/UndoSnackbar";
 import { useAuth } from "../auth/AuthContext";
 import { UsuariosEnLineaCard } from "../admin/UsuariosEnLineaCard";
 import { MisLecturasFavoritosWidget } from "./MisLecturasFavoritosWidget";
+import { PlanLecturaHoyWidget } from "../lectura-biblica/PlanLecturaHoyWidget";
 import { PortadaIglesiaWidget } from "./PortadaIglesiaWidget";
 import { normalizarConfigDashboard } from "./dashboard-config";
 import { useBandejaNotificaciones } from "../notificaciones/useBandejaNotificaciones";
@@ -1802,6 +1803,14 @@ export function DashboardView() {
               return (
                 <div key="MIS_LECTURAS_FAVORITOS" className="lg:col-span-6">
                   <MisLecturasFavoritosWidget />
+                </div>
+              );
+            }
+
+            if (w.id === "PLAN_LECTURA_HOY") {
+              return (
+                <div key="PLAN_LECTURA_HOY" className="lg:col-span-6">
+                  <PlanLecturaHoyWidget />
                 </div>
               );
             }

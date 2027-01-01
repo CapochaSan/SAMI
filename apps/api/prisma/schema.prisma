@@ -317,6 +317,8 @@ model UsuarioRecord {
   reunionCancionesAgregadas         ReunionCancionRecord[]           @relation("ReunionCancionAgregadaPor")
   notificacionesRecibidas           NotificacionUsuarioRecord[]      @relation("NotificacionDestinatario")
   notificacionesEmitidas            NotificacionUsuarioRecord[]      @relation("NotificacionEmisor")
+  planLecturaProgreso               PlanLecturaProgresoRecord[]
+  planLecturaPreferencia            PlanLecturaPreferenciaRecord?
 
   @@index([rol])
   @@index([activo])
@@ -1968,4 +1970,54 @@ model NotificacionUsuarioRecord {
   @@index([destinatarioUsuarioId, archivadaEn, createdAt])
   @@index([iglesiaId, destinatarioUsuarioId, leidaEn])
   @@map("notificaciones_usuario")
+}
+
+// =========================================================================
+// Fase 20 (v2.15.0): Plan de Lectura Anual Personal (365 días, 3 pistas)
+// =========================================================================
+
+model PlanLecturaDiaRecord {
+  diaDelAnio           Int    @id @map("dia_del_anio")
+  mes                  Int
+  dia                  Int
+  pasajeNt             String @map("pasaje_nt") @db.VarChar(80)
+  pasajeAt             String @map("pasaje_at") @db.VarChar(80)
+  pasajeComplementario String @map("pasaje_complementario") @db.VarChar(80)
+
+  progresos PlanLecturaProgresoRecord[]
+
+  @@unique([mes, dia])
+  @@map("plan_lectura_dias")
+}
+
+model PlanLecturaProgresoRecord {
+  id                  String    @id @default(uuid())
+  usuarioId           String    @map("usuario_id")
+  anio                Int
+  diaDelAnio          Int       @map("dia_del_anio")
+  ntLeido             Boolean   @default(false) @map("nt_leido")
+  atLeido             Boolean   @default(false) @map("at_leido")
+  complementarioLeido Boolean   @default(false) @map("complementario_leido")
+  completadoEn        DateTime? @map("completado_en")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  usuario UsuarioRecord        @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  diaRef  PlanLecturaDiaRecord @relation(fields: [diaDelAnio], references: [diaDelAnio], onDelete: Cascade)
+
+  @@unique([usuarioId, anio, diaDelAnio])
+  @@index([usuarioId, anio])
+  @@map("plan_lectura_progreso")
+}
+
+model PlanLecturaPreferenciaRecord {
+  id                      String   @id @default(uuid())
+  usuarioId               String   @unique @map("usuario_id")
+  recordatorioActivo      Boolean  @default(false) @map("recordatorio_activo")
+  horaRecordatorio        String   @default("08:00") @map("hora_recordatorio") @db.VarChar(5)
+  ultimoRecordatorioFecha String?  @map("ultimo_recordatorio_fecha") @db.VarChar(10)
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  usuario UsuarioRecord @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@map("plan_lectura_preferencias")
 }

@@ -3481,5 +3481,63 @@ export const samiWebApi = {
       body: payload,
       requireAuth: true
     });
+  },
+
+  // =========================================================================
+  // Plan de Lectura Anual Personal (Fase 20 / v2.15.0)
+  // =========================================================================
+  obtenerResumenPlanLectura(
+    anio?: number
+  ): Promise<import("../contracts").PlanLecturaResumenResponseDto> {
+    const qs = anio ? `?anio=${encodeURIComponent(String(anio))}` : "";
+    return webApiRequest<import("../contracts").PlanLecturaResumenResponseDto>(
+      `/plan-lectura/resumen${qs}`,
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  obtenerMesPlanLectura(
+    mes: number,
+    anio?: number
+  ): Promise<import("../contracts").PlanLecturaMesResponseDto> {
+    const params = new URLSearchParams({ mes: String(mes) });
+    if (anio) params.set("anio", String(anio));
+    return webApiRequest<import("../contracts").PlanLecturaMesResponseDto>(
+      `/plan-lectura/mes?${params.toString()}`,
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  actualizarProgresoPlanLectura(
+    payload: import("../contracts").ActualizarProgresoLecturaDto
+  ): Promise<import("../contracts").ActualizarProgresoLecturaResponseDto> {
+    return webApiRequest<
+      import("../contracts").ActualizarProgresoLecturaResponseDto
+    >("/plan-lectura/progreso", {
+      method: "PUT",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  actualizarPreferenciasPlanLectura(
+    payload: import("../contracts").ActualizarPreferenciaLecturaDto
+  ): Promise<import("../contracts").PlanLecturaPreferenciaDto> {
+    return webApiRequest<import("../contracts").PlanLecturaPreferenciaDto>(
+      "/plan-lectura/preferencias",
+      {
+        method: "PATCH",
+        body: payload,
+        requireAuth: true
+      }
+    );
   }
 };

@@ -341,4 +341,10 @@ erDiagram
 > - Índices compuestos en `(destinatario_usuario_id, archivada_en, created_at)` e `(iglesia_id, destinatario_usuario_id, leida_en)`.
 > - Backfill SQL idempotente sobre `usuarios.configuracion_dashboard` para ubicar `PORTADA_IGLESIA` en el índice `0` (visible) por única vez y estampar `portadaPromovidaV214: true` sin pisar preferencias futuras ni el orden de los demás widgets.
 >
-> **Nota post-cutover (`v2.14.0` — Fase 19):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–19 son 100% aditivas.
+> **Ampliación Plan de Lectura Anual Personal (Fase 20 / `v2.15.0` — migración `20270102000000_fase20_plan_lectura_anual`):**
+> - Nueva tabla `plan_lectura_dias` (`PLAN_LECTURA_DIA`): `dia_del_anio` (`INT PK`, `1..365`), `mes` (`INT`), `dia` (`INT`), `pasaje_nt`, `pasaje_at`, `pasaje_complementario` (índice único `(mes, dia)`). Poblada por `prisma/seeds/reading-plan-seed.ts` (365 días idempotentes).
+> - Nueva tabla `plan_lectura_progreso` (`PLAN_LECTURA_PROGRESO`): `id`, `usuario_id` (`ON DELETE CASCADE`), `anio` (`INT`), `dia_del_anio` (`INT`), `nt_leido` (`BOOLEAN`), `at_leido` (`BOOLEAN`), `complementario_leido` (`BOOLEAN`), `actualizado_en`. Restricción `UNIQUE(usuario_id, anio, dia_del_anio)` e índice `(usuario_id, anio)`. Sin filas cuando los 3 pasajes quedan en `false`.
+> - Nueva tabla `plan_lectura_preferencias` (`PLAN_LECTURA_PREFERENCIA`): `usuario_id` (`PK`, `ON DELETE CASCADE`), `recordatorio_activo` (`BOOLEAN DEFAULT false`), `hora_recordatorio` (`VARCHAR(5) DEFAULT '08:00'`), `ultimo_envio_fecha` (`VARCHAR(10)` nullable), `actualizado_en`. Índice `(recordatorio_activo, hora_recordatorio)`.
+> - Relación inversa aditiva en `usuarios`. Sin referencias a `iglesias`, `AuditoriaSistema` ni **RN-06**.
+>
+> **Nota post-cutover (`v2.15.0` — Fase 20):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–20 son 100% aditivas.

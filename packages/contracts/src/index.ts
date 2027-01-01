@@ -20,6 +20,7 @@ export * from "./schemas/presencia.schemas";
 export * from "./schemas/turnos-y-ausencias.schemas";
 export * from "./schemas/cancionero.schemas";
 export * from "./schemas/notificaciones-usuario.schemas";
+export * from "./schemas/plan-lectura.schemas";
 export * from "./dtos";
 export * from "./utils/phone";
 export * from "./utils/cancionero";
