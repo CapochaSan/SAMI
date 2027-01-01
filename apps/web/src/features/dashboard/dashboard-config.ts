@@ -1,7 +1,43 @@
 import type {
   ConfiguracionDashboardDto,
+  PortadaAjusteModoDto,
   WidgetDashboardIdDto
 } from "../../shared/contracts";
+
+export const PORTADA_AJUSTE_STORAGE_KEY = "sami_portada_ajuste";
+export const DEFAULT_PORTADA_AJUSTE: PortadaAjusteModoDto = "blur";
+
+const PORTADA_AJUSTE_SET = new Set<string>([
+  "cover",
+  "blur",
+  "solid",
+  "natural"
+]);
+
+export function esPortadaAjusteValido(
+  valor: unknown
+): valor is PortadaAjusteModoDto {
+  return typeof valor === "string" && PORTADA_AJUSTE_SET.has(valor);
+}
+
+export function leerPortadaAjusteLocal(): PortadaAjusteModoDto {
+  if (typeof window === "undefined") return DEFAULT_PORTADA_AJUSTE;
+  try {
+    const raw = window.localStorage.getItem(PORTADA_AJUSTE_STORAGE_KEY);
+    return esPortadaAjusteValido(raw) ? raw : DEFAULT_PORTADA_AJUSTE;
+  } catch {
+    return DEFAULT_PORTADA_AJUSTE;
+  }
+}
+
+export function guardarPortadaAjusteLocal(modo: PortadaAjusteModoDto): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(PORTADA_AJUSTE_STORAGE_KEY, modo);
+  } catch {
+    // Ignorar errores de cuota / modo privado
+  }
+}
 
 export interface DashboardWidgetConfigItem {
   id: WidgetDashboardIdDto;
@@ -101,6 +137,9 @@ export function normalizarConfigDashboard(
   return {
     widgets,
     ministeriosFijadosIds: raw?.ministeriosFijadosIds ?? [],
-    portadaPromovidaV214: true
+    portadaPromovidaV214: true,
+    portadaAjuste: esPortadaAjusteValido(raw?.portadaAjuste)
+      ? raw.portadaAjuste
+      : DEFAULT_PORTADA_AJUSTE
   };
 }

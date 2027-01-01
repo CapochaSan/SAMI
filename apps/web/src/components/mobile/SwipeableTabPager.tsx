@@ -37,6 +37,9 @@ export interface SwipeableTabPagerProps {
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
+const EDGE_GUARD_PX = 28;
+const TRANSITION_SPEC = "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
+
 export function SwipeableTabPager({
   tabs,
   activeTabId,
@@ -51,34 +54,36 @@ export function SwipeableTabPager({
   const { setPagerModeMobile } = useMobileHeader();
   const [isDesktop, setIsDesktop] = useState(false);
   const [hasMounted, setHasMounted] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   const tabListRef = useRef<HTMLDivElement | null>(null);
   const tabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const indicatorRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
 
-  const rafRef = useRef<number | null>(null);
-  const settleTimerRef = useRef<number | null>(null);
-  const programmaticTimerRef = useRef<number | null>(null);
-  const programmaticRef = useRef(false);
+  const activeIdxRef = useRef(0);
   const activeTabIdRef = useRef(activeTabId);
   const onTabChangeRef = useRef(onTabChange);
   const tabsRef = useRef(tabs);
+  const prefersReducedMotionRef = useRef(false);
 
   activeTabIdRef.current = activeTabId;
   onTabChangeRef.current = onTabChange;
   tabsRef.current = tabs;
+  prefersReducedMotionRef.current = prefersReducedMotion;
 
   const activeIdx = useMemo(() => {
     const idx = tabs.findIndex((t) => t.id === activeTabId);
     return idx >= 0 ? idx : 0;
   }, [tabs, activeTabId]);
+  activeIdxRef.current = activeIdx;
 
   const [visitedIds, setVisitedIds] = useState<Set<string>>(
     () => new Set(activeTabId ? [activeTabId] : [])
   );
 
-  // Asegurar que la pestaña activa y sus vecinas inmediatas se registren al visitar
   useEffect(() => {
     if (!tabs[activeIdx]) return;
     setVisitedIds((prev) => {
@@ -89,14 +94,22 @@ export function SwipeableTabPager({
     });
   }, [activeIdx, tabs]);
 
-  // Detectar desktop (>= 768px) con matchMedia
   useEffect(() => {
     setHasMounted(true);
-    const mq = window.matchMedia("(min-width: 768px)");
-    const sync = () => setIsDesktop(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    const mqDesktop = window.matchMedia("(min-width: 768px)");
+    const syncDesktop = () => setIsDesktop(mqDesktop.matches);
+    syncDesktop();
+    mqDesktop.addEventListener("change", syncDesktop);
+
+    const mqMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncMotion = () => setPrefersReducedMotion(mqMotion.matches);
+    syncMotion();
+    mqMotion.addEventListener("change", syncMotion);
+
+    return () => {
+      mqDesktop.removeEventListener("change", syncDesktop);
+      mqMotion.removeEventListener("change", syncMotion);
+    };
   }, []);
 
   // Registrar modo viewport-lock en el shell para evitar doble scroll vertical en mobile
@@ -139,10 +152,18 @@ export function SwipeableTabPager({
     const btn = tabButtonRefs.current[idx];
     if (!btn) return;
     btn.scrollIntoView({
-      behavior: smooth ? "smooth" : "auto",
+      behavior: smooth && !prefersReducedMotionRef.current ? "smooth" : "auto",
       inline: "center",
       block: "nearest"
     });
+  }, []);
+
+  const applyTrackPosition = useCallback((idx: number, offsetPx = 0, animate = true) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.style.transition =
+      animate && !prefersReducedMotionRef.current ? TRANSITION_SPEC : "none";
+    track.style.transform = `translate3d(calc(-${idx * 100}% + ${offsetPx}px), 0, 0)`;
   }, []);
 
   // Alinear indicador y posición del track cuando cambia activeIdx o viewport
@@ -151,32 +172,16 @@ export function SwipeableTabPager({
     updateIndicatorByProgress(activeIdx);
 
     if (isDesktop) return;
-    const track = trackRef.current;
-    if (!track || track.clientWidth === 0) return;
-    const targetLeft = activeIdx * track.clientWidth;
-    if (Math.abs(track.scrollLeft - targetLeft) > 4 && !programmaticRef.current) {
-      programmaticRef.current = true;
-      track.scrollTo({ left: targetLeft, behavior: "auto" });
-      if (programmaticTimerRef.current) {
-        window.clearTimeout(programmaticTimerRef.current);
-      }
-      programmaticTimerRef.current = window.setTimeout(() => {
-        programmaticRef.current = false;
-      }, 60);
-    }
-  }, [hasMounted, isDesktop, activeIdx, tabs.length, updateIndicatorByProgress]);
+    applyTrackPosition(activeIdx, 0, true);
+  }, [hasMounted, isDesktop, activeIdx, tabs.length, updateIndicatorByProgress, applyTrackPosition]);
 
   // Re-alinear en resize / rotación de pantalla
   useEffect(() => {
     if (!hasMounted) return;
     const handleResize = () => {
-      updateIndicatorByProgress(activeIdx);
-      const track = trackRef.current;
-      if (!isDesktop && track && track.clientWidth > 0) {
-        track.scrollTo({
-          left: activeIdx * track.clientWidth,
-          behavior: "auto"
-        });
+      updateIndicatorByProgress(activeIdxRef.current);
+      if (!isDesktop) {
+        applyTrackPosition(activeIdxRef.current, 0, false);
       }
     };
     window.addEventListener("resize", handleResize);
@@ -185,186 +190,163 @@ export function SwipeableTabPager({
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("orientationchange", handleResize);
     };
-  }, [hasMounted, isDesktop, activeIdx, updateIndicatorByProgress]);
+  }, [hasMounted, isDesktop, updateIndicatorByProgress, applyTrackPosition]);
 
-  // Prevenir que el pager horizontal capture gestos verticales o de carruseles/estantes internos
+  // Gestos táctiles 1:1 con axis-lock estricto y respeto a carruseles/estantes/modales internos
   useEffect(() => {
     if (isDesktop || !hasMounted) return;
-    const track = trackRef.current;
-    if (!track) return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
 
     let startX = 0;
     let startY = 0;
+    let startTime = 0;
+    let lastDx = 0;
     let locked: "none" | "vertical" | "horizontal" | "inner" = "none";
 
+    const resetVisualToActive = () => {
+      applyTrackPosition(activeIdxRef.current, 0, true);
+      updateIndicatorByProgress(activeIdxRef.current);
+    };
+
     const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        locked = "inner";
+        return;
+      }
       const t = e.touches[0];
       if (!t) return;
+
+      // Reservar franja derecha para EdgeSwipeDrawer
+      if (t.clientX >= window.innerWidth - EDGE_GUARD_PX) {
+        locked = "inner";
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest('[data-horizontal-scroll="true"], [data-no-swipe="true"]')
+      ) {
+        locked = "inner";
+        return;
+      }
+
       startX = t.clientX;
       startY = t.clientY;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-horizontal-scroll="true"], [data-no-swipe="true"]')) {
-        locked = "inner";
-        track.style.overflowX = "hidden";
-      } else {
-        locked = "none";
-        track.style.overflowX = "";
-      }
+      startTime = Date.now();
+      lastDx = 0;
+      locked = "none";
     };
 
     const onTouchMove = (e: TouchEvent) => {
       if (locked === "inner" || locked === "vertical") return;
+      if (e.touches.length !== 1) return;
       const t = e.touches[0];
       if (!t) return;
-      const dx = Math.abs(t.clientX - startX);
-      const dy = Math.abs(t.clientY - startY);
-      if (locked === "none" && (dx > 8 || dy > 8)) {
-        if (dx > dy * 1.25) {
+
+      const rawDx = t.clientX - startX;
+      const rawDy = t.clientY - startY;
+      const absDx = Math.abs(rawDx);
+      const absDy = Math.abs(rawDy);
+
+      if (locked === "none" && (absDx > 8 || absDy > 8)) {
+        if (absDx > absDy * 1.25) {
           locked = "horizontal";
+          setIsDragging(true);
         } else {
           locked = "vertical";
-          track.style.overflowX = "hidden";
+          return;
         }
       }
+
+      if (locked !== "horizontal") return;
+
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+
+      const idx = activeIdxRef.current;
+      const total = tabsRef.current.length;
+      const width = viewport.clientWidth || window.innerWidth || 390;
+
+      // Resistencia suave (damping 0.25) en el primer y último slide
+      const atLeftEdge = idx === 0 && rawDx > 0;
+      const atRightEdge = idx === total - 1 && rawDx < 0;
+      const dampedDx = atLeftEdge || atRightEdge ? rawDx * 0.25 : rawDx;
+
+      lastDx = rawDx;
+      applyTrackPosition(idx, dampedDx, false);
+      updateIndicatorByProgress(idx - dampedDx / width);
     };
 
     const onTouchEnd = () => {
-      const eraBloqueado = locked === "inner" || locked === "vertical";
+      if (locked !== "horizontal") {
+        locked = "none";
+        lastDx = 0;
+        return;
+      }
+
+      const idx = activeIdxRef.current;
+      const list = tabsRef.current;
+      const width = viewport.clientWidth || window.innerWidth || 390;
+      const elapsed = Math.max(1, Date.now() - startTime);
+      const velocity = Math.abs(lastDx) / elapsed;
+
+      let targetIdx = idx;
+      const shouldAdvance =
+        Math.abs(lastDx) > width * 0.22 ||
+        (Math.abs(lastDx) > 36 && velocity > 0.35);
+
+      if (shouldAdvance) {
+        if (lastDx < 0 && idx < list.length - 1) {
+          targetIdx = idx + 1;
+        } else if (lastDx > 0 && idx > 0) {
+          targetIdx = idx - 1;
+        }
+      }
+
       locked = "none";
-      track.style.overflowX = "";
-      if (eraBloqueado && track.clientWidth > 0) {
-        const targetLeft = activeIdx * track.clientWidth;
-        if (Math.abs(track.scrollLeft - targetLeft) > 2) {
-          track.scrollTo({ left: targetLeft, behavior: "auto" });
+      lastDx = 0;
+      setIsDragging(false);
+
+      if (targetIdx !== idx) {
+        const nextTab = list[targetIdx];
+        if (nextTab && nextTab.id !== activeTabIdRef.current) {
+          applyTrackPosition(targetIdx, 0, true);
+          updateIndicatorByProgress(targetIdx);
+          centerActiveTabButton(targetIdx, true);
+          onTabChangeRef.current(nextTab.id);
+          return;
         }
       }
+
+      resetVisualToActive();
     };
 
-    track.addEventListener("touchstart", onTouchStart, { passive: true });
-    track.addEventListener("touchmove", onTouchMove, { passive: true });
-    track.addEventListener("touchend", onTouchEnd, { passive: true });
-    track.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    viewport.addEventListener("touchstart", onTouchStart, { passive: true });
+    viewport.addEventListener("touchmove", onTouchMove, { passive: false });
+    viewport.addEventListener("touchend", onTouchEnd, { passive: true });
+    viewport.addEventListener("touchcancel", onTouchEnd, { passive: true });
     return () => {
-      track.removeEventListener("touchstart", onTouchStart);
-      track.removeEventListener("touchmove", onTouchMove);
-      track.removeEventListener("touchend", onTouchEnd);
-      track.removeEventListener("touchcancel", onTouchEnd);
-      track.style.overflowX = "";
+      viewport.removeEventListener("touchstart", onTouchStart);
+      viewport.removeEventListener("touchmove", onTouchMove);
+      viewport.removeEventListener("touchend", onTouchEnd);
+      viewport.removeEventListener("touchcancel", onTouchEnd);
     };
-  }, [isDesktop, hasMounted, activeIdx]);
-
-  // Escuchar scrollend nativo (cuando el navegador lo soporta) para liberar lock inmediatamente
-  useEffect(() => {
-    if (isDesktop || !hasMounted) return;
-    const track = trackRef.current;
-    if (!track) return;
-
-    const finalizeScroll = () => {
-      const width = track.clientWidth;
-      if (width <= 0) return;
-      const list = tabsRef.current;
-      const settledIdx = Math.max(
-        0,
-        Math.min(list.length - 1, Math.round(track.scrollLeft / width))
-      );
-      updateIndicatorByProgress(settledIdx);
-      if (programmaticRef.current) {
-        programmaticRef.current = false;
-        if (programmaticTimerRef.current) {
-          window.clearTimeout(programmaticTimerRef.current);
-        }
-        return;
-      }
-      const nextTab = list[settledIdx];
-      if (nextTab && nextTab.id !== activeTabIdRef.current) {
-        onTabChangeRef.current(nextTab.id);
-        centerActiveTabButton(settledIdx, true);
-      }
-    };
-
-    track.addEventListener("scrollend", finalizeScroll);
-    return () => {
-      track.removeEventListener("scrollend", finalizeScroll);
-    };
-  }, [isDesktop, hasMounted, updateIndicatorByProgress, centerActiveTabButton]);
-
-  useEffect(() => {
-    return () => {
-      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
-      if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
-      if (programmaticTimerRef.current) {
-        window.clearTimeout(programmaticTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleTrackScroll = useCallback(() => {
-    const track = trackRef.current;
-    if (!track || track.clientWidth <= 0) return;
-
-    if (rafRef.current === null) {
-      rafRef.current = window.requestAnimationFrame(() => {
-        rafRef.current = null;
-        if (!trackRef.current || trackRef.current.clientWidth <= 0) return;
-        const progress =
-          trackRef.current.scrollLeft / trackRef.current.clientWidth;
-        updateIndicatorByProgress(progress);
-      });
-    }
-
-    // Fallback debounce 100ms para Safari iOS sin scrollend
-    if (settleTimerRef.current) {
-      window.clearTimeout(settleTimerRef.current);
-    }
-    settleTimerRef.current = window.setTimeout(() => {
-      const el = trackRef.current;
-      if (!el || el.clientWidth <= 0) return;
-      const list = tabsRef.current;
-      const settledIdx = Math.max(
-        0,
-        Math.min(list.length - 1, Math.round(el.scrollLeft / el.clientWidth))
-      );
-      if (programmaticRef.current) {
-        programmaticRef.current = false;
-        return;
-      }
-      const nextTab = list[settledIdx];
-      if (nextTab && nextTab.id !== activeTabIdRef.current) {
-        onTabChangeRef.current(nextTab.id);
-        centerActiveTabButton(settledIdx, true);
-      }
-    }, 100);
-  }, [updateIndicatorByProgress, centerActiveTabButton]);
+  }, [isDesktop, hasMounted, applyTrackPosition, updateIndicatorByProgress, centerActiveTabButton]);
 
   const handleTabClick = useCallback(
     (idx: number) => {
       const tab = tabs[idx];
       if (!tab) return;
       centerActiveTabButton(idx, true);
-
-      if (isDesktop) {
-        onTabChange(tab.id);
-        return;
+      updateIndicatorByProgress(idx);
+      if (!isDesktop) {
+        applyTrackPosition(idx, 0, true);
       }
-
-      const track = trackRef.current;
-      if (!track || track.clientWidth <= 0) {
-        onTabChange(tab.id);
-        return;
-      }
-
-      programmaticRef.current = true;
       onTabChange(tab.id);
-      track.scrollTo({ left: idx * track.clientWidth, behavior: "smooth" });
-      if (programmaticTimerRef.current) {
-        window.clearTimeout(programmaticTimerRef.current);
-      }
-      programmaticTimerRef.current = window.setTimeout(() => {
-        programmaticRef.current = false;
-        updateIndicatorByProgress(idx);
-      }, 450);
     },
-    [tabs, isDesktop, onTabChange, centerActiveTabButton, updateIndicatorByProgress]
+    [tabs, isDesktop, onTabChange, centerActiveTabButton, updateIndicatorByProgress, applyTrackPosition]
   );
 
   const colorLinea = accentColor || "var(--accent)";
@@ -374,7 +356,7 @@ export function SwipeableTabPager({
       ref={tabListRef}
       role="tablist"
       aria-label={ariaLabel}
-      className="relative flex shrink-0 touch-pan-x items-center gap-0.5 overflow-x-auto overscroll-x-contain border-b border-[var(--border)] bg-[var(--background)] px-2.5 no-scrollbar md:gap-1 md:bg-transparent md:px-0"
+      className="relative flex w-full max-w-full shrink-0 touch-pan-x items-center gap-0.5 overflow-x-auto overscroll-x-contain border-b border-[var(--border)] bg-[var(--background)] px-2.5 no-scrollbar md:gap-1 md:bg-transparent md:px-0"
     >
       {tabs.map((tab, idx) => {
         const activo = idx === activeIdx;
@@ -432,21 +414,23 @@ export function SwipeableTabPager({
   if (!hasMounted || isDesktop) {
     const activeTab = tabs[activeIdx];
     return (
-      <div className={`space-y-4 md:space-y-5 ${className}`}>
+      <div className={`w-full min-w-0 max-w-full space-y-4 md:space-y-5 ${className}`}>
         {headerSlot ? <div>{headerSlot}</div> : null}
         {tabBar}
-        <div role="tabpanel">{activeTab ? activeTab.render() : null}</div>
+        <div role="tabpanel" className="w-full min-w-0">
+          {activeTab ? activeTab.render() : null}
+        </div>
       </div>
     );
   }
 
-  // Mobile (< 768px): pager horizontal 1:1 con scroll vertical independiente por pestaña
+  // Mobile (< 768px): pager horizontal 1:1 con translate3d y ancho estricto 100% por slide
   return (
     <div
-      className={`flex flex-col ${
+      className={`flex w-full min-w-0 max-w-full flex-col overflow-hidden ${
         disableViewportLock
           ? "min-h-0"
-          : "h-[calc(100dvh-var(--mobile-header-h)-env(safe-area-inset-top))] overflow-hidden"
+          : "h-[calc(100dvh-var(--mobile-header-h)-env(safe-area-inset-top))]"
       } ${className}`}
     >
       {headerSlot && !hideHeaderSlotOnMobile ? (
@@ -458,34 +442,45 @@ export function SwipeableTabPager({
       {tabBar}
 
       <div
-        ref={trackRef}
-        onScroll={handleTrackScroll}
-        style={{
-          WebkitOverflowScrolling: "touch",
-          scrollSnapStop: "always"
-        }}
-        className={`flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden no-scrollbar ${
-          disableViewportLock ? "overscroll-x-contain" : ""
+        ref={viewportRef}
+        className={`relative w-full max-w-full overflow-hidden ${
+          disableViewportLock ? "" : "min-h-0 flex-1"
         }`}
       >
-        {tabs.map((tab, idx) => {
-          const shouldRender =
-            Math.abs(idx - activeIdx) <= 1 || visitedIds.has(tab.id);
-          return (
-            <div
-              key={tab.id}
-              role="tabpanel"
-              aria-hidden={idx !== activeIdx}
-              className={`h-full min-h-0 w-full min-w-0 shrink-0 snap-start snap-always overflow-x-hidden [touch-action:pan-y] ${
-                disableViewportLock
-                  ? "overflow-visible"
-                  : "flex-1 overflow-y-auto overscroll-y-contain px-3.5 pt-3 pb-[calc(92px+env(safe-area-inset-bottom))]"
-              }`}
-            >
-              {shouldRender ? tab.render() : null}
-            </div>
-          );
-        })}
+        <div
+          ref={trackRef}
+          style={{
+            transform: `translate3d(-${activeIdx * 100}%, 0, 0)`,
+            transition: isDragging || prefersReducedMotion ? "none" : TRANSITION_SPEC
+          }}
+          className={`flex w-full items-start will-change-transform ${
+            disableViewportLock ? "" : "h-full"
+          }`}
+        >
+          {tabs.map((tab, idx) => {
+            const isActive = idx === activeIdx;
+            const shouldRender =
+              Math.abs(idx - activeIdx) <= 1 || visitedIds.has(tab.id);
+            const collapseInactive = disableViewportLock && !isDragging && !isActive;
+
+            return (
+              <div
+                key={tab.id}
+                role="tabpanel"
+                aria-hidden={!isActive}
+                className={`w-full min-w-full max-w-full basis-full shrink-0 min-h-0 overflow-x-hidden [touch-action:pan-y] ${
+                  disableViewportLock
+                    ? collapseInactive
+                      ? "h-0 max-h-0 overflow-hidden"
+                      : "overflow-visible"
+                    : "h-full overflow-y-auto overscroll-y-contain px-3.5 pt-3 pb-[calc(92px+env(safe-area-inset-bottom))]"
+                }`}
+              >
+                {shouldRender ? tab.render() : null}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

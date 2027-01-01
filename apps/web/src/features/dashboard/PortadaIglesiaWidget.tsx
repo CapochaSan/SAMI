@@ -2,6 +2,12 @@
 
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { TouchEvent, useCallback, useEffect, useRef, useState } from "react";
+import type { PortadaAjusteModoDto } from "../../shared/contracts";
+import {
+  DEFAULT_PORTADA_AJUSTE,
+  guardarPortadaAjusteLocal,
+  leerPortadaAjusteLocal
+} from "./dashboard-config";
 
 interface PortadaItem {
   id: string;
@@ -15,7 +21,12 @@ interface PortadasManifest {
   items: PortadaItem[];
 }
 
+export interface PortadaIglesiaWidgetProps {
+  ajuste?: PortadaAjusteModoDto;
+}
+
 const ROTACION_INTERVALO_MS = 30_000;
+const CROSSFADE_MS = 700;
 
 function obtenerIndiceInicialPorDia(total: number): number {
   if (total <= 1) return 0;
@@ -27,14 +38,34 @@ function obtenerIndiceInicialPorDia(total: number): number {
   return Math.abs(diaDelAnio) % total;
 }
 
-export function PortadaIglesiaWidget() {
+export function PortadaIglesiaWidget({ ajuste }: PortadaIglesiaWidgetProps = {}) {
   const [items, setItems] = useState<PortadaItem[]>([]);
   const [index, setIndex] = useState(0);
+  const [previousItem, setPreviousItem] = useState<PortadaItem | null>(null);
+  const [fadeOutPrev, setFadeOutPrev] = useState(false);
   const [pausadoManual, setPausadoManual] = useState(false);
   const [hover, setHover] = useState(false);
   const [docOculto, setDocOculto] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [modoLocal, setModoLocal] = useState<PortadaAjusteModoDto>(
+    DEFAULT_PORTADA_AJUSTE
+  );
   const touchStartXRef = useRef<number | null>(null);
+  const fadeTimerRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setModoLocal(leerPortadaAjusteLocal());
+  }, []);
+
+  useEffect(() => {
+    if (ajuste) {
+      setModoLocal(ajuste);
+      guardarPortadaAjusteLocal(ajuste);
+    }
+  }, [ajuste]);
+
+  const modoEfectivo: PortadaAjusteModoDto = ajuste ?? modoLocal;
 
   useEffect(() => {
     let cancelado = false;
@@ -71,13 +102,49 @@ export function PortadaIglesiaWidget() {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (fadeTimerRef.current) window.clearTimeout(fadeTimerRef.current);
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
   const total = items.length;
+
+  const cambiarAIndice = useCallback(
+    (resolver: (prev: number) => number) => {
+      if (total <= 1) return;
+      setIndex((prevIdx) => {
+        const nextIdx = resolver(prevIdx);
+        if (nextIdx === prevIdx) return prevIdx;
+        const saliente = items[prevIdx] ?? null;
+        if (!reducedMotion && saliente) {
+          setPreviousItem(saliente);
+          setFadeOutPrev(false);
+          if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+          if (fadeTimerRef.current) window.clearTimeout(fadeTimerRef.current);
+          rafRef.current = window.requestAnimationFrame(() => {
+            setFadeOutPrev(true);
+          });
+          fadeTimerRef.current = window.setTimeout(() => {
+            setPreviousItem(null);
+            setFadeOutPrev(false);
+          }, CROSSFADE_MS);
+        } else {
+          setPreviousItem(null);
+          setFadeOutPrev(false);
+        }
+        return nextIdx;
+      });
+    },
+    [items, reducedMotion, total]
+  );
+
   const irA = useCallback(
     (delta: number) => {
-      if (total <= 1) return;
-      setIndex((prev) => (prev + delta + total) % total);
+      cambiarAIndice((prev) => (prev + delta + total) % total);
     },
-    [total]
+    [cambiarAIndice, total]
   );
 
   // Precarga discreta únicamente de la siguiente portada
@@ -96,15 +163,16 @@ export function PortadaIglesiaWidget() {
   useEffect(() => {
     if (!rotacionActiva) return;
     const timer = window.setInterval(() => {
-      setIndex((prev) => (prev + 1) % total);
+      cambiarAIndice((prev) => (prev + 1) % total);
     }, ROTACION_INTERVALO_MS);
     return () => window.clearInterval(timer);
-  }, [rotacionActiva, total]);
+  }, [cambiarAIndice, rotacionActiva, total]);
 
   if (total === 0) return null;
 
   const actual = items[index] ?? items[0]!;
   const siguiente = total > 1 ? items[(index + 1) % total] : null;
+  const esNatural = modoEfectivo === "natural";
 
   const handleTouchStart = (e: TouchEvent<HTMLElement>) => {
     touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -120,38 +188,79 @@ export function PortadaIglesiaWidget() {
     }
   };
 
+  const alturaPanoramica =
+    "h-[145px] sm:h-[175px] md:h-[185px] lg:h-[205px] xl:h-[235px] [@media(max-height:780px)]:lg:h-[185px]";
+
+  const sectionBgClass =
+    modoEfectivo === "blur"
+      ? "bg-[#1C1B18]/5 dark:bg-[var(--surface)]"
+      : "bg-[var(--surface)]";
+
+  const sectionClass = esNatural
+    ? "group relative h-auto w-full select-none overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-sm"
+    : `group relative w-full select-none overflow-hidden rounded-2xl border border-[var(--border)] shadow-sm ${alturaPanoramica} ${sectionBgClass}`;
+
   return (
     <section
       aria-label="Portadas institucionales de Iglesia Río de Vida"
       data-horizontal-scroll="true"
+      data-portada-ajuste={modoEfectivo}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="group relative h-[145px] w-full select-none overflow-hidden rounded-2xl border border-[#E6E3DC] bg-[#1C1B18]/5 shadow-sm sm:h-[175px] md:h-[185px] lg:h-[205px] xl:h-[235px] [@media(max-height:780px)]:lg:h-[185px] dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+      className={sectionClass}
     >
-      {/* Capa fondo decorativa para rellenar bordes laterales sin barras negras duras */}
-      <img
-        key={`${actual.id}-bg`}
-        src={actual.src}
-        alt=""
-        aria-hidden="true"
-        decoding="async"
-        className={`pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover object-center opacity-75 blur-xl ${
-          reducedMotion ? "" : "transition-opacity duration-700 ease-in-out"
-        }`}
-      />
+      {/* Modo blur: capa fondo decorativa difuminada */}
+      {modoEfectivo === "blur" ? (
+        <img
+          key={`${actual.id}-bg`}
+          src={actual.src}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          className={`pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover object-center opacity-75 blur-xl ${
+            reducedMotion ? "" : "transition-opacity duration-700 ease-in-out"
+          }`}
+        />
+      ) : null}
 
-      {/* Capa principal sin recorte (versículo superior + logo inferior íntegros) */}
+      {/* Imagen principal según modo */}
       <img
         key={actual.id}
         src={actual.src}
         alt="Portada de Iglesia Río de Vida"
         decoding="async"
-        className={`relative z-10 h-full w-full object-contain object-center ${
-          reducedMotion ? "" : "transition-opacity duration-700 ease-in-out"
-        }`}
+        className={
+          esNatural
+            ? "relative z-10 block h-auto w-full object-contain"
+            : modoEfectivo === "cover"
+              ? `relative z-10 h-full w-full object-cover object-center ${
+                  reducedMotion
+                    ? ""
+                    : "transition-opacity duration-700 ease-in-out"
+                }`
+              : `relative z-10 h-full w-full object-contain object-center ${
+                  reducedMotion
+                    ? ""
+                    : "transition-opacity duration-700 ease-in-out"
+                }`
+        }
       />
+
+      {/* Imagen saliente absoluta durante el crossfade para evitar saltos de altura en modo natural */}
+      {previousItem && previousItem.id !== actual.id && !reducedMotion ? (
+        <img
+          key={`${previousItem.id}-prev`}
+          src={previousItem.src}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          className={`pointer-events-none absolute inset-0 z-[15] h-full w-full transition-opacity duration-700 ease-in-out ${
+            modoEfectivo === "cover" ? "object-cover" : "object-contain"
+          } object-center ${fadeOutPrev ? "opacity-0" : "opacity-100"}`}
+        />
+      ) : null}
 
       {/* Imagen siguiente precargada oculta */}
       {siguiente ? (

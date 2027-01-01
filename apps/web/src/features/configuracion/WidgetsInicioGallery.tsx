@@ -1,18 +1,96 @@
 "use client";
 
-import { CheckCircle2, Eye, EyeOff, Pin } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, Eye, EyeOff, Image as ImageIcon, Pin } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   ConfiguracionDashboardDto,
+  DashboardResumenWebDto,
   MinisterioWebItemDto,
+  PortadaAjusteModoDto,
   RolSistema,
   WidgetDashboardIdDto
 } from "../../shared/contracts";
+import { samiQueryKeys } from "../../shared/query/sami-query-client";
 import { SkeletonCard } from "../../shared/ui/Skeleton";
 import { useAuth } from "../auth/AuthContext";
-import { normalizarConfigDashboard } from "../dashboard/dashboard-config";
+import {
+  DEFAULT_PORTADA_AJUSTE,
+  guardarPortadaAjusteLocal,
+  leerPortadaAjusteLocal,
+  normalizarConfigDashboard
+} from "../dashboard/dashboard-config";
+
+const OPCIONES_PORTADA_AJUSTE: Array<{
+  id: PortadaAjusteModoDto;
+  label: string;
+  descripcion: string;
+}> = [
+  {
+    id: "cover",
+    label: "Rellenar",
+    descripcion: "Llena todo el ancho del banner"
+  },
+  {
+    id: "blur",
+    label: "Difuminado",
+    descripcion: "Imagen completa con bordes difuminados"
+  },
+  {
+    id: "solid",
+    label: "Fondo neutro",
+    descripcion: "Imagen completa sobre fondo liso del tema"
+  },
+  {
+    id: "natural",
+    label: "Adaptar completo",
+    descripcion: "Sin recortes ni bordes laterales"
+  }
+];
+
+function PortadaAjusteMiniPreview({ modo }: { modo: PortadaAjusteModoDto }) {
+  if (modo === "cover") {
+    return (
+      <div
+        aria-hidden="true"
+        className="relative h-8 w-14 shrink-0 overflow-hidden rounded-md border border-[var(--border)] bg-[#005A70]/75"
+      >
+        <div className="absolute inset-0 bg-gradient-to-tr from-[#005A70]/90 via-[#2F6B5D]/70 to-[#3BA3A8]/80" />
+      </div>
+    );
+  }
+  if (modo === "blur") {
+    return (
+      <div
+        aria-hidden="true"
+        className="relative flex h-8 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-[#005A70]/30"
+      >
+        <div className="absolute inset-0 bg-gradient-to-r from-[#005A70]/35 via-[#3BA3A8]/25 to-[#005A70]/35 blur-[2px]" />
+        <div className="relative h-full w-8 bg-[#005A70]/85" />
+      </div>
+    );
+  }
+  if (modo === "solid") {
+    return (
+      <div
+        aria-hidden="true"
+        className="flex h-8 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]"
+      >
+        <div className="h-full w-8 bg-[#005A70]/85" />
+      </div>
+    );
+  }
+  return (
+    <div
+      aria-hidden="true"
+      className="flex h-8 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed border-[#005A70]/50 bg-[var(--surface-soft)] p-0.5"
+    >
+      <div className="h-5 w-full rounded-[3px] bg-[#005A70]/85" />
+    </div>
+  );
+}
 
 interface WidgetCatalogMeta {
   id: WidgetDashboardIdDto;
@@ -406,11 +484,15 @@ function WidgetWireframe({ id }: { id: WidgetDashboardIdDto }) {
 
 export function WidgetsInicioGallery() {
   const { usuario } = useAuth();
+  const queryClient = useQueryClient();
 
   const [widgets, setWidgets] = useState<
     Array<{ id: WidgetDashboardIdDto; visible: boolean; compacto?: boolean }>
   >([]);
   const [fijadosIds, setFijadosIds] = useState<string[]>([]);
+  const [portadaAjuste, setPortadaAjuste] = useState<PortadaAjusteModoDto>(
+    DEFAULT_PORTADA_AJUSTE
+  );
   const [ministerios, setMinisterios] = useState<MinisterioWebItemDto[]>([]);
   const [alcanceGlobal, setAlcanceGlobal] = useState(true);
   const [mostrarSeguimientos, setMostrarSeguimientos] = useState(false);
@@ -422,6 +504,10 @@ export function WidgetsInicioGallery() {
   const [filtroVisibles, setFiltroVisibles] = useState<"todos" | "visibles">(
     "todos"
   );
+
+  useEffect(() => {
+    setPortadaAjuste(leerPortadaAjusteLocal());
+  }, []);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -441,6 +527,9 @@ export function WidgetsInicioGallery() {
       );
       setWidgets(configNorm.widgets);
       setFijadosIds(configNorm.ministeriosFijadosIds);
+      const modoResuelto = configNorm.portadaAjuste ?? DEFAULT_PORTADA_AJUSTE;
+      setPortadaAjuste(modoResuelto);
+      guardarPortadaAjusteLocal(modoResuelto);
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -484,6 +573,26 @@ export function WidgetsInicioGallery() {
     return true;
   };
 
+  function seleccionarPortadaAjuste(modo: PortadaAjusteModoDto) {
+    setPortadaAjuste(modo);
+    guardarPortadaAjusteLocal(modo);
+    queryClient.setQueryData<DashboardResumenWebDto | undefined>(
+      samiQueryKeys.dashboard(),
+      (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          configuracionDashboard: {
+            ...normalizarConfigDashboard(prev.configuracionDashboard, {
+              esSuperAdmin: usuario?.esSuperAdmin === true
+            }),
+            portadaAjuste: modo
+          }
+        };
+      }
+    );
+  }
+
   async function manejarGuardar(e: FormEvent) {
     e.preventDefault();
     setGuardando(true);
@@ -496,9 +605,21 @@ export function WidgetsInicioGallery() {
             ? widgets
             : widgets.filter((w) => w.id !== "USUARIOS_EN_LINEA"),
         ministeriosFijadosIds: fijadosIds,
-        portadaPromovidaV214: true
+        portadaPromovidaV214: true,
+        portadaAjuste
       };
       await samiWebApi.guardarConfiguracionDashboard(payload);
+      guardarPortadaAjusteLocal(portadaAjuste);
+      queryClient.setQueryData<DashboardResumenWebDto | undefined>(
+        samiQueryKeys.dashboard(),
+        (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            configuracionDashboard: payload
+          };
+        }
+      );
       setConfirmacion("Preferencias de Inicio guardadas correctamente.");
     } catch (err) {
       setError(
@@ -718,6 +839,69 @@ export function WidgetsInicioGallery() {
           );
         })}
       </div>
+
+      {widgetsAutorizados.some((w) => w.id === "PORTADA_IGLESIA") ? (
+        <div className="space-y-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
+                <ImageIcon
+                  className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]"
+                  aria-hidden="true"
+                />
+                <span>Ajuste de imagen de portada</span>
+              </p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Elegí cómo se encuadra el banner superior en Inicio. Se aplica al instante.
+              </p>
+            </div>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="Modo de ajuste de imagen de portada"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+          >
+            {OPCIONES_PORTADA_AJUSTE.map((op) => {
+              const activo = portadaAjuste === op.id;
+              return (
+                <button
+                  key={op.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={activo}
+                  onClick={() => seleccionarPortadaAjuste(op.id)}
+                  className={`flex min-h-[56px] w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005A70] ${
+                    activo
+                      ? "border-[#005A70] bg-[var(--surface)] shadow-sm dark:border-[#67C6D4]"
+                      : "border-[var(--border)] bg-[var(--surface)]/75 hover:border-[#005A70]/40"
+                  }`}
+                >
+                  <PortadaAjusteMiniPreview modo={op.id} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[13.5px] font-semibold text-[var(--text)]">
+                        {op.label}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={`h-3.5 w-3.5 shrink-0 rounded-full border-2 transition ${
+                          activo
+                            ? "border-[#005A70] bg-[#005A70] dark:border-[#67C6D4] dark:bg-[#67C6D4]"
+                            : "border-[#B9B4AA] bg-transparent dark:border-[#525654]"
+                        }`}
+                      />
+                    </div>
+                    <p className="truncate text-[11.5px] text-[var(--text-muted)]">
+                      {op.descripcion}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {ministerios.length > 0 ? (
         <div className="space-y-2 rounded-2xl border border-[#EFECE6] bg-[#F7F5F0]/70 p-4 dark:border-[#2B2E2C] dark:bg-[#242725]/60">

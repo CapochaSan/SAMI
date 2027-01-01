@@ -189,7 +189,10 @@ import {
   ConfiguracionPestanasMinisterioSchema,
   WidgetDashboardIdDto,
   ConfiguracionDashboardDto,
-  ConfiguracionDashboardSchema
+  ConfiguracionDashboardSchema,
+  PORTADA_AJUSTE_MODOS,
+  PortadaAjusteModoSchema,
+  PortadaAjusteModoDto
 } from "@sami/contracts";
 
 export {
@@ -495,7 +498,8 @@ export type {
   PestanaMinisterioOcultableDto,
   ConfiguracionPestanasMinisterioDto,
   WidgetDashboardIdDto,
-  ConfiguracionDashboardDto
+  ConfiguracionDashboardDto,
+  PortadaAjusteModoDto
 };
 
 export {
@@ -505,7 +509,9 @@ export {
   AsignarIntegrantesSubgrupoSchema,
   CrearEncuentroSubgrupoSchema,
   ConfiguracionPestanasMinisterioSchema,
-  ConfiguracionDashboardSchema
+  ConfiguracionDashboardSchema,
+  PORTADA_AJUSTE_MODOS,
+  PortadaAjusteModoSchema
 };
 
 export interface MinisterioWebItemDto {

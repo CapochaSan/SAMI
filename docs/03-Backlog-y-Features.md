@@ -380,6 +380,14 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Refinamiento `v2.15.1` — Fix `SwipeableTabPager` en Biblioteca Mobile y 4 Modos de Ajuste de Portada ✅
+
+- [x] **Fix crítico Biblioteca Mobile (`SwipeableTabPager.tsx` + `BibliotecaPortalView.tsx`):** eliminada la colisión `flex-1` + `min-w-0` + `shrink-0` que comprimía las 3 pestañas en columnas angostas. Wrapper externo `w-full max-w-full min-w-0 overflow-hidden`, viewport recortador + track `translate3d` (`1:1` táctil con *axis-lock* y respeto a `[data-horizontal-scroll="true"]`/`[data-no-swipe="true"]`) y slides strictly `w-full min-w-full max-w-full basis-full shrink-0`. En `disableViewportLock` los slides inactivos colapsan a `h-0 overflow-hidden`. Estantes de lomos verticales y flechas `<` / `>` preservados intactos; alineación flush en mobile (`-mx-3.5 -mt-3`).
+- [x] **4 Modos de Ajuste para `PortadaIglesiaWidget` (`cover`, `blur`, `solid`, `natural`):** propiedad opcional aditiva `portadaAjuste` en `ConfiguracionDashboardSchema` (`@sami/contracts`, cero migraciones Prisma), preservada por `dashboard.controller.ts` y espejada en `localStorage` (`sami_portada_ajuste`). Render adaptativo con variables de tema `bg-[var(--surface)]`/`border-[var(--border)]` (compatible con modo claro/oscuro y los 4 temas de marca) y selector táctil con vista previa en `Configuración → Personalizar Inicio` (`0 ms` optimista vía React Query).
+- [x] **Versión unificada `v2.15.1`:** actualizada en `ECOSISTEMA_VERSION`, `contracts`, `api`, `web` y `saac`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

@@ -671,7 +671,7 @@ export function BibliotecaExplorerView({
 
   const wrapperClass = esMinisterio || esCelula
     ? "space-y-4 rounded-2xl bg-[#F7F6F2] p-3.5 sm:p-5 dark:bg-[#161513] [touch-action:pan-y]"
-    : "-mx-4 -my-3 min-h-[calc(100dvh-64px)] bg-[#F7F6F2] px-4 py-4 dark:bg-[#161513] md:-mx-6 md:-my-6 md:px-6 md:py-6 [touch-action:pan-y]";
+    : "-mx-3.5 -mt-3 min-h-[calc(100dvh-64px)] bg-[#F7F6F2] px-3.5 py-4 dark:bg-[#161513] md:-mx-6 md:-my-6 md:px-6 md:py-6 [touch-action:pan-y]";
 
   const serieBanner = serieFilter ? (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6C8] bg-[#EFECE4] px-3.5 py-2.5 dark:border-[#342F29] dark:bg-[#1F1D1A]">

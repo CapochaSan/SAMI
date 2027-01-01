@@ -141,7 +141,7 @@ export function PlanLecturaTab() {
   const pref = resumen.preferencia;
 
   return (
-    <div className="-mx-4 -my-3 min-h-[calc(100dvh-64px)] bg-[#F7F6F2] px-4 py-4 [touch-action:pan-y] md:-mx-6 md:-my-6 md:px-6 md:py-6 dark:bg-[#161513]">
+    <div className="-mx-3.5 -mt-3 min-h-[calc(100dvh-64px)] bg-[#F7F6F2] px-3.5 py-4 [touch-action:pan-y] md:-mx-6 md:-my-6 md:px-6 md:py-6 dark:bg-[#161513]">
       <div className="mx-auto max-w-4xl space-y-5">
         <header className="space-y-1">
           <div className="flex items-center justify-between gap-2">

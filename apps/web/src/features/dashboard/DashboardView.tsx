@@ -58,7 +58,10 @@ import { UsuariosEnLineaCard } from "../admin/UsuariosEnLineaCard";
 import { MisLecturasFavoritosWidget } from "./MisLecturasFavoritosWidget";
 import { PlanLecturaHoyWidget } from "../lectura-biblica/PlanLecturaHoyWidget";
 import { PortadaIglesiaWidget } from "./PortadaIglesiaWidget";
-import { normalizarConfigDashboard } from "./dashboard-config";
+import {
+  guardarPortadaAjusteLocal,
+  normalizarConfigDashboard
+} from "./dashboard-config";
 import { useBandejaNotificaciones } from "../notificaciones/useBandejaNotificaciones";
 
 interface KpiEstadoConfig {
@@ -283,12 +286,17 @@ export function DashboardView() {
           .catch(() => null)
       ]);
 
-      setResumen(resResumen);
-      setConfigDashboard(
-        normalizarConfigDashboard(resResumen.configuracionDashboard, {
+      const normCfg = normalizarConfigDashboard(
+        resResumen.configuracionDashboard,
+        {
           esSuperAdmin: usuario?.esSuperAdmin === true
-        })
+        }
       );
+      if (normCfg.portadaAjuste) {
+        guardarPortadaAjusteLocal(normCfg.portadaAjuste);
+      }
+      setResumen(resResumen);
+      setConfigDashboard(normCfg);
       setProximosEventos(
         (resAgenda?.ocurrencias ?? []).filter(
           (o) => !o.suspendido && o.estado !== "CANCELADA"
@@ -2383,7 +2391,12 @@ export function DashboardView() {
             }
 
             if (w.id === "PORTADA_IGLESIA") {
-              return <PortadaIglesiaWidget key="PORTADA_IGLESIA" />;
+              return (
+                <PortadaIglesiaWidget
+                  key="PORTADA_IGLESIA"
+                  ajuste={configDashboard.portadaAjuste}
+                />
+              );
             }
 
             if (w.id === "ALERTAS_AUSENCIAS") {

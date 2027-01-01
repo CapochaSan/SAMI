@@ -169,6 +169,15 @@ export const WidgetDashboardIdSchema = z.enum([
 ]);
 export type WidgetDashboardIdDto = z.infer<typeof WidgetDashboardIdSchema>;
 
+export const PORTADA_AJUSTE_MODOS = [
+  "cover",
+  "blur",
+  "solid",
+  "natural"
+] as const;
+export const PortadaAjusteModoSchema = z.enum(PORTADA_AJUSTE_MODOS);
+export type PortadaAjusteModoDto = z.infer<typeof PortadaAjusteModoSchema>;
+
 export const ConfiguracionDashboardSchema = z.object({
   widgets: z.array(
     z.object({
@@ -178,7 +187,8 @@ export const ConfiguracionDashboardSchema = z.object({
     })
   ),
   ministeriosFijadosIds: z.array(z.string().trim().min(1)).default([]),
-  portadaPromovidaV214: z.boolean().optional()
+  portadaPromovidaV214: z.boolean().optional(),
+  portadaAjuste: PortadaAjusteModoSchema.optional()
 });
 export type ConfiguracionDashboardDto = z.infer<
   typeof ConfiguracionDashboardSchema

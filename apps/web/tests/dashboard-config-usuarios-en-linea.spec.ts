@@ -106,4 +106,28 @@ describe("normalizarConfigDashboard — USUARIOS_EN_LINEA y PORTADA_IGLESIA (v2.
     expect(falso.widgets[1]?.visible).toBe(false);
     expect(falso.portadaPromovidaV214).toBe(true);
   });
+
+  it("asigna portadaAjuste 'blur' por defecto y preserva 'cover', 'solid' y 'natural' sin alterar portadaPromovidaV214", () => {
+    expect(normalizarConfigDashboard(null).portadaAjuste).toBe("blur");
+
+    for (const modo of ["cover", "blur", "solid", "natural"] as const) {
+      const cfg = normalizarConfigDashboard({
+        portadaPromovidaV214: true,
+        portadaAjuste: modo,
+        widgets: [{ id: "PORTADA_IGLESIA", visible: true }],
+        ministeriosFijadosIds: []
+      });
+      expect(cfg.portadaAjuste).toBe(modo);
+      expect(cfg.portadaPromovidaV214).toBe(true);
+    }
+
+    const invalido = normalizarConfigDashboard({
+      portadaPromovidaV214: true,
+      portadaAjuste: "invalido" as unknown as "blur",
+      widgets: [{ id: "PORTADA_IGLESIA", visible: true }],
+      ministeriosFijadosIds: []
+    });
+    expect(invalido.portadaAjuste).toBe("blur");
+    expect(invalido.portadaPromovidaV214).toBe(true);
+  });
 });
