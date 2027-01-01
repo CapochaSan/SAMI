@@ -260,4 +260,124 @@ describe("Fase 20 (v2.15.0) — Plan de Lectura Anual Personal", () => {
       data: { ultimoRecordatorioFecha: "2027-01-01" }
     });
   });
+
+  it("soporta modo from_day_1 con fecha personalizada en servicio y cron Push diario (v2.16.0)", async () => {
+    const pushEnviar = vi.fn(async () => undefined);
+    const prefUpdate = vi.fn(async () => ({}));
+    const prefUpsert = vi.fn(async ({ create }: any) => create);
+
+    const diasDb = new Map([
+      [
+        1,
+        {
+          diaDelAnio: 1,
+          mes: 1,
+          dia: 1,
+          pasajeNt: "Lc. 5:27-39",
+          pasajeAt: "Gn. 1-2",
+          pasajeComplementario: "Sal. 1"
+        }
+      ],
+      [
+        64,
+        {
+          diaDelAnio: 64,
+          mes: 3,
+          dia: 5,
+          pasajeNt: "Hch. 2:1-21",
+          pasajeAt: "Lv. 11",
+          pasajeComplementario: "Pr. 4"
+        }
+      ]
+    ]);
+
+    const prismaMock = {
+      planLecturaDiaRecord: {
+        count: vi.fn(async () => 365),
+        findUnique: vi.fn(async ({ where }: any) => diasDb.get(where.diaDelAnio) ?? null),
+        findMany: vi.fn(async ({ where }: any) =>
+          (where.diaDelAnio?.in ?? [])
+            .map((d: number) => diasDb.get(d))
+            .filter(Boolean)
+        )
+      },
+      planLecturaProgresoRecord: {
+        findMany: vi.fn(async () => [])
+      },
+      planLecturaPreferenciaRecord: {
+        findUnique: vi.fn(async () => ({
+          recordatorioActivo: true,
+          horaRecordatorio: "08:00",
+          modoInicio: "from_day_1",
+          fechaInicioPersonalizada: "2027-03-05"
+        })),
+        upsert: prefUpsert,
+        findMany: vi.fn(async () => [
+          {
+            id: "pref-cal",
+            usuarioId: "u-cal",
+            modoInicio: "calendar",
+            fechaInicioPersonalizada: null
+          },
+          {
+            id: "pref-d1",
+            usuarioId: "u-d1",
+            modoInicio: "from_day_1",
+            fechaInicioPersonalizada: "2027-03-05"
+          },
+          {
+            id: "pref-futuro",
+            usuarioId: "u-futuro",
+            modoInicio: "from_day_1",
+            fechaInicioPersonalizada: "2027-03-20"
+          }
+        ]),
+        update: prefUpdate
+      }
+    };
+
+    const service = new PlanLecturaService(prismaMock as never);
+    const savedPref = await service.actualizarPreferencias(makeUser(), {
+      recordatorioActivo: true,
+      horaRecordatorio: "08:00",
+      readingPlanMode: "from_day_1",
+      readingPlanStartDate: "2027-03-05"
+    });
+    expect(savedPref).toMatchObject({
+      readingPlanMode: "from_day_1",
+      readingPlanStartDate: "2027-03-05"
+    });
+
+    const resumen = await service.obtenerResumen(
+      makeUser(),
+      undefined,
+      new Date("2027-03-05T10:00:00-03:00")
+    );
+    expect(resumen.hoy.diaDelAnio).toBe(1);
+    expect(resumen.hoy.estadoCiclo).toBe("EN_CURSO");
+    expect(resumen.hoy.fechaAsignadaIso).toBe("2027-03-05");
+    expect(resumen.estadisticas.diasAtrasadosCount).toBe(0);
+
+    // Cron del 5 de marzo 2027: u-cal recibe Día 64, u-d1 recibe Día 1, u-futuro se omite
+    const cron = new PlanLecturaRecordatorioCron(
+      prismaMock as never,
+      { enviarAUsuario: pushEnviar } as never
+    );
+    const enviados = await cron.procesarRecordatoriosHora(
+      new Date("2027-03-05T08:00:00-03:00")
+    );
+    expect(enviados).toBe(2);
+    expect(pushEnviar).toHaveBeenCalledWith(
+      "u-cal",
+      expect.objectContaining({
+        body: "Tu lectura de hoy: Hch. 2:1-21 · Lv. 11 · Pr. 4"
+      })
+    );
+    expect(pushEnviar).toHaveBeenCalledWith(
+      "u-d1",
+      expect.objectContaining({
+        body: "Tu lectura de hoy (Día 1): Lc. 5:27-39 · Gn. 1-2 · Sal. 1"
+      })
+    );
+  });
 });

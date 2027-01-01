@@ -150,8 +150,16 @@ function recomputarResumenOptimista(
   }
 
   let diasAtrasadosCount = 0;
-  for (let d = 1; d < diaHoy; d++) {
-    if (!esCompleto(d)) diasAtrasadosCount += 1;
+  if (resumen.hoy.estadoCiclo === "PROGRAMADO") {
+    diasAtrasadosCount = 0;
+  } else if (resumen.hoy.estadoCiclo === "COMPLETADO_PLAZO") {
+    for (let d = 1; d <= 365; d++) {
+      if (!esCompleto(d)) diasAtrasadosCount += 1;
+    }
+  } else {
+    for (let d = 1; d < diaHoy; d++) {
+      if (!esCompleto(d)) diasAtrasadosCount += 1;
+    }
   }
 
   const primerosAtrasados = resumen.estadisticas.primerosAtrasados.map((item) =>
@@ -317,8 +325,14 @@ export function useActualizarPreferenciaLectura(options?: {
         queryClient.setQueryData(key, {
           ...data,
           preferencia: {
+            ...data.preferencia,
             recordatorioActivo: vars.recordatorioActivo,
-            horaRecordatorio: vars.horaRecordatorio
+            horaRecordatorio: vars.horaRecordatorio,
+            readingPlanMode: vars.readingPlanMode ?? data.preferencia.readingPlanMode,
+            readingPlanStartDate:
+              vars.readingPlanStartDate !== undefined
+                ? vars.readingPlanStartDate
+                : data.preferencia.readingPlanStartDate
           }
         });
       }
@@ -348,6 +362,9 @@ export function useActualizarPreferenciaLectura(options?: {
           preferencia: pref
         });
       }
+      void queryClient.invalidateQueries({
+        queryKey: samiQueryKeys.planLecturaRoot()
+      });
     }
   });
 }

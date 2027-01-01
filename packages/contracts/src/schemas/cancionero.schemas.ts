@@ -252,6 +252,8 @@ export interface CancionResumenDto {
   vecesUsada: number;
   ultimoUsoFecha: string | null;
   actualizadoEn: string;
+  coincidenciaEn?: "TITULO" | "ARTISTA" | "LETRA" | null;
+  extractoCoincidencia?: string | null;
 }
 
 export interface CancionDetalleDto extends CancionResumenDto {

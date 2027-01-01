@@ -102,7 +102,7 @@ export function EstanteLomosMobile({
           type="button"
           onClick={() => scrollByAmount(-190)}
           aria-label={`Desplazar ${ariaLabel} a la izquierda`}
-          className="absolute left-0.5 top-[62px] z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#DDD6C8] bg-[#FCFBF8]/95 text-[#1C1A17] shadow-sm active:scale-95 dark:border-[#342F29] dark:bg-[#1F1D1A]/95 dark:text-[#F4F1EA]"
+          className="absolute left-0.5 top-[74px] z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#DDD6C8] bg-[#FCFBF8]/95 text-[#1C1A17] shadow-sm active:scale-95 dark:border-[#342F29] dark:bg-[#1F1D1A]/95 dark:text-[#F4F1EA]"
         >
           <ChevronLeft className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
         </button>
@@ -113,7 +113,7 @@ export function EstanteLomosMobile({
           type="button"
           onClick={() => scrollByAmount(190)}
           aria-label={`Desplazar ${ariaLabel} a la derecha`}
-          className="absolute right-0.5 top-[62px] z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#DDD6C8] bg-[#FCFBF8]/95 text-[#1C1A17] shadow-sm active:scale-95 dark:border-[#342F29] dark:bg-[#1F1D1A]/95 dark:text-[#F4F1EA]"
+          className="absolute right-0.5 top-[74px] z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#DDD6C8] bg-[#FCFBF8]/95 text-[#1C1A17] shadow-sm active:scale-95 dark:border-[#342F29] dark:bg-[#1F1D1A]/95 dark:text-[#F4F1EA]"
         >
           <ChevronRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
         </button>
@@ -140,11 +140,11 @@ export function EstanteLomosMobile({
               onClick={() => onSelect(item)}
               title={item.titulo}
               style={{ backgroundColor: spineColor }}
-              className="relative flex h-[152px] w-[48px] shrink-0 flex-col items-center justify-between rounded-t-md rounded-b-[3px] border border-black/10 px-1 py-2.5 text-white shadow-[inset_3px_0_0_rgba(255,255,255,0.22),inset_-2px_0_0_rgba(0,0,0,0.12)] transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C5C] dark:border-white/10"
+              className="relative flex h-[178px] w-[56px] shrink-0 flex-col items-center justify-between rounded-t-md rounded-b-[3px] border border-black/10 px-1 py-2.5 text-white shadow-[inset_3px_0_0_rgba(255,255,255,0.22),inset_-2px_0_0_rgba(0,0,0,0.12)] transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C5C] sm:h-[186px] sm:w-[60px] dark:border-white/10"
             >
               <SpineTopIcon item={item} />
 
-              <span className="max-h-[104px] overflow-hidden text-ellipsis whitespace-nowrap text-[12px] font-semibold leading-tight tracking-tight text-white [writing-mode:vertical-rl] rotate-180">
+              <span className="max-h-[126px] overflow-hidden whitespace-normal break-words text-center text-[12px] font-semibold leading-[1.2] tracking-tight text-white [writing-mode:vertical-rl] rotate-180 line-clamp-2">
                 {item.titulo}
               </span>
 

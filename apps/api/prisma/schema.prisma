@@ -2010,12 +2010,14 @@ model PlanLecturaProgresoRecord {
 }
 
 model PlanLecturaPreferenciaRecord {
-  id                      String   @id @default(uuid())
-  usuarioId               String   @unique @map("usuario_id")
-  recordatorioActivo      Boolean  @default(false) @map("recordatorio_activo")
-  horaRecordatorio        String   @default("08:00") @map("hora_recordatorio") @db.VarChar(5)
-  ultimoRecordatorioFecha String?  @map("ultimo_recordatorio_fecha") @db.VarChar(10)
-  updatedAt               DateTime @updatedAt @map("updated_at")
+  id                       String   @id @default(uuid())
+  usuarioId                String   @unique @map("usuario_id")
+  recordatorioActivo       Boolean  @default(false) @map("recordatorio_activo")
+  horaRecordatorio         String   @default("08:00") @map("hora_recordatorio") @db.VarChar(5)
+  modoInicio               String   @default("calendar") @map("modo_inicio") @db.VarChar(20)
+  fechaInicioPersonalizada String?  @map("fecha_inicio_personalizada") @db.VarChar(10)
+  ultimoRecordatorioFecha  String?  @map("ultimo_recordatorio_fecha") @db.VarChar(10)
+  updatedAt                DateTime @updatedAt @map("updated_at")
 
   usuario UsuarioRecord @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 

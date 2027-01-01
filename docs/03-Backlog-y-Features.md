@@ -388,6 +388,17 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 30 (`v2.16.0`) — Cancionero 1:1, Editor Dedicado, Plan de Lectura en 1 Fila + Inicio Desacoplado, Acciones Rápidas y Lomos de 2 Líneas ✅
+
+- [x] **Bloque 1 — Canciones (copy, alineación 1:1 y Portal en Exportar setlist):** copy `"Cargando Acordes o Charts"`, preservación de sangría inicial en `sanitizarMultilineaOpcional`, soporte rítmico `^^` en `TranspositorAcordesService`, componente unificado `ChartAcordesRenderer.tsx` (`font-mono whitespace-pre`, sin ligaduras ni `font-bold`, scroll horizontal aislado), y `ExportarCancioneroPdfModal` + `ImportarCancioneroModal` montados vía `createPortal(..., document.body)` con `z-[60]` y footer sticky `safe-area-inset-bottom`.
+- [x] **Bloque 2 — Cancionero (título, búsqueda priorizada y pantalla `/biblioteca/cancionero/[id]`):** título `"Cancionero"`, ranking SQL parametrizado `Título > Artista/Autor > Letra` con `coincidenciaEn` y `extractoCoincidencia`, y nueva ruta completa `CancionEditorPageView.tsx` (`/biblioteca/cancionero/[id]` y `/nueva`) con selector lateral, `Ctrl+S`/`Cmd+S`, vista dividida 50/50 en desktop y subpestañas mobile `16px`.
+- [x] **Bloque 3 — Plan de Lectura Anual (1 fila + `calendar` vs `from_day_1`):** `grid-cols-3` en una única fila en `PlanLecturaHoyWidget.tsx` y `PlanLecturaTab.tsx`; migración aditiva `20270103000000_fase21_plan_lectura_modo_inicio`; `resolverDiaObjetivoHoy` en dominio puro (soporte futuro `PROGRAMADO` y cruce de año unificado `cicloAnio`), selector `"Configurar inicio"` (`<input type="date">` blindado iOS) y `PlanLecturaRecordatorioCron` individualizado.
+- [x] **Bloque 4 — Personalizar Inicio (`Enviar arriba` / `Enviar al fondo`):** helpers puros `moverWidgetAlPrincipio` / `moverWidgetAlFinal` y botones `ArrowUpToLine` / `ArrowDownToLine` (`min-w-[36px] min-h-[36px]`) en `WidgetsInicioGallery.tsx`.
+- [x] **Bloque 5 — Biblioteca Mobile (lomos 2 líneas + toggle rápido `Estantes | Lista`):** lomos `56–60px × 178–186px` con `line-clamp-2`, conmutador segmentado visible en mobile persistido en `localStorage` y vista `Lista` compacta con acciones rápidas de Favorito / En lectura.
+- [x] **Versión unificada `v2.16.0`:** actualizada en `ECOSISTEMA_VERSION`, `contracts`, `api`, `web` y `saac`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

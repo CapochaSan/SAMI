@@ -9,7 +9,8 @@ import {
   Upload,
   X
 } from "lucide-react";
-import { ChangeEvent, useMemo, useState } from "react";
+import { ChangeEvent, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
@@ -41,7 +42,29 @@ export function ImportarCancioneroModal({
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null);
 
   const [procesando, setProcesando] = useState(false);
+  const [montado, setMontado] = useState(false);
   const [progreso, setProgreso] = useState({ actual: 0, total: 0 });
+
+  useEffect(() => {
+    setMontado(true);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !procesando) {
+        reiniciar();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, procesando]);
   const [resumen, setResumen] = useState<{
     creadas: number;
     actualizadas: number;
@@ -168,16 +191,16 @@ export function ImportarCancioneroModal({
     }
   };
 
-  if (!open) return null;
+  if (!open || !montado) return null;
 
   const pct =
     progreso.total > 0
       ? Math.round((progreso.actual / progreso.total) * 100)
       : 0;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B18]/60 p-0 backdrop-blur-[2px] sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Importar cancionero JSON"
@@ -478,6 +501,7 @@ export function ImportarCancioneroModal({
           )}
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

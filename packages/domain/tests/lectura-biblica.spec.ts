@@ -129,4 +129,96 @@ describe("CalculadoraProgresoLecturaService (Fase 20 / v2.15.0)", () => {
     expect(res.rachaActual).toBe(3);
     expect(res.diasAtrasados).toHaveLength(57);
   });
+
+  it("resuelve modo calendar vs from_day_1 (inicio hoy, futuro PROGRAMADO y cruce de año)", () => {
+    const ok = { ntLeido: true, atLeido: true, complementarioLeido: true };
+
+    // (a) Modo calendar: 5 Mar -> Día 64
+    const cal = CalculadoraProgresoLecturaService.resolverDiaObjetivoHoy({
+      fechaHoyIso: "2027-03-05",
+      readingPlanMode: "calendar"
+    });
+    expect(cal).toMatchObject({
+      readingPlanMode: "calendar",
+      readingPlanStartDate: null,
+      cicloAnio: 2027,
+      diaObjetivoHoy: 64,
+      diasTranscurridos: 64,
+      estadoCiclo: "EN_CURSO"
+    });
+
+    // (b) Modo from_day_1 arrancando 5 Mar: 5 Mar -> Día 1, 6 Mar -> Día 2
+    const d1 = CalculadoraProgresoLecturaService.resolverDiaObjetivoHoy({
+      fechaHoyIso: "2027-03-05",
+      readingPlanMode: "from_day_1",
+      readingPlanStartDate: "2027-03-05"
+    });
+    expect(d1).toMatchObject({
+      readingPlanMode: "from_day_1",
+      readingPlanStartDate: "2027-03-05",
+      cicloAnio: 2027,
+      diaObjetivoHoy: 1,
+      diasTranscurridos: 1,
+      estadoCiclo: "EN_CURSO"
+    });
+
+    const d2 = CalculadoraProgresoLecturaService.resolverDiaObjetivoHoy({
+      fechaHoyIso: "2027-03-06",
+      readingPlanMode: "from_day_1",
+      readingPlanStartDate: "2027-03-05"
+    });
+    expect(d2.diaObjetivoHoy).toBe(2);
+    const statsD2 = CalculadoraProgresoLecturaService.calcularEstadisticas({
+      anio: d2.cicloAnio,
+      fechaHoyCordoba: { anio: 2027, mes: 3, dia: 6 },
+      progresoPorDia: {},
+      diaObjetivoHoy: d2.diaObjetivoHoy,
+      estadoCiclo: d2.estadoCiclo
+    });
+    expect(statsD2.diasAtrasados).toEqual([1]);
+
+    // (c) Fecha de inicio futura -> PROGRAMADO y 0 atrasos
+    const futuro = CalculadoraProgresoLecturaService.resolverDiaObjetivoHoy({
+      fechaHoyIso: "2027-03-05",
+      readingPlanMode: "from_day_1",
+      readingPlanStartDate: "2027-03-20"
+    });
+    expect(futuro).toMatchObject({
+      estadoCiclo: "PROGRAMADO",
+      diaObjetivoHoy: 1,
+      diasTranscurridos: 0,
+      cicloAnio: 2027
+    });
+    const statsFuturo = CalculadoraProgresoLecturaService.calcularEstadisticas({
+      anio: futuro.cicloAnio,
+      fechaHoyCordoba: { anio: 2027, mes: 3, dia: 5 },
+      progresoPorDia: {},
+      diaObjetivoHoy: futuro.diaObjetivoHoy,
+      estadoCiclo: futuro.estadoCiclo
+    });
+    expect(statsFuturo.diasAtrasados).toEqual([]);
+    expect(statsFuturo.rachaActual).toBe(0);
+
+    // (d) Cruce de año: startDate = 2027-03-05 consultado el 2028-01-10 -> cicloAnio = 2027 y diaObjetivoHoy = 312
+    const cruce = CalculadoraProgresoLecturaService.resolverDiaObjetivoHoy({
+      fechaHoyIso: "2028-01-10",
+      readingPlanMode: "from_day_1",
+      readingPlanStartDate: "2027-03-05"
+    });
+    expect(cruce).toMatchObject({
+      cicloAnio: 2027,
+      diaObjetivoHoy: 312,
+      diasTranscurridos: 312,
+      estadoCiclo: "EN_CURSO"
+    });
+    const statsCruce = CalculadoraProgresoLecturaService.calcularEstadisticas({
+      anio: cruce.cicloAnio,
+      fechaHoyCordoba: { anio: 2028, mes: 1, dia: 10 },
+      progresoPorDia: { 310: ok, 311: ok },
+      diaObjetivoHoy: cruce.diaObjetivoHoy,
+      estadoCiclo: cruce.estadoCiclo
+    });
+    expect(statsCruce.rachaActual).toBe(2);
+    expect(statsCruce.diasAtrasados).toHaveLength(309);
+  });
 });

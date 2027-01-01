@@ -39,6 +39,26 @@ export function guardarPortadaAjusteLocal(modo: PortadaAjusteModoDto): void {
   }
 }
 
+export function moverWidgetAlPrincipio(
+  widgets: DashboardWidgetConfigItem[],
+  id: WidgetDashboardIdDto
+): DashboardWidgetConfigItem[] {
+  const idx = widgets.findIndex((w) => w.id === id);
+  if (idx <= 0) return widgets;
+  const item = widgets[idx]!;
+  return [item, ...widgets.slice(0, idx), ...widgets.slice(idx + 1)];
+}
+
+export function moverWidgetAlFinal(
+  widgets: DashboardWidgetConfigItem[],
+  id: WidgetDashboardIdDto
+): DashboardWidgetConfigItem[] {
+  const idx = widgets.findIndex((w) => w.id === id);
+  if (idx < 0 || idx === widgets.length - 1) return widgets;
+  const item = widgets[idx]!;
+  return [...widgets.slice(0, idx), ...widgets.slice(idx + 1), item];
+}
+
 export interface DashboardWidgetConfigItem {
   id: WidgetDashboardIdDto;
   visible: boolean;

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WIDGETS_DASHBOARD,
+  moverWidgetAlFinal,
+  moverWidgetAlPrincipio,
   normalizarConfigDashboard
 } from "../src/features/dashboard/dashboard-config";
 
@@ -129,5 +131,35 @@ describe("normalizarConfigDashboard — USUARIOS_EN_LINEA y PORTADA_IGLESIA (v2.
     });
     expect(invalido.portadaAjuste).toBe("blur");
     expect(invalido.portadaPromovidaV214).toBe(true);
+  });
+
+  it("moverWidgetAlPrincipio y moverWidgetAlFinal reordenan en 0ms sin mutar ni perder configuración (v2.16.0)", () => {
+    const base = normalizarConfigDashboard(
+      {
+        portadaPromovidaV214: true,
+        portadaAjuste: "solid",
+        widgets: [
+          { id: "EMBUDO", visible: true, compacto: true },
+          { id: "CUMPLEANOS", visible: true, compacto: true },
+          { id: "PORTADA_IGLESIA", visible: true, compacto: false },
+          { id: "PLAN_LECTURA_HOY", visible: true, compacto: true }
+        ],
+        ministeriosFijadosIds: ["m-1"]
+      },
+      { esSuperAdmin: false }
+    );
+
+    const alPrincipio = moverWidgetAlPrincipio(base.widgets, "PLAN_LECTURA_HOY");
+    expect(alPrincipio[0]?.id).toBe("PLAN_LECTURA_HOY");
+    expect(alPrincipio).toHaveLength(base.widgets.length);
+    // No muta el arreglo original
+    expect(base.widgets[0]?.id).toBe("EMBUDO");
+
+    const alFinal = moverWidgetAlFinal(alPrincipio, "PLAN_LECTURA_HOY");
+    expect(alFinal[alFinal.length - 1]?.id).toBe("PLAN_LECTURA_HOY");
+    expect(alFinal).toHaveLength(base.widgets.length);
+
+    expect(base.portadaPromovidaV214).toBe(true);
+    expect(base.portadaAjuste).toBe("solid");
   });
 });

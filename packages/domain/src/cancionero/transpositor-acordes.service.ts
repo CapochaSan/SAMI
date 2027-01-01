@@ -107,7 +107,7 @@ const REGEX_PREFIJO_SECCION =
   /^(\s*(?:(?:pre[\s-]*)?coro(?:\s+[IVX\d]+)?|verso(?:\s+[IVX\d]+)?|estrofa(?:\s+[IVX\d]+)?|puente(?:\s+[IVX\d]+)?|intro(?:ducci[oó]n)?|interludio|final|fin|outro|solo|salida|tag|coda|instrumental|vuelta|corte|repite|subida|puente\s+instrumental)(?:\s*\([^)]{1,32}\))?\s*:?\s*(?:\d+\/\d+|[¼½¾])?\s*)/i;
 
 const REGEX_SOLO_SEPARADOR =
-  /^(?:[|│┃¦%=\-–—/.,:()[\]{}]+|\d+\/\d+|[¼½¾]|[x×]\d+|\d+[x×]|t:?=?\d*|bpm:?=?\d*|\d+|bis|intro|fin|final|salida|solo|interludio|instrumental|vuelta|corte|tag|coda|coro|verso|estrofa|pre-?coro|puente|piano|guitarra|bajo|bater[ií]a|todos|suave|fuerte|ac[uú]stico|rp\.?|rep\.?)+$/i;
+  /^(?:[|│┃¦%=\-–—/.,:()[\]{}\^~*<>]+|\d+\/\d+|[¼½¾]|[x×]\d+|\d+[x×]|t:?=?\d*|bpm:?=?\d*|\d+|bis|intro|fin|final|salida|solo|interludio|instrumental|vuelta|corte|tag|coda|coro|verso|estrofa|pre-?coro|puente|piano|guitarra|bajo|bater[ií]a|todos|suave|fuerte|ac[uú]stico|rp\.?|rep\.?)+$/i;
 
 const REGEX_PALABRA_SECCION_INLINE =
   /^(?:intro|fin|final|salida|solo|interludio|instrumental|vuelta|corte|tag|coda|coro|verso|estrofa|pre-?coro|puente|bis|t|bpm|x\d+|\d+x|\(x\d+\)|\(\d+x\))$/i;
@@ -427,6 +427,7 @@ export function transponerLineaSobreTexto(
       if (ajusteEspaciosPendiente > 0) {
         resultado += separador + " ".repeat(ajusteEspaciosPendiente);
       } else {
+        // Recortar únicamente espacios duplicados consecutivos para nunca pegar ni destruir símbolos rítmicos (ej. " ^^ ")
         let pendiente = ajusteEspaciosPendiente;
         let sepAjustado = "";
         for (let s = 0; s < separador.length; s += 1) {

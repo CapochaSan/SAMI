@@ -9,6 +9,7 @@ import {
   X
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -218,6 +219,11 @@ export function ExportarCancioneroPdfModal({
   );
   const [descargando, setDescargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [montado, setMontado] = useState(false);
+
+  useEffect(() => {
+    setMontado(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -229,7 +235,23 @@ export function ExportarCancioneroPdfModal({
     setLogoId(guardadas.logoId);
   }, [open, sidebarLogoId]);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !descargando) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, descargando, onClose]);
+
+  if (!open || !montado) return null;
 
   const hayFiltros = Boolean(
     filtrosCancionero?.q?.trim() ||
@@ -301,9 +323,9 @@ export function ExportarCancioneroPdfModal({
 
   const logoSeleccionadoMeta = BRAND_LOGO_OPTIONS.find((l) => l.id === logoId);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1B18]/60 p-0 backdrop-blur-[2px] sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={
@@ -314,17 +336,17 @@ export function ExportarCancioneroPdfModal({
       onClick={descargando ? undefined : onClose}
     >
       <div
-        className="flex max-h-full w-full flex-col overflow-hidden bg-[#FCFAF6] text-[#1C1B18] sm:max-h-[90vh] sm:max-w-xl sm:rounded-2xl sm:border sm:border-[#DCD8CE] dark:bg-[#171918] dark:text-[#F3F2EE] dark:sm:border-[#2B2E2C]"
+        className="relative flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-2xl sm:max-w-lg sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-[#E6E3DC] bg-white px-4 py-3.5 sm:px-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <header className="flex shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 sm:px-5">
           <div>
             <h2 className="text-lg font-bold tracking-tight">
               {scope === "SETLIST"
                 ? "Exportar setlist"
                 : "Exportar cancionero en PDF"}
             </h2>
-            <p className="text-xs text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+            <p className="text-xs text-[var(--text-muted)] tabular-nums">
               {scope === "SETLIST"
                 ? `${totalCanciones} ${totalCanciones === 1 ? "canción" : "canciones"} en el tono de esta reunión`
                 : hayFiltros
@@ -337,13 +359,13 @@ export function ExportarCancioneroPdfModal({
             disabled={descargando}
             onClick={onClose}
             aria-label="Cerrar exportación"
-            className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-[#DCD8CE] bg-white text-[#4E4B45] disabled:opacity-50 dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#D1CEC7]"
+            className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text)] disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
         </header>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
           {error ? (
             <div className="rounded-xl border border-[#F4C2C2] bg-[#FDECEC] p-3 text-sm text-[#991B1B]">
               {error}
@@ -586,12 +608,12 @@ export function ExportarCancioneroPdfModal({
           </div>
         </div>
 
-        <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-[#E6E3DC] bg-white px-4 py-3 sm:px-6 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+        <footer className="sticky bottom-0 flex shrink-0 items-center justify-end gap-2.5 border-t border-[var(--border)] bg-[var(--surface)] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
           <button
             type="button"
             disabled={descargando}
             onClick={onClose}
-            className="min-h-[44px] rounded-xl border border-[#DCD8CE] bg-white px-4 text-sm font-semibold text-[#4E4B45] disabled:opacity-50 dark:border-[#3A3E3C] dark:bg-[#242725] dark:text-[#D1CEC7]"
+            className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 text-sm font-semibold text-[var(--text)] disabled:opacity-50"
           >
             Cancelar
           </button>
@@ -618,6 +640,7 @@ export function ExportarCancioneroPdfModal({
           </button>
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

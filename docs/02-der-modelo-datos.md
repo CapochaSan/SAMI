@@ -347,4 +347,8 @@ erDiagram
 > - Nueva tabla `plan_lectura_preferencias` (`PLAN_LECTURA_PREFERENCIA`): `usuario_id` (`PK`, `ON DELETE CASCADE`), `recordatorio_activo` (`BOOLEAN DEFAULT false`), `hora_recordatorio` (`VARCHAR(5) DEFAULT '08:00'`), `ultimo_envio_fecha` (`VARCHAR(10)` nullable), `actualizado_en`. Índice `(recordatorio_activo, hora_recordatorio)`.
 > - Relación inversa aditiva en `usuarios`. Sin referencias a `iglesias`, `AuditoriaSistema` ni **RN-06**.
 >
-> **Nota post-cutover (`v2.15.0` — Fase 20):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–20 son 100% aditivas.
+> **Ampliación Fecha de Inicio Desacoplada en Plan de Lectura (`v2.16.0` — migración `20270103000000_fase21_plan_lectura_modo_inicio`):**
+> - `plan_lectura_preferencias` incorpora de forma 100% aditiva `modo_inicio` (`VARCHAR(20) NOT NULL DEFAULT 'calendar'`, valores `"calendar" | "from_day_1"`) y `fecha_inicio_personalizada` (`VARCHAR(10)` nullable, formato `"YYYY-MM-DD"`).
+> - En modo `"from_day_1"`, `ciclo_anio` corresponde al año de `fecha_inicio_personalizada` para preservar progreso intacto al cruzar de año.
+>
+> **Nota post-cutover (`v2.16.0` — Fase 21):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–21 son 100% aditivas.

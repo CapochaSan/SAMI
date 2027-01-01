@@ -892,12 +892,16 @@ export {
   EnlaceRutaInternaSeguraSchema,
   EnviarNotificacionPastoralSchema,
   EstadoDiaLecturaSchema,
+  ReadingPlanModeSchema,
+  EstadoCicloPlanLecturaSchema,
   ActualizarProgresoLecturaSchema,
   ActualizarPreferenciaLecturaSchema
 } from "@sami/contracts";
 
 export type {
   EstadoDiaLecturaDto,
+  ReadingPlanModeDto,
+  EstadoCicloPlanLecturaDto,
   ActualizarProgresoLecturaDto,
   ActualizarPreferenciaLecturaDto,
   ProgresoDiaLecturaDto,

@@ -4,13 +4,18 @@ import {
   Bell,
   BookOpenCheck,
   Calendar,
+  ChevronDown,
   Flame,
   Info,
+  SlidersHorizontal,
   X
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import type { ProgresoDiaLecturaDto } from "../../shared/contracts";
+import type {
+  ProgresoDiaLecturaDto,
+  ReadingPlanModeDto
+} from "../../shared/contracts";
 import { PlanLecturaDiaControls } from "./PlanLecturaDiaControls";
 import {
   derivarEstadoDiaLectura,
@@ -44,9 +49,20 @@ function buildProgreso(raw?: {
   return { ...base, estado: derivarEstadoDiaLectura(base) };
 }
 
+function formatearFechaCortaIso(iso?: string | null): string | null {
+  if (!iso) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return null;
+  const mesIdx = Number(match[2]) - 1;
+  const dia = Number(match[3]);
+  const mesLabel = MESES_CORTOS[mesIdx] ?? "";
+  return `${dia} ${mesLabel}`;
+}
+
 export function PlanLecturaTab() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<FiltroRapido>("TODOS");
+  const [configInicioOpen, setConfigInicioOpen] = useState(false);
   const [mesSeleccionado, setMesSeleccionado] = useState<number>(() => {
     const now = new Date();
     const m = new Intl.DateTimeFormat("en-US", {
@@ -74,6 +90,15 @@ export function PlanLecturaTab() {
   const prefMutation = useActualizarPreferenciaLectura({
     onError: (msg) => setErrorBanner(msg)
   });
+
+  const [draftFechaInicio, setDraftFechaInicio] = useState<string>("");
+
+  useEffect(() => {
+    if (!resumen) return;
+    setDraftFechaInicio(
+      resumen.preferencia.readingPlanStartDate ?? resumen.hoy.fechaIso
+    );
+  }, [resumen]);
 
   useEffect(() => {
     if (!errorBanner) return;
@@ -121,9 +146,9 @@ export function PlanLecturaTab() {
   if (resumenQuery.isLoading) {
     return (
       <div className="mx-auto max-w-4xl space-y-4 py-2">
-        <div className="h-36 animate-pulse rounded-2xl border border-[#DDD6C8] bg-[#EFECE4] dark:border-[#342F29] dark:bg-[#1F1D1A]" />
-        <div className="h-20 animate-pulse rounded-2xl border border-[#DDD6C8] bg-[#EFECE4] dark:border-[#342F29] dark:bg-[#1F1D1A]" />
-        <div className="h-64 animate-pulse rounded-2xl border border-[#DDD6C8] bg-[#EFECE4] dark:border-[#342F29] dark:bg-[#1F1D1A]" />
+        <div className="h-32 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]" />
+        <div className="h-20 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]" />
+        <div className="h-64 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]" />
       </div>
     );
   }
@@ -139,12 +164,37 @@ export function PlanLecturaTab() {
   const hoy = resumen.hoy;
   const stats = resumen.estadisticas;
   const pref = resumen.preferencia;
+  const esDesdeDia1 = pref.readingPlanMode === "from_day_1";
+
+  const cambiarModoPlan = (modo: ReadingPlanModeDto) => {
+    const startDate =
+      modo === "from_day_1"
+        ? draftFechaInicio || pref.readingPlanStartDate || hoy.fechaIso
+        : null;
+    prefMutation.mutate({
+      recordatorioActivo: pref.recordatorioActivo,
+      horaRecordatorio: pref.horaRecordatorio,
+      readingPlanMode: modo,
+      readingPlanStartDate: startDate
+    });
+  };
+
+  const guardarFechaInicio = (fecha: string) => {
+    setDraftFechaInicio(fecha);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return;
+    prefMutation.mutate({
+      recordatorioActivo: pref.recordatorioActivo,
+      horaRecordatorio: pref.horaRecordatorio,
+      readingPlanMode: "from_day_1",
+      readingPlanStartDate: fecha
+    });
+  };
 
   return (
     <div className="-mx-3.5 -mt-3 min-h-[calc(100dvh-64px)] bg-[#F7F6F2] px-3.5 py-4 [touch-action:pan-y] md:-mx-6 md:-my-6 md:px-6 md:py-6 dark:bg-[#161513]">
-      <div className="mx-auto max-w-4xl space-y-5">
+      <div className="mx-auto max-w-4xl space-y-4">
         <header className="space-y-1">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <BookOpenCheck
                 className="h-5 w-5 shrink-0 text-[#0F4C5C] dark:text-[#7DD3DF]"
@@ -158,11 +208,95 @@ export function PlanLecturaTab() {
                 {resumen.anio}
               </span>
             </div>
+
+            <button
+              type="button"
+              aria-expanded={configInicioOpen}
+              onClick={() => setConfigInicioOpen((v) => !v)}
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text)] transition hover:bg-[var(--surface-soft)]"
+            >
+              <SlidersHorizontal
+                className="h-3.5 w-3.5 text-[#0F4C5C] dark:text-[#7DD3DF]"
+                strokeWidth={1.75}
+              />
+              <span>Configurar inicio</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${
+                  configInicioOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
           </div>
           <p className="text-[12.5px] text-[#6E675C] md:text-[13px] dark:text-[#A39C90]">
-            Tres pasajes diarios (NT, AT y Salmos/Proverbios). Marcá el día completo o cada lectura por separado.
+            {esDesdeDia1 && pref.readingPlanStartDate
+              ? `Modo personal desde el Día 1 (inicio: ${formatearFechaCortaIso(pref.readingPlanStartDate)}).`
+              : "Tres pasajes diarios (NT, AT y Salmos/Proverbios). Marcá el día completo o cada lectura por separado."}
           </p>
         </header>
+
+        {/* Panel colapsable de configuración de fecha de inicio */}
+        {configInicioOpen ? (
+          <section className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                aria-pressed={!esDesdeDia1}
+                onClick={() => cambiarModoPlan("calendar")}
+                className={`flex min-h-[54px] flex-col items-start justify-center rounded-xl border px-3.5 py-2.5 text-left transition ${
+                  !esDesdeDia1
+                    ? "border-[#0F4C5C] bg-[#0F4C5C]/8 dark:border-[#7DD3DF] dark:bg-[#0F4C5C]/25"
+                    : "border-[var(--border)] bg-[var(--surface-soft)]/50 hover:border-[#0F4C5C]/40"
+                }`}
+              >
+                <span className="text-[13.5px] font-semibold text-[var(--text)]">
+                  Calendario real
+                </span>
+                <span className="text-[11.5px] text-[var(--text-muted)]">
+                  Sigue la fecha del calendario (ej. 5 Mar = Día 64)
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={esDesdeDia1}
+                onClick={() => cambiarModoPlan("from_day_1")}
+                className={`flex min-h-[54px] flex-col items-start justify-center rounded-xl border px-3.5 py-2.5 text-left transition ${
+                  esDesdeDia1
+                    ? "border-[#0F4C5C] bg-[#0F4C5C]/8 dark:border-[#7DD3DF] dark:bg-[#0F4C5C]/25"
+                    : "border-[var(--border)] bg-[var(--surface-soft)]/50 hover:border-[#0F4C5C]/40"
+                }`}
+              >
+                <span className="text-[13.5px] font-semibold text-[var(--text)]">
+                  Desde el Día 1
+                </span>
+                <span className="text-[11.5px] text-[var(--text-muted)]">
+                  Arrancá desde el Día 1 en la fecha que elijas
+                </span>
+              </button>
+            </div>
+
+            {esDesdeDia1 ? (
+              <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                <label className="block space-y-1">
+                  <span className="text-xs font-semibold text-[var(--text-muted)]">
+                    Fecha de inicio (tu Día 1)
+                  </span>
+                  <input
+                    type="date"
+                    value={draftFechaInicio}
+                    onChange={(e) => guardarFechaInicio(e.target.value)}
+                    className="block box-border h-11 w-full min-w-0 max-w-full appearance-none rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[16px] leading-tight text-[var(--text)] [&::-webkit-date-and-time-value]:text-left sm:max-w-xs"
+                  />
+                </label>
+                <p className="text-xs text-[var(--text-muted)] tabular-nums">
+                  {hoy.estadoCiclo === "PROGRAMADO"
+                    ? `Tu plan está programado para comenzar el ${formatearFechaCortaIso(pref.readingPlanStartDate)}.`
+                    : `Hoy te corresponde: Día ${hoy.diaDelAnio} (${hoy.lectura.pasajeNt} · ${hoy.lectura.pasajeAt} · ${hoy.lectura.pasajeComplementario}).`}
+                </p>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
 
         {errorBanner ? (
           <div
@@ -182,7 +316,7 @@ export function PlanLecturaTab() {
         ) : null}
 
         {/* Lectura de Hoy destacada */}
-        <section className="space-y-3 rounded-2xl border border-[#0F4C5C]/30 bg-[#FCFBF8] p-4 dark:border-[#7DD3DF]/25 dark:bg-[#1F1D1A]">
+        <section className="space-y-2.5 rounded-2xl border border-[#0F4C5C]/30 bg-[var(--surface)] p-3.5 sm:p-4 dark:border-[#7DD3DF]/25">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Calendar
@@ -190,17 +324,28 @@ export function PlanLecturaTab() {
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
-              <h2 className="text-[15px] font-semibold text-[#1C1A17] dark:text-[#F4F1EA]">
-                Lectura de Hoy · {hoy.lectura.dia} de {MESES_LARGOS[hoy.lectura.mes - 1]}
+              <h2 className="text-[14.5px] font-semibold text-[var(--text)]">
+                {esDesdeDia1
+                  ? `Lectura de Hoy · Día ${hoy.diaDelAnio}${hoy.fechaAsignadaIso ? ` (${formatearFechaCortaIso(hoy.fechaAsignadaIso)})` : ""}`
+                  : `Lectura de Hoy · ${hoy.lectura.dia} de ${MESES_LARGOS[hoy.lectura.mes - 1]}`}
               </h2>
             </div>
-            <span className="rounded-full bg-[#EFECE4] px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums text-[#5C564C] dark:bg-[#2A2621] dark:text-[#C5BEB2]">
+            <span className="rounded-full bg-[var(--surface-soft)] px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums text-[var(--text-muted)]">
               Día {hoy.diaDelAnio} / 365
             </span>
           </div>
 
-          {hoy.esBisiesto29Feb ? (
-            <p className="flex items-start gap-2 rounded-xl border border-[#DDD6C8] bg-[#F5F2EB] px-3 py-2 text-[12px] text-[#5C564C] dark:border-[#342F29] dark:bg-[#26231E] dark:text-[#C5BEB2]">
+          {hoy.estadoCiclo === "PROGRAMADO" ? (
+            <p className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-[12px] text-[var(--text-muted)]">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F4C5C] dark:text-[#7DD3DF]" />
+              <span>
+                Tu plan comenzará el{" "}
+                <strong>{formatearFechaCortaIso(pref.readingPlanStartDate)}</strong>.
+                Mientras tanto podés ver el Día 1 y no se generan atrasos.
+              </span>
+            </p>
+          ) : hoy.esBisiesto29Feb ? (
+            <p className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-[12px] text-[var(--text-muted)]">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F4C5C] dark:text-[#7DD3DF]" />
               <span>
                 Año bisiesto: hoy (29 de febrero) corresponde a la lectura del 28 de febrero para mantener tus 365 días alineados.
@@ -222,14 +367,14 @@ export function PlanLecturaTab() {
         </section>
 
         {/* Banda compacta de estadísticas */}
-        <section className="space-y-3 rounded-2xl border border-[#DDD6C8] bg-[#FCFBF8] p-4 dark:border-[#342F29] dark:bg-[#1F1D1A]">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-4 text-[13.5px]">
+        <section className="space-y-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-3.5 text-[13.5px]">
               <div>
-                <span className="font-bold tabular-nums text-[#1C1A17] dark:text-[#F4F1EA]">
+                <span className="font-bold tabular-nums text-[var(--text)]">
                   {stats.completados} / {stats.total}
                 </span>{" "}
-                <span className="text-[#6E675C] dark:text-[#A39C90]">
+                <span className="text-[var(--text-muted)]">
                   días ({stats.porcentaje}%)
                 </span>
               </div>
@@ -276,7 +421,7 @@ export function PlanLecturaTab() {
                   className={`min-h-[34px] rounded-full border px-3 text-[12px] font-semibold transition ${
                     filtro === item.id
                       ? "border-[#0F4C5C] bg-[#0F4C5C] text-white"
-                      : "border-[#DDD6C8] bg-[#F7F6F2] text-[#4E4940] dark:border-[#342F29] dark:bg-[#26231F] dark:text-[#C5BEB2]"
+                      : "border-[var(--border)] bg-[var(--surface-soft)] text-[var(--text-muted)]"
                   }`}
                 >
                   {item.label}
@@ -290,20 +435,22 @@ export function PlanLecturaTab() {
             aria-valuenow={Math.round(stats.porcentaje)}
             aria-valuemin={0}
             aria-valuemax={100}
-            className="h-2 w-full overflow-hidden rounded-full bg-[#EAE5DA] dark:bg-[#2E2A25]"
+            className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-soft)]"
           >
             <div
               className="h-full rounded-full bg-[#2F6B5D] transition-all duration-300 dark:bg-[#4CA38E]"
-              style={{ width: `${Math.min(100, Math.max(0, stats.porcentaje))}%` }}
+              style={{
+                width: `${Math.min(100, Math.max(0, stats.porcentaje))}%`
+              }}
             />
           </div>
         </section>
 
         {/* Vista de atrasados o selector mensual Ene–Dic */}
         {filtro === "ATRASADOS" ? (
-          <section className="space-y-3">
+          <section className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#5C564C] dark:text-[#A39C90]">
+              <h2 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[var(--text-muted)]">
                 Primeros días atrasados ({stats.diasAtrasadosCount})
               </h2>
               <button
@@ -315,26 +462,32 @@ export function PlanLecturaTab() {
               </button>
             </div>
             {stats.primerosAtrasados.length === 0 ? (
-              <div className="rounded-2xl border border-[#DDD6C8] bg-[#FCFBF8] px-5 py-8 text-center text-sm text-[#6E675C] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#A39C90]">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center text-sm text-[var(--text-muted)]">
                 ¡Vas al día! No tenés lecturas atrasadas.
               </div>
             ) : (
-              <div className="divide-y divide-[#E6E0D4] overflow-hidden rounded-2xl border border-[#DDD6C8] bg-[#FCFBF8] dark:divide-[#302B25] dark:border-[#342F29] dark:bg-[#1F1D1A]">
+              <div className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
                 {stats.primerosAtrasados.map((item) => {
                   const prog = buildProgreso(
                     resumen.progresoPorDia[item.diaDelAnio] ?? item.progreso
                   );
+                  const fechaPersonal = formatearFechaCortaIso(
+                    item.fechaAsignadaIso
+                  );
                   return (
-                    <div key={item.diaDelAnio} className="space-y-2 px-4 py-3">
+                    <div key={item.diaDelAnio} className="space-y-1.5 px-3.5 py-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13.5px] font-semibold tabular-nums text-[#1C1A17] dark:text-[#F4F1EA]">
-                          {item.dia} de {MESES_LARGOS[item.mes - 1]}
+                        <span className="text-[13px] font-semibold tabular-nums text-[var(--text)]">
+                          {esDesdeDia1 && fechaPersonal
+                            ? `Día ${item.diaDelAnio} · ${fechaPersonal}`
+                            : `${item.dia} de ${MESES_LARGOS[item.mes - 1]}`}
                         </span>
-                        <span className="text-[11.5px] font-medium tabular-nums text-[#8A8275]">
+                        <span className="text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
                           Día {item.diaDelAnio}
                         </span>
                       </div>
                       <PlanLecturaDiaControls
+                        compact
                         pasajeNt={item.pasajeNt}
                         pasajeAt={item.pasajeAt}
                         pasajeComplementario={item.pasajeComplementario}
@@ -345,7 +498,7 @@ export function PlanLecturaTab() {
                         onTogglePasaje={(p) =>
                           manejarTogglePasaje(item.diaDelAnio, prog, p)
                         }
-                        ariaPrefix={`${item.dia} ${MESES_CORTOS[item.mes - 1]}`}
+                        ariaPrefix={`Día ${item.diaDelAnio}`}
                       />
                     </div>
                   );
@@ -354,7 +507,7 @@ export function PlanLecturaTab() {
             )}
           </section>
         ) : (
-          <section className="space-y-3">
+          <section className="space-y-2.5">
             <div
               data-horizontal-scroll="true"
               data-no-swipe="true"
@@ -371,10 +524,10 @@ export function PlanLecturaTab() {
                     className={`min-h-[38px] shrink-0 rounded-xl border px-3 text-[13px] font-semibold transition ${
                       activo
                         ? "border-[#0F4C5C] bg-[#0F4C5C] text-white"
-                        : "border-[#DDD6C8] bg-[#FCFBF8] text-[#4E4940] hover:border-[#0F4C5C]/40 dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#C5BEB2]"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:border-[#0F4C5C]/40"
                     }`}
                   >
-                    {label}
+                    {esDesdeDia1 ? `Bloque ${mesNum}` : label}
                   </button>
                 );
               })}
@@ -385,65 +538,73 @@ export function PlanLecturaTab() {
                 {[1, 2, 3, 4].map((n) => (
                   <div
                     key={n}
-                    className="h-20 animate-pulse rounded-xl border border-[#DDD6C8] bg-[#EFECE4] dark:border-[#342F29] dark:bg-[#1F1D1A]"
+                    className="h-16 animate-pulse rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]"
                   />
                 ))}
               </div>
             ) : diasMesFiltrados.length === 0 ? (
-              <div className="rounded-2xl border border-[#DDD6C8] bg-[#FCFBF8] px-5 py-8 text-center text-sm text-[#6E675C] dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#A39C90]">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center text-sm text-[var(--text-muted)]">
                 {filtro === "EN_PROGRESO"
                   ? `No hay lecturas en progreso en ${MESES_LARGOS[mesSeleccionado - 1]}.`
                   : "No se encontraron lecturas para este mes."}
               </div>
             ) : (
-              <div className="divide-y divide-[#E6E0D4] overflow-hidden rounded-2xl border border-[#DDD6C8] bg-[#FCFBF8] dark:divide-[#302B25] dark:border-[#342F29] dark:bg-[#1F1D1A]">
-                {diasMesFiltrados.map((item) => (
-                  <div
-                    key={item.diaDelAnio}
-                    className={`space-y-2 px-3.5 py-3 sm:px-4 ${
-                      item.esHoy
-                        ? "bg-[#0F4C5C]/[0.05] dark:bg-[#0F4C5C]/15"
-                        : ""
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[14px] font-semibold tabular-nums text-[#1C1A17] dark:text-[#F4F1EA]">
-                          {item.dia} de {MESES_LARGOS[item.mes - 1]}
-                        </span>
-                        {item.esHoy ? (
-                          <span className="rounded-full bg-[#0F4C5C] px-2 py-0.5 text-[10.5px] font-semibold text-white">
-                            Hoy
+              <div className="divide-y divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+                {diasMesFiltrados.map((item) => {
+                  const fechaPersonal = formatearFechaCortaIso(
+                    item.fechaAsignadaIso
+                  );
+                  return (
+                    <div
+                      key={item.diaDelAnio}
+                      className={`space-y-1.5 px-3 py-2.5 sm:px-4 ${
+                        item.esHoy
+                          ? "bg-[#0F4C5C]/[0.06] dark:bg-[#0F4C5C]/18"
+                          : ""
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[13.5px] font-semibold tabular-nums text-[var(--text)]">
+                            {esDesdeDia1 && fechaPersonal
+                              ? `Día ${item.diaDelAnio} · ${fechaPersonal}`
+                              : `${item.dia} de ${MESES_LARGOS[item.mes - 1]}`}
                           </span>
-                        ) : null}
+                          {item.esHoy ? (
+                            <span className="rounded-full bg-[#0F4C5C] px-2 py-0.5 text-[10.5px] font-semibold text-white">
+                              Hoy
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
+                          Día {item.diaDelAnio}
+                        </span>
                       </div>
-                      <span className="text-[11.5px] font-medium tabular-nums text-[#8A8275]">
-                        Día {item.diaDelAnio}
-                      </span>
-                    </div>
 
-                    <PlanLecturaDiaControls
-                      pasajeNt={item.pasajeNt}
-                      pasajeAt={item.pasajeAt}
-                      pasajeComplementario={item.pasajeComplementario}
-                      progreso={item.progreso}
-                      onToggleDia={() =>
-                        manejarToggleDia(item.diaDelAnio, item.progreso)
-                      }
-                      onTogglePasaje={(p) =>
-                        manejarTogglePasaje(item.diaDelAnio, item.progreso, p)
-                      }
-                      ariaPrefix={`${item.dia} ${MESES_CORTOS[item.mes - 1]}`}
-                    />
-                  </div>
-                ))}
+                      <PlanLecturaDiaControls
+                        compact
+                        pasajeNt={item.pasajeNt}
+                        pasajeAt={item.pasajeAt}
+                        pasajeComplementario={item.pasajeComplementario}
+                        progreso={item.progreso}
+                        onToggleDia={() =>
+                          manejarToggleDia(item.diaDelAnio, item.progreso)
+                        }
+                        onTogglePasaje={(p) =>
+                          manejarTogglePasaje(item.diaDelAnio, item.progreso, p)
+                        }
+                        ariaPrefix={`Día ${item.diaDelAnio}`}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
         )}
 
         {/* Recordatorio diario */}
-        <section className="space-y-3 rounded-2xl border border-[#DDD6C8] bg-[#FCFBF8] p-4 dark:border-[#342F29] dark:bg-[#1F1D1A]">
+        <section className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2.5">
               <Bell
@@ -452,10 +613,10 @@ export function PlanLecturaTab() {
                 aria-hidden="true"
               />
               <div className="min-w-0">
-                <h3 className="text-[14.5px] font-semibold text-[#1C1A17] dark:text-[#F4F1EA]">
+                <h3 className="text-[14.5px] font-semibold text-[var(--text)]">
                   Recordatorio diario
                 </h3>
-                <p className="text-[12px] text-[#6E675C] dark:text-[#A39C90]">
+                <p className="text-[12px] text-[var(--text-muted)]">
                   Te avisamos solo los pasajes que te falten leer ese día (hora de Córdoba).
                 </p>
               </div>
@@ -469,7 +630,12 @@ export function PlanLecturaTab() {
               onClick={() =>
                 prefMutation.mutate({
                   recordatorioActivo: !pref.recordatorioActivo,
-                  horaRecordatorio: pref.horaRecordatorio
+                  horaRecordatorio: pref.horaRecordatorio,
+                  readingPlanMode: pref.readingPlanMode,
+                  readingPlanStartDate:
+                    pref.readingPlanMode === "from_day_1"
+                      ? (pref.readingPlanStartDate ?? hoy.fechaIso)
+                      : null
                 })
               }
               className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C5C] ${
@@ -486,8 +652,8 @@ export function PlanLecturaTab() {
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#ECE6DA] pt-3 dark:border-[#302B25]">
-            <label className="flex items-center gap-2 text-[13px] font-medium text-[#4E4940] dark:text-[#C5BEB2]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-3">
+            <label className="flex items-center gap-2 text-[13px] font-medium text-[var(--text-muted)]">
               <span>Horario:</span>
               <select
                 value={pref.horaRecordatorio}
@@ -495,10 +661,15 @@ export function PlanLecturaTab() {
                 onChange={(e) =>
                   prefMutation.mutate({
                     recordatorioActivo: pref.recordatorioActivo,
-                    horaRecordatorio: e.target.value
+                    horaRecordatorio: e.target.value,
+                    readingPlanMode: pref.readingPlanMode,
+                    readingPlanStartDate:
+                      pref.readingPlanMode === "from_day_1"
+                        ? (pref.readingPlanStartDate ?? hoy.fechaIso)
+                        : null
                   })
                 }
-                className="h-10 rounded-xl border border-[#DDD6C8] bg-[#F7F6F2] px-3 text-[16px] font-semibold tabular-nums text-[#1C1A17] disabled:opacity-50 md:text-[13.5px] dark:border-[#342F29] dark:bg-[#26231F] dark:text-[#F4F1EA]"
+                className="h-10 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[16px] font-semibold tabular-nums text-[var(--text)] disabled:opacity-50 md:text-[13.5px]"
               >
                 {HORAS_RECORDATORIO.map((h) => (
                   <option key={h} value={h}>

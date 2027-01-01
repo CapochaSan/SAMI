@@ -24,12 +24,11 @@ import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { useTheme } from "../../shared/theme/ThemeProvider";
 import { leerPreferenciasPdfCancionero } from "./ExportarCancioneroPdfModal";
+import { ChartAcordesRenderer } from "./ChartAcordesRenderer";
 import {
   calcularDeltaSemitonos,
-  esLineaDeAcordes,
   esTextoChordPro,
   extraerSoloLetra,
-  parsearLineaChordProSegmentos,
   transponerTexto,
   transponerTonalidad
 } from "../../shared/contracts";
@@ -429,7 +428,7 @@ export function CancionLectorModal({
           {query.isLoading ? (
             <div className="flex h-48 items-center justify-center gap-2 text-sm text-[#6E6B63]">
               <Loader2 className="h-5 w-5 animate-spin text-[#005A70]" />
-              <span>Cargando partitura...</span>
+              <span>Cargando Acordes o Charts</span>
             </div>
           ) : query.isError || !cancion ? (
             <div className="rounded-xl border border-[#F4C2C2] bg-[#FDECEC] p-4 text-sm text-[#991B1B]">
@@ -482,78 +481,22 @@ export function CancionLectorModal({
               ) : null}
 
               {/* Cuerpo de letra / acordes */}
-              <div className="w-full max-w-full overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <div className="w-full max-w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
                 {modo === "ACORDES" && tieneAcordes ? (
-                  formatoDetectado === "CHORDPRO" ? (
-                    <div
-                      data-horizontal-scroll="true"
-                      data-no-swipe="true"
-                      className="w-full max-w-full overflow-x-auto px-3 py-3 [touch-action:pan-x_pan-y] sm:px-5 sm:py-4"
-                      style={{ fontSize: `${fontSize}px`, lineHeight: 1.45 }}
-                    >
-                      <div className="min-w-max space-y-2.5 font-sans">
-                        {letraConAcordesTranspuesta.split("\n").map((linea, idx) => {
-                          if (!linea.trim()) {
-                            return <div key={idx} className="h-3" />;
-                          }
-                          const segmentos = parsearLineaChordProSegmentos(linea);
-                          return (
-                            <div key={idx} className="flex items-end gap-x-0">
-                              {segmentos.map((seg, sIdx) => (
-                                <span
-                                  key={sIdx}
-                                  className="inline-flex flex-col leading-snug"
-                                >
-                                  <span className="min-h-[1.15em] pr-1 font-mono text-[0.82em] font-bold text-[#005A70] dark:text-[#67C6D4]">
-                                    {seg.acorde || "\u00A0"}
-                                  </span>
-                                  <span className="whitespace-pre">
-                                    {seg.texto || "\u00A0"}
-                                  </span>
-                                </span>
-                              ))}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      data-horizontal-scroll="true"
-                      data-no-swipe="true"
-                      className="w-full max-w-full overflow-x-auto px-3 py-3 [touch-action:pan-x_pan-y] sm:px-5 sm:py-4"
-                    >
-                      <pre
-                        className="m-0 min-w-max font-mono leading-[1.45]"
-                        style={{ fontSize: `${fontSize}px` }}
-                      >
-                        {letraConAcordesTranspuesta
-                          .split("\n")
-                          .map((linea, idx) => {
-                            const esAcorde = esLineaDeAcordes(linea);
-                            return (
-                              <div
-                                key={idx}
-                                className={
-                                  esAcorde
-                                    ? "font-bold text-[#005A70] dark:text-[#67C6D4]"
-                                    : "text-[#1C1B18] dark:text-[#F3F2EE]"
-                                }
-                              >
-                                {linea || " "}
-                              </div>
-                            );
-                          })}
-                      </pre>
-                    </div>
-                  )
+                  <ChartAcordesRenderer
+                    texto={letraConAcordesTranspuesta}
+                    formato={formatoDetectado}
+                    modo="ACORDES"
+                    fontSize={fontSize}
+                  />
                 ) : (
-                  <div
-                    className="whitespace-pre-wrap break-words px-4 py-4 font-sans text-[#1C1B18] sm:px-6 sm:py-5 dark:text-[#F3F2EE]"
-                    style={{ fontSize: `${Math.max(15, fontSize)}px`, lineHeight: 1.55 }}
-                  >
-                    {letraSoloTexto || "Esta canción todavía no tiene letra cargada."}
-                  </div>
+                  <ChartAcordesRenderer
+                    texto={letraSoloTexto}
+                    formato={formatoDetectado}
+                    modo="LETRA"
+                    fontSize={fontSize}
+                    emptyMessage="Esta canción todavía no tiene letra cargada."
+                  />
                 )}
               </div>
 

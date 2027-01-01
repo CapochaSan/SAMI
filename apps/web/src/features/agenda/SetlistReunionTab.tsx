@@ -18,6 +18,7 @@ import {
   Share2,
   Trash2
 } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -62,6 +63,8 @@ export function SetlistReunionTab({
   queueScope,
   onToast
 }: SetlistReunionTabProps) {
+  const router = useRouter();
+  const pathname = usePathname();
   const queryClient = useQueryClient();
   const { sidebarLogoId } = useTheme();
   const canciones = detalle.canciones ?? [];
@@ -830,6 +833,12 @@ export function SetlistReunionTab({
                           {c.tonalidadBase ? ` · ${c.tonalidadBase}` : ""}
                           {c.tieneAcordes ? " · Acordes" : ""}
                         </p>
+                        {c.coincidenciaEn === "LETRA" &&
+                        c.extractoCoincidencia ? (
+                          <p className="mt-0.5 line-clamp-1 text-[11px] italic text-[var(--text-muted)]">
+                            {c.extractoCoincidencia}
+                          </p>
+                        ) : null}
                       </div>
                       <span
                         className={`shrink-0 text-xs font-semibold ${
@@ -858,6 +867,11 @@ export function SetlistReunionTab({
         modoInicial={lectorItem?.cancion.tieneAcordes ? "ACORDES" : "LETRA"}
         puedeEditar={puedeEditar}
         onClose={() => setLectorItem(null)}
+        onEditar={(id) => {
+          setLectorItem(null);
+          const from = pathname ? `?from=${encodeURIComponent(pathname)}` : "";
+          router.push(`/biblioteca/cancionero/${encodeURIComponent(id)}${from}`);
+        }}
       />
 
       <ExportarCancioneroPdfModal

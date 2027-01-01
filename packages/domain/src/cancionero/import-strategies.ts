@@ -79,8 +79,9 @@ export function sanitizarMultilineaOpcional(valor: unknown): string | null {
     .replace(/\r/g, "\n")
     .replace(/\u00A0/g, " ")
     .replace(/[ \t]+$/gm, "")
-    .trim();
-  return limpio.length > 0 ? limpio : null;
+    .replace(/^(?:[ \t]*\n)+/, "")
+    .replace(/(?:\n[ \t]*)+$/, "");
+  return limpio.trim().length > 0 ? limpio : null;
 }
 
 export function sanitizarBpm(valor: unknown): number | null {

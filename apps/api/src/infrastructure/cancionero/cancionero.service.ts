@@ -48,6 +48,33 @@ export interface FiltrosListarCanciones {
   limit?: number;
 }
 
+type CoincidenciaBusquedaCancion = "TITULO" | "ARTISTA" | "LETRA";
+
+function normalizarSinTildes(valor: string): string {
+  return valor
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function construirExtractoLetra(
+  letra: string | null | undefined,
+  termino: string
+): string | null {
+  if (!letra) return null;
+  const lineaPlana = letra.replace(/\r?\n+/g, " · ").replace(/\s+/g, " ").trim();
+  if (!lineaPlana) return null;
+  const normLetra = normalizarSinTildes(lineaPlana);
+  const normQ = normalizarSinTildes(termino).trim();
+  if (!normQ) return null;
+  const idx = normLetra.indexOf(normQ);
+  if (idx < 0) return null;
+  const start = Math.max(0, idx - 22);
+  const end = Math.min(lineaPlana.length, start + 72);
+  const slice = lineaPlana.slice(start, end).trim();
+  return `${start > 0 ? "…" : ""}${slice}${end < lineaPlana.length ? "…" : ""}`;
+}
+
 function normalizarFormatoAcordes(raw?: string | null): FormatoAcordesDto {
   return raw?.toUpperCase() === "CHORDPRO" ? "CHORDPRO" : "LINEAS";
 }
@@ -139,31 +166,58 @@ export class CancioneroService {
   private async buscarIdsDifusos(
     iglesiaId: string,
     terminoRaw: string
-  ): Promise<string[]> {
+  ): Promise<Array<{ id: string; coincidenciaEn: CoincidenciaBusquedaCancion }>> {
     const termino = sanitizarTextoCancion(terminoRaw);
     if (termino.length < 2) return [];
 
     try {
       const rows = await this.prisma.$queryRaw<
-        Array<{ id: string; relevancia: number }>
+        Array<{
+          id: string;
+          relevancia: number;
+          coincidencia_en: CoincidenciaBusquedaCancion;
+        }>
       >(Prisma.sql`
         WITH q AS (
           SELECT public.immutable_unaccent(lower(${termino})) AS norm
         )
         SELECT
           c.id,
-          GREATEST(
+          (
             CASE
-              WHEN public.immutable_unaccent(lower(c.titulo)) = q.norm THEN 1.0
-              WHEN public.immutable_unaccent(lower(c.titulo)) LIKE q.norm || '%' THEN 0.96
-              WHEN public.immutable_unaccent(lower(c.titulo)) LIKE '%' || q.norm || '%' THEN 0.88
-              WHEN c.artista IS NOT NULL AND public.immutable_unaccent(lower(c.artista)) LIKE '%' || q.norm || '%' THEN 0.78
-              WHEN public.immutable_unaccent(lower(c.letra_limpia)) LIKE '%' || q.norm || '%' THEN 0.65
+              WHEN public.immutable_unaccent(lower(c.titulo)) = q.norm THEN 500.0
+              WHEN public.immutable_unaccent(lower(c.titulo)) LIKE q.norm || '%' THEN 480.0
+              WHEN public.immutable_unaccent(lower(c.titulo)) LIKE '%' || q.norm || '%' THEN 420.0
+              WHEN similarity(public.immutable_unaccent(lower(c.titulo)), q.norm) > 0.25
+                THEN 320.0 + similarity(public.immutable_unaccent(lower(c.titulo)), q.norm) * 50.0
+              WHEN (c.artista IS NOT NULL AND public.immutable_unaccent(lower(c.artista)) LIKE '%' || q.norm || '%')
+                OR (c.autor IS NOT NULL AND public.immutable_unaccent(lower(c.autor)) LIKE '%' || q.norm || '%')
+                THEN 220.0
+              WHEN (c.artista IS NOT NULL AND similarity(public.immutable_unaccent(lower(c.artista)), q.norm) > 0.3)
+                OR (c.autor IS NOT NULL AND similarity(public.immutable_unaccent(lower(c.autor)), q.norm) > 0.3)
+                THEN 180.0 + GREATEST(
+                  COALESCE(similarity(public.immutable_unaccent(lower(c.artista)), q.norm), 0.0),
+                  COALESCE(similarity(public.immutable_unaccent(lower(c.autor)), q.norm), 0.0)
+                ) * 30.0
+              WHEN public.immutable_unaccent(lower(c.letra_limpia)) LIKE '%' || q.norm || '%' THEN 100.0
               ELSE 0.0
-            END,
-            similarity(public.immutable_unaccent(lower(c.titulo)), q.norm),
-            COALESCE(similarity(public.immutable_unaccent(lower(c.artista)), q.norm), 0.0)
-          )::double precision AS relevancia
+            END
+          )::double precision AS relevancia,
+          CASE
+            WHEN public.immutable_unaccent(lower(c.titulo)) LIKE '%' || q.norm || '%'
+              OR similarity(public.immutable_unaccent(lower(c.titulo)), q.norm) > 0.25
+              THEN 'TITULO'
+            WHEN (c.artista IS NOT NULL AND (
+                public.immutable_unaccent(lower(c.artista)) LIKE '%' || q.norm || '%'
+                OR similarity(public.immutable_unaccent(lower(c.artista)), q.norm) > 0.3
+              ))
+              OR (c.autor IS NOT NULL AND (
+                public.immutable_unaccent(lower(c.autor)) LIKE '%' || q.norm || '%'
+                OR similarity(public.immutable_unaccent(lower(c.autor)), q.norm) > 0.3
+              ))
+              THEN 'ARTISTA'
+            ELSE 'LETRA'
+          END AS coincidencia_en
         FROM public.canciones c, q
         WHERE c.iglesia_id = ${iglesiaId}
           AND c.activa = true
@@ -172,31 +226,103 @@ export class CancioneroService {
             OR similarity(public.immutable_unaccent(lower(c.titulo)), q.norm) > 0.25
             OR (c.artista IS NOT NULL AND public.immutable_unaccent(lower(c.artista)) LIKE '%' || q.norm || '%')
             OR (c.artista IS NOT NULL AND similarity(public.immutable_unaccent(lower(c.artista)), q.norm) > 0.3)
+            OR (c.autor IS NOT NULL AND public.immutable_unaccent(lower(c.autor)) LIKE '%' || q.norm || '%')
+            OR (c.autor IS NOT NULL AND similarity(public.immutable_unaccent(lower(c.autor)), q.norm) > 0.3)
             OR public.immutable_unaccent(lower(c.letra_limpia)) LIKE '%' || q.norm || '%'
           )
         ORDER BY relevancia DESC, c.titulo_normalizado ASC
         LIMIT 200
       `);
-      return rows.map((r) => r.id);
+      return rows.map((r) => ({
+        id: r.id,
+        coincidenciaEn: r.coincidencia_en
+      }));
     } catch {
-      // Fallback seguro si el entorno local carece de immutable_unaccent / pg_trgm
-      const norm = normalizarTituloCancion(termino);
+      const norm = normalizarSinTildes(termino).trim();
+      const normTitulo = normalizarTituloCancion(termino);
       const fallback = await this.prisma.cancionRecord.findMany({
         where: {
           iglesiaId,
           activa: true,
           OR: [
-            { tituloNormalizado: { contains: norm, mode: "insensitive" } },
+            { tituloNormalizado: { contains: normTitulo, mode: "insensitive" } },
             { titulo: { contains: termino, mode: "insensitive" } },
             { artista: { contains: termino, mode: "insensitive" } },
+            { autor: { contains: termino, mode: "insensitive" } },
             { letraLimpia: { contains: termino, mode: "insensitive" } }
           ]
         },
-        select: { id: true },
+        select: {
+          id: true,
+          titulo: true,
+          tituloNormalizado: true,
+          artista: true,
+          autor: true,
+          letraLimpia: true
+        },
         orderBy: { tituloNormalizado: "asc" },
         take: 200
       });
-      return fallback.map((r) => r.id);
+
+      const evaluados: Array<{
+        id: string;
+        score: number;
+        tituloNorm: string;
+        coincidenciaEn: CoincidenciaBusquedaCancion;
+      }> = [];
+
+      for (const c of fallback) {
+        const t = normalizarSinTildes(c.titulo ?? "");
+        const a = normalizarSinTildes(c.artista ?? "");
+        const au = normalizarSinTildes(c.autor ?? "");
+        const l = normalizarSinTildes(c.letraLimpia ?? "");
+
+        if (t === norm) {
+          evaluados.push({
+            id: c.id,
+            score: 500,
+            tituloNorm: c.tituloNormalizado ?? t,
+            coincidenciaEn: "TITULO"
+          });
+        } else if (t.startsWith(norm)) {
+          evaluados.push({
+            id: c.id,
+            score: 480,
+            tituloNorm: c.tituloNormalizado ?? t,
+            coincidenciaEn: "TITULO"
+          });
+        } else if (t.includes(norm)) {
+          evaluados.push({
+            id: c.id,
+            score: 420,
+            tituloNorm: c.tituloNormalizado ?? t,
+            coincidenciaEn: "TITULO"
+          });
+        } else if (a.includes(norm) || au.includes(norm)) {
+          evaluados.push({
+            id: c.id,
+            score: 220,
+            tituloNorm: c.tituloNormalizado ?? t,
+            coincidenciaEn: "ARTISTA"
+          });
+        } else if (l.includes(norm)) {
+          evaluados.push({
+            id: c.id,
+            score: 100,
+            tituloNorm: c.tituloNormalizado ?? t,
+            coincidenciaEn: "LETRA"
+          });
+        }
+      }
+
+      evaluados.sort(
+        (x, y) =>
+          y.score - x.score || x.tituloNorm.localeCompare(y.tituloNorm, "es")
+      );
+      return evaluados.map((e) => ({
+        id: e.id,
+        coincidenciaEn: e.coincidenciaEn
+      }));
     }
   }
 
@@ -211,10 +337,13 @@ export class CancioneroService {
     const etiqueta = filtros.etiqueta?.trim() ?? "";
     const tonalidad = filtros.tonalidad?.trim() ?? "";
 
-    let idsOrdenRelevancia: string[] | null = null;
+    let resultadosBusqueda: Array<{
+      id: string;
+      coincidenciaEn: CoincidenciaBusquedaCancion;
+    }> | null = null;
     if (q.length >= 2) {
-      idsOrdenRelevancia = await this.buscarIdsDifusos(iglesiaId, q);
-      if (idsOrdenRelevancia.length === 0) {
+      resultadosBusqueda = await this.buscarIdsDifusos(iglesiaId, q);
+      if (resultadosBusqueda.length === 0) {
         const [metaRows, totalConAcordes, puedeEditar] = await Promise.all([
           this.prisma.cancionRecord.findMany({
             where: { iglesiaId, activa: true },
@@ -243,6 +372,13 @@ export class CancioneroService {
         };
       }
     }
+
+    const idsOrdenRelevancia = resultadosBusqueda
+      ? resultadosBusqueda.map((r) => r.id)
+      : null;
+    const mapaCoincidencia = resultadosBusqueda
+      ? new Map(resultadosBusqueda.map((r) => [r.id, r.coincidenciaEn]))
+      : null;
 
     const where: Prisma.CancionRecordWhereInput = {
       iglesiaId,
@@ -289,6 +425,7 @@ export class CancioneroService {
         bpm: true,
         compas: true,
         formatoAcordes: true,
+        letraLimpia: true,
         letraConAcordes: true,
         urlYoutube: true,
         urlSpotify: true,
@@ -319,24 +456,35 @@ export class CancioneroService {
         .slice((safePage - 1) * limit, safePage * limit);
     }
 
-    const items: CancionResumenDto[] = ordenados.map((r) => ({
-      id: r.id,
-      titulo: r.titulo,
-      artista: r.artista,
-      autor: r.autor,
-      tonalidadBase: r.tonalidadBase,
-      bpm: r.bpm,
-      compas: r.compas,
-      formatoAcordes: normalizarFormatoAcordes(r.formatoAcordes),
-      tieneAcordes: Boolean(r.letraConAcordes && r.letraConAcordes.trim().length > 0),
-      urlYoutube: r.urlYoutube,
-      urlSpotify: r.urlSpotify,
-      etiquetas: r.etiquetas,
-      vecesUsada: r.usosEnReunion.length,
-      ultimoUsoFecha:
-        r.usosEnReunion[0]?.reunionAgenda.fechaInicio.toISOString() ?? null,
-      actualizadoEn: r.actualizadoEn.toISOString()
-    }));
+    const items: CancionResumenDto[] = ordenados.map((r) => {
+      const coincidenciaEn = mapaCoincidencia?.get(r.id) ?? null;
+      const extractoCoincidencia =
+        coincidenciaEn === "LETRA"
+          ? construirExtractoLetra(r.letraLimpia, q)
+          : null;
+      return {
+        id: r.id,
+        titulo: r.titulo,
+        artista: r.artista,
+        autor: r.autor,
+        tonalidadBase: r.tonalidadBase,
+        bpm: r.bpm,
+        compas: r.compas,
+        formatoAcordes: normalizarFormatoAcordes(r.formatoAcordes),
+        tieneAcordes: Boolean(
+          r.letraConAcordes && r.letraConAcordes.trim().length > 0
+        ),
+        urlYoutube: r.urlYoutube,
+        urlSpotify: r.urlSpotify,
+        etiquetas: r.etiquetas,
+        vecesUsada: r.usosEnReunion.length,
+        ultimoUsoFecha:
+          r.usosEnReunion[0]?.reunionAgenda.fechaInicio.toISOString() ?? null,
+        actualizadoEn: r.actualizadoEn.toISOString(),
+        ...(coincidenciaEn ? { coincidenciaEn } : {}),
+        ...(extractoCoincidencia ? { extractoCoincidencia } : {})
+      };
+    });
 
     return {
       items,
@@ -1072,7 +1220,8 @@ export class CancioneroService {
     const iglesiaId = usuario.iglesiaId!;
     let idsFiltro: string[] | null = null;
     if (opts.q && opts.q.trim().length >= 2) {
-      idsFiltro = await this.buscarIdsDifusos(iglesiaId, opts.q.trim());
+      const encontrados = await this.buscarIdsDifusos(iglesiaId, opts.q.trim());
+      idsFiltro = encontrados.map((r) => r.id);
     }
 
     const where: Prisma.CancionRecordWhereInput = {

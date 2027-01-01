@@ -323,4 +323,105 @@ describe("CancioneroService — Fase 17 (v2.12.0)", () => {
     expect(setlist.find((r) => r.id === added2.item.id)!.orden).toBe(0);
     expect(setlist.find((r) => r.id === added1.item.id)!.orden).toBe(1);
   });
+
+  it("prioriza coincidencias en Título > Artista/Autor > Letra y devuelve extractoCoincidencia (v2.16.0)", async () => {
+    const canciones = [
+      {
+        id: "c-letra",
+        iglesiaId: "iglesia-1",
+        titulo: "Cántico de Fe",
+        tituloNormalizado: "cantico de fe",
+        artista: "Banda Local",
+        autor: null,
+        tonalidadBase: "G",
+        bpm: 70,
+        compas: "4/4",
+        formatoAcordes: "LINEAS",
+        letraLimpia: "En medio de la tormenta clamamos gracia sublime sobre nosotros",
+        letraConAcordes: null,
+        urlYoutube: null,
+        urlSpotify: null,
+        etiquetas: [],
+        activa: true,
+        actualizadoEn: new Date("2027-01-01T00:00:00Z"),
+        usosEnReunion: []
+      },
+      {
+        id: "c-artista",
+        iglesiaId: "iglesia-1",
+        titulo: "Alabad al Rey",
+        tituloNormalizado: "alabad al rey",
+        artista: "Gracia Worship",
+        autor: null,
+        tonalidadBase: "D",
+        bpm: 80,
+        compas: "4/4",
+        formatoAcordes: "LINEAS",
+        letraLimpia: "Honor y gloria por siempre",
+        letraConAcordes: null,
+        urlYoutube: null,
+        urlSpotify: null,
+        etiquetas: [],
+        activa: true,
+        actualizadoEn: new Date("2027-01-01T00:00:00Z"),
+        usosEnReunion: []
+      },
+      {
+        id: "c-titulo",
+        iglesiaId: "iglesia-1",
+        titulo: "Sublime Gracia",
+        tituloNormalizado: "sublime gracia",
+        artista: "Tradicional",
+        autor: null,
+        tonalidadBase: "E",
+        bpm: 64,
+        compas: "3/4",
+        formatoAcordes: "LINEAS",
+        letraLimpia: "Sublime gracia del Señor",
+        letraConAcordes: null,
+        urlYoutube: null,
+        urlSpotify: null,
+        etiquetas: [],
+        activa: true,
+        actualizadoEn: new Date("2027-01-01T00:00:00Z"),
+        usosEnReunion: []
+      }
+    ];
+
+    const prismaMock: any = {
+      $queryRaw: vi.fn(async () => {
+        throw new Error("no pg_trgm in unit test");
+      }),
+      cancionRecord: {
+        findMany: vi.fn(async ({ where }: any) => {
+          if (where?.id?.in) {
+            return canciones.filter((c) => where.id.in.includes(c.id));
+          }
+          return canciones;
+        }),
+        count: vi.fn(async ({ where }: any) =>
+          where?.id?.in
+            ? canciones.filter((c) => where.id.in.includes(c.id)).length
+            : 0
+        )
+      }
+    };
+
+    const service = new CancioneroService(
+      prismaMock,
+      { materializarOcurrencia: vi.fn() } as any,
+      {} as any
+    );
+
+    const res = await service.listarCanciones(makeUser(), { q: "gracia" });
+    expect(res.items.map((i) => i.id)).toEqual([
+      "c-titulo",
+      "c-artista",
+      "c-letra"
+    ]);
+    expect(res.items[0]?.coincidenciaEn).toBe("TITULO");
+    expect(res.items[1]?.coincidenciaEn).toBe("ARTISTA");
+    expect(res.items[2]?.coincidenciaEn).toBe("LETRA");
+    expect(res.items[2]?.extractoCoincidencia).toContain("gracia sublime");
+  });
 });

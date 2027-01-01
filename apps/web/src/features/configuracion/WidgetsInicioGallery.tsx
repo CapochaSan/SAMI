@@ -1,7 +1,15 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Eye, EyeOff, Image as ImageIcon, Pin } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ArrowUpToLine,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Image as ImageIcon,
+  Pin
+} from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -20,6 +28,8 @@ import {
   DEFAULT_PORTADA_AJUSTE,
   guardarPortadaAjusteLocal,
   leerPortadaAjusteLocal,
+  moverWidgetAlFinal,
+  moverWidgetAlPrincipio,
   normalizarConfigDashboard
 } from "../dashboard/dashboard-config";
 
@@ -790,6 +800,18 @@ export function WidgetsInicioGallery() {
                   <button
                     type="button"
                     disabled={idx === 0}
+                    onClick={() =>
+                      setWidgets((prev) => moverWidgetAlPrincipio(prev, w.id))
+                    }
+                    title="Enviar al principio"
+                    aria-label={`Enviar ${meta.titulo} al principio`}
+                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#E6E3DC] text-[#57534E] transition hover:border-[#005A70]/50 hover:text-[#005A70] disabled:opacity-30 dark:border-[#2B2E2C] dark:text-[#C8C4BC]"
+                  >
+                    <ArrowUpToLine className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === 0}
                     onClick={() => {
                       const prevItem = arr[idx - 1];
                       if (!prevItem) return;
@@ -805,8 +827,9 @@ export function WidgetsInicioGallery() {
                         return next;
                       });
                     }}
+                    title="Subir 1 lugar"
                     aria-label={`Subir ${meta.titulo}`}
-                    className="rounded-lg border border-[#E6E3DC] px-2 py-1 text-xs font-bold disabled:opacity-30 dark:border-[#2B2E2C]"
+                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#E6E3DC] text-xs font-bold disabled:opacity-30 dark:border-[#2B2E2C]"
                   >
                     ↑
                   </button>
@@ -828,10 +851,23 @@ export function WidgetsInicioGallery() {
                         return next;
                       });
                     }}
+                    title="Bajar 1 lugar"
                     aria-label={`Bajar ${meta.titulo}`}
-                    className="rounded-lg border border-[#E6E3DC] px-2 py-1 text-xs font-bold disabled:opacity-30 dark:border-[#2B2E2C]"
+                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#E6E3DC] text-xs font-bold disabled:opacity-30 dark:border-[#2B2E2C]"
                   >
                     ↓
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === arr.length - 1}
+                    onClick={() =>
+                      setWidgets((prev) => moverWidgetAlFinal(prev, w.id))
+                    }
+                    title="Enviar al final"
+                    aria-label={`Enviar ${meta.titulo} al final`}
+                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[#E6E3DC] text-[#57534E] transition hover:border-[#005A70]/50 hover:text-[#005A70] disabled:opacity-30 dark:border-[#2B2E2C] dark:text-[#C8C4BC]"
+                  >
+                    <ArrowDownToLine className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>

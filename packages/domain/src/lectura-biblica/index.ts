@@ -5,8 +5,11 @@ export {
 } from "./calculadora-progreso-lectura.service";
 export type {
   AccionToggleLectura,
+  ContextoDiaObjetivoPlan,
+  EstadoCicloPlanLectura,
   EstadoDiaLectura,
   FechaCalendarioSimple,
   ProgresoDiaLecturaInput,
+  ReadingPlanMode,
   ResultadoEstadisticasLectura
 } from "./calculadora-progreso-lectura.service";

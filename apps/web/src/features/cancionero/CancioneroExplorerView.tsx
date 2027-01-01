@@ -12,12 +12,12 @@ import {
   Upload,
   X
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { useDebounce } from "../../shared/hooks/useDebounce";
 import { samiQueryKeys } from "../../shared/query/sami-query-client";
 import { SkeletonCard } from "../../shared/ui/Skeleton";
-import { CancionFormModal } from "./CancionFormModal";
 import { CancionLectorModal } from "./CancionLectorModal";
 import { ExportarCancioneroPdfModal } from "./ExportarCancioneroPdfModal";
 import { ImportarCancioneroModal } from "./ImportarCancioneroModal";
@@ -34,6 +34,7 @@ function formatearFechaCorta(iso: string | null): string | null {
 }
 
 export function CancioneroExplorerView() {
+  const router = useRouter();
   const [busqueda, setBusqueda] = useState("");
   const q = useDebounce(busqueda, 250);
   const [etiqueta, setEtiqueta] = useState<string>("");
@@ -42,8 +43,6 @@ export function CancioneroExplorerView() {
   const [page, setPage] = useState(1);
 
   const [lectorId, setLectorId] = useState<string | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editorId, setEditorId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -80,7 +79,7 @@ export function CancioneroExplorerView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h2 className="text-lg font-bold tracking-tight text-[#1C1B18] sm:text-xl dark:text-[#F3F2EE]">
-            Cancionero Congregacional
+            Cancionero
           </h2>
           <p className="text-xs text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
             {data
@@ -113,10 +112,7 @@ export function CancioneroExplorerView() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setEditorId(null);
-                  setEditorOpen(true);
-                }}
+                onClick={() => router.push("/biblioteca/cancionero/nueva")}
                 className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#005A70] px-4 text-xs font-semibold text-white transition hover:bg-[#004657]"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
@@ -308,6 +304,12 @@ export function CancioneroExplorerView() {
                     <p className="truncate text-xs text-[#6E6B63] dark:text-[#9E9B93]">
                       {item.artista || item.autor || "Artista sin especificar"}
                     </p>
+                    {item.coincidenciaEn === "LETRA" &&
+                    item.extractoCoincidencia ? (
+                      <p className="line-clamp-1 rounded bg-[var(--surface-soft)] px-1.5 py-0.5 text-[11px] italic text-[var(--text-muted)]">
+                        {item.extractoCoincidencia}
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -385,22 +387,7 @@ export function CancioneroExplorerView() {
         onClose={() => setLectorId(null)}
         onEditar={(id) => {
           setLectorId(null);
-          setEditorId(id);
-          setEditorOpen(true);
-        }}
-      />
-
-      <CancionFormModal
-        open={editorOpen}
-        cancionId={editorId}
-        onClose={() => setEditorOpen(false)}
-        onSaved={(id) => {
-          setEditorOpen(false);
-          setLectorId(id);
-        }}
-        onDeleted={() => {
-          setEditorOpen(false);
-          setEditorId(null);
+          router.push(`/biblioteca/cancionero/${encodeURIComponent(id)}`);
         }}
       />
 

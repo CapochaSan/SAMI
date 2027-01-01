@@ -127,6 +127,26 @@ export function BibliotecaExplorerView({
   const [toast, setToast] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<"estantes" | "lista">("estantes");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("sami_biblioteca_view_mode");
+      if (saved === "lista" || saved === "estantes") {
+        setViewMode(saved);
+      }
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+  }, []);
+
+  const cambiarViewMode = useCallback((mode: "estantes" | "lista") => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem("sami_biblioteca_view_mode", mode);
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+  }, []);
   const [alcance, setAlcance] = useState<AlcanceFiltro>("TODO");
   const [soloGuardados, setSoloGuardados] = useState(false);
   const [categoriaFilter, setCategoriaFilter] = useState<string>("");
@@ -759,19 +779,19 @@ export function BibliotecaExplorerView({
               <div className="inline-flex rounded-xl border border-[#DDD6C8] bg-[#EFECE4] p-1 dark:border-[#342F29] dark:bg-[#1F1D1A]">
                 <button
                   type="button"
-                  onClick={() => setViewMode("estantes")}
+                  onClick={() => cambiarViewMode("estantes")}
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition ${
                     viewMode === "estantes"
                       ? "bg-[#FCFBF8] text-[#1C1A17] dark:bg-[#2C2823] dark:text-[#F4F1EA]"
                       : "text-[#6E675C] dark:text-[#A39C90]"
                   }`}
                 >
-                  <LayoutGrid className="h-4 w-4" strokeWidth={1.75} />
+                  <Library className="h-4 w-4" strokeWidth={1.75} />
                   Estantes
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewMode("lista")}
+                  onClick={() => cambiarViewMode("lista")}
                   className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition ${
                     viewMode === "lista"
                       ? "bg-[#FCFBF8] text-[#1C1A17] dark:bg-[#2C2823] dark:text-[#F4F1EA]"
@@ -847,10 +867,41 @@ export function BibliotecaExplorerView({
               />
             </div>
 
+            <div className="inline-flex h-11 shrink-0 items-center rounded-xl border border-[#DDD6C8] bg-[#EFECE4] p-0.5 md:hidden dark:border-[#342F29] dark:bg-[#1F1D1A]">
+              <button
+                type="button"
+                aria-label="Vista Estantes"
+                aria-pressed={viewMode === "estantes"}
+                onClick={() => cambiarViewMode("estantes")}
+                className={`inline-flex h-full items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold transition ${
+                  viewMode === "estantes"
+                    ? "bg-[#FCFBF8] text-[#0F4C5C] shadow-sm dark:bg-[#2C2823] dark:text-[#7DD3DF]"
+                    : "text-[#6E675C] dark:text-[#A39C90]"
+                }`}
+              >
+                <Library className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span className="hidden min-[380px]:inline">Estantes</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Vista Lista"
+                aria-pressed={viewMode === "lista"}
+                onClick={() => cambiarViewMode("lista")}
+                className={`inline-flex h-full items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold transition ${
+                  viewMode === "lista"
+                    ? "bg-[#FCFBF8] text-[#0F4C5C] shadow-sm dark:bg-[#2C2823] dark:text-[#7DD3DF]"
+                    : "text-[#6E675C] dark:text-[#A39C90]"
+                }`}
+              >
+                <List className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span className="hidden min-[380px]:inline">Lista</span>
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => setMobileFiltersOpen(true)}
-              className="relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3.5 text-[13.5px] font-semibold text-[#1C1A17] md:hidden dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#F4F1EA]"
+              className="relative inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[#DDD6C8] bg-[#FCFBF8] px-3 text-[13.5px] font-semibold text-[#1C1A17] md:hidden dark:border-[#342F29] dark:bg-[#1F1D1A] dark:text-[#F4F1EA]"
             >
               <SlidersHorizontal className="h-4 w-4 text-[#0F4C5C] dark:text-[#7DD3DF]" strokeWidth={1.75} />
               <span>Filtros</span>
@@ -1135,41 +1186,90 @@ export function BibliotecaExplorerView({
             ))}
           </div>
         ) : (
-          /* Vista Lista compacta */
+          /* Vista Lista compacta (1-2 líneas, título completo + Favorito / En lectura) */
           <div className="divide-y divide-[#E6E0D4] overflow-hidden rounded-2xl border border-[#DDD6C8] bg-[#FCFBF8] dark:divide-[#302B25] dark:border-[#342F29] dark:bg-[#1F1D1A]">
             {itemsVisibles.map((item) => {
               const meta =
                 CAT_BIBLIOTECA_MAP.get(item.categoria ?? "") ??
                 CATEGORIAS_BIBLIOTECA_META[4]!;
               return (
-                <button
+                <div
                   key={item.id}
-                  type="button"
                   onClick={() => setSelectedItem(item)}
-                  className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-[#F3EFE6] dark:hover:bg-[#26231F]"
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedItem(item);
+                    }
+                  }}
+                  className="flex min-h-[56px] w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left transition hover:bg-[#F3EFE6] sm:px-4 dark:hover:bg-[#26231F]"
                 >
                   <span
                     aria-hidden="true"
                     style={{ backgroundColor: meta.spineColor }}
-                    className="h-10 w-1.5 shrink-0 rounded-full"
+                    className="h-9 w-1.5 shrink-0 rounded-full"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-[15px] font-semibold text-[#1C1A17] dark:text-[#F4F1EA]">
+                    <div className="flex items-start gap-1.5">
+                      <p className="line-clamp-2 text-[14px] font-semibold leading-snug text-[#1C1A17] sm:text-[15px] dark:text-[#F4F1EA]">
                         {item.titulo}
                       </p>
                       {item.soloLideres ? (
-                        <Lock className="h-3.5 w-3.5 shrink-0 text-[#8C6239]" />
+                        <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#8C6239]" />
                       ) : null}
                     </div>
-                    <p className="mt-0.5 truncate text-[12.5px] tabular-nums text-[#6E675C] dark:text-[#A39C90]">
+                    <p className="mt-0.5 truncate text-[12px] tabular-nums text-[#6E675C] dark:text-[#A39C90]">
                       {meta.label} · {formatFooterLabel(item)}
                       {item.esPublicoIglesia ? " · Público" : ""}
                       {item.serieTitulo ? ` · ${item.serieTitulo}` : ""}
                     </p>
                   </div>
-                  <Eye className="h-4 w-4 shrink-0 text-[#8A8275]" />
-                </button>
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      aria-label={
+                        item.estadoUsuario?.enLectura
+                          ? "Quitar de En lectura"
+                          : "Marcar En lectura"
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleToggleEstadoLectura(item, "enLectura");
+                      }}
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                        item.estadoUsuario?.enLectura
+                          ? "bg-[#0F4C5C]/15 text-[#0F4C5C] dark:bg-[#0F4C5C]/35 dark:text-[#7DD3DF]"
+                          : "text-[#8A8275] hover:text-[#0F4C5C]"
+                      }`}
+                    >
+                      <BookOpen className="h-4 w-4" strokeWidth={1.75} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={
+                        item.estadoUsuario?.esFavorito
+                          ? "Quitar de favoritos"
+                          : "Marcar como favorito"
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleToggleEstadoLectura(item, "esFavorito");
+                      }}
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                        item.estadoUsuario?.esFavorito
+                          ? "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                          : "text-[#8A8275] hover:text-amber-600"
+                      }`}
+                    >
+                      <Star
+                        className={`h-4 w-4 ${item.estadoUsuario?.esFavorito ? "fill-current" : ""}`}
+                        strokeWidth={1.75}
+                      />
+                    </button>
+                  </div>
+                </div>
               );
             })}
           </div>

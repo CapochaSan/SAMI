@@ -11,7 +11,8 @@ import {
   PlanLecturaMesResponseDto,
   PlanLecturaPreferenciaDto,
   PlanLecturaResumenResponseDto,
-  ProgresoDiaLecturaDto
+  ProgresoDiaLecturaDto,
+  ReadingPlanModeDto
 } from "@sami/contracts";
 import {
   CalculadoraProgresoLecturaService,
@@ -49,6 +50,10 @@ export function obtenerFechaHoraCordobaParts(ahora = new Date()): {
   const fechaIso = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
   const horaHH00 = `${String(h).padStart(2, "0")}:00`;
   return { anio: y, mes: m, dia: d, hora: h, fechaIso, horaHH00 };
+}
+
+function normalizarModoInicio(raw?: string | null): ReadingPlanModeDto {
+  return raw === "from_day_1" ? "from_day_1" : "calendar";
 }
 
 function construirProgresoDto(
@@ -97,9 +102,8 @@ export class PlanLecturaService {
     }
   }
 
-  private resolverAnioValido(anioRaw?: number): number {
-    const { anio: anioHoy } = obtenerFechaHoraCordobaParts();
-    if (anioRaw === undefined || Number.isNaN(anioRaw)) return anioHoy;
+  private resolverAnioValido(anioRaw: number | undefined, fallbackAnio: number): number {
+    if (anioRaw === undefined || Number.isNaN(anioRaw)) return fallbackAnio;
     if (!Number.isInteger(anioRaw) || anioRaw < 2025 || anioRaw > 2100) {
       throw new BadRequestException({
         statusCode: 400,
@@ -109,17 +113,59 @@ export class PlanLecturaService {
     return anioRaw;
   }
 
+  private async leerPreferenciaUsuario(usuarioId: string): Promise<{
+    recordatorioActivo: boolean;
+    horaRecordatorio: string;
+    readingPlanMode: ReadingPlanModeDto;
+    readingPlanStartDate: string | null;
+  }> {
+    if (!this.prisma.planLecturaPreferenciaRecord?.findUnique) {
+      return {
+        recordatorioActivo: false,
+        horaRecordatorio: "08:00",
+        readingPlanMode: "calendar",
+        readingPlanStartDate: null
+      };
+    }
+    const pref = await this.prisma.planLecturaPreferenciaRecord.findUnique({
+      where: { usuarioId },
+      select: {
+        recordatorioActivo: true,
+        horaRecordatorio: true,
+        modoInicio: true,
+        fechaInicioPersonalizada: true
+      }
+    });
+    const readingPlanMode = normalizarModoInicio(pref?.modoInicio);
+    return {
+      recordatorioActivo: pref?.recordatorioActivo ?? false,
+      horaRecordatorio: pref?.horaRecordatorio ?? "08:00",
+      readingPlanMode,
+      readingPlanStartDate:
+        readingPlanMode === "from_day_1"
+          ? (pref?.fechaInicioPersonalizada ?? null)
+          : null
+    };
+  }
+
   public async obtenerResumen(
     usuario: AuthenticatedUser,
-    anioRaw?: number
+    anioRaw?: number,
+    ahoraDate = new Date()
   ): Promise<PlanLecturaResumenResponseDto> {
     await this.asegurarSeedCargado();
-    const ahora = obtenerFechaHoraCordobaParts();
-    const anio = this.resolverAnioValido(anioRaw);
-    const { diaDelAnio: diaHoy, esBisiesto29Feb } =
-      CalculadoraProgresoLecturaService.obtenerDiaDelAnio(ahora.mes, ahora.dia);
+    const ahora = obtenerFechaHoraCordobaParts(ahoraDate);
+    const pref = await this.leerPreferenciaUsuario(usuario.userId);
+    const contexto = CalculadoraProgresoLecturaService.resolverDiaObjetivoHoy({
+      fechaHoyIso: ahora.fechaIso,
+      readingPlanMode: pref.readingPlanMode,
+      readingPlanStartDate: pref.readingPlanStartDate
+    });
 
-    const [lecturaHoy, progresosRows, pref] = await Promise.all([
+    const anio = this.resolverAnioValido(anioRaw, contexto.cicloAnio);
+    const diaHoy = contexto.diaObjetivoHoy;
+
+    const [lecturaHoy, progresosRows] = await Promise.all([
       this.prisma.planLecturaDiaRecord.findUnique({
         where: { diaDelAnio: diaHoy }
       }),
@@ -130,13 +176,6 @@ export class PlanLecturaService {
           ntLeido: true,
           atLeido: true,
           complementarioLeido: true
-        }
-      }),
-      this.prisma.planLecturaPreferenciaRecord.findUnique({
-        where: { usuarioId: usuario.userId },
-        select: {
-          recordatorioActivo: true,
-          horaRecordatorio: true
         }
       })
     ]);
@@ -161,7 +200,13 @@ export class PlanLecturaService {
     const stats = CalculadoraProgresoLecturaService.calcularEstadisticas({
       anio,
       fechaHoyCordoba,
-      progresoPorDia
+      progresoPorDia,
+      ...(anio === contexto.cicloAnio
+        ? {
+            diaObjetivoHoy: contexto.diaObjetivoHoy,
+            estadoCiclo: contexto.estadoCiclo
+          }
+        : {})
     });
 
     const primerosIds = stats.diasAtrasados.slice(0, 10);
@@ -176,10 +221,23 @@ export class PlanLecturaService {
     const lecturaHoySafe = lecturaHoy ?? {
       diaDelAnio: diaHoy,
       mes: ahora.mes,
-      dia: esBisiesto29Feb ? 28 : ahora.dia,
+      dia: contexto.esBisiesto29Feb ? 28 : ahora.dia,
       pasajeNt: "—",
       pasajeAt: "—",
       pasajeComplementario: "—"
+    };
+
+    const fechaAsignadaParaDia = (dNum: number): string | null => {
+      if (
+        contexto.readingPlanMode !== "from_day_1" ||
+        !contexto.readingPlanStartDate
+      ) {
+        return null;
+      }
+      return CalculadoraProgresoLecturaService.sumarDiasCalendario(
+        contexto.readingPlanStartDate,
+        dNum - 1
+      );
     };
 
     return {
@@ -187,7 +245,10 @@ export class PlanLecturaService {
       hoy: {
         fechaIso: ahora.fechaIso,
         diaDelAnio: diaHoy,
-        esBisiesto29Feb,
+        esBisiesto29Feb: contexto.esBisiesto29Feb,
+        estadoCiclo: contexto.estadoCiclo,
+        diasTranscurridos: contexto.diasTranscurridos,
+        fechaAsignadaIso: fechaAsignadaParaDia(diaHoy),
         lectura: {
           diaDelAnio: lecturaHoySafe.diaDelAnio,
           mes: lecturaHoySafe.mes,
@@ -213,12 +274,15 @@ export class PlanLecturaService {
           pasajeNt: r.pasajeNt,
           pasajeAt: r.pasajeAt,
           pasajeComplementario: r.pasajeComplementario,
-          progreso: construirProgresoDto(progresoPorDia[r.diaDelAnio])
+          progreso: construirProgresoDto(progresoPorDia[r.diaDelAnio]),
+          fechaAsignadaIso: fechaAsignadaParaDia(r.diaDelAnio)
         }))
       },
       preferencia: {
-        recordatorioActivo: pref?.recordatorioActivo ?? false,
-        horaRecordatorio: pref?.horaRecordatorio ?? "08:00"
+        recordatorioActivo: pref.recordatorioActivo,
+        horaRecordatorio: pref.horaRecordatorio,
+        readingPlanMode: contexto.readingPlanMode,
+        readingPlanStartDate: contexto.readingPlanStartDate
       },
       progresoPorDia
     };
@@ -227,7 +291,8 @@ export class PlanLecturaService {
   public async obtenerMes(
     usuario: AuthenticatedUser,
     mes: number,
-    anioRaw?: number
+    anioRaw?: number,
+    ahoraDate = new Date()
   ): Promise<PlanLecturaMesResponseDto> {
     await this.asegurarSeedCargado();
     if (!Number.isInteger(mes) || mes < 1 || mes > 12) {
@@ -236,10 +301,14 @@ export class PlanLecturaService {
         message: "El mes debe ser un número entero entre 1 y 12."
       });
     }
-    const ahora = obtenerFechaHoraCordobaParts();
-    const anio = this.resolverAnioValido(anioRaw);
-    const { diaDelAnio: diaHoy } =
-      CalculadoraProgresoLecturaService.obtenerDiaDelAnio(ahora.mes, ahora.dia);
+    const ahora = obtenerFechaHoraCordobaParts(ahoraDate);
+    const pref = await this.leerPreferenciaUsuario(usuario.userId);
+    const contexto = CalculadoraProgresoLecturaService.resolverDiaObjetivoHoy({
+      fechaHoyIso: ahora.fechaIso,
+      readingPlanMode: pref.readingPlanMode,
+      readingPlanStartDate: pref.readingPlanStartDate
+    });
+    const anio = this.resolverAnioValido(anioRaw, contexto.cicloAnio);
 
     const diasMes = await this.prisma.planLecturaDiaRecord.findMany({
       where: { mes },
@@ -277,7 +346,18 @@ export class PlanLecturaService {
         pasajeAt: d.pasajeAt,
         pasajeComplementario: d.pasajeComplementario,
         progreso: construirProgresoDto(mapProgreso.get(d.diaDelAnio)),
-        esHoy: anio === ahora.anio && d.diaDelAnio === diaHoy
+        esHoy:
+          contexto.estadoCiclo === "EN_CURSO" &&
+          anio === contexto.cicloAnio &&
+          d.diaDelAnio === contexto.diaObjetivoHoy,
+        fechaAsignadaIso:
+          contexto.readingPlanMode === "from_day_1" &&
+          contexto.readingPlanStartDate
+            ? CalculadoraProgresoLecturaService.sumarDiasCalendario(
+                contexto.readingPlanStartDate,
+                d.diaDelAnio - 1
+              )
+            : null
       }))
     };
   }
@@ -342,14 +422,23 @@ export class PlanLecturaService {
     }
 
     const ahora = obtenerFechaHoraCordobaParts();
-    const progresosRows = await this.prisma.planLecturaProgresoRecord.findMany({
-      where: { usuarioId: usuario.userId, anio },
-      select: {
-        diaDelAnio: true,
-        ntLeido: true,
-        atLeido: true,
-        complementarioLeido: true
-      }
+    const [pref, progresosRows] = await Promise.all([
+      this.leerPreferenciaUsuario(usuario.userId),
+      this.prisma.planLecturaProgresoRecord.findMany({
+        where: { usuarioId: usuario.userId, anio },
+        select: {
+          diaDelAnio: true,
+          ntLeido: true,
+          atLeido: true,
+          complementarioLeido: true
+        }
+      })
+    ]);
+
+    const contexto = CalculadoraProgresoLecturaService.resolverDiaObjetivoHoy({
+      fechaHoyIso: ahora.fechaIso,
+      readingPlanMode: pref.readingPlanMode,
+      readingPlanStartDate: pref.readingPlanStartDate
     });
 
     const progresoPorDia: Record<number, ProgresoDiaLecturaInput> = {};
@@ -368,7 +457,13 @@ export class PlanLecturaService {
         mes: ahora.mes,
         dia: ahora.dia
       },
-      progresoPorDia
+      progresoPorDia,
+      ...(anio === contexto.cicloAnio
+        ? {
+            diaObjetivoHoy: contexto.diaObjetivoHoy,
+            estadoCiclo: contexto.estadoCiclo
+          }
+        : {})
     });
 
     return {
@@ -395,21 +490,38 @@ export class PlanLecturaService {
     usuario: AuthenticatedUser,
     dto: ActualizarPreferenciaLecturaDto
   ): Promise<PlanLecturaPreferenciaDto> {
+    const ahora = obtenerFechaHoraCordobaParts();
+    const modo: ReadingPlanModeDto = normalizarModoInicio(dto.readingPlanMode);
+    const fechaInicioPersonalizada =
+      modo === "from_day_1"
+        ? (dto.readingPlanStartDate ?? ahora.fechaIso)
+        : (dto.readingPlanStartDate ?? null);
+
     const res = await this.prisma.planLecturaPreferenciaRecord.upsert({
       where: { usuarioId: usuario.userId },
       create: {
         usuarioId: usuario.userId,
         recordatorioActivo: dto.recordatorioActivo,
-        horaRecordatorio: dto.horaRecordatorio
+        horaRecordatorio: dto.horaRecordatorio,
+        modoInicio: modo,
+        fechaInicioPersonalizada
       },
       update: {
         recordatorioActivo: dto.recordatorioActivo,
-        horaRecordatorio: dto.horaRecordatorio
+        horaRecordatorio: dto.horaRecordatorio,
+        modoInicio: modo,
+        fechaInicioPersonalizada
       }
     });
+    const modoRes = normalizarModoInicio(res.modoInicio);
     return {
       recordatorioActivo: res.recordatorioActivo,
-      horaRecordatorio: res.horaRecordatorio
+      horaRecordatorio: res.horaRecordatorio,
+      readingPlanMode: modoRes,
+      readingPlanStartDate:
+        modoRes === "from_day_1"
+          ? (res.fechaInicioPersonalizada ?? ahora.fechaIso)
+          : null
     };
   }
 }
