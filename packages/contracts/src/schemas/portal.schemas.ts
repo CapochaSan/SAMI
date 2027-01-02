@@ -66,12 +66,23 @@ export const InfoPortalIglesiaSchema = z.object({
     )
     .nullable()
     .optional(),
-  horariosHabituales: z.array(HorarioHabitualIglesiaSchema).max(20).default([])
+  horariosHabituales: z.array(HorarioHabitualIglesiaSchema).max(20).default([]),
+  cronogramasPortalIds: z.array(z.string().uuid()).max(30).default([])
 });
 
 export type InfoPortalIglesiaDto = z.infer<typeof InfoPortalIglesiaSchema>;
 
-export const CrearAnuncioIglesiaSchema = z.object({
+// ==================== ANUNCIOS (IMÁGENES WEB/MOBILE + CTA) ====================
+
+export const CtaTipoAnuncioSchema = z.enum([
+  "NINGUNO",
+  "LINK_EXTERNO",
+  "WHATSAPP",
+  "RUTA_INTERNA"
+]);
+export type CtaTipoAnuncioDto = z.infer<typeof CtaTipoAnuncioSchema>;
+
+const AnuncioIglesiaBaseSchema = z.object({
   titulo: z
     .string()
     .trim()
@@ -102,13 +113,90 @@ export const CrearAnuncioIglesiaSchema = z.object({
     .refine(
       (v) => !v || EnlaceRutaInternaSeguraSchema.safeParse(v).success,
       "El enlace interno debe comenzar con '/' y no apuntar a rutas restringidas."
-    )
+    ),
+  ministerioId: z.string().uuid().nullable().optional(),
+  mostrarEnPortalMiembros: z.boolean().optional().default(true),
+  ctaTipo: CtaTipoAnuncioSchema.optional().default("NINGUNO"),
+  ctaTexto: z
+    .string()
+    .trim()
+    .max(60, "El texto del botón no puede superar los 60 caracteres.")
+    .nullable()
+    .optional(),
+  ctaUrl: z
+    .string()
+    .trim()
+    .max(500, "El enlace del botón no puede superar los 500 caracteres.")
+    .nullable()
+    .optional()
 });
+
+function validarCtaSuperRefine(
+  data: { ctaTipo?: CtaTipoAnuncioDto; ctaUrl?: string | null },
+  ctx: z.RefinementCtx
+): void {
+  const tipo = data.ctaTipo ?? "NINGUNO";
+  const url = data.ctaUrl?.trim() ?? "";
+
+  if (tipo === "NINGUNO" || !url) {
+    if (tipo !== "NINGUNO" && !url) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["ctaUrl"],
+        message: "Ingresá el enlace o número para el botón de acción."
+      });
+    }
+    return;
+  }
+
+  if (tipo === "LINK_EXTERNO") {
+    if (!validarUrlHttpsSegura(url)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["ctaUrl"],
+        message: "El enlace externo debe comenzar con https:// y ser válido."
+      });
+    }
+    return;
+  }
+
+  if (tipo === "RUTA_INTERNA") {
+    if (!EnlaceRutaInternaSeguraSchema.safeParse(url).success) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["ctaUrl"],
+        message:
+          "La ruta interna debe comenzar con '/' y no apuntar a secciones restringidas."
+      });
+    }
+    return;
+  }
+
+  if (tipo === "WHATSAPP") {
+    const esWaHttps = /^https:\/\/(wa\.me|api\.whatsapp\.com)\//i.test(url);
+    const digitos = url.replace(/\D/g, "");
+    if (!esWaHttps && digitos.length < 8) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["ctaUrl"],
+        message:
+          "Ingresá un número de WhatsApp válido (con código de país o área) o un enlace https://wa.me/..."
+      });
+    }
+  }
+}
+
+export const CrearAnuncioIglesiaSchema =
+  AnuncioIglesiaBaseSchema.superRefine(validarCtaSuperRefine);
 
 export type CrearAnuncioIglesiaDto = z.infer<typeof CrearAnuncioIglesiaSchema>;
 
 export const ActualizarAnuncioIglesiaSchema =
-  CrearAnuncioIglesiaSchema.partial();
+  AnuncioIglesiaBaseSchema.partial().superRefine((data, ctx) => {
+    if (data.ctaTipo !== undefined) {
+      validarCtaSuperRefine(data, ctx);
+    }
+  });
 
 export type ActualizarAnuncioIglesiaDto = z.infer<
   typeof ActualizarAnuncioIglesiaSchema
@@ -117,15 +205,25 @@ export type ActualizarAnuncioIglesiaDto = z.infer<
 export interface AnuncioIglesiaDto {
   id: string;
   iglesiaId: string;
+  ministerioId: string | null;
+  ministerioNombre?: string | null;
+  mostrarEnPortalMiembros: boolean;
   titulo: string;
   cuerpo: string;
   fijado: boolean;
   visible: boolean;
   expiraEn: string | null;
   enlaceRuta: string | null;
+  imagenWebUrl: string | null;
+  imagenMobileUrl: string | null;
+  ctaTipo: CtaTipoAnuncioDto;
+  ctaTexto: string | null;
+  ctaUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+// ==================== CONTACTOS VINCULADOS A PERSONA ====================
 
 export const CrearContactoIglesiaSchema = z.object({
   area: z
@@ -168,7 +266,9 @@ export const CrearContactoIglesiaSchema = z.object({
     .nullable()
     .optional(),
   orden: z.number().int().min(0).max(9999).optional().default(0),
-  visible: z.boolean().optional().default(true)
+  visible: z.boolean().optional().default(true),
+  personaId: z.string().uuid().nullable().optional(),
+  sincronizarConPersona: z.boolean().optional().default(true)
 });
 
 export type CrearContactoIglesiaDto = z.infer<
@@ -193,8 +293,82 @@ export interface ContactoIglesiaDto {
   descripcion: string | null;
   orden: number;
   visible: boolean;
+  personaId: string | null;
+  sincronizarConPersona: boolean;
+  personaNombreCompleto?: string | null;
+  sincronizadoEfectivo?: boolean;
+  requiereRevision?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+// ==================== HORARIOS SINCRONIZADOS ====================
+
+export type EstadoHorarioPortalDto =
+  | "ACTIVA"
+  | "EN_RECESO"
+  | "REPROGRAMADA"
+  | "CANCELADA";
+
+export interface CronogramaPublicoPortalDto {
+  id: string;
+  titulo: string;
+  ministerioId: string | null;
+  ministerioNombre: string | null;
+  frecuenciaTexto: string;
+  horarioTexto: string;
+  lugar: string | null;
+  enRecesoHoy: boolean;
+  avisoRecesoHoy: string | null;
+}
+
+export interface HorarioSincronizadoPortalDto {
+  cronogramaId: string;
+  titulo: string;
+  ministerioId: string | null;
+  ministerioNombre: string | null;
+  frecuenciaTexto: string;
+  horarioTexto: string;
+  lugar: string | null;
+  estado: EstadoHorarioPortalDto;
+  avisoEstado: string | null;
+  proximaFechaIso: string | null;
+}
+
+// ==================== AGENDA PORTAL Y SUSCRIPCIONES ====================
+
+export const TipoObjetivoSuscripcionPortalSchema = z.enum([
+  "REUNIONES_GENERALES",
+  "MINISTERIO",
+  "CRONOGRAMA"
+]);
+export type TipoObjetivoSuscripcionPortalDto = z.infer<
+  typeof TipoObjetivoSuscripcionPortalSchema
+>;
+
+export const ActualizarSuscripcionAgendaPortalSchema = z.object({
+  tipoObjetivo: TipoObjetivoSuscripcionPortalSchema,
+  objetivoId: z.string().uuid().nullable().optional(),
+  suscripto: z.boolean(),
+  recibirPush: z.boolean().optional().default(true)
+});
+export type ActualizarSuscripcionAgendaPortalDto = z.infer<
+  typeof ActualizarSuscripcionAgendaPortalSchema
+>;
+
+export interface ObjetivoSuscripcionAgendaPortalDto {
+  claveObjetivo: string;
+  tipoObjetivo: TipoObjetivoSuscripcionPortalDto;
+  objetivoId: string | null;
+  titulo: string;
+  subtitulo: string | null;
+  colorAcento: string;
+  suscripto: boolean;
+  recibirPush: boolean;
+}
+
+export interface PortalSuscripcionesResponseDto {
+  objetivos: ObjetivoSuscripcionAgendaPortalDto[];
 }
 
 export interface PortalActividadPublicaDto {
@@ -207,7 +381,15 @@ export interface PortalActividadPublicaDto {
   horaFin: string | null;
   lugar: string | null;
   tipo: string;
+  ministerioId?: string | null;
   ministerioNombre: string | null;
+  cronogramaId?: string | null;
+  colorAcento?: string;
+  claveObjetivo?: string;
+  suscripto?: boolean;
+  estadoReceso?: boolean;
+  estadoExcepcion?: "REPROGRAMADA" | "CANCELADA" | null;
+  avisoEstado?: string | null;
   esEspecial: boolean;
 }
 
@@ -222,13 +404,101 @@ export interface PortalInicioResponseDto {
 }
 
 export interface PortalAgendaResponseDto {
+  mes?: string;
   desde: string;
   hasta: string;
+  soloSuscripciones?: boolean;
   actividades: PortalActividadPublicaDto[];
 }
 
 export interface PortalInfoResponseDto {
   iglesiaNombre: string;
   infoPortal: InfoPortalIglesiaDto;
+  horariosSincronizados?: HorarioSincronizadoPortalDto[];
   contactos: ContactoIglesiaDto[];
+}
+
+// ==================== ACOMPAÑAMIENTO PASTORAL (RN-06) ====================
+
+export const TipoSolicitudAcompanamientoSchema = z.enum([
+  "ORACION",
+  "CHARLA_PERSONAL",
+  "CONSEJERIA",
+  "VISITA",
+  "OTRO"
+]);
+export type TipoSolicitudAcompanamientoDto = z.infer<
+  typeof TipoSolicitudAcompanamientoSchema
+>;
+
+export const PreferenciaContactoAcompanamientoSchema = z.enum([
+  "WHATSAPP",
+  "LLAMADA",
+  "PRESENCIAL"
+]);
+export type PreferenciaContactoAcompanamientoDto = z.infer<
+  typeof PreferenciaContactoAcompanamientoSchema
+>;
+
+export const EstadoSolicitudAcompanamientoSchema = z.enum([
+  "PENDIENTE",
+  "EN_CONTACTO",
+  "ATENDIDA",
+  "ARCHIVADA"
+]);
+export type EstadoSolicitudAcompanamientoDto = z.infer<
+  typeof EstadoSolicitudAcompanamientoSchema
+>;
+
+export const CrearSolicitudAcompanamientoSchema = z.object({
+  tipo: TipoSolicitudAcompanamientoSchema,
+  mensaje: z
+    .string()
+    .trim()
+    .max(1000, "El mensaje no puede superar los 1000 caracteres.")
+    .nullable()
+    .optional(),
+  preferenciaContacto: PreferenciaContactoAcompanamientoSchema,
+  disponibilidadHoraria: z
+    .string()
+    .trim()
+    .max(200, "La disponibilidad horaria no puede superar los 200 caracteres.")
+    .nullable()
+    .optional()
+});
+export type CrearSolicitudAcompanamientoDto = z.infer<
+  typeof CrearSolicitudAcompanamientoSchema
+>;
+
+export const ActualizarEstadoSolicitudAcompanamientoSchema = z.object({
+  estado: EstadoSolicitudAcompanamientoSchema
+});
+export type ActualizarEstadoSolicitudAcompanamientoDto = z.infer<
+  typeof ActualizarEstadoSolicitudAcompanamientoSchema
+>;
+
+export interface MiSolicitudAcompanamientoDto {
+  id: string;
+  tipo: TipoSolicitudAcompanamientoDto;
+  preferenciaContacto: PreferenciaContactoAcompanamientoDto;
+  estado: EstadoSolicitudAcompanamientoDto;
+  createdAt: string;
+}
+
+export interface SolicitudAcompanamientoPastoralDto {
+  id: string;
+  usuarioId: string;
+  personaId: string | null;
+  solicitanteNombre: string;
+  solicitanteEmail: string;
+  solicitanteTelefono: string | null;
+  tipo: TipoSolicitudAcompanamientoDto;
+  mensaje: string | null;
+  preferenciaContacto: PreferenciaContactoAcompanamientoDto;
+  disponibilidadHoraria: string | null;
+  estado: EstadoSolicitudAcompanamientoDto;
+  atendidaPorEmail: string | null;
+  atendidaEn: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

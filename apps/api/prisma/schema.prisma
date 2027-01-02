@@ -156,6 +156,33 @@ enum EstadoEventoAgendaDb {
   REALIZADA
 }
 
+enum TipoObjetivoSuscripcionPortalDb {
+  REUNIONES_GENERALES
+  MINISTERIO
+  CRONOGRAMA
+}
+
+enum TipoSolicitudAcompanamientoDb {
+  ORACION
+  CHARLA_PERSONAL
+  CONSEJERIA
+  VISITA
+  OTRO
+}
+
+enum PreferenciaContactoAcompanamientoDb {
+  WHATSAPP
+  LLAMADA
+  PRESENCIAL
+}
+
+enum EstadoSolicitudAcompanamientoDb {
+  PENDIENTE
+  EN_CONTACTO
+  ATENDIDA
+  ARCHIVADA
+}
+
 model IglesiaRecord {
   id            String   @id @default(uuid())
   nombre        String   @db.VarChar(160)
@@ -182,6 +209,8 @@ model IglesiaRecord {
   notificacionesUsuario NotificacionUsuarioRecord[]
   anunciosIglesia     AnuncioIglesiaRecord[]
   contactosIglesia    ContactoIglesiaRecord[]
+  suscripcionesAgendaPortal SuscripcionAgendaPortalRecord[]
+  solicitudesAcompanamiento SolicitudAcompanamientoRecord[]
 
   @@index([activo])
   @@map("iglesias")
@@ -234,6 +263,8 @@ model PersonaRecord {
   inscripcionesCampamento InscripcionCampamento[]
   asignacionesTurno      AsignacionTurnoReunionRecord[]
   alertasAusenciaGestion AlertaAusenciaGestionRecord[]
+  contactosPortal        ContactoIglesiaRecord[]
+  solicitudesAcompanamiento SolicitudAcompanamientoRecord[]
   usuario                UsuarioRecord?
 
   @@index([estado])
@@ -323,6 +354,9 @@ model UsuarioRecord {
   planLecturaProgreso               PlanLecturaProgresoRecord[]
   planLecturaPreferencia            PlanLecturaPreferenciaRecord?
   anunciosCreados                   AnuncioIglesiaRecord[]           @relation("AnuncioCreadoPor")
+  suscripcionesAgendaPortal         SuscripcionAgendaPortalRecord[]
+  solicitudesAcompanamientoEnviadas SolicitudAcompanamientoRecord[]  @relation("SolicitudAcompanamientoUsuario")
+  solicitudesAcompanamientoAtendidas SolicitudAcompanamientoRecord[] @relation("SolicitudAcompanamientoAtendidaPor")
 
   @@index([rol])
   @@index([activo])
@@ -454,6 +488,7 @@ model MinisterioRecord {
   campamentos                 Campamento[]
   materialesEstadoUsuario     MaterialUsuarioEstadoRecord[]
   gruposTareasTurno           GrupoTareasTurnoRecord[]
+  anunciosPortal              AnuncioIglesiaRecord[]
 
   @@index([activo])
   @@index([titularId])
@@ -2029,41 +2064,99 @@ model PlanLecturaPreferenciaRecord {
 }
 
 model AnuncioIglesiaRecord {
-  id                 String    @id @default(uuid())
-  iglesiaId          String    @map("iglesia_id")
-  titulo             String    @db.VarChar(140)
-  cuerpo             String    @db.VarChar(1000)
-  fijado             Boolean   @default(false)
-  visible            Boolean   @default(true)
-  expiraEn           DateTime? @map("expira_en")
-  enlaceRuta         String?   @map("enlace_ruta") @db.VarChar(255)
-  creadoPorUsuarioId String?   @map("creado_por_usuario_id")
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
+  id                      String    @id @default(uuid())
+  iglesiaId               String    @map("iglesia_id")
+  ministerioId            String?   @map("ministerio_id")
+  mostrarEnPortalMiembros Boolean   @default(true) @map("mostrar_en_portal_miembros")
+  titulo                  String    @db.VarChar(140)
+  cuerpo                  String    @db.VarChar(1000)
+  fijado                  Boolean   @default(false)
+  visible                 Boolean   @default(true)
+  expiraEn                DateTime? @map("expira_en")
+  enlaceRuta              String?   @map("enlace_ruta") @db.VarChar(255)
+  imagenWebUrl            String?   @map("imagen_web_url") @db.Text
+  imagenWebPath           String?   @map("imagen_web_path") @db.Text
+  imagenMobileUrl         String?   @map("imagen_mobile_url") @db.Text
+  imagenMobilePath        String?   @map("imagen_mobile_path") @db.Text
+  ctaTipo                 String    @default("NINGUNO") @map("cta_tipo") @db.VarChar(20)
+  ctaTexto                String?   @map("cta_texto") @db.VarChar(60)
+  ctaUrl                  String?   @map("cta_url") @db.VarChar(500)
+  creadoPorUsuarioId      String?   @map("creado_por_usuario_id")
+  createdAt               DateTime  @default(now()) @map("created_at")
+  updatedAt               DateTime  @updatedAt @map("updated_at")
 
-  iglesia   IglesiaRecord  @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
-  creadoPor UsuarioRecord? @relation("AnuncioCreadoPor", fields: [creadoPorUsuarioId], references: [id], onDelete: SetNull)
+  iglesia    IglesiaRecord     @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  ministerio MinisterioRecord? @relation(fields: [ministerioId], references: [id], onDelete: SetNull)
+  creadoPor  UsuarioRecord?    @relation("AnuncioCreadoPor", fields: [creadoPorUsuarioId], references: [id], onDelete: SetNull)
 
   @@index([iglesiaId, visible, fijado, createdAt])
+  @@index([ministerioId, visible, fijado])
   @@map("anuncios_iglesia")
 }
 
 model ContactoIglesiaRecord {
-  id          String   @id @default(uuid())
-  iglesiaId   String   @map("iglesia_id")
-  area        String   @db.VarChar(80)
-  nombre      String?  @db.VarChar(100)
-  telefono    String?  @db.VarChar(40)
-  whatsapp    String?  @db.VarChar(40)
-  email       String?  @db.VarChar(120)
-  descripcion String?  @db.VarChar(200)
-  orden       Int      @default(0)
-  visible     Boolean  @default(true)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id                    String   @id @default(uuid())
+  iglesiaId             String   @map("iglesia_id")
+  personaId             String?  @map("persona_id")
+  sincronizarConPersona Boolean  @default(true) @map("sincronizar_con_persona")
+  area                  String   @db.VarChar(80)
+  nombre                String?  @db.VarChar(100)
+  telefono              String?  @db.VarChar(40)
+  whatsapp              String?  @db.VarChar(40)
+  email                 String?  @db.VarChar(120)
+  descripcion           String?  @db.VarChar(200)
+  orden                 Int      @default(0)
+  visible               Boolean  @default(true)
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
 
-  iglesia IglesiaRecord @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  iglesia IglesiaRecord  @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  persona PersonaRecord? @relation(fields: [personaId], references: [id], onDelete: SetNull)
 
   @@index([iglesiaId, visible, orden])
+  @@index([personaId])
   @@map("contactos_iglesia")
+}
+
+model SuscripcionAgendaPortalRecord {
+  id            String                          @id @default(uuid())
+  iglesiaId     String                          @map("iglesia_id")
+  usuarioId     String                          @map("usuario_id")
+  tipoObjetivo  TipoObjetivoSuscripcionPortalDb @map("tipo_objetivo")
+  objetivoId    String?                         @map("objetivo_id")
+  claveObjetivo String                          @map("clave_objetivo") @db.VarChar(80)
+  recibirPush   Boolean                         @default(true) @map("recibir_push")
+  createdAt     DateTime                        @default(now()) @map("created_at")
+
+  iglesia IglesiaRecord @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  usuario UsuarioRecord @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([usuarioId, claveObjetivo])
+  @@index([iglesiaId, claveObjetivo])
+  @@map("suscripciones_agenda_portal")
+}
+
+model SolicitudAcompanamientoRecord {
+  id                    String                              @id @default(uuid())
+  iglesiaId             String                              @map("iglesia_id")
+  usuarioId             String                              @map("usuario_id")
+  personaId             String?                             @map("persona_id")
+  tipo                  TipoSolicitudAcompanamientoDb
+  mensajeCifrado        String?                             @map("mensaje_cifrado") @db.Text
+  preferenciaContacto   PreferenciaContactoAcompanamientoDb @map("preferencia_contacto")
+  disponibilidadHoraria String?                             @map("disponibilidad_horaria") @db.VarChar(200)
+  estado                EstadoSolicitudAcompanamientoDb     @default(PENDIENTE)
+  atendidaPorUsuarioId  String?                             @map("atendida_por_usuario_id")
+  atendidaEn            DateTime?                           @map("atendida_en")
+  createdAt             DateTime                            @default(now()) @map("created_at")
+  updatedAt             DateTime                            @updatedAt @map("updated_at")
+
+  iglesia     IglesiaRecord  @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  usuario     UsuarioRecord  @relation("SolicitudAcompanamientoUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
+  persona     PersonaRecord? @relation(fields: [personaId], references: [id], onDelete: SetNull)
+  atendidaPor UsuarioRecord? @relation("SolicitudAcompanamientoAtendidaPor", fields: [atendidaPorUsuarioId], references: [id], onDelete: SetNull)
+
+  @@index([iglesiaId, estado, createdAt])
+  @@index([usuarioId, createdAt])
+  @@map("solicitudes_acompanamiento")
 }

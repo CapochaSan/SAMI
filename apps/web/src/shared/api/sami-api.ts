@@ -3560,15 +3560,158 @@ export const samiWebApi = {
   obtenerPortalAgenda(params?: {
     desde?: string;
     hasta?: string;
+    mes?: string;
+    soloSuscripciones?: boolean;
   }): Promise<import("../contracts").PortalAgendaResponseDto> {
     const qs = new URLSearchParams();
     if (params?.desde) qs.set("desde", params.desde);
     if (params?.hasta) qs.set("hasta", params.hasta);
+    if (params?.mes) qs.set("mes", params.mes);
+    if (params?.soloSuscripciones) qs.set("soloSuscripciones", "true");
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return webApiRequest<import("../contracts").PortalAgendaResponseDto>(
       `/portal/agenda${suffix}`,
       {
         method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  listarSuscripcionesAgendaPortal(): Promise<
+    import("../contracts").PortalSuscripcionesResponseDto
+  > {
+    return webApiRequest<import("../contracts").PortalSuscripcionesResponseDto>(
+      "/portal/agenda/suscripciones",
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  actualizarSuscripcionAgendaPortal(
+    payload: import("../contracts").ActualizarSuscripcionAgendaPortalDto
+  ): Promise<{ claveObjetivo: string; suscripto: boolean; recibirPush: boolean }> {
+    return webApiRequest("/portal/agenda/suscripciones", {
+      method: "PUT",
+      body: payload,
+      requireAuth: true
+    });
+  },
+
+  listarAnunciosMinisterio(
+    ministerioId: string
+  ): Promise<import("../contracts").AnuncioIglesiaDto[]> {
+    return webApiRequest<import("../contracts").AnuncioIglesiaDto[]>(
+      `/portal/anuncios/ministerio/${encodeURIComponent(ministerioId)}`,
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  listarCronogramasPublicosPortalAdmin(): Promise<
+    import("../contracts").CronogramaPublicoPortalDto[]
+  > {
+    return webApiRequest<import("../contracts").CronogramaPublicoPortalDto[]>(
+      "/portal/admin/cronogramas-publicos",
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  subirImagenAnuncioPortalAdmin(
+    anuncioId: string,
+    variante: "web" | "mobile",
+    archivo: File
+  ): Promise<import("../contracts").AnuncioIglesiaDto> {
+    const formData = new FormData();
+    formData.append("archivo", archivo);
+    return webApiRequest<import("../contracts").AnuncioIglesiaDto>(
+      `/portal/admin/anuncios/${encodeURIComponent(anuncioId)}/imagen?variante=${variante}`,
+      {
+        method: "POST",
+        body: formData,
+        requireAuth: true
+      }
+    );
+  },
+
+  eliminarImagenAnuncioPortalAdmin(
+    anuncioId: string,
+    variante: "web" | "mobile"
+  ): Promise<import("../contracts").AnuncioIglesiaDto> {
+    return webApiRequest<import("../contracts").AnuncioIglesiaDto>(
+      `/portal/admin/anuncios/${encodeURIComponent(anuncioId)}/imagen?variante=${variante}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  // Acompañamiento Pastoral (RN-06 — siempre bypassCache: true)
+  crearSolicitudAcompanamiento(
+    payload: import("../contracts").CrearSolicitudAcompanamientoDto
+  ): Promise<import("../contracts").MiSolicitudAcompanamientoDto> {
+    return webApiRequest<import("../contracts").MiSolicitudAcompanamientoDto>(
+      "/portal/acompanamiento",
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  listarMisSolicitudesAcompanamiento(): Promise<
+    import("../contracts").MiSolicitudAcompanamientoDto[]
+  > {
+    return webApiRequest<import("../contracts").MiSolicitudAcompanamientoDto[]>(
+      "/portal/acompanamiento/mis-solicitudes",
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  listarSolicitudesAcompanamientoPastoral(
+    estado?: import("../contracts").EstadoSolicitudAcompanamientoDto
+  ): Promise<import("../contracts").SolicitudAcompanamientoPastoralDto[]> {
+    const qs = estado ? `?estado=${encodeURIComponent(estado)}` : "";
+    return webApiRequest<
+      import("../contracts").SolicitudAcompanamientoPastoralDto[]
+    >(`/acompanamiento-pastoral${qs}`, {
+      method: "GET",
+      requireAuth: true,
+      bypassCache: true
+    });
+  },
+
+  actualizarEstadoSolicitudAcompanamiento(
+    id: string,
+    estado: import("../contracts").EstadoSolicitudAcompanamientoDto
+  ): Promise<{
+    id: string;
+    estado: import("../contracts").EstadoSolicitudAcompanamientoDto;
+    atendidaEn: string | null;
+  }> {
+    return webApiRequest(
+      `/acompanamiento-pastoral/${encodeURIComponent(id)}/estado`,
+      {
+        method: "PATCH",
+        body: { estado },
         requireAuth: true,
         bypassCache: true
       }

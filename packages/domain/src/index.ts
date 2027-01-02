@@ -246,3 +246,6 @@ export * from "./notificaciones";
 
 // Plan de Lectura Anual Personal (Fase 20 / v2.15.0)
 export * from "./lectura-biblica";
+
+// Portal de Miembros (Fase 22 / v2.18.0)
+export * from "./portal";

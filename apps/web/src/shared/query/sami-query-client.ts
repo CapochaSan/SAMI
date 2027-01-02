@@ -14,6 +14,9 @@ const RN06_TOKENS = [
   "proceso-pastoral",
   "disciplina",
   "auditoria-confidencial",
+  "acompanamiento-pastoral",
+  "solicitudes-acompanamiento",
+  "acompanamiento",
   "rn06",
   "rn-06"
 ] as const;
@@ -128,9 +131,16 @@ export const samiQueryKeys = {
   portalInicio: () => ["portal", "inicio"] as const,
   portalAgenda: (desde?: string, hasta?: string) =>
     ["portal", "agenda", desde ?? "auto", hasta ?? "auto"] as const,
+  portalAgendaMes: (mes: string, soloSuscripciones: boolean) =>
+    ["portal", "agenda", "mes", mes, soloSuscripciones ? "subs" : "all"] as const,
+  portalSuscripciones: () => ["portal", "agenda", "suscripciones"] as const,
   portalInfo: () => ["portal", "info"] as const,
+  portalAnunciosMinisterio: (ministerioId: string) =>
+    ["portal", "anuncios", "ministerio", ministerioId] as const,
   portalAdminAnuncios: () => ["portal", "admin", "anuncios"] as const,
-  portalAdminContactos: () => ["portal", "admin", "contactos"] as const
+  portalAdminContactos: () => ["portal", "admin", "contactos"] as const,
+  portalAdminCronogramasPublicos: () =>
+    ["portal", "admin", "cronogramas-publicos"] as const
 };
 
 export function createSamiQueryClient(): QueryClient {

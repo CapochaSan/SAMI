@@ -42,6 +42,7 @@ import {
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  AnuncioIglesiaDto,
   ActualizarMinisterioSchema,
   AsignacionMasivaMinisterioOutput,
   CelulaResumenDto,
@@ -76,6 +77,7 @@ import { EstadoBadge, ETIQUETA_ESTADO_PERSONA } from "../personas/estado-badge";
 import { ImportarLoteModal } from "../personas/ImportarLoteModal";
 import { AsignacionMasivaModal } from "./AsignacionMasivaModal";
 import { BibliotecaExplorerView } from "../biblioteca/BibliotecaExplorerView";
+import { AnunciosCarruselDestacado } from "../portal/AnunciosCarruselDestacado";
 
 type SubSeccionMinisterio =
   | "inicio"
@@ -211,6 +213,9 @@ export function DetalleMinisterioView({
   const [celulasMinisterio, setCelulasMinisterio] = useState<
     CelulaResumenDto[]
   >([]);
+  const [anunciosMinisterio, setAnunciosMinisterio] = useState<
+    AnuncioIglesiaDto[]
+  >([]);
   const esSoloLectura = detalle?.nivelAccesoUsuario === "SOLO_LECTURA";
   const puedeGestionarEfectivo =
     !esSoloLectura &&
@@ -331,7 +336,7 @@ export function DetalleMinisterioView({
       setError(null);
       setLogoConError(false);
       try {
-        const [det, per, mins, cels, subs, espacios] = await Promise.all([
+        const [det, per, mins, cels, subs, espacios, anunciosMin] = await Promise.all([
           samiWebApi.obtenerDetalleMinisterio(ministerioId),
           samiWebApi.listarPersonas(),
           samiWebApi.listarMinisterios(),
@@ -340,12 +345,14 @@ export function DetalleMinisterioView({
             items: []
           })),
           samiWebApi.listarSubgruposMinisterio(ministerioId).catch(() => []),
-          samiWebApi.listarEspaciosComunes().catch(() => [])
+          samiWebApi.listarEspaciosComunes().catch(() => []),
+          samiWebApi.listarAnunciosMinisterio(ministerioId).catch(() => [])
         ]);
         setDetalle(det);
         setTodasPersonas(per.items);
         setOtrosMinisterios(mins.items);
         setCelulasMinisterio(cels.items);
+        setAnunciosMinisterio(Array.isArray(anunciosMin) ? anunciosMin : []);
         setSubgruposMinisterio(Array.isArray(subs) ? subs : []);
         setEspaciosComunes(
           Array.isArray(espacios) ? espacios.filter((e) => e.activo) : []
@@ -1091,6 +1098,21 @@ export function DetalleMinisterioView({
       {/* ================================================================ */}
       {item.id === "inicio" ? (
         <div className="space-y-4">
+          {anunciosMinisterio.length > 0 ? (
+            <div className="space-y-2">
+              <AnunciosCarruselDestacado anuncios={anunciosMinisterio} />
+              {esAdmin ? (
+                <div className="flex justify-end">
+                  <Link
+                    href="/configuracion/portal"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#005A70] hover:underline dark:text-[#7DD3DF]"
+                  >
+                    <span>Gestionar anuncios</span>
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           <header className="overflow-hidden rounded-2xl border border-[#E6E3DC] bg-white shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
             <div className="h-2 w-full" style={{ backgroundColor: acento }} />
             <div className="flex flex-col justify-between gap-4 p-5 sm:p-6 lg:flex-row lg:items-start">

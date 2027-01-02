@@ -5,11 +5,16 @@ import {
   ArchiveRestore,
   ArrowRight,
   CheckCircle2,
+  Eye,
+  EyeOff,
   FolderKanban,
   Home,
+  Inbox,
   KeyRound,
   Lock,
+  MessageCircle,
   MoreHorizontal,
+  Phone,
   Plus,
   Search,
   Share2,
@@ -18,17 +23,22 @@ import {
   X
 } from "lucide-react";
 import Link from "next/link";
+import { formatWhatsAppUrl } from "@sami/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
   CelulaResumenDto,
+  EstadoSolicitudAcompanamientoDto,
   MinisterioWebItemDto,
   NotaConfidencialVisibleDto,
   PersonaListaItemDto,
+  PreferenciaContactoAcompanamientoDto,
   ProcesoPastoralResumenDto,
   ReglaComparticionResumenDto,
   RolSistema,
+  SolicitudAcompanamientoPastoralDto,
+  TipoSolicitudAcompanamientoDto,
   UsuarioActivoItemDto
 } from "../../shared/contracts";
 import { ActionBottomSheet } from "../../components/mobile/ActionBottomSheet";
@@ -55,12 +65,40 @@ import { ProcesoPastoralModal } from "./ProcesoPastoralModal";
 
 type TabConsejeria =
   | "inicio"
+  | "solicitudes"
   | "seguimiento"
   | "procesos"
   | "compartidas"
   | "activas"
   | "archivo";
 type FiltroOrigenNotas = "TODAS" | "MIS_NOTAS" | "COMPARTIDAS_CONMIGO";
+
+const ETIQUETA_TIPO_SOLICITUD: Record<TipoSolicitudAcompanamientoDto, string> = {
+  ORACION: "Oración",
+  CHARLA_PERSONAL: "Charla personal",
+  CONSEJERIA: "Consejería",
+  VISITA: "Visita",
+  OTRO: "Otro"
+};
+
+const ETIQUETA_PREFERENCIA_CONTACTO: Record<
+  PreferenciaContactoAcompanamientoDto,
+  string
+> = {
+  WHATSAPP: "WhatsApp",
+  LLAMADA: "Llamada",
+  PRESENCIAL: "Presencial"
+};
+
+const ETIQUETA_ESTADO_SOLICITUD: Record<
+  EstadoSolicitudAcompanamientoDto,
+  string
+> = {
+  PENDIENTE: "Pendiente",
+  EN_CONTACTO: "En contacto",
+  ATENDIDA: "Atendida",
+  ARCHIVADA: "Archivada"
+};
 
 function formatearFechaCorta(iso: string | null): string {
   if (!iso) return "-";
@@ -76,6 +114,12 @@ function formatearFechaCorta(iso: string | null): string {
 export function ConsejeriaView() {
   const { usuario } = useAuth();
   const puedeCrear = Boolean(usuario?.esAncianoOPastor);
+  const puedeVerSolicitudesPortal = Boolean(
+    usuario &&
+      (usuario.rol === RolSistema.ADMIN_PASTOR ||
+        usuario.esAncianoOPastor === true ||
+        usuario.esSuperAdmin === true)
+  );
 
   // Todo vive SOLO en memoria React; nunca se persiste en localStorage/sessionStorage/SW
   const [misNotas, setMisNotas] = useState<NotaConfidencialVisibleDto[]>([]);
@@ -97,6 +141,18 @@ export function ConsejeriaView() {
   const [celulas, setCelulas] = useState<CelulaResumenDto[]>([]);
   const [procesos, setProcesos] = useState<ProcesoPastoralResumenDto[]>([]);
   const [suscriptasIds, setSuscriptasIds] = useState<Set<string>>(new Set());
+  const [solicitudesPortal, setSolicitudesPortal] = useState<
+    SolicitudAcompanamientoPastoralDto[]
+  >([]);
+  const [filtroEstadoSolicitud, setFiltroEstadoSolicitud] = useState<
+    "TODAS" | EstadoSolicitudAcompanamientoDto
+  >("PENDIENTE");
+  const [mensajesReveladosIds, setMensajesReveladosIds] = useState<Set<string>>(
+    new Set()
+  );
+  const [actualizandoSolicitudId, setActualizandoSolicitudId] = useState<
+    string | null
+  >(null);
   const [usuariosActivos, setUsuariosActivos] = useState<
     UsuarioActivoItemDto[]
   >([]);
@@ -120,6 +176,7 @@ export function ConsejeriaView() {
     const t = params.get("tab");
     if (
       t === "inicio" ||
+      t === "solicitudes" ||
       t === "seguimiento" ||
       t === "procesos" ||
       t === "compartidas" ||
@@ -180,7 +237,8 @@ export function ConsejeriaView() {
         resUsuarios,
         resCelulas,
         resProcesos,
-        resSuscripciones
+        resSuscripciones,
+        resSolicitudes
       ] = await Promise.all([
         samiWebApi.listarMisNotasConfidenciales(),
         samiWebApi.listarPersonas(),
@@ -188,7 +246,10 @@ export function ConsejeriaView() {
         samiWebApi.listarUsuariosActivos(),
         samiWebApi.listarCelulas().catch(() => ({ total: 0, items: [] })),
         samiWebApi.listarProcesosPastorales().catch(() => []),
-        samiWebApi.listarMisSuscripcionesSeguimiento().catch(() => ({ personaIds: [] }))
+        samiWebApi.listarMisSuscripcionesSeguimiento().catch(() => ({ personaIds: [] })),
+        puedeVerSolicitudesPortal
+          ? samiWebApi.listarSolicitudesAcompanamientoPastoral().catch(() => [])
+          : Promise.resolve([])
       ]);
       setMisNotas(resNotas.misNotas);
       setCompartidasConmigo(resNotas.compartidasConmigo);
@@ -200,6 +261,7 @@ export function ConsejeriaView() {
       setCelulas(resCelulas.items);
       setProcesos(resProcesos);
       setSuscriptasIds(new Set(resSuscripciones.personaIds ?? []));
+      setSolicitudesPortal(Array.isArray(resSolicitudes) ? resSolicitudes : []);
       setUsuariosActivos(resUsuarios);
     } catch (err) {
       setError(
@@ -210,7 +272,7 @@ export function ConsejeriaView() {
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [puedeVerSolicitudesPortal]);
 
   useEffect(() => {
     void cargarBoveda();
@@ -223,6 +285,8 @@ export function ConsejeriaView() {
       setReglasOtorgadas([]);
       setReglasRecibidas([]);
       setProcesos([]);
+      setSolicitudesPortal([]);
+      setMensajesReveladosIds(new Set());
     };
   }, [cargarBoveda]);
 
@@ -407,12 +471,71 @@ export function ConsejeriaView() {
     [misNotas, compartidasConmigo]
   );
 
+  const solicitudesPendientesCount = useMemo(
+    () => solicitudesPortal.filter((s) => s.estado === "PENDIENTE").length,
+    [solicitudesPortal]
+  );
+
+  const solicitudesFiltradas = useMemo(() => {
+    if (filtroEstadoSolicitud === "TODAS") return solicitudesPortal;
+    return solicitudesPortal.filter((s) => s.estado === filtroEstadoSolicitud);
+  }, [solicitudesPortal, filtroEstadoSolicitud]);
+
+  async function manejarActualizarEstadoSolicitud(
+    id: string,
+    estado: EstadoSolicitudAcompanamientoDto
+  ) {
+    setActualizandoSolicitudId(id);
+    setError(null);
+    try {
+      const res = await samiWebApi.actualizarEstadoSolicitudAcompanamiento(
+        id,
+        estado
+      );
+      setSolicitudesPortal((prev) =>
+        prev.map((s) =>
+          s.id === id
+            ? { ...s, estado: res.estado, atendidaEn: res.atendidaEn }
+            : s
+        )
+      );
+      setConfirmacion(`Solicitud marcada como ${ETIQUETA_ESTADO_SOLICITUD[estado]}.`);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "No pudimos actualizar el estado de la solicitud."
+      );
+    } finally {
+      setActualizandoSolicitudId(null);
+    }
+  }
+
+  function toggleMensajeSolicitud(id: string) {
+    setMensajesReveladosIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   const tabs = [
     {
       id: "inicio" as const,
       label: "Inicio",
       icon: <Home className="h-4 w-4 shrink-0" strokeWidth={1.75} />
     },
+    ...(puedeVerSolicitudesPortal
+      ? [
+          {
+            id: "solicitudes" as const,
+            label: "Solicitudes del Portal",
+            badgeCount: solicitudesPendientesCount,
+            icon: <Inbox className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          }
+        ]
+      : []),
     {
       id: "seguimiento" as const,
       label: "Seguimiento",
@@ -945,6 +1068,217 @@ export function ConsejeriaView() {
             </section>
           </div>
         </div>
+      ) : tab.id === "solicitudes" ? (
+        <section className="space-y-4">
+          <div className="rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                  Solicitudes de acompañamiento pastoral
+                </h2>
+                <p className="text-xs text-[#6E6B63] dark:text-[#9E9B93]">
+                  Pedidos enviados desde el Portal de Miembros. Protegidos bajo cifrado RN-06 (AES-256-GCM, sin caché local).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "PENDIENTE", label: "Pendientes" },
+                    { id: "EN_CONTACTO", label: "En contacto" },
+                    { id: "ATENDIDA", label: "Atendidas" },
+                    { id: "ARCHIVADA", label: "Archivadas" },
+                    { id: "TODAS", label: "Todas" }
+                  ] as const
+                ).map((op) => {
+                  const count =
+                    op.id === "TODAS"
+                      ? solicitudesPortal.length
+                      : solicitudesPortal.filter((s) => s.estado === op.id)
+                          .length;
+                  return (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => setFiltroEstadoSolicitud(op.id)}
+                      className={`min-h-[36px] rounded-full border px-3 text-xs font-semibold transition ${
+                        filtroEstadoSolicitud === op.id
+                          ? "border-[#005A70] bg-[#005A70] text-white"
+                          : "border-[#E6E3DC] bg-[#F7F5F0] text-[#1C1B18] hover:bg-[#EAE6DE] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                      }`}
+                    >
+                      {op.label} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {solicitudesFiltradas.length === 0 ? (
+            <div className="rounded-2xl border border-[#E6E3DC] bg-white p-10 text-center shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
+              <p className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                No hay solicitudes en este estado
+              </p>
+              <p className="mt-1 text-sm text-[#6E6B63] dark:text-[#9E9B93]">
+                Cuando alguien solicite acompañamiento desde el Portal, aparecerá aquí de forma confidencial.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {solicitudesFiltradas.map((sol) => {
+                const revelado = mensajesReveladosIds.has(sol.id);
+                const waUrl = formatWhatsAppUrl(sol.solicitanteTelefono);
+                const ocupado = actualizandoSolicitudId === sol.id;
+                return (
+                  <article
+                    key={sol.id}
+                    className="space-y-3 rounded-2xl border border-[#E6E3DC] bg-white p-4 shadow-saac sm:p-5 dark:border-[#2B2E2C] dark:bg-[#1C1E1D]"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-semibold text-[#1C1B18] dark:text-[#F3F2EE]">
+                            {sol.solicitanteNombre}
+                          </h3>
+                          <span className="rounded-full bg-[#E6F2F4] px-2.5 py-0.5 text-xs font-semibold text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
+                            {ETIQUETA_TIPO_SOLICITUD[sol.tipo]}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              sol.estado === "PENDIENTE"
+                                ? "bg-[#FEF3E6] text-[#92400E] dark:bg-[#2B2214] dark:text-[#FCD39D]"
+                                : sol.estado === "EN_CONTACTO"
+                                  ? "bg-[#E6F2F4] text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                                  : sol.estado === "ATENDIDA"
+                                    ? "bg-[#E6F4EC] text-[#156A3B] dark:bg-[#142A1E] dark:text-[#6EE7A0]"
+                                    : "bg-[#EFECE6] text-[#6E6B63] dark:bg-[#242725] dark:text-[#9E9B93]"
+                            }`}
+                          >
+                            {ETIQUETA_ESTADO_SOLICITUD[sol.estado]}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#6E6B63] tabular-nums dark:text-[#9E9B93]">
+                          {formatearFechaCorta(sol.createdAt)} · Preferencia:{" "}
+                          {ETIQUETA_PREFERENCIA_CONTACTO[sol.preferenciaContacto]}
+                          {sol.disponibilidadHoraria
+                            ? ` · ${sol.disponibilidadHoraria}`
+                            : ""}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {waUrl ? (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#BBE0C9] bg-[#E6F4EC] px-3 text-xs font-semibold text-[#156A3B] dark:border-[#245238] dark:bg-[#142A1E] dark:text-[#6EE7A0]"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            <span>WhatsApp</span>
+                          </a>
+                        ) : null}
+                        {sol.solicitanteTelefono ? (
+                          <a
+                            href={`tel:${sol.solicitanteTelefono.replace(/\s+/g, "")}`}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#E6E3DC] bg-[#F7F5F0] px-3 text-xs font-semibold text-[#1C1B18] dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#F3F2EE]"
+                          >
+                            <Phone className="h-3.5 w-3.5" />
+                            <span>Llamar</span>
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {sol.mensaje ? (
+                      <div className="space-y-2 rounded-xl border border-[#EFECE6] bg-[#F7F5F0] p-3 dark:border-[#2B2E2C] dark:bg-[#242725]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6E6B63] dark:text-[#9E9B93]">
+                            <Lock className="h-3 w-3" />
+                            <span>Mensaje confidencial</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleMensajeSolicitud(sol.id)}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#E6E3DC] bg-white px-2.5 text-xs font-semibold text-[#005A70] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#7DD3DF]"
+                          >
+                            {revelado ? (
+                              <>
+                                <EyeOff className="h-3.5 w-3.5" />
+                                <span>Ocultar</span>
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="h-3.5 w-3.5" />
+                                <span>Ver mensaje</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <p
+                          className={`whitespace-pre-line text-sm text-[#1C1B18] transition dark:text-[#F3F2EE] ${
+                            revelado ? "" : "select-none blur-sm"
+                          }`}
+                          aria-hidden={!revelado}
+                        >
+                          {sol.mensaje}
+                        </p>
+                      </div>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {sol.estado !== "EN_CONTACTO" ? (
+                        <button
+                          type="button"
+                          disabled={ocupado}
+                          onClick={() =>
+                            void manejarActualizarEstadoSolicitud(
+                              sol.id,
+                              "EN_CONTACTO"
+                            )
+                          }
+                          className="min-h-[38px] rounded-xl border border-[#BFE0E5] bg-[#E6F2F4] px-3 text-xs font-semibold text-[#005A70] disabled:opacity-50 dark:border-[#1E4F59] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                        >
+                          Marcar en contacto
+                        </button>
+                      ) : null}
+                      {sol.estado !== "ATENDIDA" ? (
+                        <button
+                          type="button"
+                          disabled={ocupado}
+                          onClick={() =>
+                            void manejarActualizarEstadoSolicitud(
+                              sol.id,
+                              "ATENDIDA"
+                            )
+                          }
+                          className="min-h-[38px] rounded-xl bg-[#005A70] px-3 text-xs font-semibold text-white disabled:opacity-50"
+                        >
+                          Marcar atendida
+                        </button>
+                      ) : null}
+                      {sol.estado !== "ARCHIVADA" ? (
+                        <button
+                          type="button"
+                          disabled={ocupado}
+                          onClick={() =>
+                            void manejarActualizarEstadoSolicitud(
+                              sol.id,
+                              "ARCHIVADA"
+                            )
+                          }
+                          className="min-h-[38px] rounded-xl border border-[#E6E3DC] bg-white px-3 text-xs font-semibold text-[#6E6B63] disabled:opacity-50 dark:border-[#2B2E2C] dark:bg-[#242725] dark:text-[#C5C2BA]"
+                        >
+                          Archivar
+                        </button>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       ) : tab.id === "seguimiento" ? (
         <section className="space-y-4 rounded-2xl border border-[#E6E3DC] bg-white p-5 shadow-saac dark:border-[#2B2E2C] dark:bg-[#1C1E1D]">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">

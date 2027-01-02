@@ -133,8 +133,15 @@ import { SeguimientosController } from "./seguimientos.controller";
 import { SubgruposController } from "./subgrupos.controller";
 import { TareasMinisterioController } from "./tareas-ministerio.controller";
 import { BibliotecaController } from "./biblioteca.controller";
-import { PortalController } from "./portal.controller";
+import {
+  PortalController,
+  PortalImagenLocalController
+} from "./portal.controller";
+import { AcompanamientoPastoralController } from "./acompanamiento-pastoral.controller";
 import { PortalService } from "../infrastructure/portal/portal.service";
+import { AnuncioImagenStorageAdapter } from "../infrastructure/portal/anuncio-imagen-storage.adapter";
+import { PortalAgendaRecordatorioCron } from "../infrastructure/portal/portal-agenda-recordatorio.cron";
+import { AcompanamientoPastoralService } from "../infrastructure/portal/acompanamiento-pastoral.service";
 import { BibliotecaService } from "../infrastructure/biblioteca/biblioteca.service";
 import { StorageMonitorService } from "../infrastructure/storage/storage-monitor.service";
 import {
@@ -179,7 +186,9 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     SeriesMaterialController,
     MaterialesController,
     BibliotecaController,
-    PortalController
+    PortalController,
+    PortalImagenLocalController,
+    AcompanamientoPastoralController
   ],
   providers: [
     SupabaseStorageService,
@@ -206,6 +215,9 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     ReunionesProximasStrategy,
     NotificacionesUsuarioService,
     PortalService,
+    AnuncioImagenStorageAdapter,
+    PortalAgendaRecordatorioCron,
+    AcompanamientoPastoralService,
     PlanLecturaService,
     PlanLecturaRecordatorioCron,
     RevertirAuditoriaService,

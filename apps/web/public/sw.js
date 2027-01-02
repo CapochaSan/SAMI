@@ -12,6 +12,8 @@ const STATIC_ASSETS = [
 const EXCLUDED_PATH_PREFIXES = [
   "/consejeria",
   "/api/v1/notas-confidenciales",
+  "/api/v1/acompanamiento-pastoral",
+  "/api/v1/portal/acompanamiento",
   "/api/v1/auth",
   "/api/"
 ];
@@ -62,6 +64,7 @@ self.addEventListener("fetch", (event) => {
   const isExcluded =
     EXCLUDED_PATH_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)) ||
     url.pathname.includes("notas-confidenciales") ||
+    url.pathname.includes("acompanamiento") ||
     url.pathname.includes("consejeria") ||
     url.pathname.includes("hot-update") ||
     url.pathname.startsWith("/_next/webpack-hmr");

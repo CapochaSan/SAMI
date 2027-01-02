@@ -410,6 +410,17 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 32 / Fase 22 (`v2.18.0`) — Portal Avanzado, Carrusel de Anuncios Web/Mobile y Solicitudes RN-06 ✅
+
+- [x] **Bloque 1 — Contactos vinculados a Persona en SAMI:** combobox buscador (`SearchableCombobox`) en `Configuración → Portal de Miembros → Contactos`, autocompletado, switch `sincronizarConPersona`, edición de nombre visible, `"Desvincular persona"` y omisión segura RN-06 (`requiereRevision: true` sin exponer `enDisciplina`).
+- [x] **Bloque 2 — Agenda del Portal mensual y suscripciones:** `Calendario` mensual por defecto (`Lun`–`Dom`) + `Lista`, filtro `Todas | Mis suscripciones`, hoja `Gestionar suscripciones` optimista (`0 ms`) y `PortalAgendaRecordatorioCron` horario con deduplicación en `logs_notificaciones`.
+- [x] **Bloque 3 — Solicitar Acompañamiento Pastoral (RN-06):** modal en `/portal` y `/portal/info` (`AES-256-GCM` en reposo, historial propio), notificación/Push neutra y pestaña **`Solicitudes del Portal`** (`?tab=solicitudes`) en `/consejeria` estrictamente en `useState`, excluida de SWR/SW, `Cache-Control: no-store` y blur `"Ver mensaje"`.
+- [x] **Bloque 4 — Horarios habituales sincronizados con Agenda:** `cronogramasPortalIds` en `info_portal_json`, checkboxes con orden en admin y proyección en vivo con badges `EN_RECESO`, `REPROGRAMADA` y `CANCELADA` en `/portal/info`.
+- [x] **Bloque 5 — Carrusel de Anuncios con imágenes Web/Mobile y CTA:** `AnuncioImagenStorageAdapter` (magic bytes PNG/JPEG/WebP `<= 5 MB`, rechazo SVG), subida/borrado por variante (`web`/`mobile`), `AnunciosCarruselDestacado.tsx` en `/portal` y `/ministerios/[id]` con swipe y botones `CTA`.
+- [x] **Versión unificada `v2.18.0`:** actualizada en `ECOSISTEMA_VERSION`, `contracts`, `api`, `web` y `saac`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

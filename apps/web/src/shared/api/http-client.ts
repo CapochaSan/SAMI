@@ -75,6 +75,8 @@ const inFlightGetRequests = new Map<string, Promise<unknown>>();
 function esRutaConfidencialONoCacheable(path: string): boolean {
   return (
     path.startsWith("/notas-confidenciales") ||
+    path.startsWith("/acompanamiento-pastoral") ||
+    path.startsWith("/portal/acompanamiento") ||
     path.startsWith("/auth/") ||
     path.startsWith("/busqueda")
   );

@@ -6,9 +6,9 @@ import {
   CalendarDays,
   Check,
   Clock,
+  HeartHandshake,
   MapPin,
   Megaphone,
-  Pin,
   X
 } from "lucide-react";
 import Link from "next/link";
@@ -16,13 +16,14 @@ import { useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
-  EnlaceRutaInternaSeguraSchema,
   MiProximoTurnoItemDto,
   PortalInicioResponseDto
 } from "../../shared/contracts";
 import { samiQueryKeys } from "../../shared/query/sami-query-client";
 import { PortadaIglesiaWidget } from "../dashboard/PortadaIglesiaWidget";
 import { PlanLecturaHoyWidget } from "../lectura-biblica/PlanLecturaHoyWidget";
+import { AnunciosCarruselDestacado } from "./AnunciosCarruselDestacado";
+import { SolicitarAcompanamientoModal } from "./SolicitarAcompanamientoModal";
 
 function formatearFechaCorta(iso: string): string {
   const dt = new Date(iso);
@@ -48,6 +49,7 @@ function formatearDiaSemanaFecha(ymd: string): string {
 export function PortalInicioView() {
   const queryClient = useQueryClient();
   const [errorTurno, setErrorTurno] = useState<string | null>(null);
+  const [modalAcompanamiento, setModalAcompanamiento] = useState(false);
 
   const inicioQuery = useQuery({
     queryKey: samiQueryKeys.portalInicio(),
@@ -115,7 +117,7 @@ export function PortalInicioView() {
       {/* 2. Widget compacto Plan de Lectura de Hoy */}
       <PlanLecturaHoyWidget verPlanHref="/portal/biblioteca?tab=plan-lectura" />
 
-      {/* 3. Anuncios / Novedades */}
+      {/* 3. Carrusel de Anuncios y Novedades (imágenes Web/Mobile + fallback inteligente) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-[17px] font-semibold tracking-tight text-[var(--text)]">
@@ -129,69 +131,13 @@ export function PortalInicioView() {
         </div>
 
         {inicioQuery.isLoading ? (
-          <div className="space-y-2.5">
-            <div className="h-24 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
-            <div className="h-20 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
-          </div>
+          <div className="h-44 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
         ) : anuncios.length === 0 ? (
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-6 text-center text-sm text-[var(--text-muted)]">
             No hay anuncios vigentes en este momento.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {anuncios.map((anuncio) => {
-              const enlaceSeguro =
-                anuncio.enlaceRuta &&
-                EnlaceRutaInternaSeguraSchema.safeParse(anuncio.enlaceRuta)
-                  .success
-                  ? anuncio.enlaceRuta
-                  : null;
-              return (
-                <article
-                  key={anuncio.id}
-                  className={`flex flex-col justify-between rounded-2xl border bg-[var(--surface)] p-4 ${
-                    anuncio.fijado
-                      ? "border-[#005A70]/35 dark:border-[#67C6D4]/35"
-                      : "border-[var(--border)]"
-                  }`}
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        {anuncio.fijado ? (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6F2F4] px-2 py-0.5 text-[11px] font-semibold text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
-                            <Pin className="h-3 w-3" aria-hidden="true" />
-                            <span>Destacado</span>
-                          </span>
-                        ) : null}
-                        <h3 className="truncate text-[15px] font-semibold text-[var(--text)]">
-                          {anuncio.titulo}
-                        </h3>
-                      </div>
-                      <span className="shrink-0 text-[11px] text-[var(--text-muted)] tabular-nums">
-                        {formatearFechaCorta(anuncio.createdAt)}
-                      </span>
-                    </div>
-                    <p className="whitespace-pre-line text-sm leading-relaxed text-[var(--text-muted)]">
-                      {anuncio.cuerpo}
-                    </p>
-                  </div>
-
-                  {enlaceSeguro ? (
-                    <div className="mt-3 pt-2 border-t border-[var(--border)]">
-                      <Link
-                        href={enlaceSeguro}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
-                      >
-                        <span>Ver más</span>
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    </div>
-                  ) : null}
-                </article>
-              );
-            })}
-          </div>
+          <AnunciosCarruselDestacado anuncios={anuncios} />
         )}
       </section>
 
@@ -341,6 +287,37 @@ export function PortalInicioView() {
           </div>
         )}
       </section>
+
+      {/* 6. Acompañamiento Pastoral discreto (RN-06) */}
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E9F2EC] text-[#2F6B5D] dark:bg-[#1A2F24] dark:text-[#7EC7B4]">
+              <HeartHandshake className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-[15.5px] font-semibold text-[var(--text)]">
+                Solicitar acompañamiento pastoral
+              </h2>
+              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                ¿Necesitás oración, una charla personal o consejería? Escribinos de forma confidencial.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setModalAcompanamiento(true)}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-[#2F6B5D]/40 bg-[#E9F2EC] px-4 text-xs font-semibold text-[#2F6B5D] transition hover:opacity-90 dark:border-[#7EC7B4]/30 dark:bg-[#1A2F24] dark:text-[#7EC7B4]"
+          >
+            Escribir al equipo pastoral
+          </button>
+        </div>
+      </section>
+
+      <SolicitarAcompanamientoModal
+        open={modalAcompanamiento}
+        onClose={() => setModalAcompanamiento(false)}
+      />
     </div>
   );
 }

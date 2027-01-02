@@ -217,3 +217,14 @@ El middleware [`authRateLimitMiddleware`](file:///c:/Users/Santiago/Documents/Sa
   - `?returnTo=` en `/biblioteca/cancionero/[id]` y `enlaceRuta` en `anuncios_iglesia` se validan con `esRutaInternaSegura` / `EnlaceRutaInternaSeguraSchema` (rechazando URLs externas, `//`, `..`, `\` y rutas RN-06).
   - `mapaUrl` en `iglesias.info_portal_json` se valida en dominio (`esUrlExternaSegura`), contratos (`validarUrlHttpsSegura`) y servicio (`PortalService`) aceptando únicamente URLs `https://` válidas (rechazando `http://`, `javascript:` y `data:`).
   - Los endpoints de gestión `/api/v1/portal/admin/*` exigen `@Roles(ADMIN_PASTOR, ADMIN_SISTEMA, PASTOR_ANCIANO)` y registran alta/edición/baja en `AuditoriaSistema` (`modulo: "Portal"`).
+
+## 17. Seguridad del Portal Avanzado, Imágenes de Anuncios y Acompañamiento Pastoral RN-06 (`v2.18.0` — Fase 22)
+
+- **Solicitudes de Acompañamiento Pastoral (RN-06):**
+  - El campo `mensaje` se cifra en reposo con `AES-256-GCM` (`Aes256GcmCipherService`); el historial propio del miembro (`GET /api/v1/portal/acompanamiento/mis-solicitudes`) jamás devuelve el contenido ni datos de otros solicitantes.
+  - La bandeja pastoral (`GET /api/v1/acompanamiento-pastoral`, `PATCH /:id/estado`) está restringida estrictamente a `ADMIN_PASTOR`, `esAncianoOPastor === true` o `esSuperAdmin === true` (`403 Forbidden` al resto y a `SOLO_CAMPAMENTO`).
+  - Todas las respuestas llevan `Cache-Control: no-store, no-cache, must-revalidate, private`, `Pragma: no-cache`, `Expires: 0`. Están excluidas de `http-client.ts`, `sami-query-client.ts` y `sw.js`, y en `ConsejeriaView` viven únicamente en `useState` limpiándose al desmontar.
+  - Las notificaciones internas y Web Push al equipo pastoral son **estrictamente neutras** (sin texto de `mensaje`, motivo ni tipo sensible). Nunca se registra `mensaje` en `AuditoriaSistema`.
+- **Contactos vinculados sin fuga de disciplina:** si la persona vinculada está eliminada o `enDisciplina === true`, se omite silenciosamente de la vista pública `/portal/info` y en `/portal/admin/contactos` se marca únicamente con `requiereRevision: true` sin revelar jamás el motivo ni el estado de disciplina.
+- **Carga segura de imágenes de anuncios (`AnuncioImagenStorageAdapter`):** validación estricta de **magic bytes** reales (solo PNG, JPEG y WebP, máximo `5 MB`), rechazando SVG, HTML, XML y binarios disfrazados. Los nombres de archivo se generan con `crypto.randomUUID()` y el endpoint local de desarrollo valida estrictamente el formato de `anuncioId` y `fileName` contra path traversal.
+- **CTAs y enlaces seguros:** `LINK_EXTERNO` solo acepta `https://` (`validarUrlHttpsSegura`), `RUTA_INTERNA` se valida con `EnlaceRutaInternaSeguraSchema` (bloqueando rutas RN-06) y `WHATSAPP` normaliza dígitos o exige `https://wa.me/` / `https://api.whatsapp.com/`.

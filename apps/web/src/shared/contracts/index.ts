@@ -903,7 +903,15 @@ export {
   CrearAnuncioIglesiaSchema,
   ActualizarAnuncioIglesiaSchema,
   CrearContactoIglesiaSchema,
-  ActualizarContactoIglesiaSchema
+  ActualizarContactoIglesiaSchema,
+  CtaTipoAnuncioSchema,
+  TipoObjetivoSuscripcionPortalSchema,
+  ActualizarSuscripcionAgendaPortalSchema,
+  TipoSolicitudAcompanamientoSchema,
+  PreferenciaContactoAcompanamientoSchema,
+  EstadoSolicitudAcompanamientoSchema,
+  CrearSolicitudAcompanamientoSchema,
+  ActualizarEstadoSolicitudAcompanamientoSchema
 } from "@sami/contracts";
 
 export type {
@@ -924,11 +932,26 @@ export type {
   CrearAnuncioIglesiaDto,
   ActualizarAnuncioIglesiaDto,
   AnuncioIglesiaDto,
+  CtaTipoAnuncioDto,
   CrearContactoIglesiaDto,
   ActualizarContactoIglesiaDto,
   ContactoIglesiaDto,
+  EstadoHorarioPortalDto,
+  CronogramaPublicoPortalDto,
+  HorarioSincronizadoPortalDto,
+  TipoObjetivoSuscripcionPortalDto,
+  ActualizarSuscripcionAgendaPortalDto,
+  ObjetivoSuscripcionAgendaPortalDto,
+  PortalSuscripcionesResponseDto,
   PortalActividadPublicaDto,
   PortalInicioResponseDto,
   PortalAgendaResponseDto,
-  PortalInfoResponseDto
+  PortalInfoResponseDto,
+  TipoSolicitudAcompanamientoDto,
+  PreferenciaContactoAcompanamientoDto,
+  EstadoSolicitudAcompanamientoDto,
+  CrearSolicitudAcompanamientoDto,
+  ActualizarEstadoSolicitudAcompanamientoDto,
+  MiSolicitudAcompanamientoDto,
+  SolicitudAcompanamientoPastoralDto
 } from "@sami/contracts";

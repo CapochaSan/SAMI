@@ -4,18 +4,23 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Clock,
   ExternalLink,
+  HeartHandshake,
   Info,
   Mail,
   MapPin,
   MessageCircle,
   Phone
 } from "lucide-react";
+import { useState } from "react";
 import { formatWhatsAppUrl } from "@sami/contracts";
 import { samiWebApi } from "../../shared/api/sami-api";
 import { validarUrlHttpsSegura } from "../../shared/contracts";
 import { samiQueryKeys } from "../../shared/query/sami-query-client";
+import { SolicitarAcompanamientoModal } from "./SolicitarAcompanamientoModal";
 
 export function PortalInfoView() {
+  const [modalAcompanamiento, setModalAcompanamiento] = useState(false);
+
   const infoQuery = useQuery({
     queryKey: samiQueryKeys.portalInfo(),
     queryFn: () => samiWebApi.obtenerPortalInfo()
@@ -23,6 +28,8 @@ export function PortalInfoView() {
 
   const data = infoQuery.data;
   const infoPortal = data?.infoPortal;
+  const horariosSincronizados = data?.horariosSincronizados ?? [];
+  const horariosManuales = infoPortal?.horariosHabituales ?? [];
   const contactos = data?.contactos ?? [];
   const mapaUrlValida =
     infoPortal?.mapaUrl && validarUrlHttpsSegura(infoPortal.mapaUrl)
@@ -53,7 +60,7 @@ export function PortalInfoView() {
         </div>
       ) : (
         <>
-          {/* Horarios habituales */}
+          {/* Horarios habituales (sincronizados con Agenda + recesos/excepciones) */}
           <section className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
             <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[var(--text)]">
               <Clock
@@ -63,13 +70,54 @@ export function PortalInfoView() {
               <span>Horarios Habituales de Reunión</span>
             </h2>
 
-            {!infoPortal || infoPortal.horariosHabituales.length === 0 ? (
+            {horariosSincronizados.length > 0 ? (
+              <ul className="divide-y divide-[var(--border)]">
+                {horariosSincronizados.map((h) => (
+                  <li
+                    key={h.cronogramaId}
+                    className="flex flex-col justify-between gap-2 py-3 first:pt-1 last:pb-0 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-[15px] font-semibold text-[var(--text)]">
+                          {h.titulo}
+                        </p>
+                        {h.ministerioNombre ? (
+                          <span className="rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                            {h.ministerioNombre}
+                          </span>
+                        ) : null}
+                      </div>
+                      {h.lugar ? (
+                        <p className="text-xs text-[var(--text-muted)]">
+                          {h.lugar}
+                        </p>
+                      ) : null}
+                      {h.avisoEstado ? (
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            h.estado === "CANCELADA"
+                              ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-200"
+                              : "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                          }`}
+                        >
+                          {h.avisoEstado}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="shrink-0 text-sm font-semibold text-[#005A70] tabular-nums dark:text-[#7DD3DF]">
+                      {h.frecuenciaTexto} · {h.horarioTexto}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : horariosManuales.length === 0 ? (
               <p className="text-sm text-[var(--text-muted)]">
                 Aún no se cargaron horarios habituales.
               </p>
             ) : (
               <ul className="divide-y divide-[var(--border)]">
-                {infoPortal.horariosHabituales.map((h, idx) => (
+                {horariosManuales.map((h, idx) => (
                   <li
                     key={`${h.dia}-${h.horario}-${idx}`}
                     className="flex flex-col justify-between gap-1 py-3 first:pt-1 last:pb-0 sm:flex-row sm:items-center"
@@ -200,8 +248,39 @@ export function PortalInfoView() {
               </div>
             )}
           </section>
+
+          {/* Solicitar acompañamiento pastoral (RN-06) */}
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E9F2EC] text-[#2F6B5D] dark:bg-[#1A2F24] dark:text-[#7EC7B4]">
+                  <HeartHandshake className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[15.5px] font-semibold text-[var(--text)]">
+                    Solicitar acompañamiento pastoral
+                  </h2>
+                  <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                    ¿Necesitás oración, una charla personal o consejería? Escribinos de forma confidencial.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalAcompanamiento(true)}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-[#2F6B5D]/40 bg-[#E9F2EC] px-4 text-xs font-semibold text-[#2F6B5D] transition hover:opacity-90 dark:border-[#7EC7B4]/30 dark:bg-[#1A2F24] dark:text-[#7EC7B4]"
+              >
+                Escribir al equipo pastoral
+              </button>
+            </div>
+          </section>
         </>
       )}
+
+      <SolicitarAcompanamientoModal
+        open={modalAcompanamiento}
+        onClose={() => setModalAcompanamiento(false)}
+      />
     </div>
   );
 }
