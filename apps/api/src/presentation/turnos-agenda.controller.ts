@@ -48,11 +48,14 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { Roles } from "../infrastructure/auth/roles.decorator";
+import { RolesGuard } from "../infrastructure/auth/roles.guard";
+import { ROLES_INTERNOS_SAMI } from "../infrastructure/auth/roles-internos";
 import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
 
 @ApiTags("Agenda — Turnos de Servidores")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, IglesiaActivaGuard)
+@UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
 @Controller("agenda")
 export class TurnosAgendaController {
   constructor(
@@ -88,6 +91,7 @@ export class TurnosAgendaController {
   }
 
   @Get("ocurrencia")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({
     summary:
       "Obtener vista completa de turnos de una ocurrencia fija (solo lectura, sin materializar)"
@@ -114,6 +118,7 @@ export class TurnosAgendaController {
   }
 
   @Post("ocurrencia/materializar")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
@@ -132,6 +137,7 @@ export class TurnosAgendaController {
   }
 
   @Post("ocurrencia/turnos")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
@@ -146,6 +152,7 @@ export class TurnosAgendaController {
   }
 
   @Get("reuniones/:reunionId/detalle-turnos")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({
     summary:
       "Obtener detalle completo de una reunión materializada o especial con grupos y cobertura"
@@ -158,6 +165,7 @@ export class TurnosAgendaController {
   }
 
   @Get(":reunionId/turnos")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({
     summary: "Listar turnos de servidores asignados a una reunión"
   })
@@ -169,6 +177,7 @@ export class TurnosAgendaController {
   }
 
   @Post(":reunionId/turnos")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
@@ -184,6 +193,7 @@ export class TurnosAgendaController {
   }
 
   @Post(":reunionId/turnos/copiar-anterior")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
@@ -204,6 +214,7 @@ export class TurnosAgendaController {
   }
 
   @Delete(":reunionId/turnos/:turnoId")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({
     summary: "Eliminar una asignación de turno de una reunión"
   })
@@ -216,6 +227,7 @@ export class TurnosAgendaController {
   }
 
   @Post(":reunionId/grupos-turnos/:grupoId")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "Sumar un grupo de tareas puntual a una reunión (ADMIN_PASTOR)"
@@ -233,6 +245,7 @@ export class TurnosAgendaController {
   }
 
   @Delete(":reunionId/grupos-turnos/:grupoId")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({
     summary: "Quitar un grupo de tareas puntual de una reunión (ADMIN_PASTOR)"
   })
@@ -253,6 +266,7 @@ export class TurnosAgendaController {
   // =========================================================================
 
   @Post("ocurrencia/canciones")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
@@ -267,6 +281,7 @@ export class TurnosAgendaController {
   }
 
   @Post("reuniones/:reunionId/canciones")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: "Agregar una canción al setlist de una reunión" })
   public async agregarCancionAReunion(
@@ -283,6 +298,7 @@ export class TurnosAgendaController {
   }
 
   @Put("reuniones/:reunionId/canciones/reordenar")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Reordenar las canciones del setlist de una reunión" })
   public async reordenarSetlist(
@@ -299,6 +315,7 @@ export class TurnosAgendaController {
   }
 
   @Patch("reuniones/:reunionId/canciones/:itemId")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({
     summary: "Actualizar tonalidad de la fecha o notas de una canción del setlist"
   })
@@ -318,6 +335,7 @@ export class TurnosAgendaController {
   }
 
   @Get("reuniones/:reunionId/canciones/exportar-pdf")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({
     summary:
       "Exportar setlist de reunión en 1 PDF unido o en múltiples PDFs separados (.zip en streaming)"
@@ -382,6 +400,7 @@ export class TurnosAgendaController {
   }
 
   @Get("reuniones/:reunionId/canciones/:itemId/exportar-pdf")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({
     summary:
       "Descargar PDF individual de una canción puntual del setlist en su tonalidad de la fecha"
@@ -431,6 +450,7 @@ export class TurnosAgendaController {
   }
 
   @Delete("reuniones/:reunionId/canciones/:itemId")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({ summary: "Quitar una canción del setlist de una reunión" })
   public async quitarCancionReunion(
     @CurrentUser() usuario: AuthenticatedUser,

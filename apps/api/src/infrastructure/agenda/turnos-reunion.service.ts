@@ -1631,6 +1631,16 @@ export class TurnosReunionService {
       return [];
     }
 
+    if (typeof this.prisma.personaRecord?.findUnique === "function") {
+      const persona = await this.prisma.personaRecord.findUnique({
+        where: { id: usuario.personaId },
+        select: { eliminado: true, enDisciplina: true }
+      });
+      if (!persona || persona.eliminado || persona.enDisciplina) {
+        return [];
+      }
+    }
+
     const desde = inicioDelDiaCordoba();
     const rows = await this.prisma.asignacionTurnoReunionRecord.findMany({
       where: {

@@ -123,6 +123,11 @@ export function evaluarAccesoMaterialBiblioteca(params: {
     return true;
   }
 
+  // Miembros: estrictamente materiales públicos de la iglesia y nunca solo líderes
+  if (params.usuario.rol === RolSistema.MIEMBRO) {
+    return params.material.esPublicoIglesia && !params.material.soloLideres;
+  }
+
   const esLider = params.usuario.rol === RolSistema.LIDER_MINISTERIO;
   if (!esLider && params.material.soloLideres) {
     return false;
@@ -300,8 +305,11 @@ export class BibliotecaService {
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()
       .trim();
-    const alcanceFilter = (params.alcance ?? "").toUpperCase();
-    const ministerioFilter = params.ministerioId?.trim() || null;
+    const esMiembro = params.usuario.rol === RolSistema.MIEMBRO;
+    const alcanceFilter = esMiembro
+      ? "PUBLICO"
+      : (params.alcance ?? "").toUpperCase();
+    const ministerioFilter = esMiembro ? null : params.ministerioId?.trim() || null;
     const categoriaFilter = params.categoria?.trim().toUpperCase() || null;
     const serieFilter = params.serieId?.trim() || null;
 
@@ -578,13 +586,16 @@ export class BibliotecaService {
       ministerioId: ministerioFilter ?? undefined,
       conteosOverride: seriesCountMap
     });
+    const seriesFiltradas = esMiembro
+      ? series.filter((s) => (seriesCountMap.get(s.id) ?? 0) > 0)
+      : series;
 
     return {
       total: items.length,
       items,
-      series,
-      ministeriosVisibles,
-      ministeriosGestionables
+      series: seriesFiltradas,
+      ministeriosVisibles: esMiembro ? [] : ministeriosVisibles,
+      ministeriosGestionables: esMiembro ? [] : ministeriosGestionables
     };
   }
 
@@ -598,6 +609,7 @@ export class BibliotecaService {
       params.usuario
     );
     const esAdmin = esAdminBiblioteca(params.usuario);
+    const esMiembro = params.usuario.rol === RolSistema.MIEMBRO;
 
     let rows: Array<{
       id: string;
@@ -661,6 +673,13 @@ export class BibliotecaService {
 
     return rows
       .filter((s) => {
+        if (esMiembro) {
+          if (s.ministerio_id) return false;
+          if (params.conteosOverride !== undefined) {
+            return (params.conteosOverride.get(s.id) ?? 0) > 0;
+          }
+          return true;
+        }
         if (!esAdmin && s.ministerio_id && !ministeriosUsuarioIds.has(s.ministerio_id)) {
           return false;
         }

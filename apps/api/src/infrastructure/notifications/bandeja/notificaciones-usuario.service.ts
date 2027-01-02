@@ -96,6 +96,7 @@ export class NotificacionesUsuarioService {
       esPersonaElegible
     };
 
+    const esMiembro = usuario.rol === RolSistema.MIEMBRO;
     const [
       turnosRes,
       celulasPendientes,
@@ -104,8 +105,8 @@ export class NotificacionesUsuarioService {
       avisosNoLeidos
     ] = await Promise.all([
       this.turnosStrategy.proyectar(ctx),
-      this.celulasStrategy.proyectar(ctx),
-      this.reunionesStrategy.proyectar(ctx),
+      esMiembro ? Promise.resolve([]) : this.celulasStrategy.proyectar(ctx),
+      esMiembro ? Promise.resolve([]) : this.reunionesStrategy.proyectar(ctx),
       this.prisma.notificacionUsuarioRecord.findMany({
         where: {
           iglesiaId,

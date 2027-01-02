@@ -13,7 +13,13 @@ import {
   usePlanLecturaResumen
 } from "./usePlanLectura";
 
-export function PlanLecturaHoyWidget() {
+export interface PlanLecturaHoyWidgetProps {
+  verPlanHref?: string;
+}
+
+export function PlanLecturaHoyWidget({
+  verPlanHref = "/biblioteca?tab=plan-lectura"
+}: PlanLecturaHoyWidgetProps = {}) {
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const resumenQuery = usePlanLecturaResumen();
   const progresoMutation = useActualizarProgresoLectura({
@@ -103,7 +109,7 @@ export function PlanLecturaHoyWidget() {
         </div>
 
         <Link
-          href="/biblioteca?tab=plan-lectura"
+          href={verPlanHref}
           className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#005A70] hover:underline dark:text-[#67C6D4]"
         >
           <span>Ver plan</span>

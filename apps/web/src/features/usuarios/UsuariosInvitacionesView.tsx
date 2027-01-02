@@ -2238,7 +2238,7 @@ export function UsuariosInvitacionesView() {
                 Administrador de Sistema
               </option>
               <option value={RolSistema.MIEMBRO}>
-                Miembro (solo directorio)
+                Miembro (Portal de Miembros)
               </option>
             </select>
           </div>
@@ -2377,7 +2377,7 @@ export function UsuariosInvitacionesView() {
               </option>
               <option value={RolSistema.SERVIDOR}>Servidor de Recepción</option>
               <option value={RolSistema.MIEMBRO}>
-                Miembro (sin acceso al portal MVP)
+                Miembro (Portal de Miembros)
               </option>
             </select>
           </div>

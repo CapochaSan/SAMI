@@ -31,11 +31,14 @@ import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard"
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { CancioneroService } from "../infrastructure/cancionero/cancionero.service";
+import { Roles } from "../infrastructure/auth/roles.decorator";
+import { RolesGuard } from "../infrastructure/auth/roles.guard";
+import { ROLES_INTERNOS_SAMI } from "../infrastructure/auth/roles-internos";
 import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
 
 @ApiTags("Cancionero Congregacional")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, IglesiaActivaGuard)
+@UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
 @Controller("canciones")
 export class CancionesController {
   constructor(
@@ -121,6 +124,7 @@ export class CancionesController {
   }
 
   @Post("importar-lote")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
@@ -189,6 +193,7 @@ export class CancionesController {
   }
 
   @Post()
+  @Roles(...ROLES_INTERNOS_SAMI)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: "Crear una canción en el cancionero" })
   public async crear(
@@ -199,6 +204,7 @@ export class CancionesController {
   }
 
   @Patch(":id")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({ summary: "Actualizar datos, letra o acordes de una canción" })
   public async actualizar(
     @CurrentUser() usuario: AuthenticatedUser,
@@ -210,6 +216,7 @@ export class CancionesController {
   }
 
   @Delete(":id")
+  @Roles(...ROLES_INTERNOS_SAMI)
   @ApiOperation({ summary: "Eliminar lógicamente una canción del repertorio" })
   public async eliminar(
     @CurrentUser() usuario: AuthenticatedUser,

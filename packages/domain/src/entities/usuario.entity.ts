@@ -161,23 +161,33 @@ export class Usuario {
   }
 
   public puedeIniciarSesion(): boolean {
-    return this._activo && this._rol !== RolSistema.MIEMBRO;
+    if (!this._activo) {
+      return false;
+    }
+    if (this._rol === RolSistema.MIEMBRO) {
+      return this._estadoVinculacion === EstadoVinculacion.ACTIVO_EN_IGLESIA;
+    }
+    return true;
   }
 
   /**
    * Valida las reglas de acceso al sistema durante el inicio de sesión:
    * - Un usuario inactivo no puede ingresar.
-   * - Un usuario con rol MIEMBRO no tiene acceso habilitado en el MVP.
+   * - Un usuario con rol MIEMBRO solo puede ingresar al Portal de Miembros si
+   *   está activo y vinculado a una iglesia (ACTIVO_EN_IGLESIA).
    */
   public verificarAccesoSistema(): void {
     if (!this._activo) {
       throw new UsuarioInactivoError();
     }
 
-    if (this._rol === RolSistema.MIEMBRO) {
+    if (
+      this._rol === RolSistema.MIEMBRO &&
+      this._estadoVinculacion !== EstadoVinculacion.ACTIVO_EN_IGLESIA
+    ) {
       throw new PermisoDenegadoError(
-        "Tu cuenta tiene rol Miembro y aún no cuenta con acceso habilitado al sistema. Si necesitás ingresar, consultá con un Pastor o Administrador.",
-        { rol: this._rol }
+        "Tu cuenta con rol Miembro debe estar vinculada y activa en una iglesia para acceder al Portal de Miembros. Si necesitás ingresar, consultá con un Pastor o Administrador.",
+        { rol: this._rol, estadoVinculacion: this._estadoVinculacion }
       );
     }
   }

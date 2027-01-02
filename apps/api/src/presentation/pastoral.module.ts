@@ -133,6 +133,8 @@ import { SeguimientosController } from "./seguimientos.controller";
 import { SubgruposController } from "./subgrupos.controller";
 import { TareasMinisterioController } from "./tareas-ministerio.controller";
 import { BibliotecaController } from "./biblioteca.controller";
+import { PortalController } from "./portal.controller";
+import { PortalService } from "../infrastructure/portal/portal.service";
 import { BibliotecaService } from "../infrastructure/biblioteca/biblioteca.service";
 import { StorageMonitorService } from "../infrastructure/storage/storage-monitor.service";
 import {
@@ -176,7 +178,8 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     NotasConfidencialesController,
     SeriesMaterialController,
     MaterialesController,
-    BibliotecaController
+    BibliotecaController,
+    PortalController
   ],
   providers: [
     SupabaseStorageService,
@@ -202,6 +205,7 @@ import { SupabaseStorageService } from "../infrastructure/storage/supabase-stora
     AsistenciaCelulaLiderStrategy,
     ReunionesProximasStrategy,
     NotificacionesUsuarioService,
+    PortalService,
     PlanLecturaService,
     PlanLecturaRecordatorioCron,
     RevertirAuditoriaService,

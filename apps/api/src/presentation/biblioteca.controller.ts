@@ -61,6 +61,29 @@ export class BibliotecaController {
     });
   }
 
+  @Get("materiales")
+  @ApiOperation({
+    summary:
+      "Alias de GET /biblioteca con alcance forzado a materiales públicos para el rol MIEMBRO"
+  })
+  public async listarMaterialesAlias(
+    @CurrentUser() usuario: AuthenticatedUser,
+    @Query("alcance") alcance?: string,
+    @Query("ministerioId") ministerioId?: string,
+    @Query("categoria") categoria?: string,
+    @Query("serieId") serieId?: string,
+    @Query("q") q?: string
+  ): Promise<BibliotecaListResponse> {
+    return this.bibliotecaService.listarBiblioteca({
+      usuario,
+      alcance,
+      ministerioId,
+      categoria,
+      serieId,
+      q
+    });
+  }
+
   @Post(":id/ministerios")
   @Roles(
     RolSistema.ADMIN_PASTOR,

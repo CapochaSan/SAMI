@@ -21,11 +21,15 @@ import { CurrentUser } from "../infrastructure/auth/current-user.decorator";
 import { IglesiaActivaGuard } from "../infrastructure/auth/iglesia-activa.guard";
 import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
+import { Roles } from "../infrastructure/auth/roles.decorator";
+import { RolesGuard } from "../infrastructure/auth/roles.guard";
+import { ROLES_INTERNOS_SAMI } from "../infrastructure/auth/roles-internos";
 import { ZodValidationPipe } from "../infrastructure/http/zod-validation.pipe";
 
 @ApiTags("Acompañamiento — Alertas por Ausencias")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, IglesiaActivaGuard)
+@UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+@Roles(...ROLES_INTERNOS_SAMI)
 @Controller("alertas-ausencias")
 export class AlertasAusenciasController {
   constructor(

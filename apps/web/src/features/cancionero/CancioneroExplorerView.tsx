@@ -33,7 +33,13 @@ function formatearFechaCorta(iso: string | null): string | null {
   }).format(dt);
 }
 
-export function CancioneroExplorerView() {
+export interface CancioneroExplorerViewProps {
+  soloLecturaMiembro?: boolean;
+}
+
+export function CancioneroExplorerView({
+  soloLecturaMiembro = false
+}: CancioneroExplorerViewProps = {}) {
   const router = useRouter();
   const [busqueda, setBusqueda] = useState("");
   const q = useDebounce(busqueda, 250);
@@ -62,7 +68,7 @@ export function CancioneroExplorerView() {
   });
 
   const data = query.data;
-  const puedeEditar = data?.puedeEditar ?? false;
+  const puedeEditar = soloLecturaMiembro ? false : data?.puedeEditar ?? false;
   const hayFiltros = Boolean(q.trim() || etiqueta || tonalidad || soloConAcordes);
 
   const limpiarFiltros = () => {

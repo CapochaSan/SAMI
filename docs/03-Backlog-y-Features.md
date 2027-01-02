@@ -399,6 +399,17 @@ SAMI adopta **Semantic Versioning (`vMAJOR.MINOR.PATCH`)** acompañado de un nom
 
 ---
 
+## Fase 31 / Fase 21 (`v2.17.0`) — Editor Full-Width, Setlist → Editar Canción, Fix Lomos iOS, Orden 1:1 en Inicio y Portal de Miembros (`MIEMBRO`) ✅
+
+- [x] **Bloque 1 — Editor de canciones (`/biblioteca/cancionero/[id]`):** eliminada columna lateral `REPERTORIO` y botón duplicado; agregado combobox buscador en cabecera sticky (debounce `200ms`, popover `z-40`, teclado `↑`/`↓`/`Enter`/`Esc`, confirmación si hay cambios sin guardar y preservación de `?returnTo=`); editor 50%/50% a 100% del ancho en desktop.
+- [x] **Bloque 2 — Agenda → Canciones (`Editar canción`):** agregada opción **`Editar canción`** (`Pencil`) en el menú `⋯` de `SetlistReunionTab.tsx` (solo si puede editar Cancionero), navegando con `?returnTo=` a la reunión (`?tab=canciones`) y botón contextual `"Volver al setlist"` validado con `esRutaInternaSegura`.
+- [x] **Bloque 3 — Fix lomos verticales Biblioteca mobile:** eliminado `line-clamp-2` sobre `writing-mode: vertical-rl` en `EstanteLomosMobile.tsx` usando `writingMode: "vertical-rl"`, `rotate-180`, `max-w-[32px]` y eje vertical puro sin desbordes horizontales.
+- [x] **Bloque 4 — Fix ordenamiento real en Inicio (`/dashboard`):** unificado el renderizado en un único `grid grid-cols-1 lg:grid-cols-12 gap-4 items-start` (`resolverWidgetsOrdenadosDashboard`, sin `grid-flow-dense` ni masonry separado), respetando 1:1 el orden de `Personalizar Inicio`.
+- [x] **Bloque 5 — Portal de Miembros (`MIEMBRO`) + Gestión Admin (`/configuracion/portal`):** migración Prisma aditiva (`iglesias.info_portal_json`, `anuncios_iglesia`, `contactos_iglesia`), desbloqueo controlado en Auth (`MIEMBRO` activo con `ACTIVO_EN_IGLESIA`), hardening RBAC `ROLES_INTERNOS_SAMI` con `403 Forbidden` en módulos internos y alcance público forzado en Biblioteca/Materiales, layout dedicado `(portal)/portal` (`/portal`, `/portal/agenda`, `/portal/biblioteca` solo lectura, `/portal/info`), panel admin `/configuracion/portal` con vista previa, helper `esUrlExternaSegura` (`https://`) y tests automatizados.
+- [x] **Versión unificada `v2.17.0`:** actualizada en `ECOSISTEMA_VERSION`, `contracts`, `api`, `web` y `saac`.
+
+---
+
 ## Backlog Futuro / Próximas Iteraciones
 - [ ] **Integración con SAFI (Finanzas Congregacionales):** Módulo futuro en pausa dentro del Ecosistema RDV.
 - [ ] **Pruebas de Campo con Expo Push en Dispositivo Físico:** Validación completa en iOS/Android real (`ExponentPushToken` y deep-linking).

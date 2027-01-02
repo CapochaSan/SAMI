@@ -342,13 +342,14 @@ export class SeriesMaterialController {
     @Query("soloActivas") soloActivas?: string,
     @Query("ministerioId") ministerioId?: string
   ): Promise<{ total: number; items: SerieMaterialDto[] }> {
+    const esMiembro = usuario.rol === RolSistema.MIEMBRO;
     const iglesiaId = usuario.iglesiaId!;
     const visibilidades = await obtenerVisibilidadesPermitidas(
       this.prisma,
       usuario
     );
     const filtrarActivas = soloActivas === "true" || soloActivas === "1";
-    const ministerioIdNorm = ministerioId?.trim() || null;
+    const ministerioIdNorm = esMiembro ? null : ministerioId?.trim() || null;
 
     const rows = await this.prisma.$queryRaw<SerieRow[]>`
       SELECT
@@ -392,7 +393,11 @@ export class SeriesMaterialController {
       ORDER BY s.activa DESC, s.orden ASC, s.titulo ASC
     `;
 
-    const items: SerieMaterialDto[] = rows.map((r) => ({
+    const filtradasMiembro = esMiembro
+      ? rows.filter((r) => Number(r.total_materiales ?? 0) > 0)
+      : rows;
+
+    const items: SerieMaterialDto[] = filtradasMiembro.map((r) => ({
       id: r.id,
       titulo: r.titulo,
       descripcion: r.descripcion,
@@ -1005,6 +1010,13 @@ export class MaterialesController {
   }
 
   @Get("eventos-disponibles")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
   @ApiOperation({
     summary:
       "Listar eventos/clases de Agenda visibles para el usuario (para vincular en mini-calendario)"
@@ -1209,7 +1221,23 @@ export class MaterialesController {
     const qNorm = q ? normalizarTextoBusqueda(q) : "";
     const etiquetaNorm = etiqueta ? etiqueta.trim().toLowerCase() : "";
 
+    const esMiembro = usuario.rol === RolSistema.MIEMBRO;
     const filtrados = rows.filter((r) => {
+      if (esMiembro) {
+        const esPublico =
+          r.es_publico_iglesia === true ||
+          (r.es_publico_iglesia === null &&
+            r.visibilidad === "PUBLICO_IGLESIA" &&
+            r.alcance === "GLOBAL_IGLESIA");
+        const esSoloLideres =
+          r.solo_lideres === true ||
+          (r.solo_lideres === null &&
+            (r.visibilidad === "SOLO_LIDERES_CELULA" ||
+              r.visibilidad === "SOLO_PASTORES"));
+        if (!esPublico || esSoloLideres || r.estado_publicacion !== "PUBLICADO") {
+          return false;
+        }
+      }
       // Estado de publicación: no gestores solo ven PUBLICADO
       if (!puedeGest && r.estado_publicacion !== "PUBLICADO") {
         return false;
@@ -1218,8 +1246,8 @@ export class MaterialesController {
         return false;
       }
 
-      // Reglas estrictas de contexto
-      if (contexto === "clase" || (claseEscuelaBiblicaId && contexto !== "ministerio")) {
+      // Reglas estrictas de contexto (ignoradas para MIEMBRO: solo públicos de iglesia)
+      if (!esMiembro && (contexto === "clase" || (claseEscuelaBiblicaId && contexto !== "ministerio"))) {
         // Solo materiales propios de esa clase de Escuela Bíblica
         if (
           !claseEscuelaBiblicaId ||
@@ -1227,7 +1255,7 @@ export class MaterialesController {
         ) {
           return false;
         }
-      } else if (contexto === "ministerio" || ministerioId) {
+      } else if (!esMiembro && (contexto === "ministerio" || ministerioId)) {
         const minObjetivo = ministerioId;
         if (minObjetivo) {
           const perteneceMinisterio =
@@ -1242,7 +1270,7 @@ export class MaterialesController {
         ) {
           return false;
         }
-      } else if (contexto === "celulas") {
+      } else if (!esMiembro && contexto === "celulas") {
         // Nunca incluir materiales exclusivos de Escuela Bíblica o de otro ministerio
         if (
           r.alcance === "CLASE_ESCUELA_BIBLICA" ||
@@ -1271,8 +1299,8 @@ export class MaterialesController {
         }
       }
 
-      if (alcance && r.alcance !== alcance) return false;
-      if (celulaId && !mapaMatCelulas.get(r.id)?.has(celulaId)) {
+      if (!esMiembro && alcance && r.alcance !== alcance) return false;
+      if (!esMiembro && celulaId && !mapaMatCelulas.get(r.id)?.has(celulaId)) {
         return false;
       }
       if (tipo && r.tipo !== tipo) return false;
@@ -1562,11 +1590,14 @@ export class MaterialesController {
       Array<{
         id: string;
         visibilidad: VisibilidadMaterialDto;
+        alcance: AlcanceMaterialDto;
+        es_publico_iglesia: boolean | null;
+        solo_lideres: boolean | null;
         storage_path: string | null;
         url_externa: string | null;
       }>
     >`
-      SELECT id, visibilidad::text AS visibilidad, storage_path, url_externa
+      SELECT id, visibilidad::text AS visibilidad, alcance::text AS alcance, es_publico_iglesia, solo_lideres, storage_path, url_externa
       FROM materiales
       WHERE id = ${id} AND iglesia_id = ${iglesiaId}
       LIMIT 1
@@ -1574,6 +1605,23 @@ export class MaterialesController {
     const mat = rows[0];
     if (!mat) {
       throw new NotFoundException("No se encontró el material.");
+    }
+    if (usuario.rol === RolSistema.MIEMBRO) {
+      const esPublico =
+        mat.es_publico_iglesia === true ||
+        (mat.es_publico_iglesia === null &&
+          mat.visibilidad === "PUBLICO_IGLESIA" &&
+          mat.alcance === "GLOBAL_IGLESIA");
+      const esSoloLideres =
+        mat.solo_lideres === true ||
+        (mat.solo_lideres === null &&
+          (mat.visibilidad === "SOLO_LIDERES_CELULA" ||
+            mat.visibilidad === "SOLO_PASTORES"));
+      if (!esPublico || esSoloLideres) {
+        throw new ForbiddenException(
+          "No tenés permisos para acceder a este material."
+        );
+      }
     }
     if (!visibilidades.includes(mat.visibilidad)) {
       throw new ForbiddenException(

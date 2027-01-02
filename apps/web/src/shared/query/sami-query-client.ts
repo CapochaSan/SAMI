@@ -122,7 +122,15 @@ export const samiQueryKeys = {
   planLecturaResumen: (anio?: number) =>
     ["plan-lectura", "resumen", anio ?? "actual"] as const,
   planLecturaMes: (anio: number, mes: number) =>
-    ["plan-lectura", "mes", anio, mes] as const
+    ["plan-lectura", "mes", anio, mes] as const,
+  // Portal de Miembros (Fase 21 / v2.17.0 — completamente aislado de RN-06)
+  portalRoot: () => ["portal"] as const,
+  portalInicio: () => ["portal", "inicio"] as const,
+  portalAgenda: (desde?: string, hasta?: string) =>
+    ["portal", "agenda", desde ?? "auto", hasta ?? "auto"] as const,
+  portalInfo: () => ["portal", "info"] as const,
+  portalAdminAnuncios: () => ["portal", "admin", "anuncios"] as const,
+  portalAdminContactos: () => ["portal", "admin", "contactos"] as const
 };
 
 export function createSamiQueryClient(): QueryClient {

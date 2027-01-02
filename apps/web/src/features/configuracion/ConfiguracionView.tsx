@@ -13,6 +13,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Megaphone,
   Moon,
   Palette,
   ShieldCheck,
@@ -22,6 +23,7 @@ import {
   Sun,
   Trash2
 } from "lucide-react";
+import Link from "next/link";
 import { ChangeEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -444,6 +446,38 @@ export function ConfiguracionView() {
       </IosGroupedList>
 
       <IosGroupedList header="Iglesia y Aplicación">
+        {usuario &&
+        (usuario.rol === RolSistema.ADMIN_PASTOR ||
+          usuario.rol === RolSistema.ADMIN_SISTEMA ||
+          usuario.rol === RolSistema.PASTOR_ANCIANO ||
+          usuario.esSuperAdmin === true) ? (
+          <div className="border-b border-[#EFECE6] px-4 py-3 dark:border-[#2B2E2C]">
+            <Link
+              href="/configuracion/portal"
+              className="flex min-h-[44px] items-center justify-between gap-2 text-sm font-semibold text-[#1C1B18] transition hover:text-[#005A70] dark:text-[#F3F2EE] dark:hover:text-[#7DD3DF]"
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E6F2F4] text-[#005A70] dark:bg-[#005A70]/30 dark:text-[#7DD3DF]">
+                  <Megaphone className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="truncate">
+                  Portal de Miembros (Anuncios y Contactos)
+                </span>
+              </span>
+              <span className="shrink-0 rounded-full bg-[#E6F2F4] px-2 py-0.5 text-[10.5px] font-semibold text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
+                Admin
+              </span>
+            </Link>
+            <div className="mt-1 pl-[42px]">
+              <Link
+                href="/portal"
+                className="text-xs font-semibold text-[#005A70] hover:underline dark:text-[#7DD3DF]"
+              >
+                Ver vista previa del Portal →
+              </Link>
+            </div>
+          </div>
+        ) : null}
         {esAdmin ? (
           <IosSettingsRow
             icon={<ImageIcon className="h-4 w-4" />}

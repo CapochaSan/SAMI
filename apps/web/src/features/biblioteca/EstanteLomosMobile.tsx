@@ -140,15 +140,22 @@ export function EstanteLomosMobile({
               onClick={() => onSelect(item)}
               title={item.titulo}
               style={{ backgroundColor: spineColor }}
-              className="relative flex h-[178px] w-[56px] shrink-0 flex-col items-center justify-between rounded-t-md rounded-b-[3px] border border-black/10 px-1 py-2.5 text-white shadow-[inset_3px_0_0_rgba(255,255,255,0.22),inset_-2px_0_0_rgba(0,0,0,0.12)] transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C5C] sm:h-[186px] sm:w-[60px] dark:border-white/10"
+              className="relative flex h-[180px] w-[56px] shrink-0 flex-col items-center justify-between overflow-hidden rounded-t-md rounded-b-[3px] border border-black/10 px-1 py-2.5 text-white shadow-[inset_3px_0_0_rgba(255,255,255,0.22),inset_-2px_0_0_rgba(0,0,0,0.12)] transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C5C] sm:w-[60px] dark:border-white/10"
             >
-              <SpineTopIcon item={item} />
-
-              <span className="max-h-[126px] overflow-hidden whitespace-normal break-words text-center text-[12px] font-semibold leading-[1.2] tracking-tight text-white [writing-mode:vertical-rl] rotate-180 line-clamp-2">
-                {item.titulo}
+              <span className="flex h-4 shrink-0 items-center justify-center">
+                <SpineTopIcon item={item} />
               </span>
 
-              <span className="flex h-2.5 items-center justify-center gap-0.5">
+              <span className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden py-1">
+                <span
+                  style={{ writingMode: "vertical-rl" }}
+                  className="block max-h-full max-w-[32px] rotate-180 overflow-hidden break-words text-center text-[11.5px] font-semibold leading-[1.2] tracking-tight text-white select-none"
+                >
+                  {item.titulo}
+                </span>
+              </span>
+
+              <span className="flex h-3.5 shrink-0 items-center justify-center gap-1">
                 {esFavorito ? (
                   <span
                     aria-label="Favorito"

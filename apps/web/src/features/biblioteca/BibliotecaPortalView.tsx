@@ -16,7 +16,13 @@ function resolveTabParam(raw: string | null): TabBiblioteca {
   return "materiales";
 }
 
-export function BibliotecaPortalView() {
+export interface BibliotecaPortalViewProps {
+  soloLecturaMiembro?: boolean;
+}
+
+export function BibliotecaPortalView({
+  soloLecturaMiembro = false
+}: BibliotecaPortalViewProps = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -54,13 +60,22 @@ export function BibliotecaPortalView() {
             id: "materiales",
             label: "Materiales",
             icon: <BookOpen className="h-4 w-4" aria-hidden="true" />,
-            render: () => <BibliotecaExplorerView contexto="general" />
+            render: () => (
+              <BibliotecaExplorerView
+                contexto="general"
+                soloLecturaMiembro={soloLecturaMiembro}
+              />
+            )
           },
           {
             id: "cancionero",
             label: "Cancionero",
             icon: <Music2 className="h-4 w-4" aria-hidden="true" />,
-            render: () => <CancioneroExplorerView />
+            render: () => (
+              <CancioneroExplorerView
+                soloLecturaMiembro={soloLecturaMiembro}
+              />
+            )
           },
           {
             id: "plan-lectura",

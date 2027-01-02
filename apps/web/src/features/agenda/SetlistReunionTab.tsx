@@ -13,12 +13,13 @@ import {
   Loader2,
   MoreHorizontal,
   Music2,
+  Pencil,
   Plus,
   Search,
   Share2,
   Trash2
 } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { descargarBlobArchivo } from "../../shared/api/download-helper";
 import { ApiClientError } from "../../shared/api/http-client";
@@ -65,10 +66,17 @@ export function SetlistReunionTab({
 }: SetlistReunionTabProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const { sidebarLogoId } = useTheme();
   const canciones = detalle.canciones ?? [];
   const puedeEditar = detalle.puedeEditarCancionero ?? false;
+  const rutaActualConTabCanciones = useMemo(() => {
+    const params = new URLSearchParams(searchParams?.toString() ?? "");
+    params.set("tab", "canciones");
+    const qs = params.toString();
+    return qs ? `${pathname}?${qs}` : `${pathname}?tab=canciones`;
+  }, [pathname, searchParams]);
 
   const [sheetAgregar, setSheetAgregar] = useState(false);
   const [busqueda, setBusqueda] = useState("");
@@ -730,6 +738,20 @@ export function SetlistReunionTab({
                     type="button"
                     onClick={() => {
                       setMenuCancionState(null);
+                      router.push(
+                        `/biblioteca/cancionero/${encodeURIComponent(item.cancionId)}?returnTo=${encodeURIComponent(rutaActualConTabCanciones)}`
+                      );
+                    }}
+                    className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm font-medium text-[#1C1B18] hover:bg-[#F7F5F0] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+                  >
+                    <Pencil className="h-4 w-4 text-[#005A70] dark:text-[#7DD3DF]" aria-hidden="true" />
+                    <span>Editar canción</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuCancionState(null);
                       setEditandoNotasId(item.id);
                       setNotasDraft(item.notasEquipo ?? "");
                     }}
@@ -869,8 +891,9 @@ export function SetlistReunionTab({
         onClose={() => setLectorItem(null)}
         onEditar={(id) => {
           setLectorItem(null);
-          const from = pathname ? `?from=${encodeURIComponent(pathname)}` : "";
-          router.push(`/biblioteca/cancionero/${encodeURIComponent(id)}${from}`);
+          router.push(
+            `/biblioteca/cancionero/${encodeURIComponent(id)}?returnTo=${encodeURIComponent(rutaActualConTabCanciones)}`
+          );
         }}
       />
 

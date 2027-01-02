@@ -12,10 +12,12 @@ import { useBandejaNotificaciones } from "./useBandejaNotificaciones";
 
 export interface TopbarNotificacionesActionsProps {
   onOverlayChange?: (open: boolean) => void;
+  ocultarPendientesSiVacio?: boolean;
 }
 
 export function TopbarNotificacionesActions({
-  onOverlayChange
+  onOverlayChange,
+  ocultarPendientesSiVacio = false
 }: TopbarNotificacionesActionsProps) {
   const { usuario } = useAuth();
   const [panelAbierto, setPanelAbierto] = useState<
@@ -77,6 +79,11 @@ export function TopbarNotificacionesActions({
   const { pendientesAccion, avisosNoLeidos } = bandeja.contadores;
   const badgePendientes = pendientesAccion > 99 ? "99+" : String(pendientesAccion);
   const badgeAvisos = avisosNoLeidos > 99 ? "99+" : String(avisosNoLeidos);
+  const ocultarPendientes =
+    ocultarPendientesSiVacio &&
+    pendientesAccion === 0 &&
+    bandeja.pendientes.turnosPorConfirmar.length === 0 &&
+    bandeja.pendientes.proximosTurnosConfirmados.length === 0;
 
   const togglePanel = (target: "pendientes" | "campanita") => {
     setPanelAbierto((prev) => (prev === target ? null : target));
@@ -85,29 +92,31 @@ export function TopbarNotificacionesActions({
   return (
     <div ref={containerRef} className="relative flex shrink-0 items-center gap-1.5">
       {/* Botón fijo Pendientes */}
-      <button
-        type="button"
-        onClick={() => togglePanel("pendientes")}
-        aria-label={
-          pendientesAccion > 0
-            ? `Mis pendientes (${pendientesAccion})`
-            : "Mis pendientes"
-        }
-        aria-expanded={panelAbierto === "pendientes"}
-        title="Mis pendientes"
-        className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition lg:h-9 lg:w-9 ${
-          panelAbierto === "pendientes"
-            ? "border-[#005A70]/50 bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4]/50 dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-            : "border-[#E6E3DC] bg-white text-[#57534E] hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
-        }`}
-      >
-        <ClipboardCheck className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
-        {pendientesAccion > 0 ? (
-          <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#9A5B06] px-1 text-[10px] font-bold leading-[18px] tabular-nums text-white ring-2 ring-white dark:bg-[#D97706] dark:ring-[#1C1E1D]">
-            {badgePendientes}
-          </span>
-        ) : null}
-      </button>
+      {!ocultarPendientes ? (
+        <button
+          type="button"
+          onClick={() => togglePanel("pendientes")}
+          aria-label={
+            pendientesAccion > 0
+              ? `Mis pendientes (${pendientesAccion})`
+              : "Mis pendientes"
+          }
+          aria-expanded={panelAbierto === "pendientes"}
+          title="Mis pendientes"
+          className={`relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition lg:h-9 lg:w-9 ${
+            panelAbierto === "pendientes"
+              ? "border-[#005A70]/50 bg-[#E6F2F4] text-[#005A70] dark:border-[#67C6D4]/50 dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+              : "border-[#E6E3DC] bg-white text-[#57534E] hover:bg-[#F2EFE9] dark:border-[#2B2E2C] dark:bg-[#1C1E1D] dark:text-[#F3F2EE] dark:hover:bg-[#242725]"
+          }`}
+        >
+          <ClipboardCheck className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+          {pendientesAccion > 0 ? (
+            <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#9A5B06] px-1 text-[10px] font-bold leading-[18px] tabular-nums text-white ring-2 ring-white dark:bg-[#D97706] dark:ring-[#1C1E1D]">
+              {badgePendientes}
+            </span>
+          ) : null}
+        </button>
+      ) : null}
 
       {/* Botón fijo Campanita */}
       <button

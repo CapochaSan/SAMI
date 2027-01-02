@@ -220,7 +220,7 @@ export class AuthController {
   @ApiOperation({
     summary: "Iniciar sesión",
     description:
-      "Autentica a un Pastor/Administrador, Líder de Ministerio o Servidor y emite tokens JWT."
+      "Autentica a un Pastor/Administrador, Líder de Ministerio, Servidor o Miembro activo en iglesia y emite tokens JWT."
   })
   @ApiBody({ type: LoginSwaggerDto })
   @ApiResponse({
@@ -235,7 +235,7 @@ export class AuthController {
   @ApiResponse({
     status: HttpStatus.FORBIDDEN,
     description:
-      "Usuario inactivo o rol Miembro sin acceso habilitado en el MVP."
+      "Usuario inactivo o cuenta Miembro sin vinculación activa a una iglesia."
   })
   public async login(
     @Body(new ZodValidationPipe(LoginRequestSchema)) body: LoginRequestDto

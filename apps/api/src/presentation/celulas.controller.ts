@@ -1912,6 +1912,13 @@ export class CelulasController {
   }
 
   @Get(":id/materiales")
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
   @ApiOperation({
     summary:
       "Listar exclusivamente los materiales curados/vinculados a esta célula"

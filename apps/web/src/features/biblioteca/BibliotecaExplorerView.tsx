@@ -101,6 +101,7 @@ export interface BibliotecaExplorerViewProps {
   celulaNombreFija?: string;
   celulaMinisterioId?: string | null;
   puedeGestionarCelula?: boolean;
+  soloLecturaMiembro?: boolean;
 }
 
 export function BibliotecaExplorerView({
@@ -110,18 +111,24 @@ export function BibliotecaExplorerView({
   celulaIdFija,
   celulaNombreFija,
   celulaMinisterioId,
-  puedeGestionarCelula = false
+  puedeGestionarCelula = false,
+  soloLecturaMiembro = false
 }: BibliotecaExplorerViewProps) {
   const { usuario } = useAuth();
   const esMinisterio = contexto === "ministerio" && Boolean(ministerioIdFijo);
   const esCelula = contexto === "celula" && Boolean(celulaIdFija);
-  const esAdmin =
-    usuario?.rol === RolSistema.ADMIN_PASTOR ||
-    usuario?.rol === RolSistema.PASTOR_ANCIANO ||
-    usuario?.esSuperAdmin === true;
-  const puedeSubir = esCelula
-    ? esAdmin || puedeGestionarCelula || usuario?.rol === RolSistema.LIDER_MINISTERIO
-    : esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
+  const esSoloLecturaMiembro =
+    soloLecturaMiembro || usuario?.rol === RolSistema.MIEMBRO;
+  const esAdmin = esSoloLecturaMiembro
+    ? false
+    : usuario?.rol === RolSistema.ADMIN_PASTOR ||
+      usuario?.rol === RolSistema.PASTOR_ANCIANO ||
+      usuario?.esSuperAdmin === true;
+  const puedeSubir = esSoloLecturaMiembro
+    ? false
+    : esCelula
+      ? esAdmin || puedeGestionarCelula || usuario?.rol === RolSistema.LIDER_MINISTERIO
+      : esAdmin || usuario?.rol === RolSistema.LIDER_MINISTERIO;
 
   const queryClient = useQueryClient();
   const [toast, setToast] = useState<string | null>(null);
@@ -238,12 +245,18 @@ export function BibliotecaExplorerView({
     [bibliotecaQuery.data]
   );
   const ministeriosVisibles = useMemo(
-    () => bibliotecaQuery.data?.ministeriosVisibles ?? [],
-    [bibliotecaQuery.data]
+    () =>
+      esSoloLecturaMiembro
+        ? []
+        : bibliotecaQuery.data?.ministeriosVisibles ?? [],
+    [bibliotecaQuery.data, esSoloLecturaMiembro]
   );
   const ministeriosGestionables = useMemo(
-    () => bibliotecaQuery.data?.ministeriosGestionables ?? [],
-    [bibliotecaQuery.data]
+    () =>
+      esSoloLecturaMiembro
+        ? []
+        : bibliotecaQuery.data?.ministeriosGestionables ?? [],
+    [bibliotecaQuery.data, esSoloLecturaMiembro]
   );
   const loading = bibliotecaQuery.isLoading;
   const error = bibliotecaQuery.error
@@ -392,13 +405,14 @@ export function BibliotecaExplorerView({
 
   const puedeGestionarItem = useCallback(
     (item: MaterialItemDto): boolean => {
+      if (esSoloLecturaMiembro) return false;
       if (esAdmin) return true;
       if (usuario?.rol !== RolSistema.LIDER_MINISTERIO) return false;
       if (item.creadoPorId === usuario.id) return true;
       const gestIds = new Set(ministeriosGestionables.map((m) => m.id));
       return (item.ministerios ?? []).some((m) => gestIds.has(m.id));
     },
-    [esAdmin, usuario, ministeriosGestionables]
+    [esAdmin, esSoloLecturaMiembro, usuario, ministeriosGestionables]
   );
 
   const handleAsignarMinisterio = async () => {

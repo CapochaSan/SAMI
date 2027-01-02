@@ -154,7 +154,7 @@ export function LoginView() {
             });
           });
       } else {
-        router.replace("/dashboard");
+        router.replace(usuario.rol === "MIEMBRO" ? "/portal" : "/dashboard");
       }
     }
   }, [usuario, router, tokenInvitacionUrl, codigoUnionUrl, aplicarSesionAuth]);

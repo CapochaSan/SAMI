@@ -30,6 +30,7 @@ import {
   formatWhatsAppUrl
 } from "@sami/contracts";
 import { MisProximosTurnosWidget } from "./MisProximosTurnosWidget";
+import { resolverWidgetsOrdenadosDashboard } from "./dashboard-grid-order";
 import { AlertasAusenciasWidget } from "../acompanamiento/AlertasAusenciasWidget";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
@@ -627,24 +628,14 @@ export function DashboardView() {
         </div>
       </header>
 
-      {/* Bento Grid limpio estilo SAAC (tiras completas arriba + masonry 2 columnas sin huecos) */}
+      {/* Grid único ordenado 1:1 según Personalizar Inicio (sin tiras separadas ni grid-flow-dense) */}
       {(() => {
-        const widgetsVisibles = configDashboard.widgets.filter(
-          (w) => w.visible && widgetAutorizado(w.id)
-        );
-        const esAnchoCompleto = (id: string) =>
-          id === "USUARIOS_EN_LINEA" ||
-          id === "PORTADA_IGLESIA" ||
-          id === "EMBUDO" ||
-          id === "ACCESOS_RAPIDOS";
-        const widgetsAnchoCompleto = widgetsVisibles.filter((w) =>
-          esAnchoCompleto(w.id)
-        );
-        const widgetsMasonry = widgetsVisibles.filter(
-          (w) => !esAnchoCompleto(w.id)
+        const widgetsOrdenados = resolverWidgetsOrdenadosDashboard(
+          configDashboard.widgets,
+          widgetAutorizado
         );
 
-        const renderWidget = (w: (typeof widgetsVisibles)[number]) => {
+        const renderWidget = (w: (typeof configDashboard.widgets)[number]) => {
             const compacto = w.compacto ?? true;
             if (w.id === "EMBUDO") {
               return (
@@ -2407,17 +2398,16 @@ export function DashboardView() {
           };
 
         return (
-          <div className="space-y-3 sm:space-y-5">
-            {widgetsAnchoCompleto.length > 0 ? (
-              <div className="space-y-3 sm:space-y-5">
-                {widgetsAnchoCompleto.map((w) => renderWidget(w))}
-              </div>
-            ) : null}
-            {widgetsMasonry.length > 0 ? (
-              <div className="columns-1 gap-3 sm:gap-5 lg:columns-2 [&>*]:mb-3 sm:[&>*]:mb-5 [&>*]:break-inside-avoid">
-                {widgetsMasonry.map((w) => renderWidget(w))}
-              </div>
-            ) : null}
+          <div className="grid grid-cols-1 items-start gap-3 sm:gap-5 lg:grid-cols-12">
+            {widgetsOrdenados.map(({ widget, spanClass }) => {
+              const contenido = renderWidget(widget);
+              if (!contenido) return null;
+              return (
+                <div key={widget.id} className={`min-w-0 ${spanClass}`}>
+                  {contenido}
+                </div>
+              );
+            })}
           </div>
         );
       })()}

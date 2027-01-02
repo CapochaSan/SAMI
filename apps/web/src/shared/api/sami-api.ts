@@ -3539,5 +3539,163 @@ export const samiWebApi = {
         requireAuth: true
       }
     );
+  },
+
+  // =========================================================================
+  // Portal de Miembros (Fase 21 / v2.17.0)
+  // =========================================================================
+  obtenerPortalInicio(): Promise<
+    import("../contracts").PortalInicioResponseDto
+  > {
+    return webApiRequest<import("../contracts").PortalInicioResponseDto>(
+      "/portal/inicio",
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  obtenerPortalAgenda(params?: {
+    desde?: string;
+    hasta?: string;
+  }): Promise<import("../contracts").PortalAgendaResponseDto> {
+    const qs = new URLSearchParams();
+    if (params?.desde) qs.set("desde", params.desde);
+    if (params?.hasta) qs.set("hasta", params.hasta);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return webApiRequest<import("../contracts").PortalAgendaResponseDto>(
+      `/portal/agenda${suffix}`,
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  obtenerPortalInfo(): Promise<import("../contracts").PortalInfoResponseDto> {
+    return webApiRequest<import("../contracts").PortalInfoResponseDto>(
+      "/portal/info",
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  listarAnunciosPortalAdmin(): Promise<
+    import("../contracts").AnuncioIglesiaDto[]
+  > {
+    return webApiRequest<import("../contracts").AnuncioIglesiaDto[]>(
+      "/portal/admin/anuncios",
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  crearAnuncioPortalAdmin(
+    payload: import("../contracts").CrearAnuncioIglesiaDto
+  ): Promise<import("../contracts").AnuncioIglesiaDto> {
+    return webApiRequest<import("../contracts").AnuncioIglesiaDto>(
+      "/portal/admin/anuncios",
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  actualizarAnuncioPortalAdmin(
+    id: string,
+    payload: import("../contracts").ActualizarAnuncioIglesiaDto
+  ): Promise<import("../contracts").AnuncioIglesiaDto> {
+    return webApiRequest<import("../contracts").AnuncioIglesiaDto>(
+      `/portal/admin/anuncios/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  eliminarAnuncioPortalAdmin(id: string): Promise<{ ok: true }> {
+    return webApiRequest<{ ok: true }>(
+      `/portal/admin/anuncios/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  listarContactosPortalAdmin(): Promise<
+    import("../contracts").ContactoIglesiaDto[]
+  > {
+    return webApiRequest<import("../contracts").ContactoIglesiaDto[]>(
+      "/portal/admin/contactos",
+      {
+        method: "GET",
+        requireAuth: true,
+        bypassCache: true
+      }
+    );
+  },
+
+  crearContactoPortalAdmin(
+    payload: import("../contracts").CrearContactoIglesiaDto
+  ): Promise<import("../contracts").ContactoIglesiaDto> {
+    return webApiRequest<import("../contracts").ContactoIglesiaDto>(
+      "/portal/admin/contactos",
+      {
+        method: "POST",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  actualizarContactoPortalAdmin(
+    id: string,
+    payload: import("../contracts").ActualizarContactoIglesiaDto
+  ): Promise<import("../contracts").ContactoIglesiaDto> {
+    return webApiRequest<import("../contracts").ContactoIglesiaDto>(
+      `/portal/admin/contactos/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        body: payload,
+        requireAuth: true
+      }
+    );
+  },
+
+  eliminarContactoPortalAdmin(id: string): Promise<{ ok: true }> {
+    return webApiRequest<{ ok: true }>(
+      `/portal/admin/contactos/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        requireAuth: true
+      }
+    );
+  },
+
+  actualizarInfoPortalAdmin(
+    payload: import("../contracts").InfoPortalIglesiaDto
+  ): Promise<import("../contracts").InfoPortalIglesiaDto> {
+    return webApiRequest<import("../contracts").InfoPortalIglesiaDto>(
+      "/portal/admin/info",
+      {
+        method: "PATCH",
+        body: payload,
+        requireAuth: true
+      }
+    );
   }
 };

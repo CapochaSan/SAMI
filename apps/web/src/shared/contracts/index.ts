@@ -895,7 +895,15 @@ export {
   ReadingPlanModeSchema,
   EstadoCicloPlanLecturaSchema,
   ActualizarProgresoLecturaSchema,
-  ActualizarPreferenciaLecturaSchema
+  ActualizarPreferenciaLecturaSchema,
+  UrlHttpsSeguraSchema,
+  validarUrlHttpsSegura,
+  HorarioHabitualIglesiaSchema,
+  InfoPortalIglesiaSchema,
+  CrearAnuncioIglesiaSchema,
+  ActualizarAnuncioIglesiaSchema,
+  CrearContactoIglesiaSchema,
+  ActualizarContactoIglesiaSchema
 } from "@sami/contracts";
 
 export type {
@@ -910,5 +918,17 @@ export type {
   PlanLecturaPreferenciaDto,
   PlanLecturaResumenResponseDto,
   PlanLecturaMesResponseDto,
-  ActualizarProgresoLecturaResponseDto
+  ActualizarProgresoLecturaResponseDto,
+  HorarioHabitualIglesiaDto,
+  InfoPortalIglesiaDto,
+  CrearAnuncioIglesiaDto,
+  ActualizarAnuncioIglesiaDto,
+  AnuncioIglesiaDto,
+  CrearContactoIglesiaDto,
+  ActualizarContactoIglesiaDto,
+  ContactoIglesiaDto,
+  PortalActividadPublicaDto,
+  PortalInicioResponseDto,
+  PortalAgendaResponseDto,
+  PortalInfoResponseDto
 } from "@sami/contracts";

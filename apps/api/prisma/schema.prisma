@@ -162,6 +162,7 @@ model IglesiaRecord {
   localidad     String   @default("") @db.VarChar(120)
   activo        Boolean  @default(true)
   umbralAusenciasConsecutivas Int @default(3) @map("umbral_ausencias_consecutivas")
+  infoPortalJson Json?    @map("info_portal_json")
   creadoEn      DateTime @default(now()) @map("creado_en")
   actualizadoEn DateTime @updatedAt @map("actualizado_en")
 
@@ -179,6 +180,8 @@ model IglesiaRecord {
   gruposTareasTurno   GrupoTareasTurnoRecord[]
   canciones           CancionRecord[]
   notificacionesUsuario NotificacionUsuarioRecord[]
+  anunciosIglesia     AnuncioIglesiaRecord[]
+  contactosIglesia    ContactoIglesiaRecord[]
 
   @@index([activo])
   @@map("iglesias")
@@ -319,6 +322,7 @@ model UsuarioRecord {
   notificacionesEmitidas            NotificacionUsuarioRecord[]      @relation("NotificacionEmisor")
   planLecturaProgreso               PlanLecturaProgresoRecord[]
   planLecturaPreferencia            PlanLecturaPreferenciaRecord?
+  anunciosCreados                   AnuncioIglesiaRecord[]           @relation("AnuncioCreadoPor")
 
   @@index([rol])
   @@index([activo])
@@ -2022,4 +2026,44 @@ model PlanLecturaPreferenciaRecord {
   usuario UsuarioRecord @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@map("plan_lectura_preferencias")
+}
+
+model AnuncioIglesiaRecord {
+  id                 String    @id @default(uuid())
+  iglesiaId          String    @map("iglesia_id")
+  titulo             String    @db.VarChar(140)
+  cuerpo             String    @db.VarChar(1000)
+  fijado             Boolean   @default(false)
+  visible            Boolean   @default(true)
+  expiraEn           DateTime? @map("expira_en")
+  enlaceRuta         String?   @map("enlace_ruta") @db.VarChar(255)
+  creadoPorUsuarioId String?   @map("creado_por_usuario_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  iglesia   IglesiaRecord  @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+  creadoPor UsuarioRecord? @relation("AnuncioCreadoPor", fields: [creadoPorUsuarioId], references: [id], onDelete: SetNull)
+
+  @@index([iglesiaId, visible, fijado, createdAt])
+  @@map("anuncios_iglesia")
+}
+
+model ContactoIglesiaRecord {
+  id          String   @id @default(uuid())
+  iglesiaId   String   @map("iglesia_id")
+  area        String   @db.VarChar(80)
+  nombre      String?  @db.VarChar(100)
+  telefono    String?  @db.VarChar(40)
+  whatsapp    String?  @db.VarChar(40)
+  email       String?  @db.VarChar(120)
+  descripcion String?  @db.VarChar(200)
+  orden       Int      @default(0)
+  visible     Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  iglesia IglesiaRecord @relation(fields: [iglesiaId], references: [id], onDelete: Cascade)
+
+  @@index([iglesiaId, visible, orden])
+  @@map("contactos_iglesia")
 }

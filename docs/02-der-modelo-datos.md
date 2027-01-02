@@ -351,4 +351,10 @@ erDiagram
 > - `plan_lectura_preferencias` incorpora de forma 100% aditiva `modo_inicio` (`VARCHAR(20) NOT NULL DEFAULT 'calendar'`, valores `"calendar" | "from_day_1"`) y `fecha_inicio_personalizada` (`VARCHAR(10)` nullable, formato `"YYYY-MM-DD"`).
 > - En modo `"from_day_1"`, `ciclo_anio` corresponde al año de `fecha_inicio_personalizada` para preservar progreso intacto al cruzar de año.
 >
-> **Nota post-cutover (`v2.16.0` — Fase 21):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–21 son 100% aditivas.
+> **Ampliación Portal de Miembros (`v2.17.0` — Fase 21 — migración `20270104000000_fase21_portal_miembros`):**
+> - Columna aditiva nullable `info_portal_json` (`JSONB`) en `iglesias`: `{ direccion?, mapaUrl? (solo https://), horariosHabituales: [{ dia, horario, titulo, lugar? }] }`.
+> - Nueva tabla `anuncios_iglesia` (`AnuncioIglesiaRecord`): `id`, `iglesia_id` (`ON DELETE CASCADE`), `titulo` (`VARCHAR(140)`), `cuerpo` (`VARCHAR(1000)`), `fijado` (`BOOLEAN DEFAULT false`), `visible` (`BOOLEAN DEFAULT true`), `expira_en` (`TIMESTAMP(3)` nullable), `enlace_ruta` (`VARCHAR(255)` nullable), `creado_por_usuario_id` (`ON DELETE SET NULL`), `created_at`, `updated_at`. Índice `(iglesia_id, visible, fijado, created_at)`.
+> - Nueva tabla `contactos_iglesia` (`ContactoIglesiaRecord`): `id`, `iglesia_id` (`ON DELETE CASCADE`), `area` (`VARCHAR(80)`), `nombre` (`VARCHAR(100)` nullable), `telefono` (`VARCHAR(40)` nullable), `whatsapp` (`VARCHAR(40)` nullable), `email` (`VARCHAR(120)` nullable), `descripcion` (`VARCHAR(200)` nullable), `orden` (`INT DEFAULT 0`), `visible` (`BOOLEAN DEFAULT true`), `created_at`, `updated_at`. Índice `(iglesia_id, visible, orden)`.
+> - Sin referencias a `NotaPastoralConfidencial`, `AccesoCompartidoNota` ni **RN-06**.
+>
+> **Nota post-cutover (`v2.17.0` — Fase 21):** Las columnas `legacy_saac_id` y `legacy_tabla` en las tablas `camp_*` se preservan intactas para trazabilidad histórica e idempotencia. Todas las migraciones de Fases 13–21 son 100% aditivas.

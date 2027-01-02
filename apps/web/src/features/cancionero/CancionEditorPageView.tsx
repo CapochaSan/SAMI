@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   ChevronRight,
   Copy,
-  ListMusic,
   Loader2,
   Minus,
   Plus,
@@ -16,10 +15,11 @@ import {
   Wand2
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "../../shared/api/http-client";
 import { samiWebApi } from "../../shared/api/sami-api";
 import {
+  EnlaceRutaInternaSeguraSchema,
   FormatoAcordesDto,
   TONALIDADES_MUSICALES,
   transponerTexto,
@@ -27,7 +27,6 @@ import {
 } from "../../shared/contracts";
 import { useDebounce } from "../../shared/hooks/useDebounce";
 import { samiQueryKeys } from "../../shared/query/sami-query-client";
-import { BottomSheet } from "../../shared/ui/BottomSheet";
 import { ChartAcordesRenderer } from "./ChartAcordesRenderer";
 
 export interface CancionEditorPageViewProps {
@@ -75,11 +74,13 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const esEdicion = Boolean(cancionId);
-  const fromRaw = searchParams.get("from");
-  const rutaVolver =
-    fromRaw && fromRaw.startsWith("/") && !fromRaw.startsWith("//")
-      ? fromRaw
-      : "/biblioteca?tab=cancionero";
+  const returnToRaw = searchParams.get("returnTo") ?? searchParams.get("from");
+  const returnToSeguro =
+    returnToRaw && EnlaceRutaInternaSeguraSchema.safeParse(returnToRaw).success
+      ? returnToRaw
+      : null;
+  const rutaVolver = returnToSeguro ?? "/biblioteca?tab=cancionero";
+  const vuelveASetlist = rutaVolver.startsWith("/agenda/");
 
   const [form, setForm] = useState<SnapshotFormulario>(EMPTY_SNAPSHOT);
   const [baseline, setBaseline] = useState<string>(
@@ -97,11 +98,12 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
   const [deltaPreview, setDeltaPreview] = useState(0);
   const [fontSizePreview, setFontSizePreview] = useState(13);
 
-  // Selector lateral rápido de canciones
-  const [sidebarAbierta, setSidebarAbierta] = useState(true);
-  const [sheetSelectorAbierto, setSheetSelectorAbierto] = useState(false);
+  // Combobox buscador rápido en cabecera
+  const [comboAbierto, setComboAbierto] = useState(false);
+  const [comboIndiceActivo, setComboIndiceActivo] = useState(-1);
   const [busquedaLista, setBusquedaLista] = useState("");
-  const qLista = useDebounce(busquedaLista, 220);
+  const qLista = useDebounce(busquedaLista, 200);
+  const comboRef = useRef<HTMLDivElement | null>(null);
 
   const [guardando, setGuardando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
@@ -118,15 +120,27 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
     queryKey: samiQueryKeys.cancioneroLista({
       q: qLista.trim() || undefined,
       page: 1,
-      limit: 60
+      limit: 20
     }),
     queryFn: () =>
       samiWebApi.listarCanciones({
         q: qLista.trim() || undefined,
         page: 1,
-        limit: 60
-      })
+        limit: 20
+      }),
+    enabled: comboAbierto || qLista.trim().length > 0
   });
+
+  useEffect(() => {
+    if (!comboAbierto) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (comboRef.current && !comboRef.current.contains(e.target as Node)) {
+        setComboAbierto(false);
+      }
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    return () => document.removeEventListener("mousedown", onMouseDown);
+  }, [comboAbierto]);
 
   const detalleQuery = useQuery({
     queryKey: samiQueryKeys.cancioneroDetalle(cancionId ?? "new"),
@@ -258,7 +272,9 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
       setToastOk("Canción guardada correctamente.");
 
       if (!esEdicion) {
-        const qs = fromRaw ? `?from=${encodeURIComponent(fromRaw)}` : "";
+        const qs = returnToSeguro
+          ? `?returnTo=${encodeURIComponent(returnToSeguro)}`
+          : "";
         router.replace(
           `/biblioteca/cancionero/${encodeURIComponent(saved.id)}${qs}`
         );
@@ -272,7 +288,7 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
     } finally {
       setGuardando(false);
     }
-  }, [cancionId, esEdicion, form, fromRaw, puedeEditar, queryClient, router]);
+  }, [cancionId, esEdicion, form, puedeEditar, queryClient, returnToSeguro, router]);
 
   // Atajo Ctrl+S / Cmd+S en desktop
   useEffect(() => {
@@ -322,13 +338,16 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
   };
 
   const navegarACancion = (id: string) => {
+    setComboAbierto(false);
+    setComboIndiceActivo(-1);
+    setBusquedaLista("");
     if (id === cancionId) {
-      setSheetSelectorAbierto(false);
       return;
     }
     if (!confirmarSalidaSiSucio()) return;
-    setSheetSelectorAbierto(false);
-    const qs = fromRaw ? `?from=${encodeURIComponent(fromRaw)}` : "";
+    const qs = returnToSeguro
+      ? `?returnTo=${encodeURIComponent(returnToSeguro)}`
+      : "";
     router.push(`/biblioteca/cancionero/${encodeURIComponent(id)}${qs}`);
   };
 
@@ -362,70 +381,33 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
 
   const listaCancionesItems = listaQuery.data?.items ?? [];
 
-  const renderListaCanciones = () => (
-    <div className="space-y-2.5">
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          value={busquedaLista}
-          onChange={(e) => setBusquedaLista(e.target.value)}
-          placeholder="Buscar canción..."
-          className="min-h-[40px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] pl-9 pr-3 text-[16px] text-[var(--text)] focus:border-[#005A70] focus:outline-none sm:text-xs"
-        />
-      </div>
-
-      {listaQuery.isLoading ? (
-        <div className="flex items-center justify-center py-6 text-xs text-[var(--text-muted)]">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#005A70]" />
-          Cargando canciones...
-        </div>
-      ) : listaCancionesItems.length === 0 ? (
-        <p className="px-2 py-4 text-center text-xs text-[var(--text-muted)]">
-          Sin resultados para esa búsqueda.
-        </p>
-      ) : (
-        <ul className="divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-          {listaCancionesItems.map((item) => {
-            const activa = item.id === cancionId;
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  onClick={() => navegarACancion(item.id)}
-                  className={`flex min-h-[48px] w-full items-center justify-between gap-2 px-3 py-2 text-left transition ${
-                    activa
-                      ? "bg-[#E6F2F4]/70 text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
-                      : "hover:bg-[var(--surface-soft)]"
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-semibold leading-tight">
-                      {item.titulo}
-                    </p>
-                    <p className="truncate text-[11px] text-[var(--text-muted)]">
-                      {item.artista || item.autor || "Sin artista"}
-                      {item.tonalidadBase ? ` · ${item.tonalidadBase}` : ""}
-                    </p>
-                    {item.coincidenciaEn === "LETRA" &&
-                    item.extractoCoincidencia ? (
-                      <p className="mt-0.5 line-clamp-1 text-[10.5px] italic text-[var(--text-muted)]">
-                        {item.extractoCoincidencia}
-                      </p>
-                    ) : null}
-                  </div>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
+  const handleComboKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!comboAbierto && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      setComboAbierto(true);
+      return;
+    }
+    if (e.key === "Escape") {
+      setComboAbierto(false);
+      setComboIndiceActivo(-1);
+      return;
+    }
+    if (!comboAbierto || listaCancionesItems.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setComboIndiceActivo((prev) =>
+        prev < listaCancionesItems.length - 1 ? prev + 1 : 0
+      );
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setComboIndiceActivo((prev) =>
+        prev > 0 ? prev - 1 : listaCancionesItems.length - 1
+      );
+    } else if (e.key === "Enter" && comboIndiceActivo >= 0) {
+      e.preventDefault();
+      const target = listaCancionesItems[comboIndiceActivo];
+      if (target) navegarACancion(target.id);
+    }
+  };
 
   const renderCamposDatos = () => (
     <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -737,7 +719,7 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
   return (
     <form onSubmit={handleSubmit} className="w-full min-w-0 space-y-4 pb-10">
       {/* Cabecera sticky */}
-      <header className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] bg-[var(--background)]/95 px-4 py-3 backdrop-blur-sm md:-mx-6 md:px-6">
+      <header className="sticky top-0 z-30 -mx-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border)] bg-[var(--background)]/95 px-4 py-3 backdrop-blur-sm md:-mx-6 md:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
             type="button"
@@ -748,7 +730,9 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
             className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-soft)]"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span className="hidden sm:inline">Volver</span>
+            <span className="hidden sm:inline">
+              {vuelveASetlist ? "Volver al setlist" : "Volver"}
+            </span>
           </button>
 
           <div className="min-w-0 flex-1">
@@ -775,21 +759,97 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              if (window.matchMedia("(min-width: 1280px)").matches) {
-                setSidebarAbierta((v) => !v);
-              } else {
-                setSheetSelectorAbierto(true);
-              }
-            }}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-soft)]"
-          >
-            <ListMusic className="h-4 w-4 text-[#005A70] dark:text-[#67C6D4]" />
-            <span className="hidden sm:inline">Cambiar canción</span>
-          </button>
+        <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+          <div ref={comboRef} className="relative w-full sm:w-72 lg:w-80">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              role="combobox"
+              aria-expanded={comboAbierto}
+              aria-autocomplete="list"
+              aria-label="Cambiar canción"
+              value={busquedaLista}
+              onFocus={() => setComboAbierto(true)}
+              onChange={(e) => {
+                setBusquedaLista(e.target.value);
+                setComboAbierto(true);
+                setComboIndiceActivo(-1);
+              }}
+              onKeyDown={handleComboKeyDown}
+              placeholder="Cambiar canción (título, artista o letra)..."
+              className="min-h-[40px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] pl-9 pr-3 text-[16px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:border-[#005A70] focus:outline-none sm:text-xs"
+            />
+            {comboAbierto ? (
+              <div
+                role="listbox"
+                aria-label="Resultados de canciones"
+                className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-80 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-lg"
+              >
+                {listaQuery.isLoading ? (
+                  <div className="flex items-center justify-center gap-2 px-3 py-5 text-xs text-[var(--text-muted)]">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#005A70]" />
+                    <span>Buscando canciones...</span>
+                  </div>
+                ) : listaCancionesItems.length === 0 ? (
+                  <p className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
+                    Sin resultados para esa búsqueda.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[var(--border)]">
+                    {listaCancionesItems.map((item, idx) => {
+                      const activa = item.id === cancionId;
+                      const enfocada = idx === comboIndiceActivo;
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={activa}
+                            onMouseEnter={() => setComboIndiceActivo(idx)}
+                            onClick={() => navegarACancion(item.id)}
+                            className={`flex min-h-[48px] w-full items-center justify-between gap-2 px-3 py-2 text-left transition ${
+                              enfocada
+                                ? "bg-[var(--surface-soft)]"
+                                : activa
+                                  ? "bg-[#E6F2F4]/70 text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]"
+                                  : "hover:bg-[var(--surface-soft)]"
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[13px] font-semibold leading-tight text-[var(--text)]">
+                                {item.titulo}
+                              </p>
+                              <p className="truncate text-[11px] text-[var(--text-muted)]">
+                                {item.artista || item.autor || "Sin artista"}
+                                {item.tonalidadBase
+                                  ? ` · ${item.tonalidadBase}`
+                                  : ""}
+                              </p>
+                              {item.coincidenciaEn === "LETRA" &&
+                              item.extractoCoincidencia ? (
+                                <p className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-[var(--text-muted)]">
+                                  <span className="shrink-0 rounded bg-[#E6F2F4] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#005A70] dark:bg-[#0F2A30] dark:text-[#7DD3DF]">
+                                    En letra
+                                  </span>
+                                  <span className="truncate italic">
+                                    {item.extractoCoincidencia}
+                                  </span>
+                                </p>
+                              ) : null}
+                            </div>
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            ) : null}
+          </div>
 
           {esEdicion && puedeEditar ? (
             <button
@@ -846,21 +906,9 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
         </div>
       ) : null}
 
-      <div className="flex items-start gap-5">
-        {/* Selector lateral en pantallas >= xl */}
-        {sidebarAbierta ? (
-          <aside className="sticky top-[80px] hidden w-72 shrink-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 xl:block">
-            <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              Repertorio ({listaQuery.data?.total ?? 0})
-            </p>
-            <div className="max-h-[calc(100dvh-180px)] overflow-y-auto pr-1">
-              {renderListaCanciones()}
-            </div>
-          </aside>
-        ) : null}
-
-        {/* Área principal */}
-        <div className="min-w-0 flex-1 space-y-4">
+      <div className="w-full min-w-0">
+        {/* Área principal (100% ancho liberado) */}
+        <div className="w-full min-w-0 space-y-4">
           {/* Desktop (>= lg): 2 tabs amplios (Datos y Notas | Letra y Acordes side-by-side 50/50) */}
           <div className="hidden space-y-4 lg:block">
             <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-1">
@@ -1029,16 +1077,6 @@ export function CancionEditorPageView({ cancionId }: CancionEditorPageViewProps)
           </div>
         </div>
       </div>
-
-      {/* BottomSheet selector rápido de canciones para laptop/mobile */}
-      <BottomSheet
-        open={sheetSelectorAbierto}
-        title="Cambiar canción"
-        subtitle="Saltá rápido a otra canción del repertorio"
-        onClose={() => setSheetSelectorAbierto(false)}
-      >
-        {renderListaCanciones()}
-      </BottomSheet>
     </form>
   );
 }

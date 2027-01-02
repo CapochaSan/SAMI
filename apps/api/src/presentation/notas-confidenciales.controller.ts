@@ -62,6 +62,9 @@ import { JwtAuthGuard } from "../infrastructure/auth/jwt-auth.guard";
 import { AuthenticatedUser } from "../infrastructure/auth/jwt.strategy";
 import { ProcesosPastoralesService } from "../infrastructure/consejeria/procesos-pastorales.service";
 import { validarConZod } from "../infrastructure/http/zod-validation.pipe";
+import { Roles } from "../infrastructure/auth/roles.decorator";
+import { RolesGuard } from "../infrastructure/auth/roles.guard";
+import { ROLES_INTERNOS_SAMI } from "../infrastructure/auth/roles-internos";
 import {
   CompartirNotaSwaggerDto,
   CrearNotaConfidencialSwaggerDto,
@@ -70,7 +73,8 @@ import {
 
 @ApiTags("Confidencialidad y Secreto Pastoral (RN-06)")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, IglesiaActivaGuard)
+@UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+@Roles(...ROLES_INTERNOS_SAMI)
 @Controller("notas-confidenciales")
 export class NotasConfidencialesController {
   constructor(

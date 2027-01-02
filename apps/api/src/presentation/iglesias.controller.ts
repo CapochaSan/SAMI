@@ -120,7 +120,14 @@ export class IglesiasController {
   ) {}
 
   @Get("configuracion/ausencias")
-  @UseGuards(JwtAuthGuard, IglesiaActivaGuard)
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
   @ApiOperation({
     summary:
       "Obtener el umbral por defecto de ausencias consecutivas configurado para la iglesia"
@@ -186,7 +193,14 @@ export class IglesiasController {
   }
 
   @Get("mi-alcance")
-  @UseGuards(JwtAuthGuard, IglesiaActivaGuard)
+  @UseGuards(JwtAuthGuard, IglesiaActivaGuard, RolesGuard)
+  @Roles(
+    RolSistema.ADMIN_PASTOR,
+    RolSistema.ADMIN_SISTEMA,
+    RolSistema.PASTOR_ANCIANO,
+    RolSistema.LIDER_MINISTERIO,
+    RolSistema.SERVIDOR
+  )
   @ApiOperation({
     summary:
       "Obtener el alcance efectivo y permisos de ministerios del usuario autenticado"

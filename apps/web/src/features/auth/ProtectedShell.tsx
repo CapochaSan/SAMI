@@ -344,6 +344,8 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   );
 
   const esRutaPublica = PUBLIC_PATHS.has(pathname);
+  const esRutaPortal = pathname === "/portal" || pathname.startsWith("/portal/");
+  const esMiembro = usuario?.rol === RolSistema.MIEMBRO;
 
   const [tieneNotasCompartidas, setTieneNotasCompartidas] = useState(() =>
     usuario ? (cacheNotasCompartidasPorUsuario.get(usuario.id) ?? false) : false
@@ -375,7 +377,7 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
   const splashStartRef = useRef<number>(Date.now());
 
   useEffect(() => {
-    if (esRutaPublica) {
+    if (esRutaPublica || esRutaPortal) {
       setSplashActive(false);
       return;
     }
@@ -506,9 +508,9 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [pendingNav]);
 
-  // Atajo global Ctrl+K / Cmd+K
+  // Atajo global Ctrl+K / Cmd+K (deshabilitado en Portal de Miembros y rutas públicas)
   useEffect(() => {
-    if (esRutaPublica) return;
+    if (esRutaPublica || esRutaPortal || esMiembro) return;
     function manejarAtajoGlobal(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -518,18 +520,22 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
 
     document.addEventListener("keydown", manejarAtajoGlobal);
     return () => document.removeEventListener("keydown", manejarAtajoGlobal);
-  }, [esRutaPublica]);
+  }, [esRutaPublica, esRutaPortal, esMiembro]);
 
   useEffect(() => {
-    if (!esRutaPublica && !cargando && !usuario) {
+    if (!esRutaPublica && !esRutaPortal && !cargando && !usuario) {
       router.replace("/login");
+    } else if (!esRutaPublica && !esRutaPortal && !cargando && esMiembro) {
+      router.replace("/portal");
     }
-  }, [esRutaPublica, cargando, usuario, router]);
+  }, [esRutaPublica, esRutaPortal, cargando, usuario, esMiembro, router]);
 
   useEffect(() => {
     if (
       esRutaPublica ||
+      esRutaPortal ||
       !usuario ||
+      esMiembro ||
       usuario.estadoVinculacion === "SOLO_CAMPAMENTO" ||
       usuario.esAncianoOPastor ||
       isDemoMode
@@ -566,12 +572,14 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     return () => {
       activo = false;
     };
-  }, [esRutaPublica, usuario, isDemoMode]);
+  }, [esRutaPublica, esRutaPortal, usuario, esMiembro, isDemoMode]);
 
   useEffect(() => {
     if (
       esRutaPublica ||
+      esRutaPortal ||
       !usuario ||
+      esMiembro ||
       usuario.estadoVinculacion === "SOLO_CAMPAMENTO" ||
       isDemoMode
     ) {
@@ -817,11 +825,11 @@ export function PersistentAppChrome({ children }: { children: ReactNode }) {
     disabled: anyBlockingOverlay || esRutaPublica || !usuario
   });
 
-  if (esRutaPublica) {
+  if (esRutaPublica || esRutaPortal) {
     return <>{children}</>;
   }
 
-  if (cargando || !usuario) {
+  if (cargando || !usuario || esMiembro) {
     return <SamiFluidLoader visible={true} />;
   }
 
